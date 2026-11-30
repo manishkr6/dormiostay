@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Pressable, Text, View, StyleSheet, FlatList } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '../src/components/screen';
@@ -32,7 +32,14 @@ import { tokens as t } from '../src/theme';
 export default function ExploreScreen() {
   const router = useRouter();
   const showFeedback = useFeedback();
-  const { isGuest, savedIds, toggleSave } = useSession();
+  const { isGuest, isAuthenticated, hasSeenWelcome, isWelcomeReady, savedIds, toggleSave } =
+    useSession();
+
+  useEffect(() => {
+    if (isWelcomeReady && !isAuthenticated && !hasSeenWelcome) {
+      router.replace('/welcome');
+    }
+  }, [isWelcomeReady, isAuthenticated, hasSeenWelcome, router]);
 
   const [filters, setFilters] = useState<MobileFilterState>(INITIAL_MOBILE_FILTERS);
   const [activeQuickFilter, setActiveQuickFilter] = useState<QuickFilterType | null>(null);

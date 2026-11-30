@@ -52,8 +52,29 @@ export default function RootLayout() {
           headerShadowVisible: false,
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'DormioStay' }} />
-        <Stack.Screen name="property-preview" options={{ title: 'Property Preview' }} />
+        <Stack.Screen
+          name="index"
+          options={{
+            title: 'Explore',
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
+          name="welcome"
+          options={{
+            title: 'Welcome',
+            headerShown: false,
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen
+          name="property-preview"
+          options={{
+            title: 'Property Preview',
+            headerBackTitle: 'Explore',
+            headerShown: false,
+          }}
+        />
         <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
         <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
