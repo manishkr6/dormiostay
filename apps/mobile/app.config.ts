@@ -43,6 +43,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier: `app.dormiostay.mobile${suffix}`,
       supportsTablet: true,
       config: { usesNonExemptEncryption: false },
+      infoPlist: {
+        EXDevMenuShowFloatingActionButton: false,
+      },
       // NOTE: iOS Universal Links (associatedDomains) are deferred to T-10/T-14M
       // pending production domain ownership, hosted apple-app-site-association file,
       // and Apple Developer Team ID association.
@@ -64,7 +67,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'android.permission.SYSTEM_ALERT_WINDOW',
       ],
       adaptiveIcon: {
-        foregroundImage: './assets/icon.png',
+        foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: tokens.colors.indigo,
       },
       softwareKeyboardLayoutMode: 'resize',
@@ -78,8 +81,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-splash-screen',
         {
-          image: './assets/icon.png',
-          imageWidth: 120,
+          image: './assets/splash-icon.png',
+          imageWidth: 100,
           backgroundColor: tokens.colors.ivory,
         },
       ],

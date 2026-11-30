@@ -9,6 +9,7 @@ import {
 import * as Network from 'expo-network';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from './feedback';
+import { SessionProvider } from './session-context';
 export function AppProviders({ children }: { children: ReactNode }) {
   const [client] = useState(
     () =>
@@ -47,7 +48,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={client}>
-        <FeedbackProvider>{children}</FeedbackProvider>
+        <SessionProvider>
+          <FeedbackProvider>{children}</FeedbackProvider>
+        </SessionProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );
