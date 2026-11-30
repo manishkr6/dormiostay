@@ -79,51 +79,53 @@ export function HandpickedSection({
             </Pressable>
           </View>
 
-        {/* Right Column: Information, Pricing, Amenities */}
-        <View style={styles.infoContainer}>
-          {/* Top Row: Property Title & Verified Badge */}
-          <View style={styles.titleRow}>
-            <Text style={styles.propertyName} numberOfLines={1}>
-              {property.name}
-            </Text>
-            {property.isVerified && (
-              <View style={styles.verifiedBadge}>
-                <Check size={10} color="#059669" strokeWidth={3} />
-                <Text style={styles.verifiedText}>Verified</Text>
+          {/* Right Column: Information, Pricing, Amenities */}
+          <View style={styles.infoContainer}>
+            {/* Top Row: Property Title & Verified Badge */}
+            <View style={styles.titleRow}>
+              <Text style={styles.propertyName} numberOfLines={1}>
+                {property.name}
+              </Text>
+              {property.isVerified && (
+                <View style={styles.verifiedBadge}>
+                  <Check size={10} color="#059669" strokeWidth={3} />
+                  <Text style={styles.verifiedText}>Verified</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Location */}
+            <View style={styles.locationRow}>
+              <MapPin size={11} color="#64748B" strokeWidth={2} />
+              <Text style={styles.locationText} numberOfLines={1}>
+                {property.area}, Gangtok
+              </Text>
+            </View>
+
+            {/* Monthly Rent */}
+            <View style={styles.priceRow}>
+              <Text style={styles.priceAmount}>
+                ₹{property.monthlyRent.toLocaleString('en-IN')}
+              </Text>
+              <Text style={styles.pricePeriod}> / month</Text>
+            </View>
+
+            {/* Amenities Row */}
+            <View style={styles.amenitiesRow}>
+              <View style={styles.amenityItem}>
+                <Wifi size={11} color="#64748B" strokeWidth={2} />
+                <Text style={styles.amenityText}>Wi-Fi</Text>
               </View>
-            )}
-          </View>
-
-          {/* Location */}
-          <View style={styles.locationRow}>
-            <MapPin size={11} color="#64748B" strokeWidth={2} />
-            <Text style={styles.locationText} numberOfLines={1}>
-              {property.area}, Gangtok
-            </Text>
-          </View>
-
-          {/* Monthly Rent */}
-          <View style={styles.priceRow}>
-            <Text style={styles.priceAmount}>₹{property.monthlyRent.toLocaleString('en-IN')}</Text>
-            <Text style={styles.pricePeriod}> / month</Text>
-          </View>
-
-          {/* Amenities Row */}
-          <View style={styles.amenitiesRow}>
-            <View style={styles.amenityItem}>
-              <Wifi size={11} color="#64748B" strokeWidth={2} />
-              <Text style={styles.amenityText}>Wi-Fi</Text>
-            </View>
-            <View style={styles.amenityItem}>
-              <Bed size={11} color="#64748B" strokeWidth={2} />
-              <Text style={styles.amenityText}>Furnished</Text>
-            </View>
-            <View style={styles.amenityItem}>
-              <UtensilsCrossed size={11} color="#64748B" strokeWidth={2} />
-              <Text style={styles.amenityText}>Meals</Text>
+              <View style={styles.amenityItem}>
+                <Bed size={11} color="#64748B" strokeWidth={2} />
+                <Text style={styles.amenityText}>Furnished</Text>
+              </View>
+              <View style={styles.amenityItem}>
+                <UtensilsCrossed size={11} color="#64748B" strokeWidth={2} />
+                <Text style={styles.amenityText}>Meals</Text>
+              </View>
             </View>
           </View>
-        </View>
         </View>
       </Pressable>
     </View>

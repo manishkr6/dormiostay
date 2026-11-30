@@ -84,7 +84,9 @@ describe('Welcome Component (Web)', () => {
     const user = userEvent.setup();
     renderWelcome();
 
-    const signInBtns = screen.getAllByRole('button', { name: /Already have an account\? Sign In/i });
+    const signInBtns = screen.getAllByRole('button', {
+      name: /Already have an account\? Sign In/i,
+    });
     expect(signInBtns.length).toBeGreaterThan(0);
     const signInBtn = signInBtns[0];
     expect(signInBtn).toBeDefined();

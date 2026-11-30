@@ -86,7 +86,12 @@ export function HomeHero({
             <Text style={styles.locationText} numberOfLines={1}>
               {selectedLocality === 'All Areas' ? 'Gangtok, Sikkim' : selectedLocality}
             </Text>
-            <ChevronDown size={13} color="#64748B" strokeWidth={2.2} style={styles.locationChevron} />
+            <ChevronDown
+              size={13}
+              color="#64748B"
+              strokeWidth={2.2}
+              style={styles.locationChevron}
+            />
           </View>
         </Pressable>
       </View>

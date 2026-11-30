@@ -82,9 +82,7 @@ describe('FeaturedStayCard Carousel & Data Mapping', () => {
     );
 
     // Slide 1 is saved
-    const unsaveButton = screen.getByLabelText(
-      `Remove ${FEATURED_STAYS[0]!.name} from saved`,
-    );
+    const unsaveButton = screen.getByLabelText(`Remove ${FEATURED_STAYS[0]!.name} from saved`);
     fireEvent.press(unsaveButton);
     expect(onToggleSave).toHaveBeenCalledWith('prop-featured-001');
     expect(onSelectProperty).not.toHaveBeenCalled();
@@ -93,9 +91,7 @@ describe('FeaturedStayCard Carousel & Data Mapping', () => {
   it('selects property when the card is pressed', async () => {
     const onSelectProperty = jest.fn();
 
-    await render(
-      <FeaturedStayCard onSelectProperty={onSelectProperty} />,
-    );
+    await render(<FeaturedStayCard onSelectProperty={onSelectProperty} />);
 
     const cardButton = screen.getByLabelText(
       new RegExp(`Featured Stay: ${FEATURED_STAYS[0]!.name}`, 'i'),
