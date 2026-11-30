@@ -41,9 +41,18 @@ _Version 1.1 | November 2026 | Design system + API and integration specification
 | `--color-surface-muted` | `#F3F1EC` | Table headers, subtle panels                               |
 | `--color-border`        | `#E5E2DA` | Dividers, card and input borders                           |
 | `--color-border-strong` | `#CFCABD` | Input hover, stronger outlines                             |
+| `--color-card-border`   | `#F1F5F9` | Approved subtle card border (slate-100)                    |
 | `--color-primary-700`   | `#5538D6` | Primary button pressed state                               |
 | `--color-primary-800`   | `#43309F` | Dark violet text on lavender                               |
-| `--color-success`       | `#16865B` | Verified, accepted, saved (never used as the brand colour) |
+| `--color-purple`        | `#7C3AED` | Approved vibrant purple accent & "home." headline text     |
+| `--color-purple-light`  | `#8B5CF6` | Secondary purple icon/indicator tint                       |
+| `--color-pastel-purple` | `#F3F0FF` | Quick filter: Near Campus background                       |
+| `--color-pastel-peach`  | `#FFF7ED` | Quick filter: Under ₹8,000 background                      |
+| `--color-pastel-pink`   | `#FDF2F8` | Quick filter: Girls PG background                          |
+| `--color-pastel-blue`   | `#EFF6FF` | Quick filter: Boys PG background                           |
+| `--color-verified`      | `#059669` | Approved Emerald green verified text and badge checkmark   |
+| `--color-verified-bg`   | `#ECFDF5` | Approved Emerald mint badge background                     |
+| `--color-success`       | `#16865B` | General verified, accepted, saved                          |
 | `--color-success-bg`    | `#E4F5EC` | Success banners                                            |
 | `--color-warning-text`  | `#92400E` | Warning text (amber is too light for text)                 |
 | `--color-warning-bg`    | `#FEF3C7` | Warning banners                                            |
@@ -212,7 +221,8 @@ Cards: white, radius 16, 1px border, `--shadow-card`; hover lifts slightly on de
 
 | Screen               | Layout notes                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Homepage**         | Hero (Indigo to Violet gradient or photography) with headline, supporting text, large AI search box, two CTAs (Explore Stays, List Your Property). Then: browse by location cards, verified properties, budget-friendly, how it works (Search, Compare, Connect, Visit, Choose), owner call-to-action, footer.                                                                                                    |
+| **Welcome Screen (Approved V7 Design)** | **Brand Emblem & Wordmark:** Centered circular mountain-house logo emblem (`dormiostay-logo.png`), "DormioStay" wordmark ("Dormio" in `#1E1B4B`, "Stay" in `#EA580C`), hairline divider with "PGs • Hostels • Co-living". <br>**Ambient Waves:** Layered organic SVG lavender wave (`#EDE9FE`, `#DDD6FE`) flowing from the top-left behind the logo header, and layered lavender waves spanning across the bottom behind the Sign-In link. <br>**Hero Typography:** *"Find your perfect stay."* with warm orange `stay.`, curved orange SVG smile underline, and 3 radiant sparks. Centered supporting copy. <br>**Scenic Hero Section:** High-resolution Himalayan Sikkim artwork (`welcome-hero.png`, MD5: `99cc8ac7fbd2e5df7d909e209f4944ca`) featuring Kanchenjunga snow peaks, colorful prayer flags, green hills, Gangtok accommodation building with "PG • Hostel • Co-living" sign, and cozy terrace with student character (preserving user's recognizable facial appearance from reference photo), coffee mug, phone, and `📍 Gangtok, Sikkim` location pill. Rendered **full-bleed edge-to-edge (100% viewport width, zero card borders or horizontal padding)** with soft top sky feathering into the lavender header and organic curved transparent wave cutout at the bottom blending into the action container. <br>**Actions & Navigation:** Vibrant royal purple "Get Started →" pill button (routes to signup), white "🔍 Explore Stays" pill button with purple border (persists `hasSeenWelcome=true` session state and routes to Explore homepage `/` on both mobile and web), and "Already have an account? Sign In" link. <br>**Launch & Guest Behavior:** Shown on every fresh/cold application launch via `hasSeenWelcome` and `isWelcomeReady`; tapping "Explore Stays" allows uninterrupted guest browsing for that active session across all tabs (`Saved`, `Visits`, `Notifications`, `Profile`) without redirect loops. Unauthenticated guests freely explore listings; protected actions trigger an accessible `AuthGateModal`. <br>**Platform Adaptation & Web Routes:** Responsive two-column split on desktop (lg:grid), centered vertical mobile-first card flow on mobile web, and native React Native implementation on Android & iOS. On web, registered as `/welcome`, with Explore Stays opening the public homepage (`/`), while preserving the dedicated responsive `/prototype` developer showcase. <br>**Development Auth Limitations:** Backend authentication endpoints remain disabled (`auth_endpoints_enabled=False`) on the FastAPI service; auth links route to simulated/placeholder authentication for layout verification. |
+| **Homepage (Approved V6 Design)** | **PublicSiteHeader:** Indigo/Charcoal DormioStay logotype, purple house logo, "PGs • Hostels • Co-living" subtitle, `📍 Gangtok, Sikkim ⌄` location selector, and auth/action buttons. <br>**Split Hero (`HomepageHero`):** Left-side typography *"Find a place that feels like **home.**"* with `#7C3AED` purple highlight & curved SVG smile underline, subtitle, rounded search bar, and 4 pastel quick filter shortcut cards (*Near Campus*, *Under ₹8,000*, *Girls PG*, *Boys PG*). Right-side blended Himalayan mountain photography with soft gradient mask. <br>**Featured Stay Showcase (`FeaturedStaySection`):** High-impact card (`Mountain View Residency`, `₹8,500 / month`, `✓ Verified`, `★ Editor's Pick`, white circular heart & arrow buttons). <br>**Stay Categories (`StayCategoriesSection`):** *"Explore your kind of stay"* 4 photo cards with pastel footers (*Boys PG*, *Girls PG*, *Co-living*, *Hostels*). <br>**Handpicked Properties (`HandpickedSection`):** *"Handpicked for you"* grid of verified student stays (`Alpine Nest PG`). <br>**The DormioStay Promise (`TrustSafetySection`):** 3-pillar trust and safety guarantee. |
 | **Search results**   | Desktop: filters left or top, list left, map right (60/40). Mobile: list first, floating 'Map' button, filters in a bottom sheet, active filters as removable chips.                                                                                                                                                                                                                                              |
 | **Property page**    | Client-side rendered via React Router with dynamic document title and JSON-LD structured data. Gallery, title and badges, sticky booking card on desktop (rent range, Request visit, Save); sticky bottom 'Request visit' bar on mobile. Sections: rooms and pricing, amenities, house rules, location map, how far from selected institution, report this listing, share button (copies the share-preview link). |
 | **Tenant dashboard** | Overview cards, saved list, visits timeline, notifications.                                                                                                                                                                                                                                                                                                                                                       |
@@ -281,6 +291,40 @@ All controls use shared tokens, native primitives and appropriate accessibility 
 | **EmptyState**  | Specific reason and useful next action, such as widening filters or exploring listings; no fake results.                                                                                                 |
 | **ErrorState**  | Safe message, retry where safe and request reference when available; distinguish offline, unavailable, forbidden and session expiry without leaking hidden data.                                         |
 | **Tabs**        | Accessible selected state and labelled touch targets; horizontal content tabs/segmented List–Map control, separate from bottom navigation.                                                               |
+
+### C3.1 Approved Native Mobile Homepage Component Hierarchy (V6 Design)
+
+The native mobile home experience (`apps/mobile/app/index.tsx`) implements the approved design standard with strict one-screen density above the fold:
+
+1. **HomeHero (`apps/mobile/src/components/home-hero.tsx`):**
+   - Brand Top Bar: Purple house logo, bold "DormioStay", subtitle "PGs • Hostels • Co-living", unread notifications bell with red badge dot, and user profile icon.
+   - Location Selector Pill: Interactive chip (`📍 Gangtok, Sikkim ⌄`) with ChevronDown.
+   - Headline: *"Find a place that feels like **home.**"* with "home." in vibrant purple (`#7C3AED`) and curved SVG smile underline.
+   - Subtitle: *"Discover verified PGs, hostels and student stays near your campus."*
+   - Blended Himalayan mountain landscape photography with soft gradient mask.
+   - Rounded Search Bar: `Where do you want to stay?` with Search icon and filter sliders button.
+2. **QuickFilterCards (`apps/mobile/src/components/quick-filter-cards.tsx`):**
+   - 4 pastel cards with centered white icon circles:
+     - *Near Campus* (`#F3F0FF`, graduation cap)
+     - *Under ₹8,000* (`#FFF7ED`, wallet)
+     - *Girls PG* (`#FDF2F8`, woman avatar)
+     - *Boys PG* (`#EFF6FF`, man avatar)
+3. **FeaturedStayCard (`apps/mobile/src/components/featured-stay-card.tsx`):**
+   - Section header *"Featured Stay"* with *"See all →"* link.
+   - Image-led card (`Mountain View Residency`, `📍 Tadong, Gangtok`, `₹8,500 / month`).
+   - Badges: `★ Editor's Pick` (purple) and `✓ Verified` (mint pill).
+   - Floating white circular heart button (save) and white circular right-arrow button (view details).
+   - 3-dot pagination indicator with active elongated purple pill.
+4. **StayCategoriesSection (`apps/mobile/src/components/stay-categories-section.tsx`):**
+   - Section header *"Explore your kind of stay"*.
+   - 4 cards with photography and pastel footer labels (*Boys PG*, *Girls PG*, *Co-living*, *Hostels*).
+5. **HandpickedSection (`apps/mobile/src/components/handpicked-section.tsx`):**
+   - Section header *"Handpicked for you"* with *"See all →"* link.
+   - Horizontal compact cards (`Alpine Nest PG`, `₹7,500 / month`, `✓ Verified`, Wi-Fi, Furnished, Meals chips).
+6. **BottomTabBar (`apps/mobile/src/components/bottom-tab-bar.tsx`):**
+   - Persistent 5-tab bar: `Explore`, `Saved`, `Visits`, `Notifications`, `Profile`.
+   - Safe-area bottom insets (`Math.max(insets.bottom, 12)`).
+   - Accessible roles, active purple highlight, and unread notification badge dot.
 
 ## C4. Native accessibility and quality
 
