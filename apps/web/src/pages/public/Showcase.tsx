@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import {
   ArrowUpRight,
   Heart,
@@ -85,9 +86,18 @@ export function Showcase() {
             <br />
             Explore the building blocks behind DormioStay.
           </p>
-          <a className="hero-link" href="#actions">
-            Explore the components <ArrowRight aria-hidden="true" />
-          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <a className="hero-link" href="#actions">
+              Explore the components <ArrowRight aria-hidden="true" />
+            </a>
+            <Link
+              to="/prototype"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary-600 bg-primary-100/80 px-4 py-2 text-sm font-semibold text-primary-900 transition hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            >
+              <span>Explore UI-SPEC-01 Prototype</span>
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
         <div className="type-specimen" aria-label="Playfair Display and Inter typography preview">
           <span className="specimen-label">THE DORMIOSTAY SIGNATURE</span>

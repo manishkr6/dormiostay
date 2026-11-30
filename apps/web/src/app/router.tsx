@@ -6,6 +6,7 @@ import { TenantLayout } from '../layouts/TenantLayout';
 import { OwnerLayout } from '../layouts/OwnerLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { Showcase } from '../pages/public/Showcase';
+import { PrototypeShowcase } from '../pages/public/PrototypeShowcase';
 import { LayoutPreview } from '../pages/LayoutPreview';
 import { NotFound } from '../pages/NotFound';
 
@@ -23,6 +24,7 @@ export function AppRoutes() {
   }, [pathname]);
   return (
     <Routes>
+      <Route path="prototype" element={<PrototypeShowcase />} />
       <Route element={<PublicLayout />}>
         <Route index element={<Showcase />} />
         <Route path="showcase" element={<Showcase />} />
