@@ -30,7 +30,11 @@ export default function TenantExploreScreen() {
             variant="ghost"
             onPress={() => router.push('/owner')}
           />
-          <Button label="Back to Public Explore" variant="ghost" onPress={() => router.push('/')} />
+          <Button
+            label="Back to Public Explore"
+            variant="ghost"
+            onPress={() => router.replace('/')}
+          />
         </View>
       </Card>
     </Screen>
