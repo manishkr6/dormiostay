@@ -219,6 +219,31 @@ dormiostay/
 
 Web stays in `apps/web`, with its completed T-04 UI kit, React Router layouts and cookie/CSRF API client. Native Mobile stays in `apps/mobile`: Expo Router owns native stacks/tabs, NativeWind maps tokens to native styles, React Hook Form/Zod handle form UX, TanStack Query owns server state, Expo Image handles images, and Sentry React Native reports redacted errors. No Expo server routes or second business backend are needed.
 
+#### Approved V6 Visual Component Architecture & Mock Boundaries
+Both clients implement the approved DormioStay homepage design through dedicated, platform-native component layers while maintaining shared semantic design tokens:
+- **Shared Design Tokens:** Defined in `apps/web/src/styles/tokens.css` (CSS variables & Tailwind) and `apps/mobile/src/theme/tokens.json` (NativeWind/React Native style objects):
+  - Vibrant brand purple: `#7C3AED` (`purple`) and secondary purple: `#8B5CF6` (`purpleLight`)
+  - Pastel quick-filter backgrounds: Lavender `#F3F0FF` (`pastelPurple`), Peach/Amber `#FFF7ED` (`pastelPeach`), Pink `#FDF2F8` (`pastelPink`), and Blue `#EFF6FF` (`pastelBlue`)
+  - Verification indicators: Emerald green `#059669` (`verified`) with mint pill background `#ECFDF5` (`verifiedBg`)
+  - Card borders: Subtle slate `#F1F5F9` (`cardBorder`)
+- **Web Component Layer (`apps/web/src/components/`):**
+  - `navigation/PublicSiteHeader.tsx`: Approved brand header, purple house icon, category subtitle, location pill (`📍 Gangtok, Sikkim ⌄`).
+  - `home/HomepageHero.tsx`: Split hero with headline (*Find a place that feels like **home.**"* with SVG smile curve), rounded search bar, 4 pastel filter cards, and blended mountain imagery.
+  - `home/StayCategoriesSection.tsx`: Accommodation category cards (*Boys PG*, *Girls PG*, *Co-living*, *Hostels*).
+  - `home/HandpickedSection.tsx`: Handpicked stays showcase (`Alpine Nest PG`).
+  - `home/TrustSafetySection.tsx`: 3-pillar trust and safety guarantee.
+- **Mobile Component Layer (`apps/mobile/src/components/`):**
+  - `home-hero.tsx`: Compact status/brand header, location pill, curved-smile hero, rounded search bar, and blended mountain imagery.
+  - `quick-filter-cards.tsx`: 4 pastel cards with white circular icon containers.
+  - `featured-stay-card.tsx`: Image-led card with `Mountain View Residency`, `★ Editor's Pick`, `✓ Verified`, `₹8,500 / month`, white circular buttons, and 3-dot pagination.
+  - `stay-categories-section.tsx`: Photo cards with pastel footers.
+  - `handpicked-section.tsx`: Horizontal compact cards.
+  - `bottom-tab-bar.tsx`: Persistent 5-tab navigation bar (`Explore`, `Saved`, `Visits`, `Notifications`, `Profile`) with safe-area insets.
+- **Mock vs Production Data Boundaries:**
+  - Mock listings and category collections (`src/fixtures/mock-listings.ts` in both apps) provide client-side discovery fidelity for local prototyping and testing without altering backend models.
+  - Backend PostgreSQL remains the authoritative single source of truth when live API endpoints are integrated.
+  - Security boundary: Authentication endpoints remain disabled (`auth_endpoints_enabled=False`). No database migrations or schema modifications are introduced.
+
 Never import Web DOM, CSS-dependent components, Radix/shadcn UI, browser storage or MapLibre GL JS into native screens. Reuse only TypeScript types, API contracts, enums/constants, status definitions, query keys, appropriate Zod schemas, formatters and design-token values where actual reuse exists. `packages/shared` must not import React DOM, React Native, SecureStore, browser APIs or secrets. Move code gradually when there are real consumers; do not extract completed T-04 code speculatively. Python validation and authorization remain authoritative even when TypeScript schemas mirror contracts.
 
 Each client has its own transport adapter: Web uses same-origin credentials/CSRF; Native Mobile uses an allowlisted HTTPS API base URL and SecureStore bearer access. Both parse the standard error body, cancel abandoned reads, apply a request deadline and show the four-second waking-up notice. No automatic write retries or offline write queue. Default query retry remains disabled as in T-04; any later bounded read retry must be deliberate and respect `Retry-After`. Network status is a hint; handle actual request failures. Invalidate/refetch shared records after mutations and clear private caches on logout or account change.
@@ -226,6 +251,9 @@ Each client has its own transport adapter: Web uses same-origin credentials/CSRF
 ### 4.2 Native navigation and device behaviour
 
 Use public/auth/Tenant/Owner route groups with native stacks and bottom tabs. Tenant tabs: Explore, Saved, Visits, Notifications, Profile. Owner tabs: Overview, Properties, Visits, Availability, Account; its inbox is reachable from Overview/Account. Route guards are UX, never permissions. Preserve Android back behaviour and iOS swipe-back, handle unsaved forms, safe areas, keyboard avoidance and screen-reader focus. The Frontend Specification Part C defines native components and accessibility.
+
+**Welcome Screen & Onboarding Routing Lifecycle:**
+First-time guest users are routed to the standalone `/welcome` screen. On clicking 'Explore Stays', `dormiostay_welcome_seen` is stored via `Expo SecureStore` (mobile) or `localStorage` (web), and the route replaces to the public Explore homepage (`/` or `/prototype`). Returning guests bypass Welcome directly to the Explore homepage. Signed-in tenants and owners bypass Welcome directly to their respective dashboards. Direct deep links to `/welcome` remain accessible at all times without destroying user sessions.
 
 Use verified Android App Links / iOS Universal Links with safe internal routes and a Web fallback. Auth action links retain backend single-use-token validation, never carry sessions, and must not log action tokens. The release domain associations belong to T-05 and feature route wiring to T-14M/T-27M. See [Expo linking](https://docs.expo.dev/linking/overview/).
 

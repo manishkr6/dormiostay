@@ -95,6 +95,13 @@ No foundational incompatibility was found. Native auth and device integrations a
 - API client turns the standard error body into a typed error.
 - No hard-coded hex values in components.
 
+> **Design Alignment Note (V6 Approved Design Standard — November 2026):**
+> A focused visual implementation pass updated the Web and Mobile homepages to match the founder-approved design reference:
+> 1. Web (`apps/web`): Updated `PublicSiteHeader`, `HomepageHero` (desktop split hero with `#7C3AED` purple highlight & curved SVG smile underline, rounded search bar, 4 pastel quick filter cards, blended mountain imagery), `FeaturedStaySection` (`Mountain View Residency`), `StayCategoriesSection`, and `HandpickedSection`.
+> 2. Mobile (`apps/mobile`): Implemented the full approved visual stack in `app/index.tsx` featuring `HomeHero`, `QuickFilterCards`, `FeaturedStayCard`, `StayCategoriesSection`, `HandpickedSection`, and persistent 5-tab `BottomTabBar` (`Explore`, `Saved`, `Visits`, `Notifications`, `Profile`).
+> 3. Welcome Screen Implementation: Implemented the approved DormioStay Welcome Screen across React Native Android, React Native iOS (`apps/mobile/app/welcome.tsx`), and responsive React Web (`apps/web/src/pages/public/Welcome.tsx`). Features circular emblem, 'Find your perfect stay.' headline with curved smile underline and radiant sparks, high-res Sikkim Himalayan terrace scenic hero artwork preserving user facial likeness, 'Get Started →' CTA, '🔍 Explore Stays' CTA with persistence, and 'Already have an account? Sign In' link. First-time guests see Welcome; returning guests bypass directly to public Explore homepage (`/`).
+> 4. Scope Boundary: This frontend styling and layout pass does NOT restart or absorb completed or planned tickets, introduces NO backend changes, and keeps `auth_endpoints_enabled=False`.
+
 ### T-04M · Expo React Native mobile foundation
 
 **Status:** Planned; not implemented.

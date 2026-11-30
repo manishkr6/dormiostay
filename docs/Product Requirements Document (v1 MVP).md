@@ -124,23 +124,43 @@ Classification key: **M** = Must-have for v1 launch. **S** = Should-have (includ
 | Listing performance (views, enquiries)                          | **N**    | Simple counts at most                                                                                       |
 | Multi-property management at scale                              | **N**    | Single owner with a few listings is enough                                                                  |
 
-### 6.3 Tenant discovery
+### 6.3 Tenant discovery & Onboarding
 
-| Feature                                                                                           | Priority | Notes                                                                |
-| ------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------- |
-| Homepage with hero, search, browse by location                                                    | **M**    | Content managed from the admin dashboard                             |
-| Filter search: location, university, budget, sharing type, gender policy, amenities, availability | **M**    | Works with AI fully off                                              |
-| Result cards (image, area, rent, sharing, amenities, verified, availability)                      | **M**    | Owner claims not shown as platform-confirmed facts                   |
-| Map and list views with mobile toggle                                                             | **M**    | Filters in a bottom sheet on mobile                                  |
-| Distance from selected institution                                                                | **M**    | Straight-line, labelled as such                                      |
-| Property details page                                                                             | **M**    | Rooms, rent, deposit, rules, amenities, approximate location         |
-| Sorting (relevance, price, recently updated, distance)                                            | **M**    | No silent paid ranking                                               |
-| AI natural-language search                                                                        | **S**    | AI returns structured filters only, backend validates; never raw SQL |
-| Save favourites                                                                                   | **M**    | Requires login                                                       |
-| Compare properties (up to a small limit)                                                          | **S**    |                                                                      |
-| Property AI assistant (Q&A on a listing)                                                          | **N**    | Post-v1 once listing data is dependable                              |
-| Personalised recommendations                                                                      | **N**    |                                                                      |
-| Search history                                                                                    | **N**    |                                                                      |
+| Feature                                                                                           | Priority | Notes                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Approved Welcome Screen (Native & Web)**                                                        | **M**    | First-time guest welcoming experience matching approved visual design: circular emblem, "Find your perfect stay." headline with curved smile underline and sparks, scenic Sikkim Himalayan terrace artwork (preserving user likeness), "Get Started" and "Explore Stays" CTAs, "Sign In" link. Persisted via SecureStore (mobile) and localStorage (web). Returning guests bypass directly to public Explore homepage (`/`). |
+| Approved homepage discovery hierarchy (hero, search, quick filters, featured, categories)         | **M**    | Approved V6 visual structure: brand header, location selector, curved-smile hero, pastel quick filters, featured stay, stay categories, handpicked stays |
+| Filter search: location, university, budget, sharing type, gender policy, amenities, availability | **M**    | Works with AI fully off; quick filter cards route to curated presets                                                                           |
+| Result cards (image, area, rent, sharing, amenities, verified, availability)                      | **M**    | Owner claims not shown as platform-confirmed facts; compact rounded cards with clear pricing and badges                                         |
+| Map and list views with mobile toggle                                                             | **M**    | Filters in a bottom sheet on mobile                                                                                                             |
+| Distance from selected institution                                                                | **M**    | Straight-line, labelled as such                                                                                                                 |
+| Property details page                                                                             | **M**    | Rooms, rent, deposit, rules, amenities, approximate location                                                                                    |
+| Sorting (relevance, price, recently updated, distance)                                            | **M**    | No silent paid ranking                                                                                                                          |
+| AI natural-language search                                                                        | **S**    | AI returns structured filters only, backend validates; never raw SQL                                                                            |
+| Save favourites                                                                                   | **M**    | Requires login; guest triggers auth gate modal                                                                                                  |
+| Compare properties (up to a small limit)                                                          | **S**    |                                                                                                                                                 |
+| Property AI assistant (Q&A on a listing)                                                          | **N**    | Post-v1 once listing data is dependable                                                                                                         |
+| Personalised recommendations                                                                      | **N**    |                                                                                                                                                 |
+| Search history                                                                                    | **N**    |                                                                                                                                                 |
+
+#### Approved Homepage Experience & Layout Hierarchy (V6 Design Standard)
+
+The approved DormioStay homepage experience establishes an elegant, photography-first, student-focused accommodation discovery interface across Web and Native Mobile:
+
+1. **Brand Header:** Deep Indigo/Charcoal "DormioStay" logotype with vibrant purple house icon, brand category subtitle ("PGs • Hostels • Co-living"), notification bell with unread indicator badge, and user profile action.
+2. **Location Selector Pill:** Interactive location indicator (`📍 Gangtok, Sikkim ⌄`) defaulting to ICFAI/Gangtok student market with expandable selector.
+3. **Immersive Hero:** Headline *"Find a place that feels like **home.**"* with "home." in vibrant purple (`#7C3AED`) and a curved purple smile underline; supportive subtitle *"Discover verified PGs, hostels and student stays near your campus."*; blended Himalayan landscape photography seamlessly integrated on the right.
+4. **Search Bar:** Elevated rounded search input (`Where do you want to stay?`) with search icon and filter-slider trigger.
+5. **Quick Filter Pastel Cards:** 4 high-contrast shortcut cards with rounded white icon circles:
+   - *Near Campus* (Lavender background `#F3F0FF`, graduation cap icon)
+   - *Under ₹8,000* (Peach/Amber background `#FFF7ED`, wallet icon)
+   - *Girls PG* (Pink background `#FDF2F8`, female avatar icon)
+   - *Boys PG* (Blue background `#EFF6FF`, male avatar icon)
+6. **Featured Stay Showcase:** Section header *"Featured Stay"* with *"See all →"* action; high-impact horizontal image-led card showcasing verified flagship properties (e.g. `Mountain View Residency` in Tadong, Gangtok at `₹8,500 / month`, `✓ Verified` badge, `★ Editor's Pick` badge, circular white heart save button, circular white right-arrow details button, and 3-dot pagination).
+7. **Accommodation Categories ("Explore your kind of stay"):** 4 photo-backed category cards with pastel footers: *Boys PG*, *Girls PG*, *Co-living*, and *Hostels*.
+8. **Handpicked Stays ("Handpicked for you"):** Section header with *"See all →"* action; horizontal compact cards (e.g. `Alpine Nest PG` in Development Area, Gangtok at `₹7,500 / month`, verified badge, and key amenity chips).
+9. **Persistent 5-Tab Mobile Navigation:** Persistent bottom navigation bar across all tenant and guest experiences with 5 clearly labelled tabs: `Explore`, `Saved`, `Visits`, `Notifications`, and `Profile`.
+10. **Data & Scope Boundaries:** Local prototype listings and category fixtures (`mock-listings.ts`) serve frontend discovery and layout validation. Production databases and live backend APIs remain the authoritative single source of truth upon live endpoint integration. No in-app payments, rent collection, or mobile admin interfaces.
 
 ### 6.4 Visits, communication and trust
 

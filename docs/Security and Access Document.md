@@ -138,6 +138,13 @@ There are five access states. Each person has exactly one at a time. These are b
 | See documents uploaded for verification                     | ❌        | ❌                                       | ◐ own only                    | ◐ own only                                 | ◐ only when reviewing, logged                |
 | Approve or reject owners                                    | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
 | Approve, reject, suspend listings                           | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
+
+### 3.1.1 Guest Discovery and Auth Gate Boundary
+
+Guests enjoy free, unhindered access to the approved homepage discovery experience across Web and Native Mobile (brand header, location selection, curved-smile hero, pastel quick filters, featured stay showcase, stay categories, and handpicked stays). Protected actions (saving a property, requesting a visit, navigating to private tabs) display an accessible authentication gate modal (`AuthGateModal`) prompting the user to sign in or register:
+- **Intended Action Retention:** The modal preserves the user's intended destination and returns them after login.
+- **Client Security:** No credentials or elevated permissions are granted client-side; all protected routes and actions remain strictly enforced on the FastAPI backend.
+- **Development Flag:** Backend authentication endpoints remain safely disabled (`auth_endpoints_enabled=False`) until live auth tickets (T-06/T-07) are executed in production. Local discovery operates safely with typed client mock fixtures (`mock-listings.ts`).
 | Award the 'Verified' badge                                  | ❌        | ❌                                       | ❌                            | ❌                                         | ✅ (never purchasable)                       |
 | Manage locations, amenities, homepage, announcements        | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
 | Ban or suspend users                                        | ❌        | ❌                                       | ❌                            | ❌                                         | ✅ with reason                               |
