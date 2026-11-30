@@ -1,4 +1,5 @@
 :root {
+  --color-primary-950: #0f1026;
   --color-primary-900: #312e81;
   --color-primary-800: #43309f;
   --color-primary-700: #5538d6;
@@ -21,6 +22,16 @@
   --color-error-bg: #fee2e2;
   --color-info: #2563eb;
   --color-info-bg: #dbeafe;
+  --color-purple-primary: #7c3aed;
+  --color-purple-light: #f3f0ff;
+  --color-purple-dark: #6d28d9;
+  --color-pastel-purple: #f3f0ff;
+  --color-pastel-peach: #fef3c7;
+  --color-pastel-pink: #fce7f3;
+  --color-pastel-blue: #e0f2fe;
+  --color-verified-green: #16a34a;
+  --color-verified-bg: #dcfce7;
+  --color-card-border: #f1f5f9;
   /* Accessible text on tinted backgrounds; retain the approved status swatches. */
   --color-success-text: #116644;
   --color-error-text: #b91c1c;

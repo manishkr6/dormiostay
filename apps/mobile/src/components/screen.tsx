@@ -12,20 +12,34 @@ export function Screen({
   onRefresh,
   refreshing = false,
   safeBottom = true,
+  bleedTop = false,
+  noPadding = false,
+  initialScrollY = 0,
 }: {
-  title: string;
+  title?: string;
   subtitle?: string;
   children?: ReactNode;
   onRefresh?: () => void;
   refreshing?: boolean;
   safeBottom?: boolean;
+  bleedTop?: boolean;
+  noPadding?: boolean;
+  initialScrollY?: number;
 }) {
   const [online, setOnline] = useState(onlineManager.isOnline());
   useEffect(() => onlineManager.subscribe(setOnline), []);
   const requests = useSyncExternalStore(requestTracker.subscribe, requestTracker.getSnapshot);
   return (
     <SafeAreaView
-      edges={safeBottom ? ['left', 'right', 'bottom'] : ['left', 'right']}
+      edges={
+        bleedTop
+          ? safeBottom
+            ? ['left', 'right', 'bottom']
+            : ['left', 'right']
+          : safeBottom
+            ? ['top', 'left', 'right', 'bottom']
+            : ['top', 'left', 'right']
+      }
       style={{ flex: 1, backgroundColor: t.colors.ivory }}
     >
       <KeyboardAvoidingView
@@ -34,6 +48,7 @@ export function Screen({
         keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
       >
         <ScrollView
+          contentOffset={initialScrollY > 0 ? { x: 0, y: initialScrollY } : undefined}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
@@ -49,9 +64,9 @@ export function Screen({
               }
             : {})}
           contentContainerStyle={{
-            padding: 16,
-            paddingBottom: safeBottom ? 24 : 16,
-            gap: 16,
+            padding: noPadding ? 0 : 16,
+            paddingBottom: safeBottom ? 24 : noPadding ? 0 : 16,
+            gap: noPadding ? 0 : 16,
             width: '100%',
             maxWidth: 720,
             alignSelf: 'center',
@@ -61,10 +76,12 @@ export function Screen({
           {requests.slow > 0 && (
             <Badge label="Waking things up… this can take up to a minute." tone="info" />
           )}
-          <View style={{ gap: 4 }}>
-            <Heading>{title}</Heading>
-            {subtitle && <Body muted>{subtitle}</Body>}
-          </View>
+          {title && (
+            <View style={{ gap: 4 }}>
+              <Heading>{title}</Heading>
+              {subtitle && <Body muted>{subtitle}</Body>}
+            </View>
+          )}
           {children}
         </ScrollView>
       </KeyboardAvoidingView>

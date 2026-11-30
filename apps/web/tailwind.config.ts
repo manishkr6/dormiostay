@@ -13,6 +13,7 @@ export default {
           700: color('primary-700'),
           800: color('primary-800'),
           900: color('primary-900'),
+          950: color('primary-950'),
         },
         ink: color('text'),
         muted: color('text-muted'),
