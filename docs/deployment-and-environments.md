@@ -144,7 +144,7 @@ DormioStay uses Neon Serverless PostgreSQL with pgvector and connection pooling.
 ### 5.1 Connection Strings
 Two separate connection strings are used:
 1. **Pooled Runtime Application String (`DATABASE_URL`):**
-   - Format: `postgresql+asyncpg://dormiostay_app:<password>@ep-<id>-pooler.<region>.aws.neon.tech/neondb?sslmode=require`
+   - Format: `postgresql+asyncpg://dormiostay_app:<password>@ep-<id>-pooler.<region>.aws.neon.tech/neondb?sslmode=verify-full` (`session.create_engine()` uses the system CA trust store via `ssl.create_default_context()` with `CERT_REQUIRED` and `check_hostname=True` when no explicit PostgreSQL TLS policy applies, preserves explicit CA trust via `PGSSLROOTCERT`/`~/.postgresql/root.crt`, and fails closed before transport on unsupported client-cert/key/CRL/protocol policies, invalid `HOME`/`~/.postgresql` paths, or dangling symlinks).
    - Uses Neon's built-in PgBouncer pooler (`-pooler`).
    - Connects as the restricted `dormiostay_app` role (`NOSUPERUSER`, `NOBYPASSRLS`).
 2. **Direct Unpooled Migration String (`DATABASE_URL_DIRECT`):**
