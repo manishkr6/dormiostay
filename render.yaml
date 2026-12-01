@@ -48,6 +48,7 @@ services:
   - type: web
     name: dormiostay-api
     plan: free
+    region: singapore
     runtime: python
     branch: main
     rootDir: apps/api
