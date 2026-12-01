@@ -6,7 +6,7 @@
 
 **T-05 GATE 4: APPROVED — INDEPENDENT SECURITY REVIEW**
 
-**T-05 GATE 5: NOT STARTED**
+**T-05 GATE 5: IN PROGRESS — FRONTEND LIVE, API TLS STARTUP FIX PENDING DEPLOYMENT**
 
 The final decision in §7.7 approves the reviewed Gate 4 remediation. Section 7.8 closes the staging evidence requirement and records the release hold. Section 7.6 records the earlier evidence hold. Gates 1–3 retain their recorded status. Sections 1–7.5 preserve earlier reviews and dated staging observations. The historical file manifest in §4 applies to that earlier release.
 
@@ -403,3 +403,12 @@ The operator reported an authenticated read-only preflight on PostgreSQL 18.6 at
 Git publication and integration, Render provisioning/configuration/deployment and smoke tests, further live audits or credential use, database changes including migrations and grants, production access, fixture cleanup and T-06 each remain outside this evidence closure.
 
 [Committed verifier source](../apps/api/app/db/grant_guard.py) · [Pinned target identity](../apps/api/app/db/migration_guard.py) · [Render Blueprint](../render.yaml)
+
+### 7.9 Gate 5 initial Blueprint deployment & runtime TLS remediation, 2026-12-01
+
+- **Observed Render frontend (`dormiostay-web`):** Deployed `live` (`dep-dc7en33m8hqs738084p0`) at `1efe9e75166de283ffebda22103ed6a98eb71f87` serving `https://dormiostay-web.onrender.com` (HTTP `200`).
+- **Observed Render backend (`dormiostay-api`) failure & masked exception:** Deploy `dep-dc7enqbm8hqs73809v20` (`update_failed`) emitted 2 `APP_EVENT` and 2 `INTERNAL_SERVER_ERROR` JSON log lines (~400ms into lifespan) and exited with Uvicorn status `3`.
+- **Observed Neon idle endpoint metadata:** Read-only Neon metadata for `ep-cold-smoke-bir1s74t` showed `current_state: idle`, `last_active: 2026-12-01T12:20:45Z`, and `suspended_at: 2026-12-01T12:26:31Z` (observed after the failed deploy; this metadata does not by itself prove whether a socket was opened).
+- **Independently reproduced failure & inferred live exception:** Local execution with `?sslmode=verify-full` and absent `~/.postgresql/root.crt` raised `asyncpg.exceptions.ClientConfigurationError` before socket connect and produced the same 2 `APP_EVENT`, 2 `INTERNAL_SERVER_ERROR`, Uvicorn exit `3` sequence. Live exception identity on Render remains **inferred** (not directly observed) because `JsonFormatter` masks startup exceptions.
+- **Implemented remediation (`apps/api/app/db/session.py`):** When `ssl=verify-full` is configured, `create_engine()` supports either (1) no explicit PostgreSQL TLS policy (a genuinely absent `~/.postgresql` directory or one with no TLS policy files, and no `PGSSL*` env vars), constructing `ssl.create_default_context()` (`CERT_REQUIRED`, `check_hostname=True`) using the system CA trust store and passing it via `connect_args["ssl"]`, or (2) explicit CA trust via `PGSSLROOTCERT` or `~/.postgresql/root.crt` (preserving `ssl=verify-full` so `asyncpg` enforces or rejects it before transport). Unsupported/incomplete client-identity, CRL, or protocol-override policies (`PGSSLCERT`, `PGSSLKEY`, `PGSSLCRL`, `PGSSLMINPROTOCOLVERSION`, `PGSSLMAXPROTOCOLVERSION`, and `~/.postgresql/{postgresql.crt,postgresql.key,root.crl}`), empty `PGSSL*` values, invalid `HOME`, non-directory or inaccessible `~/.postgresql` paths, dangling symlinks, and unsupported URL TLS parameters fail closed with `ValueError` before transport.
+- **Verification & pending live checks:** Added deterministic unit, mocked-driver-boundary, intercepted actual-`asyncpg` driver (with isolated `HOME`/`PGSSL*`/`PGPORT` and explicit port `5432`), orphan/unsupported client-cert/key, invalid `HOME`/`~/.postgresql`/dangling-symlink, and in-memory untrusted-cert handshake tests in `apps/api/tests/unit/test_t03_security.py`. Live API redeployment on Render, `GET /healthz`, `GET /readyz`, auth-disabled verification, and runtime `FRONTEND_ORIGIN` CORS verification remain **PENDING**.

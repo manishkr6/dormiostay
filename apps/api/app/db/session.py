@@ -1,8 +1,12 @@
 """Async sessions with transaction-local, trusted server-side identity."""
 
+import os
+import ssl
+import stat
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import Request
@@ -53,12 +57,109 @@ async def verify_runtime_role(session: AsyncSession) -> None:
         raise RuntimeError("DATABASE_ROLE_UNSAFE")
 
 
+_PG_UNSUPPORTED_TLS_ENV_VARS: tuple[str, ...] = (
+    "PGSSLCRL",
+    "PGSSLCERT",
+    "PGSSLKEY",
+    "PGSSLMINPROTOCOLVERSION",
+    "PGSSLMAXPROTOCOLVERSION",
+)
+
+_PG_UNSUPPORTED_DEFAULT_FILES: tuple[str, ...] = (
+    "root.crl",
+    "postgresql.crt",
+    "postgresql.key",
+)
+
+
+def _has_explicit_pg_tls_policy() -> bool:
+    """Validate PostgreSQL TLS policy and return True if an explicit CA file applies.
+
+    DormioStay's runtime verify-full path supports either:
+    - No explicit PostgreSQL TLS policy (uses system CA trust store via SSLContext), or
+    - Explicit CA trust via PGSSLROOTCERT or ~/.postgresql/root.crt (handled by asyncpg).
+
+    Empty TLS env vars, unsupported/orphan client-cert/key/CRL/protocol policies,
+    invalid HOME, non-directory/inaccessible ~/.postgresql, and dangling symlinks fail
+    closed with ValueError before transport.
+    """
+    has_explicit_ca = False
+    if "PGSSLROOTCERT" in os.environ:
+        if not os.environ["PGSSLROOTCERT"].strip():
+            raise ValueError("Invalid PostgreSQL TLS environment configuration: PGSSLROOTCERT")
+        has_explicit_ca = True
+
+    for env_name in _PG_UNSUPPORTED_TLS_ENV_VARS:
+        if env_name in os.environ:
+            raise ValueError(f"Unsupported PostgreSQL TLS environment configuration: {env_name}")
+
+    try:
+        home_dir = Path.home()
+        home_stat = os.lstat(home_dir)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Invalid HOME directory for PostgreSQL TLS policy") from exc
+    if not home_dir.is_dir() or (stat.S_ISLNK(home_stat.st_mode) and not home_dir.exists()):
+        raise ValueError("Invalid HOME directory for PostgreSQL TLS policy")
+
+    pg_dir = home_dir / ".postgresql"
+    try:
+        os.lstat(pg_dir)
+    except FileNotFoundError:
+        return has_explicit_ca
+    except OSError as exc:
+        raise ValueError("Invalid PostgreSQL TLS configuration directory") from exc
+
+    if not pg_dir.is_dir():
+        raise ValueError("Invalid PostgreSQL TLS configuration directory")
+    if not os.access(pg_dir, os.R_OK | os.X_OK):
+        raise ValueError("Inaccessible PostgreSQL TLS configuration directory")
+
+    for filename in _PG_UNSUPPORTED_DEFAULT_FILES:
+        candidate = pg_dir / filename
+        try:
+            if candidate.is_symlink() or candidate.exists():
+                raise ValueError(f"Unsupported PostgreSQL TLS policy file: {filename}")
+        except OSError as exc:
+            raise ValueError(f"Invalid PostgreSQL TLS policy path: {filename}") from exc
+
+    root_crt = pg_dir / "root.crt"
+    try:
+        if root_crt.is_symlink() and not root_crt.exists():
+            raise ValueError("Invalid PostgreSQL TLS policy path: root.crt")
+        if root_crt.exists():
+            has_explicit_ca = True
+    except OSError as exc:
+        raise ValueError("Invalid PostgreSQL TLS policy path: root.crt") from exc
+
+    return has_explicit_ca
+
+
+def _engine_url_and_connect_args(database_url: str) -> tuple[URL, dict[str, Any]]:
+    """Build SQLAlchemy URL and driver connect_args with verified TLS for verify-full.
+
+    Uses the OS default CA trust store (CERT_REQUIRED, check_hostname=True) only when
+    no explicit PostgreSQL TLS environment policy or ~/.postgresql/root.crt applies.
+    """
+    url = async_url(database_url)
+    connect_args: dict[str, Any] = {"server_settings": {"timezone": "UTC"}}
+    if url.query.get("ssl") == "verify-full" and not _has_explicit_pg_tls_policy():
+        tls_context = ssl.create_default_context()
+        tls_context.verify_mode = ssl.CERT_REQUIRED
+        tls_context.check_hostname = True
+        query = dict(url.query)
+        query.pop("ssl")
+        url = url.set(query=query)
+        connect_args["ssl"] = tls_context
+    return url, connect_args
+
+
 def create_engine(database_url: str) -> AsyncEngine:
+    url, connect_args = _engine_url_and_connect_args(database_url)
     return create_async_engine(
-        async_url(database_url),
+        url,
         pool_pre_ping=True,
         hide_parameters=True,
-        connect_args={"server_settings": {"timezone": "UTC"}},
+        connect_args=connect_args,
     )
 
 
