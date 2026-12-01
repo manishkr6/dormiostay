@@ -337,7 +337,7 @@ Gate 1 was formally approved by Codex Astra. Gate 2 (role provisioning) and Gate
 | Formatting and release hygiene                  | The repository's Prettier policy excludes `docs/`. The new closure section was separately formatted and checked with the project Markdown formatter. Final whitespace and four-file manifest checks cover the unstaged patch.                                                                    |
 | Historical Neon evidence                        | Section 7.5 records a read-only run at `0a576a3` on 2026-11-25 with 12 governed relations, foundation revision and zero sequences. It predates the OID overloads, MAINTAIN and controlled runner. The original live JSON and a new live observation were unavailable for this review.            |
 
-[Subprocess test](../apps/api/tests/unit/test_t12_release_contract.py) · [Retired staging migration CLI](../apps/api/scripts/gate3b.py)
+Historical T-12 development-branch paths (intentionally excluded from this T-05 release candidate, which contains only foundation migration `0001_foundation` and does not include T-12 incremental migration or Gate 3b entry points): `apps/api/tests/unit/test_t12_release_contract.py` (subprocess test, historical revision `4057118`) · `apps/api/scripts/gate3b.py` (retired staging migration CLI, historical revision `dc9312d`).
 
 #### PostgreSQL execution gap at initial review
 
@@ -357,7 +357,7 @@ Both Blueprint services select `main`. The locally recorded `origin/main` is `f0
 
 The API build installs dependencies and its start command launches Uvicorn. Neither runs Alembic. The remote foundation guard requires an empty database baseline, the incremental staging CLI exits disabled, and the active incremental runner is restricted to disposable targets. The historical Gate 4 Python mutation entries remain retired and the legacy SQL entry raises an exception. The documented Neon baseline remains `0001_foundation`. Source inspection found no automatic path to apply `0002_email_outbox` or `0003_row_level_security`; today's live revision was not observed.
 
-[Blueprint](../render.yaml) · [Foundation guard](../apps/api/app/db/migration_guard.py) · [Incremental runner](../apps/api/app/db/gate3b.py) · [Retired mutation CLI](../apps/api/scripts/execute_gate4_grants.py)
+[Blueprint](../render.yaml) · [Foundation guard](../apps/api/app/db/migration_guard.py) · [Retired mutation CLI](../apps/api/scripts/execute_gate4_grants.py) · Historical T-12 incremental runner (intentionally excluded from this T-05 release candidate, which contains only `0001_foundation` and no T-12 incremental migration or Gate 3b entry points): `apps/api/app/db/gate3b.py` (historical revision `4057118`).
 
 The pre-commit manifest comprises `apps/api/app/db/grant_guard.py`, `apps/api/tests/unit/test_gate4_grant_guard.py`, `apps/api/tests/unit/test_t12_release_contract.py` and this report. Proposed subject: `fix(security): harden Gate 4 privilege audit and verification`. Keep the candidate on the feature branch pending the missing evidence and explicit commit authorization. Gate 5 remains unstarted.
 
