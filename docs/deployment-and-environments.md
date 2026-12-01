@@ -97,7 +97,7 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
   - `PYTHON_VERSION`: `3.12.9`
   - `APP_ENV`: `staging`
   - `DATABASE_URL`: `sync: false` (pooled runtime connection configured via dashboard)
-  - `FRONTEND_ORIGIN`: `sync: false` (exact allowed CORS origin)
+  - `FRONTEND_ORIGIN`: `fromService` -> `dormiostay-web` `RENDER_EXTERNAL_URL` (exact assigned CORS origin)
   - `SENTRY_DSN`: `sync: false` (backend telemetry)
   - `REQUEST_ID_HEADER`: `X-Request-ID`
   - `DATABASE_CONNECT_TIMEOUT_SECONDS`: `5.0`
@@ -271,7 +271,7 @@ Switching environments automatically targets an independent SecureStore storage 
 | `APPROVED_STAGING_MIGRATION_ROLE` | Deferred (Future Staging) | Authoritative migration role (`neondb_owner`) |
 | `MIGRATION_ENVIRONMENT` | CI / Migration Terminal | Non-sensitive environment flag (`staging`) |
 | `MIGRATION_CONFIRMATION` | CI / Migration Terminal | Non-sensitive explicit confirmation flag |
-| `FRONTEND_ORIGIN` | Render Dashboard (`sync: false`) | **Server Secret** (Exact CORS origin) |
+| `FRONTEND_ORIGIN` | `render.yaml` (`fromService` -> `dormiostay-web` `RENDER_EXTERNAL_URL`) | Non-secret exact Render static-site CORS origin |
 | `SENTRY_DSN` | Render Dashboard (`sync: false`) | **Server Secret** (Backend Sentry DSN) |
 | `REQUEST_ID_HEADER` | `render.yaml` (`X-Request-ID`) | Non-sensitive server configuration |
 | `DATABASE_CONNECT_TIMEOUT_SECONDS` | `render.yaml` (`5.0`) | Non-sensitive server configuration |
