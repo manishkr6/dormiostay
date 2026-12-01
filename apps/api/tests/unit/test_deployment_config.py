@@ -100,9 +100,13 @@ def test_render_blueprint_specification() -> None:
     assert re.search(r"key:\s*DATABASE_URL\s+sync:\s*false", content), (
         "DATABASE_URL must be sync: false"
     )
-    assert re.search(r"key:\s*FRONTEND_ORIGIN\s+sync:\s*false", content), (
-        "FRONTEND_ORIGIN must be sync: false"
-    )
+    # FRONTEND_ORIGIN is resolved structurally by apps/web/config/render-routes.test.ts;
+    # keep only a lightweight check here that it is not sync: false and references dormiostay-web.
+    assert re.search(
+        r"key:\s*FRONTEND_ORIGIN\s+fromService:\s*\n\s+type:\s*web\s*\n\s+"
+        r"name:\s*dormiostay-web\s*\n\s+envVarKey:\s*RENDER_EXTERNAL_URL",
+        content,
+    ), "FRONTEND_ORIGIN must reference dormiostay-web RENDER_EXTERNAL_URL via fromService"
     assert re.search(r"key:\s*SENTRY_DSN\s+sync:\s*false", content), (
         "SENTRY_DSN must be sync: false"
     )

@@ -67,7 +67,10 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: FRONTEND_ORIGIN
-        sync: false
+        fromService:
+          type: web
+          name: dormiostay-web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: SENTRY_DSN
         sync: false
       - key: REQUEST_ID_HEADER
