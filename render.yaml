@@ -14,14 +14,9 @@ services:
     buildCommand: npm ci && npm run build
     staticPublishPath: ./apps/web/dist
     routes:
-      # API Reverse Proxy / Rewrite (T-05: PENDING VERIFIED DESTINATION)
-      # SECURITY NOTICE: Disabled until the staging API service is provisioned
-      # after user approval, its actual Render-assigned URL is obtained, and ownership
-      # is verified against the provisioned service. DO NOT activate with unverified placeholders.
-      # Once verified, uncomment and set destination to the verified API origin:
-      # - type: rewrite
-      #   source: /api/*
-      #   destination: https://<VERIFIED_STAGING_API_ORIGIN>/api/*
+      - type: rewrite
+        source: /api/*
+        destination: https://dormiostay-api.onrender.com/api/*
 
       # Single Page Application (SPA) Client-Side Routing Fallback (React Router)
       - type: rewrite
