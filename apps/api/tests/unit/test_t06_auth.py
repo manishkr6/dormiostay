@@ -2755,31 +2755,6 @@ def test_bounded_race_cancels_and_awaits_all_participants_on_failure() -> None:
             release_stuck.set()
             await asyncio.gather(t_stuck, t_boom, return_exceptions=True)
 
-        async def cancel_delayed_participant() -> None:
-            stuck_started.set()
-            try:
-                await never_released.wait()
-            except asyncio.CancelledError:
-                await release_stuck.wait()
-
-        async def trigger_failure() -> None:
-            await stuck_started.wait()
-            raise RuntimeError("primary_race_error")
-
-        t_stuck = asyncio.create_task(cancel_delayed_participant())
-        t_boom = asyncio.create_task(trigger_failure())
-        t0 = time.monotonic()
-        try:
-            with pytest.raises(TimeoutError, match="cleanup timed out") as exc_info:
-                await mod._run_bounded_race([t_boom, t_stuck], [], timeout=2.0, cleanup_timeout=0.05)
-            elapsed = time.monotonic() - t0
-            assert elapsed < 1.0
-            assert isinstance(exc_info.value.__cause__, RuntimeError)
-            assert "primary_race_error" in str(exc_info.value.__cause__)
-        finally:
-            release_stuck.set()
-            await asyncio.gather(t_stuck, t_boom, return_exceptions=True)
-
     asyncio.run(_run())
 
 
