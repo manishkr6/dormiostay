@@ -1,5 +1,6 @@
-"""Enforce mandatory T-06 PostgreSQL integration test identities and zero skips in CI."""
+"""Enforce mandatory T-06 and T-07 PostgreSQL integration test identities and zero skips in CI."""
 
+import argparse
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -16,18 +17,19 @@ EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_17_pooled_connection_identity_no_leak_before_reinit[asyncio]",
 )
 
+EXPECTED_T07_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_pg_t07_rejected_csrf_preserves_activity_and_expired_revokes[asyncio]",
+)
 
-def validate_t06_pg_junit(
+
+def _validate_pg_junit(
     xml_path: Path,
     *,
+    expected_tests: tuple[str, ...],
+    suite_label: str,
     env: Mapping[str, str] | None = None,
 ) -> tuple[int, list[str]]:
-    """Validate T-06 PostgreSQL JUnit XML and environment opt-in.
-
-    Raises ValueError if opt-in is missing/incorrect, XML is missing/malformed,
-    any expected test identity is absent, unexpected variants appear, or any test
-    skipped/failed/errored.
-    """
+    """Validate PostgreSQL JUnit XML and environment opt-in for a mandatory suite."""
     active_env = os.environ if env is None else env
     if active_env.get("T06_POSTGRES_TEST") != "1":
         raise ValueError("T06_POSTGRES_TEST must be set to '1'.")
@@ -47,7 +49,7 @@ def validate_t06_pg_junit(
     if not suites or any(s.tag != "testsuite" for s in suites):
         raise ValueError("No valid testsuite found in JUnit XML.")
 
-    expected_set = set(EXPECTED_T06_POSTGRES_TESTS)
+    expected_set = set(expected_tests)
     passed_names: set[str] = set()
     total_tests = 0
     for suite in suites:
@@ -61,27 +63,70 @@ def validate_t06_pg_junit(
             if case.find("error") is not None:
                 raise ValueError(f"Mandatory test errored: {name}")
             if name not in expected_set:
-                raise ValueError(f"Unexpected test case in T-06 PostgreSQL JUnit: {name}")
+                raise ValueError(f"Unexpected test case in {suite_label} PostgreSQL JUnit: {name}")
+            if name in passed_names:
+                raise ValueError(f"Duplicate test case in {suite_label} PostgreSQL JUnit: {name}")
             passed_names.add(name)
 
-    missing = [req for req in EXPECTED_T06_POSTGRES_TESTS if req not in passed_names]
+    missing = [req for req in expected_tests if req not in passed_names]
     if missing:
-        raise ValueError(f"Missing mandatory T-06 PostgreSQL test identities: {', '.join(missing)}")
+        raise ValueError(
+            f"Missing mandatory {suite_label} PostgreSQL test identities: {', '.join(missing)}"
+        )
 
-    return total_tests, list(EXPECTED_T06_POSTGRES_TESTS)
+    return total_tests, list(expected_tests)
+
+
+def validate_t06_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-06 PostgreSQL JUnit XML and environment opt-in."""
+    return _validate_pg_junit(
+        xml_path,
+        expected_tests=EXPECTED_T06_POSTGRES_TESTS,
+        suite_label="T-06",
+        env=env,
+    )
+
+
+def validate_t07_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-07 PostgreSQL JUnit XML and environment opt-in."""
+    return _validate_pg_junit(
+        xml_path,
+        expected_tests=EXPECTED_T07_POSTGRES_TESTS,
+        suite_label="T-07",
+        env=env,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("Usage: check_t06_pg_junit.py <junit-xml-path>", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
+    parser.add_argument(
+        "--suite",
+        choices=("t06", "t07"),
+        default="t06",
+        help="Suite to validate (default: t06)",
+    )
+    parser.add_argument("xml_path", help="Path to pytest JUnit XML file")
     try:
-        total, verified = validate_t06_pg_junit(Path(args[0]))
+        parsed = parser.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 2
+
+    validator = validate_t06_pg_junit if parsed.suite == "t06" else validate_t07_pg_junit
+    prefix = "T06" if parsed.suite == "t06" else "T07"
+    try:
+        total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:
-        print(f"T06_PG_CI_ENFORCEMENT_FAILED: {exc}", file=sys.stderr)
+        print(f"{prefix}_PG_CI_ENFORCEMENT_FAILED: {exc}", file=sys.stderr)
         return 1
-    print(f"T06_PG_CI_ENFORCEMENT_PASSED: total={total}, mandatory={len(verified)}")
+    print(f"{prefix}_PG_CI_ENFORCEMENT_PASSED: total={total}, mandatory={len(verified)}")
     return 0
 
 

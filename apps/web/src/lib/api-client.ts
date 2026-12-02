@@ -83,12 +83,24 @@ async function request<T>(path: string, options: ApiOptions = {}, csrf = true): 
     const headers = new Headers(init.headers);
     headers.set('Accept', 'application/json');
     if (body !== undefined) headers.set('Content-Type', 'application/json');
+    let requestCsrfGeneration = csrfGeneration;
     if (csrf && method !== 'GET') {
-      // T-07 supplies this endpoint. Do not cache across session rotation, or retry writes.
-      const token = await request<unknown>('/auth/csrf', { signal: controller.signal }, false);
-      if (!isRecord(token) || typeof token.token !== 'string' || !token.token)
-        throw new ApiError(0, 'CSRF_UNAVAILABLE', 'Please refresh the page and try again.');
-      headers.set('X-CSRF-Token', token.token);
+      const acquired =
+        storedCsrfToken !== null
+          ? { token: storedCsrfToken, generation: csrfGeneration }
+          : await bootstrapCsrfWithGeneration(controller.signal);
+      if (controller.signal.aborted) {
+        throw controller.signal.reason ?? new DOMException('Aborted', 'AbortError');
+      }
+      if (acquired.generation !== csrfGeneration) {
+        throw new ApiError(
+          0,
+          'CSRF_STALE',
+          'Authentication context changed before sending the request. Please try again.',
+        );
+      }
+      requestCsrfGeneration = acquired.generation;
+      headers.set('X-CSRF-Token', acquired.token);
     }
     const response = await fetch(url, {
       ...init,
@@ -99,6 +111,12 @@ async function request<T>(path: string, options: ApiOptions = {}, csrf = true): 
       signal: controller.signal,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
+    const parsedUrl = new URL(url, 'https://same-origin.invalid');
+    const isAuthTransition =
+      parsedUrl.pathname === '/api/v1/auth/login' || parsedUrl.pathname === '/api/v1/auth/logout';
+    if (response.ok && isAuthTransition) {
+      clearCsrfToken();
+    }
     if (response.status === 204) return undefined as T;
     let data: unknown;
     try {
@@ -116,6 +134,13 @@ async function request<T>(path: string, options: ApiOptions = {}, csrf = true): 
     if (!response.ok) {
       const error = isRecord(data) && isRecord(data.error) ? data.error : undefined;
       if (error && typeof error.code === 'string' && typeof error.message === 'string') {
+        if (
+          response.status === 403 &&
+          error.code.startsWith('CSRF_TOKEN_') &&
+          requestCsrfGeneration === csrfGeneration
+        ) {
+          clearCsrfToken();
+        }
         const fields = isRecord(error.fields)
           ? Object.fromEntries(
               Object.entries(error.fields).filter(
@@ -160,4 +185,145 @@ async function request<T>(path: string, options: ApiOptions = {}, csrf = true): 
     if (slow) notifySlow(-1);
   }
 }
+interface BootstrapResult {
+  token: string;
+  generation: number;
+}
+
+interface InflightBootstrap {
+  generation: number;
+  controller: AbortController;
+  waiters: number;
+  detached: boolean;
+  promise: Promise<BootstrapResult>;
+}
+
+let storedCsrfToken: string | null = null;
+let csrfGeneration = 0;
+let inflightBootstrap: InflightBootstrap | null = null;
+
+export function getStoredCsrfToken(): string | null {
+  return storedCsrfToken;
+}
+
+export function setStoredCsrfToken(token: string | null): void {
+  storedCsrfToken = token;
+  csrfGeneration += 1;
+  if (inflightBootstrap) {
+    inflightBootstrap.detached = true;
+    inflightBootstrap.controller.abort();
+    inflightBootstrap = null;
+  }
+}
+
+export function clearCsrfToken(): void {
+  storedCsrfToken = null;
+  csrfGeneration += 1;
+  if (inflightBootstrap) {
+    inflightBootstrap.detached = true;
+    inflightBootstrap.controller.abort();
+    inflightBootstrap = null;
+  }
+}
+
+function awaitWithSignal(entry: InflightBootstrap, signal?: AbortSignal): Promise<BootstrapResult> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  entry.waiters += 1;
+  return new Promise<BootstrapResult>((resolve, reject) => {
+    let settled = false;
+    const releaseWaiter = () => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      entry.waiters = Math.max(0, entry.waiters - 1);
+      if (entry.waiters === 0) {
+        entry.detached = true;
+        entry.controller.abort();
+        if (inflightBootstrap === entry) {
+          inflightBootstrap = null;
+        }
+      }
+    };
+    const onAbort = () => {
+      releaseWaiter();
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    entry.promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        entry.waiters = Math.max(0, entry.waiters - 1);
+        resolve(value);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        entry.waiters = Math.max(0, entry.waiters - 1);
+        reject(error);
+      },
+    );
+  });
+}
+
+function isBootstrapEntryActive(entry: InflightBootstrap, generation: number): boolean {
+  return (
+    inflightBootstrap === entry &&
+    csrfGeneration === generation &&
+    !entry.detached &&
+    !entry.controller.signal.aborted
+  );
+}
+
+async function bootstrapCsrfWithGeneration(signal?: AbortSignal): Promise<BootstrapResult> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  if (!inflightBootstrap) {
+    const myGeneration = csrfGeneration;
+    const bootstrapController = new AbortController();
+    const entry: InflightBootstrap = {
+      generation: myGeneration,
+      controller: bootstrapController,
+      waiters: 0,
+      detached: false,
+      promise: Promise.resolve({ token: '', generation: myGeneration }),
+    };
+    entry.promise = (async () => {
+      const token = await request<unknown>(
+        '/auth/csrf',
+        { timeoutMs: 65_000, signal: bootstrapController.signal },
+        false,
+      );
+      if (!isRecord(token) || typeof token.token !== 'string' || !token.token) {
+        throw new ApiError(0, 'CSRF_UNAVAILABLE', 'Please refresh the page and try again.');
+      }
+      if (!isBootstrapEntryActive(entry, myGeneration)) {
+        throw new ApiError(
+          0,
+          'CSRF_STALE',
+          'Authentication context changed during CSRF bootstrap.',
+        );
+      }
+      storedCsrfToken = token.token;
+      return { token: token.token, generation: myGeneration };
+    })().finally(() => {
+      if (inflightBootstrap === entry) {
+        inflightBootstrap = null;
+      }
+    });
+    inflightBootstrap = entry;
+  }
+  return awaitWithSignal(inflightBootstrap, signal);
+}
+
+export async function bootstrapCsrf(signal?: AbortSignal): Promise<string> {
+  const result = await bootstrapCsrfWithGeneration(signal);
+  return result.token;
+}
+
 export const apiClient = request;

@@ -1,5 +1,6 @@
 """Authentication API endpoints (T-06)."""
 
+import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -11,12 +12,21 @@ from app.api.deps import (
     reject_ambiguous_credentials,
 )
 from app.core.config import Settings, get_settings
+from app.core.csrf import (
+    STALE_SESSION_ERROR_CODES,
+    generate_anonymous_csrf_token,
+    generate_session_csrf_token,
+    get_csrf_signing_key,
+    is_valid_anon_context,
+    verify_csrf,
+)
 from app.core.errors import AppError
 from app.db.models import User, UserSession
 from app.db.session import get_session_factory, verified_transaction
 from app.schemas.auth import (
     AuthResponseNative,
     AuthResponseWeb,
+    CsrfResponse,
     LoginRequest,
     MeResponse,
     ProfileResponse,
@@ -26,7 +36,68 @@ from app.schemas.auth import (
 )
 from app.services import auth_service
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(verify_csrf)])
+
+
+@router.get(
+    "/csrf",
+    response_model=CsrfResponse,
+    summary="Obtain a CSRF token for Web state-changing requests",
+)
+async def get_csrf(
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> CsrfResponse:
+    """Issue a non-cacheable session-bound or anonymous-context-bound CSRF token."""
+    reject_ambiguous_credentials(request, settings)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+
+    signing_key = get_csrf_signing_key(settings)
+    cookie_token = request.cookies.get(settings.session_cookie_name)
+
+    if cookie_token and cookie_token.strip():
+        try:
+            async with verified_transaction(session_factory) as db_session:
+                user_session, _ = await auth_service.validate_session(
+                    session=db_session,
+                    raw_token=cookie_token.strip(),
+                    settings=settings,
+                    session_factory=session_factory,
+                    transport="web",
+                )
+            token = generate_session_csrf_token(
+                session_token_hash=user_session.token_hash,
+                secret_key=signing_key,
+                expire_seconds=settings.csrf_token_expire_seconds,
+            )
+            return CsrfResponse(token=token)
+        except AppError as exc:
+            if exc.code not in STALE_SESSION_ERROR_CODES:
+                raise
+
+    anon_ctx = request.cookies.get(settings.csrf_anon_cookie_name)
+    if not is_valid_anon_context(anon_ctx):
+        anon_ctx = secrets.token_hex(16)
+        response.set_cookie(
+            key=settings.csrf_anon_cookie_name,
+            value=anon_ctx,
+            httponly=True,
+            secure=settings.is_production or (settings.app_env != "development"),
+            samesite="lax",
+            path="/",
+            max_age=settings.csrf_token_expire_seconds,
+        )
+    assert anon_ctx is not None
+
+    token = generate_anonymous_csrf_token(
+        secret_key=signing_key,
+        anon_context=anon_ctx,
+        expire_seconds=settings.csrf_token_expire_seconds,
+    )
+    return CsrfResponse(token=token)
 
 
 @router.post(
@@ -38,9 +109,17 @@ router = APIRouter()
 )
 async def signup(
     payload: SignupRequest,
+    request: Request,
     session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> UserResponse:
     """Create a new account and commit before returning 201."""
+    if request.headers.get("Authorization") is not None:
+        raise AppError(
+            code="AMBIGUOUS_CREDENTIALS",
+            message="Signup must not include an Authorization header.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
     async with verified_transaction(session_factory) as db_session:
         user = await auth_service.signup(session=db_session, payload=payload)
         result = UserResponse(
@@ -88,6 +167,12 @@ async def login(
                 message="Conflicting client_type in request body and X-Client-Type header.",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+    elif client_type == "native":
+        raise AppError(
+            code="AMBIGUOUS_TRANSPORT",
+            message="Native login requires the X-Client-Type: native header.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
 
     existing_cookie = request.cookies.get(settings.session_cookie_name)
     auth_header = request.headers.get("Authorization")

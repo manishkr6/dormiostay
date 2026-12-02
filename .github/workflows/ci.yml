@@ -86,6 +86,8 @@ jobs:
           "
           uv run --no-sync pytest tests/integration/test_t06_auth_postgres.py -v --junitxml=/tmp/t06-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py /tmp/t06-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t07_csrf_postgres.py -v --junitxml=/tmp/t07-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t07 /tmp/t07-pg-junit.xml
 
   web:
     runs-on: ubuntu-latest
