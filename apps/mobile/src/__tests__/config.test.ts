@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { validateApiBase, configuredApiBase, isDevelopment } from '../lib/config';
 import { createSessionStore } from '../lib/session-store';
 
@@ -85,8 +87,16 @@ describe('Mobile Development Runtime Detection', () => {
 });
 
 describe('Mobile Environment Isolation & Profile Handoff', () => {
+  it('points EAS preview profile at the verified Render staging API', () => {
+    const easPath = path.resolve(__dirname, '../../eas.json');
+    const easConfig = JSON.parse(fs.readFileSync(easPath, 'utf-8'));
+    const previewApi = easConfig?.build?.preview?.env?.EXPO_PUBLIC_API_BASE_URL;
+    expect(previewApi).toBe('https://dormiostay-api.onrender.com/api/v1');
+    expect(validateApiBase(previewApi)).toBe(previewApi);
+  });
+
   it('enforces staging and production API bases to be HTTPS and end in /api/v1', () => {
-    const stagingApi = 'https://staging-api.dormiostay.com/api/v1';
+    const stagingApi = 'https://dormiostay-api.onrender.com/api/v1';
     const prodApi = 'https://api.dormiostay.com/api/v1';
 
     expect(validateApiBase(stagingApi)).toBe(stagingApi);
@@ -95,7 +105,7 @@ describe('Mobile Environment Isolation & Profile Handoff', () => {
   });
 
   it('generates distinct SecureStore session stores for staging and production API bases', () => {
-    const stagingStore = createSessionStore('https://staging-api.dormiostay.com/api/v1');
+    const stagingStore = createSessionStore('https://dormiostay-api.onrender.com/api/v1');
     const prodStore = createSessionStore('https://api.dormiostay.com/api/v1');
 
     // Both stores instantiate and target isolated environments

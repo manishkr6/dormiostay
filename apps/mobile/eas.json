@@ -14,7 +14,7 @@
       "env": {
         "APP_VARIANT": "preview",
         "EXPO_PUBLIC_APP_VARIANT": "preview",
-        "EXPO_PUBLIC_API_BASE_URL": "https://staging-api.dormiostay.com/api/v1"
+        "EXPO_PUBLIC_API_BASE_URL": "https://dormiostay-api.onrender.com/api/v1"
       }
     },
     "production": {
