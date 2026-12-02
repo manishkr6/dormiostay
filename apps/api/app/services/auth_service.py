@@ -1,5 +1,6 @@
 """Authentication business logic service."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -281,6 +282,7 @@ async def validate_session(
     settings: Settings,
     session_factory: async_sessionmaker[AsyncSession],
     transport: str = "web",
+    pre_activity_check: Callable[[UserSession, User], None] | None = None,
 ) -> tuple[UserSession, User]:
     """Validate server-side session by token hash, enforcing transport, expiry, and status.
 
@@ -374,6 +376,9 @@ async def validate_session(
             message="Admin sessions cannot be used with native Bearer authentication.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
+
+    if pre_activity_check is not None:
+        pre_activity_check(user_session, user)
 
     # 5. Slide idle expiry window
     if user.role == "admin":

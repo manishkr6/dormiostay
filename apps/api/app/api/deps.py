@@ -65,6 +65,12 @@ def extract_session_credential(
     auth_header: str | None = request.headers.get("Authorization")
 
     if auth_header is not None:
+        if request.url.scheme != "https":
+            raise AppError(
+                code="INSECURE_TRANSPORT",
+                message="HTTPS is required for native authentication.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
         return parse_bearer_token(auth_header), "native"
 
     if cookie_token is not None:
@@ -103,14 +109,21 @@ async def get_current_session_and_user(
 ) -> tuple[UserSession, User]:
     """Validate server-side session inside a committed transaction and establish identity."""
     raw_token, transport = credential
-    async with verified_transaction(session_factory) as db_session:
-        user_session, user = await auth_service.validate_session(
-            session=db_session,
-            raw_token=raw_token,
-            settings=settings,
-            session_factory=session_factory,
-            transport=transport,
-        )
+    cached_session: UserSession | None = getattr(request.state, "user_session", None)
+    cached_user: User | None = getattr(request.state, "user", None)
+    cached_transport: str | None = getattr(request.state, "auth_transport", None)
+
+    if cached_session is not None and cached_user is not None and cached_transport == transport:
+        user_session, user = cached_session, cached_user
+    else:
+        async with verified_transaction(session_factory) as db_session:
+            user_session, user = await auth_service.validate_session(
+                session=db_session,
+                raw_token=raw_token,
+                settings=settings,
+                session_factory=session_factory,
+                transport=transport,
+            )
 
     request.state.user_id = user.id
     request.state.role = user.role

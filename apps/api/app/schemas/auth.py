@@ -129,3 +129,9 @@ class StatusResponse(BaseModel):
     """Generic status response."""
 
     status: str = "ok"
+
+
+class CsrfResponse(BaseModel):
+    """CSRF token bootstrap response (T-07)."""
+
+    token: str

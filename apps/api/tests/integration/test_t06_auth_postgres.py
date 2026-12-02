@@ -69,6 +69,7 @@ def _test_settings(db_url: str) -> Settings:
         database_url=db_url,
         frontend_origin="http://localhost:5173",  # type: ignore[arg-type]
         auth_endpoints_enabled=True,
+        csrf_secret_key="test-csrf-secret-key-for-pg-tests-only-32chars",
         session_cookie_name="dormiostay_session",
         session_idle_timeout_minutes=30,
         session_absolute_timeout_days=14,
@@ -466,13 +467,20 @@ async def test_pg_11_real_commit_failure_at_http_boundary() -> None:
                 transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
                 base_url="https://testserver",
             ) as client:
-                # 1. Web login commit failure -> 500, no Set-Cookie, sanitized error envelope
+                # 1. Web login commit failure (with real CSRF bootstrap + Origin) -> 500
+                r_csrf = await client.get("/api/v1/auth/csrf")
+                assert r_csrf.status_code == 200
+                anon_csrf = r_csrf.json()["token"]
                 r_web = await client.post(
                     "/api/v1/auth/login",
                     json={
                         "email": email,
                         "password": "StrongPassword123!",
                         "client_type": "web",
+                    },
+                    headers={
+                        "Origin": str(settings.frontend_origin).rstrip("/"),
+                        "X-CSRF-Token": anon_csrf,
                     },
                 )
                 assert r_web.status_code == 500
@@ -482,7 +490,7 @@ async def test_pg_11_real_commit_failure_at_http_boundary() -> None:
                 assert "23514" not in r_web.text
                 assert "StrongPassword123!" not in r_web.text
 
-                # 2. Native login commit failure -> 500, no token, sanitized error envelope
+                # 2. Native login commit failure (with X-Client-Type: native) -> 500
                 r_native = await client.post(
                     "/api/v1/auth/login",
                     json={
@@ -490,6 +498,7 @@ async def test_pg_11_real_commit_failure_at_http_boundary() -> None:
                         "password": "StrongPassword123!",
                         "client_type": "native",
                     },
+                    headers={"X-Client-Type": "native"},
                 )
                 assert r_native.status_code == 500
                 assert r_native.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"

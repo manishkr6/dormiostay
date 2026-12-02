@@ -85,6 +85,7 @@ def create_test_settings(auth_enabled: bool = True) -> Settings:
         database_url="postgresql+asyncpg://test:test@localhost:5432/neondb",
         frontend_origin=AnyHttpUrl("http://localhost:5173"),
         auth_endpoints_enabled=auth_enabled,
+        csrf_secret_key="test-csrf-secret-key-for-unit-tests-only-32chars" if auth_enabled else "",
         session_cookie_name="dormiostay_session",
         session_idle_timeout_minutes=30,
         session_absolute_timeout_days=14,
@@ -175,10 +176,45 @@ class InMemoryAuthDb:
         return user_session, raw_token
 
 
+class _CsrfAwareTestClient(TestClient):
+    """TestClient that automatically attaches legitimate T-07 CSRF/native headers."""
+
+    def post(self, url: Any, **kwargs: Any) -> Any:
+        headers = dict(kwargs.pop("headers", None) or {})
+        json_body = kwargs.get("json")
+        is_native_body = isinstance(json_body, dict) and json_body.get("client_type") == "native"
+        has_auth = any(k.lower() == "authorization" for k in headers)
+        has_client_type = any(k.lower() == "x-client-type" for k in headers)
+
+        is_pre_auth = str(url) in {"/api/v1/auth/login", "/api/v1/auth/signup"}
+        if is_native_body and not has_client_type:
+            headers["X-Client-Type"] = "native"
+        elif (
+            (not has_auth or is_pre_auth)
+            and not has_client_type
+            and str(url).startswith("/api/v1/auth/")
+            and isinstance(self.app, FastAPI)
+            and self.app.state.settings.auth_endpoints_enabled
+        ):
+            if not any(k.lower() == "origin" for k in headers):
+                headers["Origin"] = str(self.app.state.settings.frontend_origin).rstrip("/")
+            if not any(k.lower() == "x-csrf-token" for k in headers):
+                # Preserve per-request cookies when bootstrapping CSRF token
+                csrf_kwargs: dict[str, Any] = {}
+                if "cookies" in kwargs:
+                    csrf_kwargs["cookies"] = kwargs["cookies"]
+                r_csrf = super().get("/api/v1/auth/csrf", **csrf_kwargs)
+                if r_csrf.status_code == 200:
+                    headers["X-CSRF-Token"] = r_csrf.json()["token"]
+        kwargs["headers"] = headers
+        return super().post(url, **kwargs)
+
+
 def setup_auth_test_app(
     db: InMemoryAuthDb,
     settings: Settings | None = None,
     base_url: str = "http://testserver",
+    csrf_aware: bool = True,
 ) -> tuple[TestClient, Settings]:
     """Build FastAPI test app with mocked database and settings overrides."""
     resolved_settings = settings or create_test_settings(auth_enabled=True)
@@ -483,7 +519,8 @@ def setup_auth_test_app(
         p.start()
         _ACTIVE_PATCHERS.append(p)
 
-    return TestClient(app, base_url=base_url), resolved_settings
+    client_cls = _CsrfAwareTestClient if csrf_aware else TestClient
+    return client_cls(app, base_url=base_url), resolved_settings
 
 
 # ---------------------------------------------------------------------------
@@ -858,7 +895,7 @@ def test_12_native_admin_login_rejection() -> None:
     """Admin login is forbidden on native mobile (HTTP 403)."""
     db = InMemoryAuthDb()
     db.add_user(email="admin@dormiostay.com", password="AdminPassword123!", role="admin")
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     resp = client.post(
         "/api/v1/auth/login",
@@ -905,7 +942,7 @@ def test_14_invalid_bearer_rejection_without_cookie_fallback() -> None:
     db = InMemoryAuthDb()
     user = db.add_user(email="alice@example.com", password="Password123!", role="tenant")
     _, valid_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, settings = setup_auth_test_app(db)
+    client, settings = setup_auth_test_app(db, base_url="https://testserver")
 
     # 1. Non-bearer authorization header
     resp1 = client.get("/api/v1/auth/me", headers={"Authorization": "Basic dXNlcjpwYXNz"})
@@ -941,7 +978,7 @@ def test_15_idle_session_expiry_enforcement() -> None:
         idle_minutes_remaining=-5,
         absolute_days_remaining=10,
     )
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     resp = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
 
@@ -963,7 +1000,7 @@ def test_16_absolute_session_expiry_enforcement() -> None:
         idle_minutes_remaining=25,
         absolute_days_remaining=-1,
     )
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     resp = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
 
@@ -983,7 +1020,7 @@ def test_17_immediate_logout_revocation() -> None:
     db = InMemoryAuthDb()
     user = db.add_user(email="alice@example.com", password="Password123!", role="tenant")
     session_obj, raw_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, settings = setup_auth_test_app(db)
+    client, settings = setup_auth_test_app(db, base_url="https://testserver")
 
     # Perform logout via Web cookie
     client.cookies.set(settings.session_cookie_name, raw_token)
@@ -1016,7 +1053,7 @@ def test_18_all_session_revocation_service() -> None:
     s2, t2 = db.add_session(user=user, raw_token=generate_session_token())
     s3, t3 = db.add_session(user=user, raw_token=generate_session_token())
 
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     # Run revocation service
     import asyncio
@@ -1085,7 +1122,7 @@ def test_20_safe_current_user_me_response() -> None:
         full_name="Jane Tenant",
     )
     _, raw_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     resp = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
 
@@ -1119,7 +1156,7 @@ def test_20_safe_current_user_me_response() -> None:
 def test_21_transaction_rollback_and_failure_handling() -> None:
     """Database failures during write operations raise safe 500 error without leaking details."""
     db = InMemoryAuthDb()
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     # Simulate database error during profile creation
     async def mock_failing_create_profile(*args: Any, **kwargs: Any) -> None:
@@ -1130,7 +1167,9 @@ def test_21_transaction_rollback_and_failure_handling() -> None:
             "app.services.auth_service.user_repo.create_user_profile",
             mock_failing_create_profile,
         ),
-        TestClient(client.app, raise_server_exceptions=False) as safe_client,
+        _CsrfAwareTestClient(
+            client.app, raise_server_exceptions=False, base_url="https://testserver"
+        ) as safe_client,
     ):
         resp = safe_client.post(
             "/api/v1/auth/signup",
@@ -1165,7 +1204,7 @@ def test_sliding_idle_window_updates() -> None:
         absolute_days_remaining=14,
     )
     initial_expires_at = session_obj.expires_at
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     resp = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
     assert resp.status_code == 200
@@ -1218,7 +1257,7 @@ def test_blocker1_expired_session_commits_revocation_and_returns_401() -> None:
         raw_token=generate_session_token(),
         idle_minutes_remaining=-10,  # expired
     )
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
     assert isinstance(client.app, FastAPI)
     mock_db_session = client.app.state.mock_db_session
     mock_session_factory = client.app.state.mock_session_factory
@@ -1288,7 +1327,7 @@ def test_blocker2_rls_gucs_executed_on_db_session_in_me() -> None:
     db = InMemoryAuthDb()
     user = db.add_user(email="alice@example.com", password="Password123!", role="tenant")
     _, raw_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
     assert isinstance(client.app, FastAPI)
     mock_sec_session = client.app.state.mock_sec_session
 
@@ -1322,7 +1361,7 @@ def test_blocker3_conflicting_client_type_header_and_body_returns_400() -> None:
     """Conflicting client_type between body and X-Client-Type header is rejected with 400."""
     db = InMemoryAuthDb()
     db.add_user(email="alice@example.com", password="Password123!")
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     resp = client.post(
         "/api/v1/auth/login",
@@ -1659,7 +1698,7 @@ def test_blocker5_web_relogin_revokes_old_ambient_session_cookie() -> None:
     db = InMemoryAuthDb()
     user = db.add_user(email="alice@example.com", password="Password123!", role="tenant")
     old_session, old_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, settings = setup_auth_test_app(db)
+    client, settings = setup_auth_test_app(db, base_url="https://testserver")
 
     # Attach old cookie to login request
     client.cookies.set(settings.session_cookie_name, old_token)
@@ -1700,7 +1739,7 @@ def test_blocker5_concurrent_logout_vs_activity_update_race() -> None:
     db = InMemoryAuthDb()
     user = db.add_user(email="alice@example.com", password="Password123!", role="tenant")
     session_obj, raw_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     # Simulate concurrent logout marking session revoked right before update_session_activity
     async def mock_race_update_activity(*args: Any, **kwargs: Any) -> bool:
@@ -1730,7 +1769,7 @@ def test_suspended_user_with_active_session_rejected_403() -> None:
         email="user@example.com", password="Password123!", role="tenant", status="active"
     )
     _, raw_token = db.add_session(user=user, raw_token=generate_session_token())
-    client, _ = setup_auth_test_app(db)
+    client, _ = setup_auth_test_app(db, base_url="https://testserver")
 
     # User is suspended by admin
     user.status = "suspended"
@@ -2861,21 +2900,43 @@ def test_commit_failure_prevents_credential_and_acknowledgement_transmission(
     )
     assert r_signup.status_code == 500
 
-    # 4. Logout commit failure -> 500, no 200
-    # Restore commit for get_current_session_and_user, fail only on logout's second transaction
+    # 4. Logout commit failure -> 500, no 200 acknowledgement, no cookie clearing
+    # Bootstrap CSRF BEFORE arming commit failure so the failure targets logout's own commit.
+    client.app.state.mock_sec_begin_cm.__aexit__ = AsyncMock(return_value=None)
+    r_csrf = client.get(
+        "/api/v1/auth/csrf",
+        cookies={settings.session_cookie_name: existing_tok},
+    )
+    assert r_csrf.status_code == 200
+    csrf_tok = r_csrf.json()["token"]
+
     call_idx = {"n": 0}
+    logout_attempted = {"called": False}
+    app_inst = client.app
+    orig_revoke = app_inst.state.session_calls["revoke_session"]
+    before_revoke_len = len(orig_revoke)
 
     async def fail_second_commit(*args: Any) -> None:
         call_idx["n"] += 1
+        # 1st tx: verify_csrf validates session + CSRF; 2nd tx: logout revokes session
         if call_idx["n"] >= 2:
+            if len(app_inst.state.session_calls["revoke_session"]) > before_revoke_len:
+                logout_attempted["called"] = True
             raise RuntimeError("LOGOUT_COMMIT_FAILED")
 
     client.app.state.mock_sec_begin_cm.__aexit__ = AsyncMock(side_effect=fail_second_commit)
     r_logout = client.post(
         "/api/v1/auth/logout",
         cookies={settings.session_cookie_name: existing_tok},
+        headers={
+            "Origin": str(settings.frontend_origin).rstrip("/"),
+            "X-CSRF-Token": csrf_tok,
+        },
     )
+    assert logout_attempted["called"] is True
     assert r_logout.status_code == 500
+    assert r_logout.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"
+    assert '"status"' not in r_logout.text
     assert "set-cookie" not in r_logout.headers
 
     # 5. Sensitive values must never appear in logs/stdout

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AliasChoices, AnyHttpUrl, Field
+from pydantic import AliasChoices, AnyHttpUrl, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnvironment = Literal["development", "staging", "production"]
@@ -68,9 +68,49 @@ class Settings(BaseSettings):
         description="Absolute session timeout in hours (Admin)",
     )
 
+    # T-07 CSRF & Origin Protection Configuration
+    csrf_protection_enabled: bool = Field(
+        default=True,
+        description="Enable CSRF and Origin protection on state-changing requests",
+    )
+    csrf_secret_key: str = Field(
+        default="",
+        repr=False,
+        validation_alias=AliasChoices("csrf_secret_key", "CSRF_SECRET", "CSRF_SECRET_KEY"),
+        description="Explicit random secret (>= 32 chars) required when auth endpoints are enabled",
+    )
+    csrf_token_expire_seconds: int = Field(
+        default=3600,
+        gt=0,
+        description="Expiration time in seconds for CSRF tokens",
+    )
+    csrf_anon_cookie_name: str = Field(
+        default="dormiostay_csrf_anon",
+        min_length=1,
+        description="HttpOnly cookie name binding anonymous CSRF tokens to browser context",
+    )
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @model_validator(mode="after")
+    def validate_csrf_configuration(self) -> "Settings":
+        if self.csrf_anon_cookie_name.strip() == self.session_cookie_name.strip():
+            raise ValueError("csrf_anon_cookie_name must be distinct from session_cookie_name.")
+
+        if self.auth_endpoints_enabled:
+            if not self.csrf_protection_enabled:
+                raise ValueError(
+                    "csrf_protection_enabled cannot be False when auth_endpoints_enabled is True."
+                )
+            secret = self.csrf_secret_key.strip() if self.csrf_secret_key else ""
+            if len(secret) < 32 or len(set(secret)) < 8:
+                raise ValueError(
+                    "CSRF_SECRET (csrf_secret_key) must be explicitly configured with at least "
+                    "32 non-trivial characters when authentication endpoints are enabled."
+                )
+        return self
 
 
 @lru_cache(maxsize=1)
