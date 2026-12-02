@@ -165,12 +165,11 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
 4. **Current Infrastructure & Review Status:**
    - Local disposable test database migrations: **PERMITTED** under existing safeguards.
    - All remote Alembic migrations: **DISABLED**.
-   - Neon staging database provisioning: **PENDING**.
-   - Independent Neon identity verification: **PENDING**.
+   - Neon staging database provisioning: **VERIFIED** (`br-weathered-dust-bim5fibs` / `ep-cold-smoke-bir1s74t`, `0001_foundation` baseline).
+   - Independent Neon identity verification: **VERIFIED** (Gate 4 read-only audit passed; production `br-holy-lake-bi0hc1lu` untouched).
    - Future staging migration activation: **REQUIRES a separately reviewed, controlled mechanism**.
-   - Render API destination verified. Proxy deployment verification pending.
-   - Both staging services deployed from main.
-   - Final Astra approval: **PENDING**.
+   - Render API destination and live `/api/v1/*` proxy routing: **VERIFIED** (direct & proxied `/healthz`, `/readyz`, 404 JSON, CORS, security headers, and live cold-start `WakingBanner` flow verified).
+   - Both staging services deployed from `main` (`dormiostay-web` at `17594a74495a979a34ac973b13dd7f16fa11729f` / auto-deploying on doc merge; `dormiostay-api` at `5c1add50ce1349df7bea673b1a065afb6fcd6fd0`).
 
 ---
 

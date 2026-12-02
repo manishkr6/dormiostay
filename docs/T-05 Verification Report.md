@@ -442,10 +442,25 @@ Proxy candidate checks passed locally (11 web routing tests and one backend Blue
 
 | Criterion | Status | Notes |
 |---|---|---|
-| Staging deploys from `main` & web reaches API via proxy | `PASS` | Live `dormiostay-web` and `dormiostay-api` verified via HTTPS |
+| Staging deploys from `main` & web reaches API via proxy | `PASS` | Live `dormiostay-web` (`dep-dc7qj6jrjlhs73bprqr0`, `17594a74495a979a34ac973b13dd7f16fa11729f`) and `dormiostay-api` (`dep-dc7qai4ipgvc73ds6070`, `5c1add50ce1349df7bea673b1a065afb6fcd6fd0`) verified via HTTPS |
+| Live cold-start startup probe, `WakingBanner` appearance, wake-up, and auto-dismissal | `PASS` | Verified in headless Chrome on `https://dormiostay-web.onrender.com` at `2026-12-02T05:42:57.580Z` after ~18 min natural idle (details in §7.11) |
 | Runtime TLS & Neon staging connectivity (`verify-full`) | `PASS` | PR #5 `SSLContext` + live `/readyz` `200` |
 | Auth endpoints disabled (`AUTH_ENDPOINTS_ENABLED=false`) & CORS/headers | `PASS` | Verified live `404` on `/api/v1/auth/login` and strict CORS/headers |
 | Mobile profile isolation, zero secrets, preview -> Render staging API | `PASS` | PR #7 + `test:mobile` (132 tests) + `config:mobile` |
 | App-link ownership & native signing prerequisites documented | `PASS` | Documented in `docs/deployment-and-environments.md`; native association deferred to T-10/T-14M |
-| Live browser startup probe & waking-up banner observation | `NOT RUN` | Blocked on local Chrome DevTools remote debugging (`DevToolsActivePort` not active); HTTP/proxy/headers verified |
-| Native EAS preview build / physical iOS & Android execution | `NOT RUN` | Config & Jest checks `PASS`; actual native build/device run deferred |
+| Native EAS preview build / physical iOS & Android execution | `DEFERRED` (`NOT RUN`) | Legitimately deferred under T-05; config & Jest checks `PASS` |
+
+### 7.11 Live cold-start & WakingBanner verification, 2026-12-02
+
+After allowing `dormiostay-api` to remain naturally idle for ~18 minutes (from `05:24:25Z` to `05:42:57Z`, exceeding Render's 15-minute free-tier sleep window without forced shutdowns or manual restarts), a real headless Chrome visit to `https://dormiostay-web.onrender.com` was recorded via Chrome DevTools Protocol:
+
+1. **Navigation started:** `2026-12-02T05:42:57.580Z` (`t = 0 ms`).
+2. **Startup probe initiated:** `GET https://dormiostay-web.onrender.com/api/v1/healthz` sent at `+1,500 ms`.
+3. **`WakingBanner` appeared:** Top-level `#root > .waking-banner` (`"Waking things up… this can take up to a minute."`) appeared at `+5,547 ms` (`4,047 ms` after the startup probe started, matching the `4,000 ms` `wakeTimer` threshold in `apps/web/src/lib/api-client.ts`).
+4. **Backend woke and responded:** `GET /api/v1/healthz` returned HTTP `200` at `+34,274 ms` (Render API deploy `dep-dc7qai4ipgvc73ds6070` recorded `updatedAt: 2026-12-02T05:43:01.001275Z`).
+5. **`WakingBanner` auto-dismissed & UI loaded:** `#root > .waking-banner` automatically unmounted at `+34,309 ms` (`35 ms` after the `200` response), leaving `https://dormiostay-web.onrender.com/` loaded (`title: "Component library | DormioStay"`, `0` browser console/runtime errors).
+
+- **Deployed vs. `main` identities (at time of §7.11):**
+  - **Deployed `dormiostay-web`:** `17594a74495a979a34ac973b13dd7f16fa11729f` (`dep-dc7qj6jrjlhs73bprqr0`, `live`; auto-deploys on documentation PR merge).
+  - **Deployed `dormiostay-api`:** `5c1add50ce1349df7bea673b1a065afb6fcd6fd0` (`dep-dc7qai4ipgvc73ds6070`, `live`).
+  - **Pre-closure `main` SHA:** `17594a74495a979a34ac973b13dd7f16fa11729f` (latest `main` advances on this documentation closure PR merge).
