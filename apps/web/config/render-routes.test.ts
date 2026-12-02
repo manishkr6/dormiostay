@@ -8,6 +8,7 @@ interface RenderBlueprintService {
   type?: unknown;
   name?: unknown;
   runtime?: unknown;
+  routes?: unknown;
   envVars?: Array<Record<string, unknown>>;
 }
 
@@ -108,18 +109,12 @@ describe('Render Blueprint Configuration (render.yaml)', () => {
     expect(content).toContain('staticPublishPath: ./apps/web/dist');
   });
 
-  it('preserves the SPA fallback route while keeping unverified API proxy rewrite disabled', () => {
-    // SPA catch-all fallback must be actively configured
-    expect(content).toMatch(/source:\s*\/\*\s*\n\s*destination:\s*\/index\.html/);
-
-    // Active (uncommented) /api/* proxy rewrite must NOT be present until verified
-    expect(content).not.toMatch(/^(\s*)-\s+type:\s*rewrite\s*\n\s+source:\s*\/api\/\*/m);
-
-    // Explicit verification instructions must be present in comments
-    expect(content).toContain(
-      'SECURITY NOTICE: Disabled until the staging API service is provisioned',
-    );
-    expect(content).toContain('DO NOT activate with unverified placeholders');
+  it('routes API requests to the verified staging API before the SPA fallback', () => {
+    const blueprint = parseYaml(content, { uniqueKeys: true }) as {
+      services: RenderBlueprintService[];
+    };
+    const web = blueprint.services.find((service) => service.name === 'dormiostay-web');
+    expect(web?.routes).toEqual(renderRoutes('https://dormiostay-api.onrender.com'));
   });
 
   it('defines the FastAPI web service with plan: free, branch: main, and APP_ENV: staging', () => {

@@ -15,7 +15,7 @@ DormioStay follows a cloud-native, decoupled monorepo architecture designed for 
 [ Web Client ] --------> Render Static Site (dormiostay-web)
                            │  - Source: apps/web, Branch: main
                            │  - Rewrites: /* -> /index.html (React Router SPA fallback)
-                           │  - Proxy: /api/* -> DISABLED until staging API destination is verified
+                           │  - Proxy: /api/* -> https://dormiostay-api.onrender.com/api/*
                            ▼
 [ Mobile Client ] ------> Hosted FastAPI Web Service (dormiostay-api)
                            │  - Python 3.12, Uvicorn ASGI, Plan: free, Branch: main
@@ -37,8 +37,7 @@ DormioStay follows a cloud-native, decoupled monorepo architecture designed for 
 | **Native Mobile** | EAS Build / Local CLI | Android AAB / iOS IPA | `apps/mobile` (Expo SDK 57 / React Native 0.86.3) |
 
 > [!CAUTION]
-> **Security Notice on API Proxy Rewrite:**
-> The active `/api/*` reverse proxy rewrite in `render.yaml` is **disabled (commented out)** until the staging API service is provisioned and its actual Render-assigned URL is verified. Guessing or assuming hostnames creates a credential leakage risk. The Web-to-API proxy journey remains **BLOCKED** pending live destination verification.
+> The Blueprint targets the verified staging API origin. Confirm both the service identity and HTTPS health before changing the destination.
 
 ---
 
@@ -48,9 +47,9 @@ DormioStay strictly isolates development, staging, and production environments a
 
 | Dimension | Development | Staging (T-05 Baseline) | Production (Future Launch) |
 |---|---|---|---|
-| **Web Frontend URL** | `http://localhost:5173` | `https://dormiostay-web-staging.onrender.com` *(unverified placeholder)* | `https://dormiostay.com` |
-| **Backend API URL** | `http://localhost:8000` | `https://dormiostay-api-staging.onrender.com` *(unverified placeholder)* | `https://api.dormiostay.com` |
-| **Web Proxy / Routing** | Vite dev server proxy (`/api` -> `localhost:8000`) | Render Static Site rewrite (DISABLED until destination verification; SPA fallback active) | Render Static Site rewrite / Custom domain routing |
+| **Web Frontend URL** | `http://localhost:5173` | `https://dormiostay-web.onrender.com` | `https://dormiostay.com` |
+| **Backend API URL** | `http://localhost:8000` | `https://dormiostay-api.onrender.com` | `https://api.dormiostay.com` |
+| **Web Proxy / Routing** | Vite dev server proxy (`/api` -> `localhost:8000`) | Render Static Site rewrite (verified API origin first, then SPA fallback) | Render Static Site rewrite / Custom domain routing |
 | **Render Service Plan** | N/A (Local) | `plan: free` (stateless compute) | `plan: starter` ($7/mo Always-On) |
 | **Render Branch** | Local working branch | `main` | `main` |
 | **`APP_ENV` Value** | `development` | `staging` | `production` |
@@ -76,7 +75,7 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
 - **Build Command:** `npm ci && npm run build`
 - **Publish Directory:** `./apps/web/dist`
 - **Routing Rules:**
-  1. `/api/*`: **DISABLED** in `render.yaml` until destination verification.
+  1. `/api/*`: rewrite to `https://dormiostay-api.onrender.com/api/*`.
   2. `/*` -> `/index.html` (Type: `rewrite`): Single Page Application (SPA) client-side routing fallback.
 - **Security Headers:**
   - `X-Frame-Options: DENY` (prevents clickjacking)
@@ -115,25 +114,14 @@ DormioStay's security specification mandates same-origin cookie authentication f
 
 ### 4.1 The `onrender.com` Public Suffix List (PSL) Boundary
 Under Render's default domain structure, services receive subdomains such as:
-- Frontend: `https://dormiostay-web-staging.onrender.com`
-- Backend: `https://dormiostay-api-staging.onrender.com`
+- Frontend: `https://dormiostay-web.onrender.com`
+- Backend: `https://dormiostay-api.onrender.com`
 
 **Critical Browser Constraint:** `onrender.com` is listed in the Mozilla Public Suffix List (PSL). Browsers treat distinct subdomains under a public suffix as separate eTLD+1 sites (cross-site). Therefore, direct cross-subdomain `fetch` calls cannot set or send `SameSite=Lax` cookies.
 
-### 4.2 Safe Proxy Activation Procedure (6-Step Verification)
-To prevent forwarding cookies or `Authorization` headers to an unverified third-party host, the `/api/*` rewrite in `render.yaml` is disabled until the following verification is completed:
+### 4.2 Staging API rewrite
 
-1. **Provision Staging API:** After explicit user approval, link the repository and provision `dormiostay-api` via Render Blueprint.
-2. **Obtain Actual Render-Assigned URL:** Once the service deploys, copy the exact assigned hostname from the Render Dashboard (e.g. `https://dormiostay-api-xyz.onrender.com`).
-3. **Verify Service Ownership:** Confirm in the dashboard that the assigned hostname corresponds exactly to our provisioned service instance (verify service ID and deployment ID).
-4. **Verify Destination HTTPS:** Verify TLS termination and valid certificate at the assigned destination (`curl -Iv https://<assigned-host>/healthz`).
-5. **Activate Proxy Rewrite:** In `render.yaml`, uncomment the rewrite rule and set:
-   ```yaml
-   - type: rewrite
-     source: /api/*
-     destination: https://<VERIFIED_STAGING_API_ORIGIN>/api/*
-   ```
-6. **Verify Proxy Behavior:** Verify that requests through `https://<web-domain>/api/...` proxy to the API, preserving headers (`Authorization`, `Cookie`, `Origin`, `X-Request-ID`) and supporting all HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) without 301/302 redirects.
+The first rule forwards `/api/*` to `https://dormiostay-api.onrender.com/api/*`. Render substitutes the matched suffix for the destination wildcard. The second rule serves React Router deep links from `/index.html`. After deployment, check that versioned health and readiness return JSON through the web origin and that an unknown API path returns an API 404.
 
 ---
 
@@ -180,8 +168,8 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
    - Neon staging database provisioning: **PENDING**.
    - Independent Neon identity verification: **PENDING**.
    - Future staging migration activation: **REQUIRES a separately reviewed, controlled mechanism**.
-   - Render API destination verification and proxy activation: **PENDING**.
-   - Live staging deployment: **PENDING**.
+   - Render API destination verified. Proxy deployment verification pending.
+   - Both staging services deployed from main.
    - Final Astra approval: **PENDING**.
 
 ---

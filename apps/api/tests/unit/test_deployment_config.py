@@ -68,21 +68,7 @@ def test_render_blueprint_specification() -> None:
     assert "buildCommand: npm ci && npm run build" in content
     assert "staticPublishPath: ./apps/web/dist" in content
 
-    # Routing rules: SPA fallback must be active
-    spa_match = re.search(r"source:\s*/\*\s*\n\s*destination:\s*/index\.html", content)
-    assert spa_match is not None, "Missing /* SPA fallback route"
-
-    # Active /api/* proxy rewrite must NOT be active targeting unverified destinations
-    active_proxy_match = re.search(
-        r"^(\s*)-\s+type:\s*rewrite\s*\n\s+source:\s*/api/\*",
-        content,
-        re.MULTILINE,
-    )
-    assert active_proxy_match is None, "Active proxy rewrite must remain disabled until verified"
-
-    # Documented verification instructions must be present
-    assert "SECURITY NOTICE: Disabled until the staging API service is provisioned" in content
-    assert "DO NOT activate with unverified placeholders" in content
+    # Ordered routes are checked with the YAML parser in render-routes.test.ts.
 
     # API web service configuration: explicit plan: free, branch: main, and APP_ENV: staging
     assert "name: dormiostay-api" in content

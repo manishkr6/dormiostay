@@ -252,7 +252,7 @@ Client-side metadata is not a substitute for the later server share-preview tick
 
 `render.yaml` defines the infrastructure blueprint for deploying DormioStay on Render:
 
-- **Web Frontend (`dormiostay-web`)**: Render Static Site built with `npm ci && npm run build` and published from `./apps/web/dist`. Currently, only the `/*` -> `/index.html` SPA fallback rewrite is active; the `/api/*` API proxy rewrite remains disabled (commented out in `render.yaml`) and requires verification of the actual deployed API destination and separate approval before activation.
+- **Web Frontend (`dormiostay-web`)**: Render Static Site built with `npm ci && npm run build` and published from `./apps/web/dist`. The Blueprint rewrites `/api/*` to `https://dormiostay-api.onrender.com/api/*` before the React Router fallback.
 - **FastAPI Backend (`dormiostay-api`)**: Python 3.12 web service rooted in `apps/api/`, installing pinned dependencies from `requirements.txt` and starting ASGI server via `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Liveness probe is mounted at `/healthz` and readiness probe at `/readyz`. Sensitive credentials (`DATABASE_URL`, `SENTRY_DSN`) are defined with `sync: false` for secure manual dashboard entry, and `FRONTEND_ORIGIN` resolves automatically from `dormiostay-web` (`RENDER_EXTERNAL_URL`) via `fromService`.
 - **Email Worker**: Kept unprovisioned/commented out until T-09 implements `scripts/worker.py`.
 
