@@ -422,3 +422,30 @@ Fresh HTTPS probes returned 200 HTML for the web root, 200 JSON with status `ok`
 The 108 backend and 48 overlapping isolation test passes belong to the earlier TLS verification. Gates 1–4 retain their historical approvals. The proxy configuration targets the verified API origin. Post-proxy deployment evidence and final approval remain pending.
 
 Proxy candidate checks passed locally (11 web routing tests and one backend Blueprint test). Web lint, TypeScript, scoped Prettier, Ruff lint and format, and the Render Blueprint validator passed. Render reported one planned action.
+
+### 7.10 Final Gate 5 closure — API proxy, mobile staging handoff, and live verification, 2026-12-02
+
+- **Merged PRs closing T-05:**
+  - **PR #5** (`631c340f55a118780d69b359ee5f8fc005c3f9fa`): `fix(db): use verified SSLContext for Render Neon runtime connections`.
+  - **PR #6** (`5c1add50ce1349df7bea673b1a065afb6fcd6fd0`, commit `aa6e3f196d17f566ee4f07471b23c15cda04fcf7`): `fix(deploy): route staging API requests before the SPA fallback`. Post-merge CI (`https://github.com/manishkr6/dormiostay/actions/runs/46813606645`) passed (`api`, `web`, `mobile`).
+  - **PR #7** (`275b0102f74514e7ade6768c5c6d2d2ffad46401`, head `e2018389d26c756744fda6aeeaf605ab16880366`): `fix(mobile): use verified Render staging API for preview builds`. Replaced the non-resolving `https://staging-api.dormiostay.com/api/v1` placeholder with `https://dormiostay-api.onrender.com/api/v1` in `apps/mobile/eas.json`, `apps/mobile/src/__tests__/config.test.ts` (with direct `eas.json` validation), and `docs/deployment-and-environments.md`. Pre-merge checks passed: `lint:mobile` (0 warnings), `typecheck:mobile`, `test:mobile` (16 suites, 132 tests passed), `config:mobile`, Prettier, `git diff --check`, and PR #7 CI (`api`, `web`, `mobile`).
+- **Live Render HTTP & Proxy Verification (2026-12-02):**
+  - `dormiostay-web` (`srv-dc7en2rm8hqs738083mg`, `https://dormiostay-web.onrender.com`): `GET /` returned HTTP `200` (`text/html`) with `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`.
+  - `dormiostay-api` (`srv-dc7enprm8hqs73809tlg`, `https://dormiostay-api.onrender.com`): `GET /healthz` (`200`, `{"status":"ok"}`), `GET /readyz` (`200`, `{"status":"ready"}`), and `GET /api/v1/healthz` (`200`, `{"status":"ok"}`).
+  - Proxied API via `dormiostay-web`: `GET /api/v1/healthz` (`200`, `{"status":"ok"}`), `GET /api/v1/readyz` (`200`, `{"status":"ready"}`), `GET /api/v1/does-not-exist` (`404`, `NOT_FOUND` JSON), and `POST /api/v1/auth/login` (`404`, `NOT_FOUND` JSON confirming `AUTH_ENDPOINTS_ENABLED=false`).
+  - CORS preflight on `/api/v1/healthz`: `Origin: https://dormiostay-web.onrender.com` returned `200` with `access-control-allow-origin: https://dormiostay-web.onrender.com`; `Origin: https://evil.example.com` returned `400` (`Disallowed CORS origin`).
+- **Neon Staging Isolation Verification (2026-12-02):**
+  - `staging` (`br-weathered-dust-bim5fibs`, endpoint `ep-cold-smoke-bir1s74t`): `active` (`last_active: 2026-12-02T05:07:08Z`).
+  - `production` (`br-holy-lake-bi0hc1lu`, endpoint `ep-broad-frost-bi5j1ht7`): `idle` (`last_active: 2026-11-22T11:34:58Z`, `compute_time_seconds: 0`, `written_data_bytes: 0`, untouched).
+  - Snapshot `snap-wandering-flower-bi9ojapb` (`pre-gate3-migration-baseline`) preserved.
+- **T-05 Acceptance Criteria Summary:**
+
+| Criterion | Status | Notes |
+|---|---|---|
+| Staging deploys from `main` & web reaches API via proxy | `PASS` | Live `dormiostay-web` and `dormiostay-api` verified via HTTPS |
+| Runtime TLS & Neon staging connectivity (`verify-full`) | `PASS` | PR #5 `SSLContext` + live `/readyz` `200` |
+| Auth endpoints disabled (`AUTH_ENDPOINTS_ENABLED=false`) & CORS/headers | `PASS` | Verified live `404` on `/api/v1/auth/login` and strict CORS/headers |
+| Mobile profile isolation, zero secrets, preview -> Render staging API | `PASS` | PR #7 + `test:mobile` (132 tests) + `config:mobile` |
+| App-link ownership & native signing prerequisites documented | `PASS` | Documented in `docs/deployment-and-environments.md`; native association deferred to T-10/T-14M |
+| Live browser startup probe & waking-up banner observation | `NOT RUN` | Blocked on local Chrome DevTools remote debugging (`DevToolsActivePort` not active); HTTP/proxy/headers verified |
+| Native EAS preview build / physical iOS & Android execution | `NOT RUN` | Config & Jest checks `PASS`; actual native build/device run deferred |
