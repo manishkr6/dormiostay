@@ -58,7 +58,7 @@ DormioStay strictly isolates development, staging, and production environments a
 | **Database Migrations** | Guarded disposable test DB (`TEST_DATABASE_NAME`) | ALL remote migrations DISABLED (pending verified infrastructure) | ALL remote migrations DISABLED in T-05 |
 | **Redis Cache Target** | Local Redis (Docker `6380`) or Upstash dev DB | Dedicated Upstash staging DB | Dedicated Upstash production DB |
 | **Mobile App Variant** | `development` (`app.dormiostay.mobile.development`) | `preview` (`app.dormiostay.mobile.preview`) | `production` (`app.dormiostay.mobile`) |
-| **Mobile API Target** | Local HTTPS tunnel / dev server | `https://staging-api.dormiostay.com/api/v1` *(or staging API)* | `https://api.dormiostay.com/api/v1` |
+| **Mobile API Target** | Local HTTPS tunnel / dev server | `https://dormiostay-api.onrender.com/api/v1` | `https://api.dormiostay.com/api/v1` |
 | **Document Storage** | Local stub / dev R2 bucket | Staging R2 bucket (`dormiostay-docs-staging`) | Production R2 bucket (`dormiostay-docs-prod`) |
 | **Email Delivery** | Development mock (console status) | Staging Brevo sender (test accounts only) | Verified domain production sender |
 | **Telemetry (Sentry)** | Disabled / local mock | Staging Sentry DSN (redacted PII) | Production Sentry DSN (redacted PII) |
@@ -217,7 +217,7 @@ DormioStay Native Mobile (`apps/mobile`) supports three distinct build profiles 
 | **Android Package** | `app.dormiostay.mobile.development` | `app.dormiostay.mobile.preview` | `app.dormiostay.mobile` |
 | **iOS Bundle ID** | `app.dormiostay.mobile.development` | `app.dormiostay.mobile.preview` | `app.dormiostay.mobile` |
 | **Custom URL Scheme** | `dormiostay-development://` | `dormiostay-preview://` | `dormiostay://` |
-| **`EXPO_PUBLIC_API_BASE_URL`** | Local tunnel / dev API | `https://staging-api.dormiostay.com/api/v1` | `https://api.dormiostay.com/api/v1` |
+| **`EXPO_PUBLIC_API_BASE_URL`** | Local tunnel / dev API | `https://dormiostay-api.onrender.com/api/v1` | `https://api.dormiostay.com/api/v1` |
 | **Showcase Route (`/showcase`)** | Accessible | Blocked (`<Redirect href="/" />`) | Blocked (`<Redirect href="/" />`) |
 | **Distribution Channel** | Internal dev client / simulator | Internal testing (TestFlight / APK) | App Store / Google Play |
 
