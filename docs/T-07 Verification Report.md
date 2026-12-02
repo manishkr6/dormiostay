@@ -2,18 +2,19 @@
 
 **Date:** 2026-12-02 (Asia/Kolkata)
 **Ticket:** T-07 · CSRF and origin protection
-**Integration Branch:** `feat/t07-csrf-integration` (pre-commit closure)
+**Integration Branch:** `feat/t07-csrf-integration` (PR #12, commit `75f6dc136ac2cca997c643ad1f3f5aaa00735ce0`)
 **Integration Baseline (`origin/main`):** `d63fac30c2df02f96e8b6bc415bdd02941f21443` (PR #10: `4fa52d9cae3e7793f07291df4cdc6ea40f5f6c5d`, PR #11)
+**Implementation Merge SHA:** `afbe0f80343d31ebf89c43f0e008994ba3b142b7`
 **Reused Source Revision:** `feature/t07-csrf-origin-protection` (`4bb99f6`)
-**Overall Status:** **T-07 FINAL WEB CORRECTIONS COMPLETE — MANDATORY CI VERIFICATION PENDING**
+**Overall Status:** **T-07 COMPLETE — MANDATORY CI, RECOVERY DEPLOYMENT, AND STAGING VERIFIED (PUBLIC AUTH DISABLED)**
 
 > [!CAUTION]
 > **Public Authentication Activation Notice:**
 > `AUTH_ENDPOINTS_ENABLED` remains `false` in staging (`render.yaml`, `.env.example`) and defaults to `False` in `Settings`.
 > Public activation requires a separate approved release gate covering all applicable controls:
 > 1. HTTPS and trusted proxy handling.
-> 2. CSRF and exact Origin protection (T-07 — implemented here, pending mandatory CI PostgreSQL verification).
-> 3. Native pre-authentication protections (T-07 — implemented here, pending mandatory CI PostgreSQL verification).
+> 2. CSRF and exact Origin protection (T-07 — implemented, PostgreSQL CI passed, staging deployed).
+> 3. Native pre-authentication protections (T-07 — implemented, PostgreSQL CI passed, staging deployed).
 > 4. Effective rate limiting and degraded Redis behaviour (T-08).
 > 5. Least-privilege database grants for `dormiostay_app`.
 > 6. Applicable RLS and role isolation (T-12).
@@ -105,16 +106,40 @@ No material conflicts were found across the repository reference documents; all 
 | Web Tests (`npm test`) | `apps/web` | **PASS** | **13 files, 132 tests passed** (43 in `api-client.test.tsx`) |
 | Web Build (`npm run build`) | `apps/web` | **PASS** | `tsc --noEmit` + `vite build` succeeded |
 | Mobile Compatibility (`apps/mobile`, unchanged) | `apps/mobile` | **PRESERVED** | 132 tests + Expo config checks previously verified; no mobile source changes |
-| PostgreSQL Integration (`test_t06_auth_postgres.py`, `test_t07_csrf_postgres.py`) | Disposable Postgres | **PENDING CI** | No local Docker/`psql`; CI workflow enforces all 7 T-06 + 1 T-07 identities |
-| Native Device Auth/CSRF Flows | Physical/EAS | **NOT RUN / DEFERRED** | Deferred to T-14M |
+| PostgreSQL Integration (`test_t06_auth_postgres.py`, `test_t07_csrf_postgres.py`) | Disposable Postgres 16 (`dormiostay_app`) | **PASS (CI)** | PR #12 CI (`46908457822`, job `143557011960`) & Post-Merge CI (`46909141314`, job `143559480336`): 7/7 T-06 (`T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`) + 1/1 T-07 (`T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`) |
+| Native Device Auth/CSRF Flows | Physical/EAS / SecureStore | **NOT RUN / DEFERRED** | Deferred to T-14M |
 
 ---
 
-## 6. Proposed Commit Manifest & Future Obligations
+## 6. Publication, CI, Render Recovery & Staging Verification
 
-**Suggested Future Commit Message:** `feat(security): integrate T-07 CSRF and Origin protection`
+### GitHub Publication & CI
+- **Implementation Commit:** `75f6dc136ac2cca997c643ad1f3f5aaa00735ce0` (`feat/t07-csrf-integration`, 17 paths)
+- **PR #12:** https://github.com/manishkr6/dormiostay/pull/12 — merged to `main` at `afbe0f80343d31ebf89c43f0e008994ba3b142b7`
+- **PR CI (`46908457822`):** `api` (`143557011960`), `web` (`143557011171`), `mobile` (`143557011852`) — all **success**
+- **Branch Push CI (`46908169496`):** `api` (`143555982390`), `web` (`143555982785`), `mobile` (`143555981972`) — all **success**
+- **Post-Merge CI (`46909141314` on `afbe0f80343d31ebf89c43f0e008994ba3b142b7`):** `api` (`143559480336`), `web` (`143559480591`), `mobile` (`143559479650`) — all **success**
+- **Mandatory PostgreSQL 16 Tests Passed in CI:**
+  - T-06 (7/7): `test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]`, `test_pg_05_08_fk_23503_rollback_and_unrelated_constraint[asyncio]`, `test_pg_09_10_types_digest_and_pinned_connection[asyncio]`, `test_pg_11_real_commit_failure_at_http_boundary[asyncio]`, `test_pg_12_13_durable_failures_and_expiry_boundaries[asyncio]`, `test_pg_14_16_18_rotation_concurrency_and_non_revival[asyncio]`, `test_pg_17_pooled_connection_identity_no_leak_before_reinit[asyncio]` → `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - T-07 (1/1): `test_pg_t07_rejected_csrf_preserves_activity_and_expired_revokes[asyncio]` → `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
 
-**Changed Files (all currently unstaged/untracked):**
+### Render Deployment & Recovery Evidence
+- **Render Web (`srv-dc7en2rm8hqs738083mg`):** `dep-dc834mk0916s739vr9og` — **`live`** at `afbe0f80343d31ebf89c43f0e008994ba3b142b7` (`2026-12-02T14:59:38Z` → `15:00:24Z`).
+- **Original Failed Render API Deploy (`srv-dc7enprm8hqs73809tlg`):** `dep-dc834mk0916s739vr9r0` (`update_failed`, `2026-12-02T14:59:38Z` → `15:00:50Z`). Startup timed out after `5.008s` (`15:00:42.338Z` → `15:00:47.346Z`) and `5.007s` (`15:01:08.644Z` → `15:01:13.651Z`) in `lifespan()` against `DATABASE_CONNECT_TIMEOUT_SECONDS=5.0` (exiting with status `3`; likely Neon serverless cold-start latency, though not conclusively proven by upstream DB telemetry). Healthy T-06 fallback `dep-dc7sfuijnfac73apbqo0` (`4fa52d9`) remained live.
+- **Controlled Recovery Render API Deploy (`srv-dc7enprm8hqs73809tlg`):** `dep-dc839ggm7kps73fhanb0` at `afbe0f80343d31ebf89c43f0e008994ba3b142b7` (`2026-12-02T15:09:55Z` → `15:11:03Z`) — **`live`** (`Your service is live` at `15:11:04Z`), with no source or timeout changes.
+
+### Non-Mutating Staging Smoke Tests (Observed Live at `afbe0f80343d31ebf89c43f0e008994ba3b142b7`)
+- **Web Root (`https://dormiostay-web.onrender.com/`):** `200`, welcome HTML served, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
+- **Direct & Proxied Health/Readiness:** `/healthz`, `/readyz`, `/api/v1/healthz`, `/api/v1/readyz` (direct) and `/api/v1/healthz`, `/api/v1/readyz` (proxied) all `200` (`{"status":"ok"}` / `{"status":"ready"}`).
+- **Unknown API Route:** Direct and proxied `/api/v1/does-not-exist` → `404` `NOT_FOUND`.
+- **Disabled Authentication & OpenAPI:** `/openapi.json` → `200` (`auth_paths=[]`); direct & proxied `GET /api/v1/auth/csrf`, `GET /api/v1/auth/me`, `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` all `404` `NOT_FOUND`.
+- **CORS:** Trusted `https://dormiostay-web.onrender.com` `OPTIONS` with `X-CSRF-Token, X-Client-Type, Content-Type` → `200` (`Access-Control-Allow-Origin: https://dormiostay-web.onrender.com`, `Access-Control-Allow-Headers` includes `X-CSRF-Token` and `X-Client-Type`); untrusted `https://evil.example.com` → `400` (`Access-Control-Allow-Origin: None`).
+
+---
+
+## 7. Implementation Manifest & Future Obligations
+
+**Implementation Commit (`75f6dc136ac2cca997c643ad1f3f5aaa00735ce0`, merged at `afbe0f80343d31ebf89c43f0e008994ba3b142b7`):**
 - `.env.example`
 - `.github/workflows/ci.yml`
 - `apps/api/app/api/deps.py`
