@@ -198,13 +198,29 @@ async def transaction(
         yield session
 
 
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """Guest by default; future authentication supplies trusted request.state identity."""
+def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    """Return the application's shared async session factory."""
     if not hasattr(request.app.state, "database_engine"):
         request.app.state.database_engine = create_engine(request.app.state.settings.database_url)
-    factory = async_sessionmaker(request.app.state.database_engine, expire_on_commit=False)
-    async with transaction(
+    return async_sessionmaker(request.app.state.database_engine, expire_on_commit=False)
+
+
+@asynccontextmanager
+async def verified_transaction(
+    factory: async_sessionmaker[AsyncSession],
+    user_id: UUID | None = None,
+    role: Role = "guest",
+) -> AsyncIterator[AsyncSession]:
+    """Execute a transaction with runtime-role verification and explicit commit before exit."""
+    async with transaction(factory, user_id=user_id, role=role) as session:
+        await verify_runtime_role(session)
+        yield session
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """Guest by default; future authentication supplies trusted request.state identity."""
+    factory = get_session_factory(request)
+    async with verified_transaction(
         factory, getattr(request.state, "user_id", None), getattr(request.state, "role", "guest")
     ) as session:
-        await verify_runtime_role(session)
         yield session

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
+from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
 from app.api.v1.router import router as api_router
 from app.core.config import Settings, get_settings
@@ -51,6 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(api_router, prefix="/api/v1")
+    if resolved_settings.auth_endpoints_enabled:
+        application.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
     return application
 
 
