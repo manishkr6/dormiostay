@@ -2,10 +2,11 @@
 
 **Date:** 2026-12-02 (Asia/Kolkata)
 **Ticket:** T-06 · Signup, login, logout and current user
-**Integration Branch:** `feat/t06-auth-integration`
+**Integration Branch:** `feat/t06-auth-integration` (PR #10, head `2df49c2`)
 **Integration Baseline (`origin/main`):** `f6f428edd39c9307cc2b245ede7deb916e8123fa`
+**Merged `main` SHA (PR #10):** `4fa52d9cae3e7793f07291df4cdc6ea40f5f6c5d`
 **Reused Source Revision:** `feature/t06-authentication` (`b345b98`)
-**Overall Status:** **T-06 CORRECTIONS COMPLETE — MANDATORY POSTGRESQL CI EXECUTION PENDING**
+**Overall Status:** **T-06 COMPLETE — MANDATORY POSTGRESQL CI, MERGE, AND LIVE STAGING VERIFIED (PUBLIC AUTH DISABLED)**
 
 > [!CAUTION]
 > **Public Authentication Activation Notice:**
@@ -62,11 +63,15 @@
 - **Local Automated Backend Suite (`pytest -q`):**
   - `tests/unit/test_t06_auth.py`: **72 passed, 0 failed** (includes literal `[asyncio]` + real-pytest JUnit CI enforcement tests, different-port disposable URL rejection, and bounded race participant cleanup on failure)
   - `tests/unit/test_t03_security.py` + `tests/unit/test_deployment_config.py`: **89 passed, 0 failed**
-  - `tests/integration/test_t06_auth_postgres.py`: **7 collected (`[asyncio]`), 7 skipped locally** (no local PostgreSQL/Docker) — **PENDING CI**
-  - `tests/integration/test_database.py`: **4 skipped locally**
-  - `tests/unit/test_gate4_grant_guard.py`: **1 skipped locally** (offline mode)
-  - Total offline run: **563 passed, 12 skipped, 0 failed**
-- **Native Mobile:** Backend issuance/Bearer validation unit-tested; Expo SecureStore wiring, restore-time `/auth/me`, failed-save revocation, and physical device testing remain **NOT RUN / DEFERRED** to T-14M.
+  - `tests/integration/test_t06_auth_postgres.py`: **7 collected (`[asyncio]`), 7 skipped locally** (no local PostgreSQL/Docker); **7 passed in 3.07s** in GitHub Actions CI (`postgres:16-alpine`).
+- **GitHub Actions CI & Mandatory PostgreSQL Verification (PR #10 `2df49c2` & Post-Merge `4fa52d9`):**
+  - Pre-merge CI (`https://github.com/manishkr6/dormiostay/actions/runs/46832204577`): `api`, `web`, and `mobile` all **PASS** (`563 passed, 12 skipped` baseline; `7 passed in 3.07s` mandatory T-06 PostgreSQL suite across all 7 `[asyncio]` identities; `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`).
+  - Post-merge CI (`https://github.com/manishkr6/dormiostay/actions/runs/46832567066`): `api`, `web`, and `mobile` all **PASS**.
+- **Live Render Staging Verification (`4fa52d9cae3e7793f07291df4cdc6ea40f5f6c5d`):**
+  - `dormiostay-web` (`dep-dc7sfuijnfac73apbqm0`, `live`) and `dormiostay-api` (`dep-dc7sfuijnfac73apbqo0`, `live`).
+  - Web root `/` (`200` with HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`), direct & proxied `/healthz` (`200`), `/readyz` (`200`), `/api/v1/healthz` (`200`), `/api/v1/readyz` (`200`).
+  - Disabled auth endpoints (`/signup`, `/login` including malformed `{"bad":1}`, `/logout`, `/me`) return `404 NOT_FOUND` on both direct API and web proxy; `/openapi.json` omits all `/auth` paths; trusted/untrusted CORS preflights (`200` vs `400`) preserved.
+- **Native Mobile:** Backend issuance/Bearer validation unit-tested and PostgreSQL-verified; Expo SecureStore wiring, restore-time `/auth/me`, failed-save revocation, and physical device testing remain **NOT RUN / DEFERRED** to T-14M.
 
 ---
 
@@ -74,10 +79,11 @@
 
 | Requirement | Status | Notes |
 |---|---|---|
-| Disabled auth `404` & OpenAPI omission + health probes intact | `PASS` | `main.py`, `test_22_activation_guard_disabled_returns_404` |
-| Web `HttpOnly` cookie & native HTTPS-only `no-store` Bearer | `PASS` | `auth.py`, `auth_service.py`, `test_t06_auth.py` |
+| Disabled auth `404` & OpenAPI omission + health probes intact | `PASS` | Verified in unit tests and live staging (`4fa52d9`) |
+| Web `HttpOnly` cookie & native HTTPS-only `no-store` Bearer | `PASS` | `auth.py`, `auth_service.py`, `test_t06_auth.py`, `test_t06_auth_postgres.py` |
 | Admin Bearer rejection & pre-established Web Admin 15m/8h expiry | `PASS` | `deps.py`, `auth_service.py`, `test_t06_auth.py` |
-| Scoped Web rotation, atomic native replacement & durable revocation | `PASS` (Unit) / `PENDING CI` (PG) | `session_repo.py`, `auth_service.py`, `test_t06_auth_postgres.py` |
-| Commit-before-response & auxiliary `verified_transaction()` | `PASS` (Unit) / `PENDING CI` (PG) | `session.py`, `auth.py`, `test_t06_auth_postgres.py` |
-| All 18 PostgreSQL concurrency, constraint, and pooling scenarios | `PENDING CI` | Implemented in `tests/integration/test_t06_auth_postgres.py` & `.github/workflows/ci.yml` |
+| Scoped Web rotation, atomic native replacement & durable revocation | `PASS` | Unit + CI PostgreSQL `7 passed` (`test_t06_auth_postgres.py`) |
+| Commit-before-response & auxiliary `verified_transaction()` | `PASS` | Unit + CI PostgreSQL deferred-trigger HTTP commit failure `PASS` |
+| All 18 PostgreSQL concurrency, constraint, and pooling scenarios | `PASS` | `7 passed in 3.07s` + `T06_PG_CI_ENFORCEMENT_PASSED` in CI (`143291810844`) |
 | Native app SecureStore lifecycle & physical device execution | `NOT RUN` | Deferred to T-14M |
+| Public staging authentication activation | `DEFERRED` | `AUTH_ENDPOINTS_ENABLED=false`; gated on T-07, T-08, T-10–T-13, and staging grants |
