@@ -1,203 +1,44 @@
-# DormioStay — Engineering Instructions (`AGENTS.md`)
+# DormioStay engineering instructions
 
-Permanent, project-specific engineering instructions for all AI agents and contributors working in `/Users/manish/Desktop/dormiostay`. Follow these rules on every task unless explicitly overridden by the Project Owner.
+DormioStay serves Web (`apps/web`, React/Vite) and native Android/iOS (`apps/mobile`, Expo/React Native) through one FastAPI service (`apps/api`) and one PostgreSQL database. Keep business logic in services, SQL in repositories, and client integrations on the shared `/api/v1` contract. Preserve the same-origin Web proxy, verified TLS, health/readiness endpoints and runtime dependency parity between `apps/api/pyproject.toml` (CI) and `apps/api/requirements.txt` (Render).
 
----
+## Sources of authority
 
-## A. Project Identity & Architecture Summary
+Read the Feature Ticket List’s **Global Context** and the entire assigned ticket, including dependencies and acceptance criteria. Consult the relevant sections of all five specifications in `docs/`:
 
-DormioStay is a verified student housing and PG/co-living marketplace monorepo:
+- `Feature Ticket List.md` defines ticket scope, order and acceptance.
+- `Product Requirements Document (v1 MVP).md` defines platform scope and product boundaries.
+- `Technical Architecture Document.md` defines service boundaries, configuration and testing.
+- `Security and Access Document.md` defines authentication, authorization and data isolation.
+- `Frontend Specification Document.md` defines client behavior, including the API contract in Part D.
 
-- **Backend (`apps/api`)**: FastAPI (Python 3.12), SQLAlchemy 2.0 (async), Alembic, `asyncpg`, Pydantic v2, `pwdlib[argon2]`, Sentry.
-- **Web (`apps/web`)**: React, TypeScript, Vite, Tailwind CSS, Vitest / Testing Library.
-- **Mobile (`apps/mobile`)**: Expo / React Native, TypeScript, Jest.
-- **Database & Hosting**: Neon PostgreSQL (pooled runtime + direct migration endpoints), Render (`dormiostay-web` static site with `/api/*` rewrite proxy to `dormiostay-api` Python web service, configured in `render.yaml`).
-- **Shared Platform Contract**: One shared FastAPI backend (`apps/api`) and one shared Neon PostgreSQL database serve both `apps/web` and `apps/mobile`.
+Preserve the specifications unless the owner explicitly requests an amendment. Establish current ticket status from verified remote main history, the ticket verification report and CI for the recorded revision.
 
----
+## Seven-step development workflow
 
-## B. Authoritative Reference Documents & Precedence
+1. **Existing code and requirement analysis.** Verify `origin/main`, inspect the working tree and relevant historical branches, and map acceptance criteria to existing code and tests. Classify each item as complete, reusable with changes, missing or outside scope before editing.
+2. **Selective reuse plan.** Identify the source revision, files, dependencies, fixes and tests worth carrying forward. Verify historical paths and dependency versions against current main. Explain what to retain, adapt or omit.
+3. **Implementation and early testing.** Work on a dedicated branch from verified main. Port only the approved scope. Exercise normal entry points, failure paths and affected callers as each change lands.
+4. **Complete self-review and documentation.** Inspect the entire patch, collection and commit manifest. Map every criterion to source, test and observed result in the ticket report. Record prior evidence, new runs, skips, pending CI and deferred work separately. Check formatting and whitespace.
+5. **Focused independent review.** Review the changed behavior and its evidence against the criteria. Consolidate mandatory findings. After correction, verify the affected paths and regressions without repeating unchanged audits or full suites.
+6. **Controlled publication and CI.** Apply the owner approval boundaries below. Stage the explicit path allowlist, inspect the staged diff, and publish one scoped PR. Verify applicable checks from `.github/workflows/ci.yml` on the final PR revision before merging.
+7. **Ticket closure.** Implementation-ready work may still await mandatory CI. Record formal completion only after acceptance evidence, independent review, merge, successful post-merge CI and any applicable staging verification. Record the PR, merge SHA and outstanding release gates. Start another ticket only with explicit owner authorization.
 
-Five authoritative specification documents live in `docs/` and take precedence over ad-hoc assumptions:
+## Authentication and public release
 
-1. `docs/Feature Ticket List.md` — ticket scope, acceptance criteria, and execution order
-2. `docs/Product Requirements Document (v1 MVP).md` — MVP product scope and user flows
-3. `docs/Technical Architecture Document.md` — system architecture, schema, API, and infra contracts
-4. `docs/Security and Access Document.md` — auth, CSRF, rate limiting, RBAC, and RLS invariants
-5. `docs/Frontend Specification Document.md` — web/mobile UI flows, states, and design tokens
+- Generate an opaque session credential from at least 32 random bytes. Store only its SHA-256 hash in `user_sessions`. Validate live account state, role, revocation, idle and absolute expiry on the server. Preserve atomic owned rotation, durable revocation and commit-before-issuance.
+- Web uses one host-only session cookie (default `dormiostay_session`). The anonymous CSRF context cookie defaults to `dormiostay_csrf_anon`. Both use HttpOnly, SameSite=Lax, Path=/ and Secure in staging/production. Web login returns user data and sets the session cookie.
+- For anonymous and session-authenticated Web writes, require exactly one Origin matching `FRONTEND_ORIGIN` and a valid `X-CSRF-Token`. Bootstrap through non-cacheable `GET /api/v1/auth/csrf`. Tokens have the form `anon.<issued_at>.<nonce>.<signature>` or `sess.<issued_at>.<nonce>.<signature>`. HMAC-SHA-256 signs the colon-separated type prefix, anonymous cookie context or session hash, timestamp and nonce. Preserve expiry, constant-time verification and rejection before session activity updates. Enabled auth requires CSRF protection and a strong, explicit server-side `CSRF_SECRET`.
+- Native signup/login pre-auth uses resolved HTTPS, `Content-Type: application/json`, `X-Client-Type: native`, no browser Origin and no session cookie. Native login also requires `client_type: "native"` and password verification. A replacement Bearer must satisfy the same-user rotation checks. On authenticated native requests, only a validated, cookie-free HTTPS request with `Authorization: Bearer <session_token>` qualifies for the browser CSRF exemption. Reject mixed credentials and invalid Bearers without cookie fallback. Admin access is Web-only. Native credential storage and device lifecycle follow the T-14M SecureStore contract.
+- Keep public authentication disabled (`AUTH_ENDPOINTS_ENABLED=false`, auth routes return 404 and are absent from OpenAPI) until the owner explicitly authorizes activation as a separate release. Verify all applicable gates in the T-06/T-07 reports: HTTPS/trusted proxy, Web CSRF/exact Origin, native pre-auth, rate limits and degraded Redis behavior, least-privilege grants, role isolation/RLS (T-12), durable lifecycle revocation, safe telemetry, offered verification/reset flows (T-10/T-11) and their delivery dependencies, separate Web Admin MFA (T-13), and native credential/device lifecycle (T-14M).
 
-**Rules:**
+## Database and verification
 
-- Read the relevant sections of all five documents before designing or modifying any feature.
-- Never alter, simplify, or overwrite these specification documents unless explicitly instructed by the Project Owner.
+- Preserve applied migrations and a single Alembic head. Plan object-specific grants from the required operations. Test allowed and denied access on a disposable database. Migration planning and CI grants confer no authority to grant staging privileges.
+- Separate the direct migration owner connection from the restricted pooled runtime role `dormiostay_app`. Preserve target guards, TLS, runtime-role verification and transaction-local user/role identity. RLS must fail closed on missing context. Check the effective disposable target and runtime role before fixture writes. Keep secrets, session credentials and private data out of source, test evidence, logs and telemetry.
+- Assert the intended operation was reached. Check persisted side effects from an independent transaction, including rollback, activity, expiry and revocation where applicable. For concurrency, control ordering and completion deterministically, bound waits and cleanup, and assert final state and actual operation counts. Detect duplicate test definitions and registrations before reporting totals.
+- Use real disposable PostgreSQL for database guarantees. For Redis-dependent behavior, exercise the actual Redis operations on an isolated service, including thresholds, expiry and outage fallback where applicable. Mandatory CI integration gates must reject missing configuration or opt-in, missing or duplicate identities, skips, failures, errors and invalid execution evidence.
 
----
+## Owner approval and repository safety
 
-## C. Current Baseline & Completed Tickets
-
-- **Completed on `main`**: **T-01 through T-07** (monorepo foundation, PostgreSQL schema/Alembic `0001_foundation`, API health/observability, Web/Mobile UI foundations, Render + Neon staging infrastructure, dual-transport authentication, and CSRF/Origin protection).
-- Do **not** reopen, redesign, or rewrite T-01..T-07 implementations unless fixing an explicit regression or integrating a downstream requirement.
-- **Staging safety posture**: `AUTH_ENDPOINTS_ENABLED` remains `'false'` in `render.yaml` and staging until the remaining security stack (**T-08 through T-12**) is integrated, verified, and approved.
-
----
-
-## D. Reuse-First & Branch-Aware Workflow (MANDATORY)
-
-Historical implementation branches for upcoming tickets already exist in this repository (`feature/t08-rate-limiting-abuse-prevention`, `feature/t09-implementation`, `feature/t09-outbox-concurrency-fix`, `feature/t10-implementation`, `feature/t11-implementation`, `feature/t12-implementation`, `feature/mobile-auth-owner-portal`, `feature/frontend-v6-welcome`).
-
-Follow this **seven-step reuse-first development workflow** on every ticket:
-
-1. **Read authoritative specs**: Review the relevant ticket, acceptance criteria, and invariants across all five `docs/` specification files.
-2. **Inspect `origin/main`**: Verify the current approved baseline on `origin/main` and completed upstream dependencies.
-3. **Inventory historical branches**: Inspect existing `feature/*` branches (`git log`, `git diff --stat`, file contents) for reusable modules, migrations, and tests.
-4. **Branch cleanly from `origin/main`**: Create a dedicated branch from up-to-date `origin/main` (never commit to `main` and never blindly `git merge` stale pre-T06/T07 branches).
-5. **Selectively port and reconcile**: Port verified modules/tests instead of rebuilding from scratch, and reconcile with current `main` (T-06 dual-transport auth, T-07 CSRF/Origin guards, `requirements.txt` + `pyproject.toml` parity, PostgreSQL CI).
-6. **Add meaningful regression tests**: Cover new behavior and security edge cases without duplicating existing tests; verify against real PostgreSQL where applicable.
-7. **Complete pre-commit closure**: Pass all applicable CI checks, `git diff --check`, focused independent review (when required), and close with an accurate `docs/T-XX Verification Report.md`.
-
-**Separate worktrees**: Do not touch `/Users/manish/Desktop/dormiostay-frontend` (`feature/frontend-v6-welcome`) unless the task explicitly targets it.
-
----
-
-## E. Repository Layout & Service Boundaries
-
-- `apps/api/` — FastAPI service (`app/api/`, `app/core/`, `app/db/`, `app/schemas/`, `app/services/`), Alembic migrations (`alembic/versions/`), operational scripts (`scripts/`), unit/integration/security tests (`tests/`).
-- `apps/web/` — React/Vite SPA (`src/`), Render route config (`config/`), Vitest suites.
-- `apps/mobile/` — Expo/React Native app (`app/`, `src/`), Jest suites.
-- `docs/` — Authoritative specs, architecture/deployment guides, and `T-* Verification Report.md` closure records.
-- `.github/workflows/ci.yml` — Mandatory CI gates (`api`, `web`, `mobile`).
-- `render.yaml` — Render staging blueprint (`dormiostay-web`, `dormiostay-api`, future T-09 worker).
-
-Keep backend, web, and mobile concerns within their respective packages; share contracts via documented API schemas rather than cross-app imports, and preserve compatibility across both `apps/web` and `apps/mobile`.
-
----
-
-## F. Security & Architecture Invariants (Non-Negotiable)
-
-1. **Dual-Transport Authentication (T-06) & CSRF/Origin Protection (T-07)**:
-   - **Web**: HttpOnly cookies (`dormiostay_access`, `dormiostay_refresh`) + double-submit CSRF cookie/header (`dormiostay_csrf` / `X-CSRF-Token`) + strict Origin/Referer validation on cookie-authenticated unsafe requests.
-   - **Mobile**: `Authorization: Bearer <token>` + `X-Client-Platform: mobile` (no cookie fallback).
-   - **Fail-closed**: Reject ambiguous or mixed cookie+bearer/mobile signals; never relax CSRF, Origin, or cookie flags (`HttpOnly`, `SameSite`, `Secure` in staging/prod).
-2. **Auth Kill-Switch**: Respect `AUTH_ENDPOINTS_ENABLED` (`false` in staging until T-08..T-12 are complete).
-3. **Least-Privilege Runtime DB Role & RLS**:
-   - Runtime app traffic must connect as `dormiostay_app` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`), never `neondb_owner`.
-   - RLS policies must use transaction-local settings (`current_setting('app.user_id', true)`, `current_setting('app.role', true)`) with `NULLIF(..., '')::uuid` so missing context fails closed (zero rows), never errors or leaks.
-4. **API Dependency Parity & Deployment Startup Compatibility (CRITICAL)**:
-   - Render builds `apps/api` using `pip install -r requirements.txt` and starts `uvicorn app.main:app` with `/healthz` (`render.yaml`).
-   - CI builds `apps/api` using `uv pip install -r pyproject.toml --group dev` (`.github/workflows/ci.yml`).
-   - Every runtime dependency change in `apps/api/pyproject.toml` **must** be mirrored identically in `apps/api/requirements.txt` in the same commit, and startup/healthcheck compatibility must be preserved.
-5. **Secrets & PII**: Never commit `.env` files, API keys, tokens, DB credentials, or raw PII; never log secrets, raw tokens, or password hashes.
-
----
-
-## G. Database & Migration Rules
-
-- **Linear Alembic chain**: Maintain a single linear migration history (`0001_foundation` -> `0002_email_outbox` -> `0003_row_level_security` -> ...). Verify `alembic heads` has exactly one head.
-- **Direct vs Runtime URLs**: Run migrations with `DATABASE_URL_DIRECT` (owner role); run application queries and integration/RLS tests with `DATABASE_URL` / `TEST_DATABASE_URL` (`dormiostay_app` role).
-- **Explicit Grants**: Any new table or sequence added in a migration must have explicit least-privilege `GRANT` statements for `dormiostay_app` documented and tested in CI.
-- **Disposable Test Targets**: PostgreSQL integration/RLS tests must enforce disposable test databases (via `app/db/test_target.py` / `migration_guard.py`) and never target staging/production.
-
----
-
-## H. CI, Local Verification & Tooling Commands
-
-All changes must pass the exact checks enforced by `.github/workflows/ci.yml`:
-
-### Backend (`cd apps/api`)
-
-```bash
-uv run --no-sync ruff check .
-uv run --no-sync ruff format --check .
-uv run --no-sync mypy
-uv run --no-sync pytest
-```
-
-When PostgreSQL is running locally or in CI (`T06_POSTGRES_TEST=1` with `DATABASE_URL_DIRECT` and `TEST_DATABASE_URL` pointing to `dormiostay_app`):
-
-```bash
-uv run --no-sync pytest tests/integration/test_t06_auth_postgres.py -v --junitxml=/tmp/t06-pg-junit.xml
-uv run --no-sync python scripts/check_t06_pg_junit.py /tmp/t06-pg-junit.xml
-uv run --no-sync pytest tests/integration/test_t07_csrf_postgres.py -v --junitxml=/tmp/t07-pg-junit.xml
-uv run --no-sync python scripts/check_t06_pg_junit.py --suite t07 /tmp/t07-pg-junit.xml
-```
-
-### Web & Root (repo root)
-
-```bash
-npm run lint
-npm run format:check
-npm run typecheck
-npm test
-npm run build
-```
-
-### Mobile (repo root)
-
-```bash
-npm run lint:mobile
-npm run typecheck:mobile
-npm run test:mobile
-npm run config:mobile
-```
-
-### Git Hygiene
-
-```bash
-git diff --check
-```
-
----
-
-## I. Git, Branching, PR & Worktree Hygiene
-
-- **Branching**: Always branch from up-to-date `origin/main` (`feat/<ticket>-<slug>`, `fix/<scope>`, `docs/<ticket>-<slug>`). Never commit directly to `main`.
-- **Single-purpose PRs**: Keep each PR scoped to one ticket, one fix, or one documentation closure pass.
-- **Branch & Worktree Preservation**: Never delete branches, force-push, or rewrite shared history; do not modify `/Users/manish/Desktop/dormiostay-frontend` unless explicitly instructed.
-- **Clean pre-commit state**: Verify `git status --short --branch` and `git diff --check` before every commit; never leave stray untracked files, scratch scripts, or unrelated formatting diffs.
-- **Owner Approval Boundaries**: Never push, merge, deploy, mutate Neon/Render, enable `AUTH_ENDPOINTS_ENABLED=true`, or start the next ticket without explicit Project Owner authorization.
-
----
-
-## J. Ticket Execution & Verification Discipline
-
-- Execute **one ticket at a time** in ticket order unless the Project Owner explicitly authorizes parallel or selective integration.
-- Security-sensitive tickets (T-08..T-12) require full regression coverage (unit + mandatory real PostgreSQL integration/security tests where applicable) and **focused independent security review** before merge; do not repeat already-approved audits unnecessarily.
-- **Duplicate-test prevention**: Verify every new test case is registered once without duplicate test definitions.
-- **Accurate documentation & test counts**: Close each completed ticket with a concise `docs/T-XX Verification Report.md` reporting only directly observed file paths, symbol names, exact test counts (passed/failed/skipped), and live/CI results.
-- **Evidence-based blocker reporting**: Report any blocker with the exact failing command, error output, and pending gate; never guess, skip tests, weaken assertions, or mask failures.
-
----
-
-## K. Anti-Patterns to Avoid
-
-- **Do not** start greenfield rewrites when a historical `feature/tXX-*` branch already implements the core logic.
-- **Do not** merge historical pre-T06/T07 branches directly into `main`.
-- **Do not** add a Python package to `apps/api/pyproject.toml` without updating `apps/api/requirements.txt`.
-- **Do not** claim PostgreSQL, RLS, or cookie/CORS behavior is verified using only mocked/SQLite unit tests.
-- **Do not** enable `AUTH_ENDPOINTS_ENABLED=true` on staging before T-08..T-12 are complete and approved.
-- **Do not** embed transient commit SHAs, ephemeral URLs, or ticket progress logs inside `AGENTS.md`.
-
----
-
-## L. T-08..T-12 Selective Integration Guidance
-
-Integrate **one ticket at a time** onto a fresh branch from `origin/main`:
-
-- **T-08 (Rate Limiting & Abuse Prevention)**: Port `app/core/rate_limit.py`, config/error hooks, `redis==8.2.0` (both `pyproject.toml` and `requirements.txt`), and `tests/unit/test_t08_rate_limit.py` from `feature/t08-rate-limiting-abuse-prevention`. Reconcile `auth.py` and `test_t06_auth.py` with `main` (preserving T-07 CSRF/Origin guards).
-- **T-09 (Email Outbox & Brevo Delivery Worker)**: Port `0002_email_outbox.py`, `app/db/models/email_outbox.py`, `app/schemas/email.py`, `app/services/email_service.py`, `app/api/v1/webhooks.py`, `scripts/worker.py`, and `tests/unit/test_t09_email_worker.py` from `feature/t09-implementation`, **AND** immediately fold in the concurrency/batch-lock fix (`app/services/email_worker.py` + regression tests) from `feature/t09-outbox-concurrency-fix` (AUDIT-01). Ensure `dormiostay_app` grants cover `email_outbox`, check `pyproject.toml`/`requirements.txt` for any HTTP client dependency, and coordinate `render.yaml` worker activation only when ready.
-- **T-10 (Email Verification & Resend)**: Port `verification_repo.py`, verification endpoints/schemas/service/email methods, and `test_t10_email_verification.py` from `feature/t10-implementation`, reconciling CSRF (`core/csrf.py`) and rate-limit (`core/rate_limit.py`) additions with `main` + T-08.
-- **T-11 (Password Reset & Global Token Invalidation)**: Port `password_reset_repo.py`, reset endpoints/schemas/service/email methods, and `test_t11_password_reset.py` from `feature/t11-implementation`, reconciling `core/csrf.py`, `core/rate_limit.py`, `user_repo.py`, and `auth_service.py` with `main` + T-08..T-10.
-- **T-12 (Role Permissions, RLS & DB Security Hardening)**: Selectively integrate `app/core/permissions.py`, `0003_row_level_security.py` (chain `down_revision` cleanly after `0002_email_outbox`), `app/db/session.py` fail-closed identity guards, `tests/security/*`, Gate 3b/catalog/recovery modules (`gate3b.py`, `security_catalog.py`, `recovery.py`, `release_contract.py`), and CI PostgreSQL RLS enforcement from `feature/t12-implementation` / `origin/feature/t12-implementation`. **Warning**: `feature/t12-implementation` also contains unrelated frontend/mobile V6/V7 and docs commits — extract **only** T-12 API/DB/CI files.
-
----
-
-## M. Definition of Done for Every Ticket
-
-A ticket is complete only when all of the following are true:
-
-1. Implementation and tests satisfy all 5 authoritative docs in `docs/` without weakening security invariants.
-2. All applicable CI checks (`api` lint/format/mypy/pytest + mandatory PostgreSQL suites, `web` lint/format/typecheck/test/build, `mobile` lint/typecheck/test/config) pass after the final edit.
-3. `apps/api/pyproject.toml` and `apps/api/requirements.txt` are in sync (if Python deps changed).
-4. `git diff --check` is clean and no unintended files (or `../dormiostay-frontend` changes) are present.
-5. `docs/T-XX Verification Report.md` accurately records verified scope and test/CI results.
-6. PR is reviewed, merged to `main`, and post-merge CI (plus staging verification if deployed) is green.
+Obtain explicit owner authorization before staging, committing, pushing, creating a PR, merging, performing destructive operations, creating a worktree, mutating a remote database, changing infrastructure or deploying manually. An authorization may cover several named steps. Preserve historical branches, shared history, existing user changes and the frontend worktree at `/Users/manish/Desktop/dormiostay-frontend`. Keep credentials and unrelated paths outside the commit allowlist.
