@@ -273,7 +273,26 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """Guest by default; authenticated requests supply trusted request.state identity."""
     factory = get_session_factory(request)
     role = getattr(request.state, "role", "guest")
-    if role not in _PUBLIC_REQUEST_ROLES:
+    if role == "admin":
+        from app.core.security import hash_session_token
+        from app.db.repositories.admin_mfa_repo import lock_admin_web_session
+
+        token = request.cookies.get(request.app.state.settings.session_cookie_name)
+        if (
+            not isinstance(token, str)
+            or not token
+            or "authorization" in request.headers
+            or request.headers.get("x-client-type", "").lower() == "native"
+        ):
+            raise ValueError("Invalid or privileged role on request state")
+        async with verified_transaction(factory, role="system") as session:
+            user = await lock_admin_web_session(session, hash_session_token(token))
+            if user is None:
+                raise ValueError("Invalid or privileged role on request state")
+            await set_session_identity(session, "admin", user.id)
+            yield session
+        return
+    elif role not in _PUBLIC_REQUEST_ROLES:
         raise ValueError("Invalid or privileged role on request state")
     user_id = getattr(request.state, "user_id", None)
     async with verified_transaction(factory, user_id, cast(Role, role)) as session:

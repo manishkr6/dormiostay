@@ -116,6 +116,8 @@ class UserProfile(Base):
 
 
 class UserSession(Base):
+    # Earlier schema revisions omit the Admin-only column. Fetch defaults on demand.
+    __mapper_args__ = {"eager_defaults": False}
     __tablename__ = "user_sessions"
     __table_args__ = (CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="token_hash"),)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
@@ -127,6 +129,9 @@ class UserSession(Base):
     absolute_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revocation_reason: Mapped[str | None] = mapped_column(Text)
+    mfa_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), deferred=True, server_default=text("NULL")
+    )
     user: Mapped[User] = relationship(back_populates="sessions", lazy="raise")
 
 

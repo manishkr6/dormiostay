@@ -16,6 +16,7 @@ async def create_session(
     expires_at: datetime,
     absolute_expires_at: datetime,
     created_at: datetime | None = None,
+    mfa_verified_at: datetime | None = None,
 ) -> UserSession:
     """Create a new server-side user session."""
     user_session = UserSession(
@@ -23,6 +24,7 @@ async def create_session(
         token_hash=token_hash,
         expires_at=expires_at,
         absolute_expires_at=absolute_expires_at,
+        mfa_verified_at=mfa_verified_at,
     )
     if created_at is not None:
         user_session.last_activity_at = created_at
@@ -45,6 +47,8 @@ async def get_session_with_user_by_token_hash(
     row = result.first()
     if row is None:
         return None
+    if row[1].role == "admin":
+        await session.refresh(row[0], ["mfa_verified_at"])
     return (row[0], row[1])
 
 

@@ -23,7 +23,11 @@ from app.core.csrf import (
     verify_csrf,
 )
 from app.core.errors import AppError
+from app.core.permissions import require_admin
 from app.core.rate_limit import (
+    get_client_ip,
+    rate_limit_admin_login,
+    rate_limit_admin_mfa,
     rate_limit_csrf,
     rate_limit_forgot_password,
     rate_limit_login,
@@ -33,6 +37,15 @@ from app.core.rate_limit import (
 from app.db.models import User, UserSession
 from app.db.session import authenticated_request_role, get_session_factory, verified_transaction
 from app.schemas.auth import (
+    AdminLoginRequest,
+    AdminLoginResponse,
+    AdminMfaEnableRequest,
+    AdminMfaEnableResponse,
+    AdminMfaSetupRequest,
+    AdminMfaSetupResponse,
+    AdminMfaVerifyRequest,
+    AdminRecoveryRegenerateRequest,
+    AdminRecoveryRegenerateResponse,
     AuthResponseNative,
     AuthResponseWeb,
     CsrfResponse,
@@ -48,7 +61,7 @@ from app.schemas.auth import (
     VerificationResponse,
     VerifyEmailRequest,
 )
-from app.services import auth_service
+from app.services import admin_mfa_service, auth_service
 
 router = APIRouter(dependencies=[Depends(verify_csrf)])
 
@@ -435,3 +448,243 @@ async def me(
             profile=profile_data,
         )
     return result
+
+
+def _require_web_admin_transport(request: Request) -> None:
+    if (
+        request.headers.get("Authorization") is not None
+        or request.headers.get("X-Client-Type", "").strip().lower() == "native"
+    ):
+        raise AppError(
+            code="ADMIN_NATIVE_ACCESS_DISALLOWED",
+            message="Admin access is not permitted on native mobile.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+
+def _set_admin_session_cookies(
+    response: Response,
+    *,
+    raw_session_token: str,
+    settings: Settings,
+) -> None:
+    secure_flag = settings.is_production or (settings.app_env != "development")
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=raw_session_token,
+        httponly=True,
+        secure=secure_flag,
+        samesite="lax",
+        path="/",
+        max_age=settings.admin_session_absolute_timeout_hours * 3600,
+    )
+    response.delete_cookie(
+        key=settings.admin_mfa_challenge_cookie_name,
+        httponly=True,
+        secure=secure_flag,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _to_user_response(user: User) -> UserResponse:
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        role=user.role,
+        status=user.status,
+        email_verified=user.email_verified_at is not None,
+        created_at=user.created_at,
+    )
+
+
+@router.post(
+    "/admin/login",
+    response_model=AdminLoginResponse,
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_admin_login)],
+    summary="Verify Web Admin primary credentials and issue an MFA challenge (T-13)",
+)
+async def admin_login(
+    payload: AdminLoginRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> AdminLoginResponse:
+    """Authenticate Admin email/password on Web and issue a pre-MFA challenge cookie."""
+    _require_web_admin_transport(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+
+    async with verified_transaction(session_factory, role="system") as db_session:
+        _, mfa_enrolled, raw_challenge, expires_at = await admin_mfa_service.admin_login(
+            session=db_session,
+            email=payload.email,
+            password=payload.password,
+            settings=settings,
+            session_factory=session_factory,
+        )
+
+    secure_flag = settings.is_production or (settings.app_env != "development")
+    response.set_cookie(
+        key=settings.admin_mfa_challenge_cookie_name,
+        value=raw_challenge,
+        httponly=True,
+        secure=secure_flag,
+        samesite="lax",
+        path="/",
+        max_age=settings.admin_mfa_challenge_ttl_seconds,
+    )
+    return AdminLoginResponse(
+        mfa_required=True,
+        mfa_enrolled=mfa_enrolled,
+        challenge_expires_at=expires_at,
+    )
+
+
+@router.post(
+    "/admin/mfa/setup",
+    response_model=AdminMfaSetupResponse,
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_admin_mfa)],
+    summary="Generate an otpauth URI and secret for Admin TOTP enrollment or rotation (T-13)",
+)
+async def admin_mfa_setup(
+    payload: AdminMfaSetupRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> AdminMfaSetupResponse:
+    """Stage a pending encrypted TOTP secret for an enrolling or reauthenticated Admin."""
+    _require_web_admin_transport(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+
+    client_ip = get_client_ip(request, settings)
+    challenge_cookie = request.cookies.get(settings.admin_mfa_challenge_cookie_name)
+    session_cookie = request.cookies.get(settings.session_cookie_name)
+
+    async with verified_transaction(session_factory, role="system") as db_session:
+        otpauth_uri, secret = await admin_mfa_service.setup_totp(
+            session=db_session,
+            settings=settings,
+            raw_challenge_token=challenge_cookie,
+            session_token=session_cookie,
+            current_password=payload.current_password,
+            client_ip=client_ip,
+        )
+    return AdminMfaSetupResponse(otpauth_uri=otpauth_uri, secret=secret)
+
+
+@router.post(
+    "/admin/mfa/enable",
+    response_model=AdminMfaEnableResponse,
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_admin_mfa)],
+    summary="Confirm TOTP enrollment/rotation, issue recovery codes and MFA session (T-13)",
+)
+async def admin_mfa_enable(
+    payload: AdminMfaEnableRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> AdminMfaEnableResponse:
+    """Verify pending TOTP code, activate MFA, issue 10 recovery codes and MFA session."""
+    _require_web_admin_transport(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+
+    client_ip = get_client_ip(request, settings)
+    challenge_cookie = request.cookies.get(settings.admin_mfa_challenge_cookie_name)
+    session_cookie = request.cookies.get(settings.session_cookie_name)
+
+    async with verified_transaction(session_factory, role="system") as db_session:
+        user, raw_token, _, _, recovery_codes = await admin_mfa_service.enable_totp(
+            session=db_session,
+            code=payload.code,
+            settings=settings,
+            raw_challenge_token=challenge_cookie,
+            session_token=session_cookie,
+            client_ip=client_ip,
+        )
+
+    _set_admin_session_cookies(response, raw_session_token=raw_token, settings=settings)
+    return AdminMfaEnableResponse(user=_to_user_response(user), recovery_codes=recovery_codes)
+
+
+@router.post(
+    "/admin/mfa/verify",
+    response_model=AuthResponseWeb,
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_admin_mfa)],
+    summary="Verify TOTP or single-use recovery code to complete Web Admin login (T-13)",
+)
+async def admin_mfa_verify(
+    payload: AdminMfaVerifyRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> AuthResponseWeb:
+    """Complete Admin MFA challenge and set HttpOnly MFA-verified Web session cookie."""
+    _require_web_admin_transport(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+
+    client_ip = get_client_ip(request, settings)
+    challenge_cookie = request.cookies.get(settings.admin_mfa_challenge_cookie_name)
+
+    async with verified_transaction(session_factory, role="system") as db_session:
+        user, raw_token, _, _ = await admin_mfa_service.verify_mfa_challenge(
+            session=db_session,
+            raw_challenge_token=challenge_cookie,
+            code=payload.code,
+            settings=settings,
+            client_ip=client_ip,
+        )
+
+    _set_admin_session_cookies(response, raw_session_token=raw_token, settings=settings)
+    return AuthResponseWeb(user=_to_user_response(user))
+
+
+@router.post(
+    "/admin/mfa/recovery-codes/regenerate",
+    response_model=AdminRecoveryRegenerateResponse,
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_admin_mfa)],
+    summary="Regenerate 10 single-use Admin recovery codes after password reauth (T-13)",
+)
+async def admin_mfa_regenerate_recovery_codes(
+    payload: AdminRecoveryRegenerateRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> AdminRecoveryRegenerateResponse:
+    """Invalidate prior unused recovery codes and issue 10 new single-use codes."""
+    _require_web_admin_transport(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+
+    client_ip = get_client_ip(request, settings)
+    async with verified_transaction(session_factory, role="system") as db_session:
+        _, raw_token, _, _, recovery_codes = await admin_mfa_service.regenerate_recovery_codes(
+            session=db_session,
+            session_token=request.cookies.get(settings.session_cookie_name, ""),
+            current_password=payload.current_password,
+            settings=settings,
+            client_ip=client_ip,
+        )
+
+    _set_admin_session_cookies(response, raw_session_token=raw_token, settings=settings)
+    return AdminRecoveryRegenerateResponse(recovery_codes=recovery_codes)
+
+
+@router.get(
+    "/admin/session",
+    response_model=UserResponse,
+    summary="Verify active Web Admin MFA-verified session (T-13)",
+)
+async def admin_session_check(
+    admin_user: Annotated[User, Depends(require_admin)],
+) -> UserResponse:
+    """Protected Admin session check requiring Web transport, admin role, and completed MFA."""
+    return _to_user_response(admin_user)

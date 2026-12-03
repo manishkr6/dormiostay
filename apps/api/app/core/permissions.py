@@ -14,12 +14,13 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import get_current_session_and_user, require_verified_user
 from app.core.errors import AppError
 from app.db.models import User, UserSession
-from app.db.session import get_session
+from app.db.session import get_session, get_session_factory, verified_transaction
+from app.services.admin_mfa_service import require_live_admin_session
 
 
 async def require_user(
@@ -100,10 +101,12 @@ async def require_approved_owner(
 
 
 async def require_admin(
-    user: Annotated[User, Depends(require_user)],
+    session_and_user: Annotated[tuple[UserSession, User], Depends(get_current_session_and_user)],
     request: Request,
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> User:
-    """Require a Web-only administrator and preserve the T-13 MFA enforcement boundary."""
+    """Require a Web-only administrator with a live, session-bound verified TOTP/recovery MFA."""
+    user_session, user = session_and_user
     if getattr(request.state, "auth_transport", None) != "web":
         raise AppError(
             code="ADMIN_NATIVE_ACCESS_DISALLOWED",
@@ -118,9 +121,31 @@ async def require_admin(
             status_code=status.HTTP_403_FORBIDDEN,
         )
 
-    # T-13 must bind a verified second factor to this live server-side session.
-    raise AppError(
-        code="MFA_REQUIRED",
-        message="MFA verification is required for administrative operations.",
-        status_code=status.HTTP_403_FORBIDDEN,
-    )
+    if user.status != "active":
+        raise AppError(
+            code="ACCOUNT_DISABLED",
+            message="Account is disabled.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    if user_session.mfa_verified_at is None:
+        raise AppError(
+            code="MFA_REQUIRED",
+            message="MFA verification is required for administrative operations.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    token = request.cookies.get(request.app.state.settings.session_cookie_name)
+    if (
+        not isinstance(token, str)
+        or not token
+        or "authorization" in request.headers
+        or request.headers.get("x-client-type", "").lower() == "native"
+    ):
+        raise AppError(code="MFA_REQUIRED", message="Web MFA session required.", status_code=403)
+    async with verified_transaction(session_factory, role="system") as session:
+        return await require_live_admin_session(
+            session,
+            token,
+            idle_minutes=request.app.state.settings.admin_session_idle_timeout_minutes,
+        )

@@ -410,6 +410,7 @@ def test_settings_email_production_fail_closed() -> None:
         frontend_origin=AnyHttpUrl("https://dormiostay.com"),
         auth_endpoints_enabled=True,
         csrf_secret_key="production-csrf-secret-key-12345",
+        totp_encryption_key="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         email_dev_mode=True,
     )
     assert s_dev.is_email_dev_mode is True

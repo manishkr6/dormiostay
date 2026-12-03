@@ -1,5 +1,6 @@
 """Validated server-side configuration."""
 
+import base64
 import ipaddress
 import json
 from functools import lru_cache
@@ -18,6 +19,16 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict, SettingsError
 
 AppEnvironment = Literal["development", "staging", "production"]
+
+
+def decode_totp_key(value: str) -> bytes:
+    try:
+        key = base64.b64decode(value, altchars=b"-_", validate=True)
+    except ValueError:
+        key = b""
+    if len(key) != 32 or base64.urlsafe_b64encode(key).decode() != value or len(set(key)) < 8:
+        raise ValueError("TOTP_ENCRYPTION_KEY requires a base64url-encoded random 32-byte key.")
+    return key
 
 
 class Settings(BaseSettings):
@@ -65,6 +76,7 @@ class Settings(BaseSettings):
     admin_session_idle_timeout_minutes: int = Field(
         default=15,
         gt=0,
+        le=15,
         validation_alias=AliasChoices(
             "admin_session_idle_timeout_minutes", "ADMIN_SESSION_IDLE_MINUTES"
         ),
@@ -73,10 +85,30 @@ class Settings(BaseSettings):
     admin_session_absolute_timeout_hours: int = Field(
         default=8,
         gt=0,
+        le=8,
         validation_alias=AliasChoices(
             "admin_session_absolute_timeout_hours", "ADMIN_SESSION_ABSOLUTE_HOURS"
         ),
         description="Absolute session timeout in hours (Admin)",
+    )
+
+    # T-13 Admin MFA Configuration
+    totp_encryption_key: str = Field(
+        default="",
+        repr=False,
+        validation_alias=AliasChoices("totp_encryption_key", "TOTP_ENCRYPTION_KEY"),
+        description="Base64url-encoded random 32-byte Admin TOTP key",
+    )
+    admin_mfa_challenge_cookie_name: str = Field(
+        default="dormiostay_admin_challenge",
+        min_length=1,
+        description="HttpOnly cookie name for short-lived Web Admin pre-MFA challenges",
+    )
+    admin_mfa_challenge_ttl_seconds: int = Field(
+        default=300,
+        gt=0,
+        le=300,
+        description="Lifetime in seconds of a single-use Admin MFA challenge",
     )
 
     # T-07 CSRF & Origin Protection Configuration
@@ -185,6 +217,7 @@ class Settings(BaseSettings):
         "redis_url",
         "upstash_redis_rest_token",
         "csrf_secret_key",
+        "totp_encryption_key",
         "brevo_api_key",
         "brevo_webhook_secret",
     )
@@ -228,6 +261,15 @@ class Settings(BaseSettings):
     def validate_csrf_configuration(self) -> "Settings":
         if self.csrf_anon_cookie_name.strip() == self.session_cookie_name.strip():
             raise ValueError("csrf_anon_cookie_name must be distinct from session_cookie_name.")
+        if self.admin_mfa_challenge_cookie_name.strip() in {
+            self.session_cookie_name.strip(),
+            self.csrf_anon_cookie_name.strip(),
+        }:
+            raise ValueError(
+                "admin_mfa_challenge_cookie_name must be distinct from session and CSRF cookies."
+            )
+        if self.totp_encryption_key:
+            decode_totp_key(self.totp_encryption_key)
 
         if self.auth_endpoints_enabled:
             if not self.csrf_protection_enabled:
@@ -292,6 +334,18 @@ class Settings(BaseSettings):
                     "when authentication endpoints are enabled in production or staging, "
                     "unless EMAIL_DEV_MODE is explicitly enabled."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def validate_deployed_admin_mfa(self) -> "Settings":
+        if (
+            self.auth_endpoints_enabled
+            and self.app_env != "development"
+            and not self.totp_encryption_key
+        ):
+            raise ValueError(
+                "TOTP_ENCRYPTION_KEY is required before enabling deployed authentication."
+            )
         return self
 
 

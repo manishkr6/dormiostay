@@ -113,7 +113,12 @@ async def get_current_session_and_user(
     cached_user: User | None = getattr(request.state, "user", None)
     cached_transport: str | None = getattr(request.state, "auth_transport", None)
 
-    if cached_session is not None and cached_user is not None and cached_transport == transport:
+    if (
+        cached_session is not None
+        and cached_user is not None
+        and cached_transport == transport
+        and cached_user.role != "admin"
+    ):
         user_session, user = cached_session, cached_user
     else:
         async with verified_transaction(session_factory, role="system") as db_session:
@@ -123,11 +128,17 @@ async def get_current_session_and_user(
                 settings=settings,
                 session_factory=session_factory,
                 transport=transport,
+                update_activity=not request.url.path.startswith("/api/v1/auth/admin/"),
             )
 
+    request.state.user_session = user_session
+    request.state.user = user
     request.state.auth_transport = transport
     request.state.user_id = user.id
-    request.state.role = authenticated_request_role(user.role)
+    if user.role == "admin" and transport == "web" and user_session.mfa_verified_at is not None:
+        request.state.role = "admin"
+    else:
+        request.state.role = authenticated_request_role(user.role)
 
     return user_session, user
 
