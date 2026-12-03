@@ -90,7 +90,7 @@ jobs:
               conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
               await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE users, user_sessions TO dormiostay_app;')
               await conn.execute('GRANT SELECT, INSERT ON TABLE user_profiles TO dormiostay_app;')
-              await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE email_outbox, email_verification_tokens TO dormiostay_app;')
+              await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE email_outbox, email_verification_tokens, password_reset_tokens TO dormiostay_app;')
               await conn.close()
           asyncio.run(grant())
           "
@@ -105,6 +105,8 @@ jobs:
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t08 /tmp/t08-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t10_email_verification_postgres.py -v --junitxml=/tmp/t10-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t10 /tmp/t10-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t11_password_reset_postgres.py -v --junitxml=/tmp/t11-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t11 /tmp/t11-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

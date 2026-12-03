@@ -1,6 +1,8 @@
 """Authentication API endpoints (T-06)."""
 
+import asyncio
 import secrets
+from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -23,6 +25,7 @@ from app.core.csrf import (
 from app.core.errors import AppError
 from app.core.rate_limit import (
     rate_limit_csrf,
+    rate_limit_forgot_password,
     rate_limit_login,
     rate_limit_resend_verification,
     rate_limit_signup,
@@ -33,10 +36,12 @@ from app.schemas.auth import (
     AuthResponseNative,
     AuthResponseWeb,
     CsrfResponse,
+    ForgotPasswordRequest,
     LoginRequest,
     MeResponse,
     ProfileResponse,
     ResendVerificationRequest,
+    ResetPasswordRequest,
     SignupRequest,
     StatusResponse,
     UserResponse,
@@ -182,6 +187,74 @@ async def resend_verification(
     return VerificationResponse(
         status="ok",
         message="If that email exists and is unverified, a verification link has been sent.",
+    )
+
+
+@router.post(
+    "/forgot-password",
+    response_model=VerificationResponse,
+    dependencies=[
+        Depends(reject_ambiguous_credentials),
+        Depends(rate_limit_forgot_password),
+    ],
+    summary="Request password reset link",
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> VerificationResponse:
+    """Request a password reset link for an account (T-11)."""
+    # Include commit latency, and release the pooled connection before waiting.
+    response_deadline = monotonic() + 0.250
+    async with verified_transaction(session_factory) as db_session:
+        await auth_service.forgot_password(
+            session=db_session, email=payload.email, settings=settings
+        )
+    await asyncio.sleep(max(0.0, response_deadline - monotonic()))
+    return VerificationResponse(
+        status="ok",
+        message="If that email exists, we sent a link.",
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=VerificationResponse,
+    dependencies=[Depends(reject_ambiguous_credentials)],
+    summary="Reset account password using action token",
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> VerificationResponse:
+    """Reset account password using a single-use action token and revoke all sessions (T-11)."""
+    existing_cookie = request.cookies.get(settings.session_cookie_name)
+    async with verified_transaction(session_factory) as db_session:
+        reset_user = await auth_service.reset_password(
+            session=db_session,
+            token=payload.token,
+            new_password=payload.new_password,
+        )
+        clear_cookie = await auth_service.should_clear_ambient_cookie_after_reset(
+            db_session,
+            reset_user_id=reset_user.id,
+            existing_cookie_token=existing_cookie,
+        )
+    if clear_cookie:
+        response.delete_cookie(
+            key=settings.session_cookie_name,
+            path="/",
+            httponly=True,
+            secure=settings.is_production or (settings.app_env != "development"),
+            samesite="lax",
+        )
+    return VerificationResponse(
+        status="ok",
+        message="Password has been reset successfully. Please log in with your new password.",
     )
 
 
