@@ -2,13 +2,13 @@
 
 **Ticket:** T-09 · Email outbox and Brevo worker
 
-**Branch:** `feat/t09-email-outbox-integration`
+**Implementation PR:** [#18](https://github.com/manishkr6/dormiostay/pull/18) (`feat/t09-email-outbox-integration` head `9bfc0290fc77bbba9a5a1e161dfa96e0cdf79b7f`)
 
-**Base (`origin/main`):** `47f8a596b49cb6c8b9b6453728449f5844ffedec`
+**Merge SHA:** `9d631b7efc2d310116ca822464569059356b2b50` (onto `47f8a596b49cb6c8b9b6453728449f5844ffedec`)
 
 **Historical Sources:** `feature/t09-implementation` (`caa23ad`) + `feature/t09-outbox-concurrency-fix` (`7faaa89`)
 
-**Status:** `IMPLEMENTATION READY — MANDATORY CI VERIFICATION PENDING`
+**Status:** `APPROVED — COMPLETE`
 
 ---
 
@@ -71,29 +71,50 @@ Remote main matched the recorded base. Independent review identified and recheck
 - The real database tests verify the effective target and restricted role before fixture writes. They flush and observe the insert before rollback, keep the independent commit fixture out of the due queue, and hold the first dispatch open until the second worker finishes. The webhook uses the verified test engine.
 - After correction, Ruff lint and format checks passed (69 files), mypy passed (62 source files), and the focused worker suite passed (36 tests). The earlier baseline and its skips are recorded above. No live Brevo calls or staging operations were performed.
 
-### Mandatory Integration & CI Enforcement (`PENDING CI`)
+### Mandatory Integration & CI Enforcement (PR #18 & Post-Merge CI Passed)
 
-- **T-06 PostgreSQL** (`7` identities, preserved) — **PENDING CI**
-- **T-07 PostgreSQL** (`1` identity, preserved) — **PENDING CI**
-- **T-08 PostgreSQL** (`1` identity, preserved) — **PENDING CI**
-- **T-08 Real Redis** (`4` identities, preserved) — **PENDING CI**
-- **T-09 PostgreSQL** (`test_t09_email_outbox_postgres.py`, `3` identities via `check_t06_pg_junit.py --suite t09`):
-  1. `test_pg_t09_01_schema_and_least_privilege_grants[asyncio]`
-  2. `test_pg_t09_02_transactional_enqueue_and_rollback[asyncio]`
-  3. `test_pg_t09_03_concurrent_skip_locked_dispatch_and_webhook_update[asyncio]`
+- **PR #18 CI (`9bfc0290fc77bbba9a5a1e161dfa96e0cdf79b7f`)**:
+  - `api` (`144072628555`), `web` (`144072628378`), `mobile` (`144072628648`): `completed` / `success` (`680 passed, 21 skipped` baseline + all 16 mandatory integration tests)
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T09_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+- **Post-Merge `main` CI (`9d631b7efc2d310116ca822464569059356b2b50`)**:
+  - `api` (`144076514152`), `web` (`144076513821`), `mobile` (`144076514217`): `completed` / `success` (`680 passed, 21 skipped` baseline + all 16 mandatory integration tests)
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T09_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+
+### Live Render Staging Verification (`9d631b7efc2d310116ca822464569059356b2b50`)
+
+- **Web root (`https://dormiostay-web.onrender.com/`)**: `200`, security headers verified (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`).
+- **Direct API health & readiness**: `GET /healthz` -> `200 {"status":"ok"}`, `GET /readyz` -> `200 {"status":"ready"}` (started cleanly without Brevo credentials, without a running worker, and compatible with existing staging DB migration state).
+- **Web-proxied API health & readiness**: `GET /api/v1/healthz` -> `200 {"status":"ok"}`, `GET /api/v1/readyz` -> `200 {"status":"ready"}`.
+- **Unknown API routes**: Direct `/api/v1/nonexistent-t09` and proxied `/api/v1/nonexistent-t09` -> `404` JSON `{"error":{"code":"NOT_FOUND",...}}`.
+- **Disabled authentication**: `GET /api/v1/auth/csrf` -> `404` (`NOT_FOUND`); `GET /openapi.json` -> `200` (`5` paths including `/api/v1/webhooks/brevo`, `auth_paths=[]`).
+- **CORS**: `OPTIONS /healthz` with `Origin: https://dormiostay-web.onrender.com` -> `200` (`Access-Control-Allow-Origin: https://dormiostay-web.onrender.com`); untrusted `Origin: https://evil.example` -> `400` (no `Access-Control-Allow-Origin`).
 
 ---
 
-## 5. Deployment Compatibility & Deferred Operational Gates
+## 5. Deployment Compatibility & Deferred Operational Requirements
 
 - `httpx==0.28.1` is pinned in both `apps/api/pyproject.toml` and `apps/api/requirements.txt`.
-- `AUTH_ENDPOINTS_ENABLED` remains `false`; staging starts without live `BREVO_API_KEY` or `BREVO_WEBHOOK_SECRET`.
-- Live email worker in `render.yaml` remains commented out/disabled (no paid Render worker provisioned).
-- Deferred before `AUTH_ENDPOINTS_ENABLED=true`: configure verified Brevo sender + `BREVO_API_KEY` + `BREVO_WEBHOOK_SECRET`, enable background worker execution, and complete T-10..T-14M.
+- `AUTH_ENDPOINTS_ENABLED` remains `false`; live email worker in `render.yaml` remains disabled; no live Brevo requests or email delivery occur.
+- **Deferred operational requirements (NOT yet executed on staging/production)**:
+  1. Authorized staging Alembic migration `0002_email_outbox` on Neon.
+  2. Required least-privilege runtime grants (`SELECT, INSERT, UPDATE ON TABLE email_outbox TO dormiostay_app`).
+  3. Verified Brevo sender identity (`EMAIL_FROM_ADDRESS`) and `BREVO_API_KEY`.
+  4. Secure `BREVO_WEBHOOK_SECRET` configuration.
+  5. Authorized background email worker activation.
+  6. Existing Redis (`rediss://...`) and `TRUSTED_PROXIES` / Render ingress verification prerequisites.
+  7. Remaining security release gates (T-10 email verification, T-11 password reset, T-12 permissions/RLS, T-13 Admin MFA, T-14M native SecureStore).
 
 ---
 
-## 6. Exact Changed-File Manifest
+## 6. Exact Implementation Commit Manifest (PR #18)
 
 - `.github/workflows/ci.yml`
 - `apps/api/alembic/versions/0002_email_outbox.py`
