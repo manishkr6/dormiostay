@@ -30,7 +30,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.schemas.auth import LoginRequest
+from app.schemas.auth import LoginRequest, ResendVerificationRequest
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +137,7 @@ RULE_PASSWORD_RESET_EMAIL = RateLimitRule(
     fallback_window_seconds=60 * 60,
 )
 
-# Resend verification: 3 per hour (prepared for T-10).
+# Resend verification: 3 per hour per email (T-10).
 RULE_RESEND_VERIFICATION_EMAIL = RateLimitRule(
     name="resend_verification_email",
     max_requests=3,
@@ -871,3 +871,19 @@ async def rate_limit_login(
         set_rate_limit_headers(response, email_result)
     else:
         set_rate_limit_headers(response, ip_result)
+
+
+async def rate_limit_resend_verification(
+    response: Response,
+    payload: ResendVerificationRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Apply the T-08 resend budget to the normalized email address."""
+    await enforce_scoped_rate_limit(
+        namespace="resend_verification",
+        scope="email",
+        raw_identifier=payload.email,
+        rule=RULE_RESEND_VERIFICATION_EMAIL,
+        settings=settings,
+        response=response,
+    )

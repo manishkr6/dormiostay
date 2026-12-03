@@ -245,6 +245,7 @@ def setup_auth_test_app(
 
     # Mock session factory for independent security transactions
     mock_sec_session = AsyncMock()
+    mock_sec_session.add = MagicMock()
     mock_sec_session.execute = AsyncMock()
     mock_sec_session.scalar = AsyncMock(return_value=False)
     mock_sec_session.commit = AsyncMock()

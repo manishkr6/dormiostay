@@ -57,7 +57,7 @@ jobs:
         run: uv run --no-sync mypy
       - name: Test baseline suite
         run: uv run --no-sync pytest
-      - name: Run mandatory T-06 PostgreSQL integration tests
+      - name: Run mandatory T-06 through T-10 PostgreSQL integration tests
         timeout-minutes: 3
         env:
           DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
@@ -83,33 +83,28 @@ jobs:
               await conn.close()
           asyncio.run(setup())
           "
-          uv run alembic upgrade 0001_foundation
+          uv run alembic upgrade 0002_email_outbox
           uv run python -c "
           import asyncio, asyncpg
           async def grant():
               conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
               await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE users, user_sessions TO dormiostay_app;')
               await conn.execute('GRANT SELECT, INSERT ON TABLE user_profiles TO dormiostay_app;')
+              await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE email_outbox, email_verification_tokens TO dormiostay_app;')
               await conn.close()
           asyncio.run(grant())
           "
+          # Start the worker tests on an empty due queue, before signup enqueues verification mail.
+          uv run --no-sync pytest tests/integration/test_t09_email_outbox_postgres.py -v --junitxml=/tmp/t09-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t09 /tmp/t09-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t06_auth_postgres.py -v --junitxml=/tmp/t06-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py /tmp/t06-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t07_csrf_postgres.py -v --junitxml=/tmp/t07-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t07 /tmp/t07-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t08_rate_limit_postgres.py -v --junitxml=/tmp/t08-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t08 /tmp/t08-pg-junit.xml
-          uv run alembic upgrade 0002_email_outbox
-          uv run python -c "
-          import asyncio, asyncpg
-          async def grant_t09():
-              conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
-              await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE email_outbox TO dormiostay_app;')
-              await conn.close()
-          asyncio.run(grant_t09())
-          "
-          uv run --no-sync pytest tests/integration/test_t09_email_outbox_postgres.py -v --junitxml=/tmp/t09-pg-junit.xml
-          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t09 /tmp/t09-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t10_email_verification_postgres.py -v --junitxml=/tmp/t10-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t10 /tmp/t10-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

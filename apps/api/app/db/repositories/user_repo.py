@@ -28,10 +28,14 @@ async def get_user_by_id_for_update(session: AsyncSession, user_id: UUID) -> Use
     return result.scalar_one_or_none()
 
 
-async def get_user_by_email_ci(session: AsyncSession, email: str) -> User | None:
+async def get_user_by_email_ci(
+    session: AsyncSession, email: str, *, for_update: bool = False
+) -> User | None:
     """Retrieve user by email using case-insensitive comparison (lower(email))."""
     normalized_email = email.strip().lower()
     stmt = select(User).where(func.lower(User.email) == normalized_email)
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
@@ -133,4 +137,14 @@ async def update_user_password_hash(
 ) -> None:
     """Update user Argon2id password hash."""
     stmt = update(User).where(User.id == user_id).values(password_hash=password_hash)
+    await session.execute(stmt)
+
+
+async def mark_user_email_verified(
+    session: AsyncSession,
+    user_id: UUID,
+    verified_at: datetime,
+) -> None:
+    """Record email verification timestamp on the user."""
+    stmt = update(User).where(User.id == user_id).values(email_verified_at=verified_at)
     await session.execute(stmt)
