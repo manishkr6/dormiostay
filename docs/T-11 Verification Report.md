@@ -31,7 +31,7 @@ The integration branch is `feat/t11-password-reset-integration`, branched direct
 2. **Dead-token account-status probe (`auth_service.reset_password`, High):** Independent review caught `reset_password` acquiring `FOR UPDATE` and raising `403 ACCOUNT_DISABLED` before checking `token_row.used_at` and initial `expires_at`, leaking post-expiry/post-use account suspension. Moved `used_at` and initial expiry checks before lock acquisition while retaining post-lock clock re-sampling (`test_06`).
 3. **Unrelated-user ambient Web cookie clearing (`auth.py:reset_password`, `auth_service.should_clear_ambient_cookie_after_reset`, High):** Independent review caught unconditional `response.delete_cookie` clearing a valid unrelated active user's session cookie if present during another user's password reset. Scoped cookie deletion to the reset user's own session or stale/revoked/missing cookies (`test_07`, `PG02`).
 4. **Real PostgreSQL contention & multi-table rollback assertions (`test_t11_password_reset_postgres.py`, High):** Initial PG tests lacked `pg_blocking_pids` lock-contention proofs, `SELECT 1/0` rollback assertions across all three tables (`password_reset_tokens`, `users.password_hash`, `user_sessions`), session activity preservation checks, and concurrent `forgot`/`reset`/`login`/`rotation`/distinct-token races. Rebuilt `PG02` and `PG03` around deterministic `_compete` lock proofs.
-5. **CLI JUnit negative & transport matrix depth (`test_t11_password_reset.py`, Medium):** Extended `test_08`, `test_09`, and `test_10` to assert error-body credential non-leakage, mixed/insecure/Origin-spoofed native rejections, SQLAlchemy `populate_existing=True` stale-cache bypass, and all `--suite t11` negative JUnit failure modes.
+5. **CLI JUnit negative & transport matrix depth (`test_t11_password_reset.py`, `scripts/check_t06_pg_junit.py`, Medium):** Extended `test_08`, `test_09`, and `test_10` to assert error-body credential non-leakage, mixed/insecure/Origin-spoofed native rejections, SQLAlchemy `populate_existing=True` stale-cache bypass, all `--suite t11` negative JUnit failure modes, and caught/fixed `EXPECTED_T11_POSTGRES_TESTS` identity parity (`test_pg_t11_03_concurrent_reset_race_and_login_serialization[asyncio]`) verified on CI run `47072399747`.
 
 ## Execution evidence
 
@@ -48,7 +48,7 @@ The integration branch is `feat/t11-password-reset-integration`, branched direct
 `tests.integration.test_t11_password_reset_postgres`:
 - `test_pg_t11_01_schema_and_least_privilege_grants[asyncio]`
 - `test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback[asyncio]`
-- `test_pg_t11_03_concurrent_reset_race_and_reused_rejection[asyncio]`
+- `test_pg_t11_03_concurrent_reset_race_and_login_serialization[asyncio]`
 
 Preserved existing 19 mandatory identities: `T06_PG` (7), `T07_PG` (1), `T08_PG` (1), `T08_REDIS` (4), `T09_PG` (3), `T10_PG` (3).
 

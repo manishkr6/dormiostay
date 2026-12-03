@@ -55,7 +55,7 @@ EXPECTED_T10_POSTGRES_TESTS: tuple[str, ...] = (
 EXPECTED_T11_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_t11_01_schema_and_least_privilege_grants[asyncio]",
     "test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback[asyncio]",
-    "test_pg_t11_03_concurrent_reset_race_and_reused_rejection[asyncio]",
+    "test_pg_t11_03_concurrent_reset_race_and_login_serialization[asyncio]",
 )
 
 

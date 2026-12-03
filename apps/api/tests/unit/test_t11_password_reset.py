@@ -995,3 +995,18 @@ def test_10_t11_pg_junit_enforcement_checker(tmp_path: Any) -> None:
     with patch.dict("os.environ", env, clear=False):
         assert main(["--suite", "t11", str(xml_ok)]) == 0
         assert main(["--suite", "t11", str(xml_skip)]) == 1
+
+    # Ensure EXPECTED_T11_POSTGRES_TESTS matches actual async def test_* in integration file
+    import ast
+    from pathlib import Path
+
+    pg_file = (
+        Path(__file__).resolve().parents[1] / "integration" / "test_t11_password_reset_postgres.py"
+    )
+    tree = ast.parse(pg_file.read_text(encoding="utf-8"))
+    actual_names = tuple(
+        f"{node.name}[asyncio]"
+        for node in tree.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name.startswith("test_pg_t11_")
+    )
+    assert actual_names == EXPECTED_T11_POSTGRES_TESTS
