@@ -47,9 +47,9 @@ from pydantic import AnyHttpUrl, ValidationError
 from sqlalchemy import Table
 
 from app.api.v1.webhooks import router as webhooks_router
+from app.api.v1.webhooks import webhook_session
 from app.core.config import AppEnvironment, Settings, get_settings
 from app.db.models.email_outbox import EmailOutbox
-from app.db.session import get_session
 from app.schemas.email import (
     BrevoWebhookEvent,
     EmailQueueRequest,
@@ -1001,7 +1001,7 @@ def create_webhook_test_client(
     async def override_get_session() -> AsyncIterator[MockAsyncSession]:
         yield MockAsyncSession(db)
 
-    app.dependency_overrides[get_session] = override_get_session
+    app.dependency_overrides[webhook_session] = override_get_session
     app.dependency_overrides[get_settings] = lambda: settings
     client = TestClient(app)
     return client, settings
@@ -1212,7 +1212,7 @@ def test_webhook_canonical_route_and_out_of_order_idempotency() -> None:
     async def override_get_session() -> AsyncIterator[Any]:
         yield session
 
-    app.dependency_overrides[get_session] = override_get_session
+    app.dependency_overrides[webhook_session] = override_get_session
     app.dependency_overrides[get_settings] = lambda: settings
     client = TestClient(app)
 
@@ -1297,7 +1297,7 @@ def test_webhook_canonical_route_and_out_of_order_idempotency() -> None:
         brevo_webhook_secret=None,
     )
     staging_app = create_app(staging_settings)
-    staging_app.dependency_overrides[get_session] = override_get_session
+    staging_app.dependency_overrides[webhook_session] = override_get_session
     staging_app.dependency_overrides[get_settings] = lambda: staging_settings
     assert (
         TestClient(staging_app)

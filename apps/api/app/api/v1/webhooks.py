@@ -2,16 +2,17 @@
 
 import hmac
 import logging
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.db.models.email_outbox import EmailOutbox
-from app.db.session import get_session
+from app.db.session import get_session_factory, worker_transaction
 from app.schemas.email import BrevoWebhookResponse
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,13 @@ def verify_webhook_secret(
         )
 
 
+async def webhook_session(
+    factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> AsyncIterator[AsyncSession]:
+    async with worker_transaction(factory) as session:
+        yield session
+
+
 @router.post(
     "/brevo",
     response_model=BrevoWebhookResponse,
@@ -88,7 +96,7 @@ def verify_webhook_secret(
 )
 async def brevo_webhook_handler(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_session)],
+    db: Annotated[AsyncSession, Depends(webhook_session)],
 ) -> BrevoWebhookResponse:
     """Receive Brevo delivery and failure events idempotently without terminal-state regression."""
     try:

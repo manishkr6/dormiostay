@@ -314,7 +314,7 @@ async def verify_csrf(
                 status_code=status.HTTP_401_UNAUTHORIZED,
             )
 
-        async with verified_transaction(session_factory) as db_session:
+        async with verified_transaction(session_factory, role="system") as db_session:
             user_session, user = await auth_service.validate_session(
                 session=db_session,
                 raw_token=raw_token,
@@ -406,7 +406,7 @@ async def verify_csrf(
                 )
 
         try:
-            async with verified_transaction(session_factory) as db_session:
+            async with verified_transaction(session_factory, role="system") as db_session:
                 user_session, user = await auth_service.validate_session(
                     session=db_session,
                     raw_token=stripped_cookie,

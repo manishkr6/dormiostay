@@ -197,7 +197,7 @@ async def login(
     # 2. Verify password (fail-safe and persist failed attempt counter in verified auxiliary tx)
     verified_hash = user.password_hash
     if not verify_password(payload.password, verified_hash):
-        async with verified_transaction(session_factory) as sec_session:
+        async with verified_transaction(session_factory, role="system") as sec_session:
             await user_repo.update_login_failure(sec_session, user.id)
         raise AppError(
             code="AUTHENTICATION_FAILED",
@@ -363,7 +363,7 @@ async def validate_session(
 
     # 2. Check absolute expiry (persist revocation in verified auxiliary transaction)
     if now >= abs_expires:
-        async with verified_transaction(session_factory) as sec_session:
+        async with verified_transaction(session_factory, role="system") as sec_session:
             await session_repo.revoke_session(
                 sec_session, user_session.id, now, reason="absolute_expiry"
             )
@@ -375,7 +375,7 @@ async def validate_session(
 
     # 3. Check idle expiry (persist revocation in verified auxiliary transaction)
     if now >= idle_expires:
-        async with verified_transaction(session_factory) as sec_session:
+        async with verified_transaction(session_factory, role="system") as sec_session:
             await session_repo.revoke_session(
                 sec_session, user_session.id, now, reason="idle_expiry"
             )

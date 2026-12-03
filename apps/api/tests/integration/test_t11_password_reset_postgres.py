@@ -31,7 +31,7 @@ from app.db.models import UserSession
 from app.db.session import (
     create_engine,
     get_session_factory,
-    verified_transaction,
+    system_transaction,
     verify_runtime_role,
 )
 from app.db.test_target import validate_test_url, verify_test_connection
@@ -109,12 +109,12 @@ async def _compete(
     contender: asyncio.Task[httpx.Response] | None = None
     try:
         async with asyncio.timeout(10):
-            async with verified_transaction(factory) as held:
+            async with system_transaction(factory) as held:
                 await first(held)
                 await held.flush()
                 holder = await held.scalar(text("SELECT pg_backend_pid()"))
                 contender = asyncio.create_task(second())
-                async with factory() as observer:
+                async with system_transaction(factory) as observer:
                     while not await observer.scalar(
                         text(
                             "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted "
@@ -139,7 +139,7 @@ async def _reset_delivery_state(
     factory: async_sessionmaker[AsyncSession], uid: UUID
 ) -> tuple[int, list[str]]:
     """Match every password_reset outbox link to persisted tokens and return active raw tokens."""
-    async with factory() as obs:
+    async with system_transaction(factory) as obs:
         rows = (
             await obs.execute(
                 text("SELECT token_hash, used_at FROM password_reset_tokens WHERE user_id=:uid"),
@@ -257,7 +257,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
     app = _app(settings, engine, factory)
 
     try:
-        async with verified_transaction(factory) as s:
+        async with system_transaction(factory) as s:
             user = await auth_service.signup(
                 session=s,
                 payload=SignupRequest(
@@ -316,7 +316,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
 
         # 1. Rollback after forgot-password writes leaves zero reset tokens & outbox rows
         with pytest.raises(DBAPIError) as abort_fp:
-            async with verified_transaction(factory) as s:
+            async with system_transaction(factory) as s:
                 await auth_service.forgot_password(s, email, settings)
                 await s.flush()
                 await s.execute(text("SELECT 1/0"))
@@ -348,7 +348,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
                 "SELECT last_activity_at, expires_at, revoked_at "
                 "FROM user_sessions WHERE token_hash=:h"
             )
-            async with factory() as obs:
+            async with system_transaction(factory) as obs:
                 baseline_act = (await obs.execute(act_sql, {"h": web_hash})).one()
             r_rl = await client.post(
                 "/api/v1/auth/forgot-password", json={"email": f"  {email}  "}, headers=web_headers
@@ -356,7 +356,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
             assert r_rl.status_code == 429
             assert 1 <= int(r_rl.headers["Retry-After"]) <= 3600
             assert await _reset_delivery_state(factory, user.id) == (2, [tok_before_rl])
-            async with factory() as obs:
+            async with system_transaction(factory) as obs:
                 assert (await obs.execute(act_sql, {"h": web_hash})).one() == baseline_act
             settings.rate_limit_enabled = False
 
@@ -390,7 +390,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
 
             # 5. Rollback after reset_password DB writes leaves token, password, and sessions intact
             with pytest.raises(DBAPIError) as abort_rp:
-                async with verified_transaction(factory) as s:
+                async with system_transaction(factory) as s:
                     await auth_service.reset_password(s, latest_tok, "RolledBackPassword123!")
                     await s.flush()
                     assert (
@@ -405,7 +405,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
                     )
                     await s.execute(text("SELECT 1/0"))
             assert getattr(abort_rp.value.orig, "sqlstate", None) == "22012"
-            async with factory() as obs:
+            async with system_transaction(factory) as obs:
                 assert await _reset_delivery_state(factory, user.id) == (total_links, [latest_tok])
                 assert (
                     await obs.scalar(
@@ -517,7 +517,7 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
     app = _app(settings, engine, factory)
 
     try:
-        async with verified_transaction(factory) as s:
+        async with system_transaction(factory) as s:
             user = await auth_service.signup(
                 session=s,
                 payload=SignupRequest(
@@ -575,7 +575,7 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
 
             # 3. Concurrent reset vs login (passing Argon2id before waiting on FOR UPDATE)
             #    must reject old-password login (401) once reset commits!
-            async with verified_transaction(factory) as s:
+            async with system_transaction(factory) as s:
                 await auth_service.forgot_password(s, email, settings)
             _, (tok2,) = await _reset_delivery_state(factory, user.id)
 
@@ -604,7 +604,7 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
             assert r_final_login.status_code == 200
 
             # Rotation commits first. A waiting reset must retire the newly issued session.
-            async with verified_transaction(factory) as s:
+            async with system_transaction(factory) as s:
                 await auth_service.forgot_password(s, email, settings)
             _, (rotation_reset,) = await _reset_delivery_state(factory, user.id)
 
@@ -628,7 +628,7 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
                 ),
             )
             assert reset_after_rotation.status_code == 200
-            async with factory() as observer:
+            async with system_transaction(factory) as observer:
                 reasons = await observer.scalars(
                     text(
                         "SELECT revocation_reason FROM user_sessions WHERE user_id=:uid "
@@ -657,7 +657,7 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
             tok_a = generate_action_token()
             tok_b = generate_action_token()
             exp = datetime.now(UTC) + timedelta(minutes=30)
-            async with verified_transaction(factory) as s:
+            async with system_transaction(factory) as s:
                 await password_reset_repo.create_reset_token(
                     s, user.id, hash_action_token(tok_a), exp
                 )

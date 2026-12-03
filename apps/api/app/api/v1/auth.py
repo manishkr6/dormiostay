@@ -31,7 +31,7 @@ from app.core.rate_limit import (
     rate_limit_signup,
 )
 from app.db.models import User, UserSession
-from app.db.session import get_session_factory, verified_transaction
+from app.db.session import authenticated_request_role, get_session_factory, verified_transaction
 from app.schemas.auth import (
     AuthResponseNative,
     AuthResponseWeb,
@@ -75,7 +75,7 @@ async def get_csrf(
 
     if cookie_token and cookie_token.strip():
         try:
-            async with verified_transaction(session_factory) as db_session:
+            async with verified_transaction(session_factory, role="system") as db_session:
                 user_session, _ = await auth_service.validate_session(
                     session=db_session,
                     raw_token=cookie_token.strip(),
@@ -136,7 +136,7 @@ async def signup(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    async with verified_transaction(session_factory) as db_session:
+    async with verified_transaction(session_factory, role="system") as db_session:
         user = await auth_service.signup(session=db_session, payload=payload, settings=settings)
         result = UserResponse(
             id=user.id,
@@ -160,7 +160,7 @@ async def verify_email(
     session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> VerificationResponse:
     """Verify user's email address using a single-use action token (T-10)."""
-    async with verified_transaction(session_factory) as db_session:
+    async with verified_transaction(session_factory, role="system") as db_session:
         await auth_service.verify_email(session=db_session, token=payload.token)
     return VerificationResponse(status="ok", message="Email verified successfully.")
 
@@ -180,7 +180,7 @@ async def resend_verification(
     session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> VerificationResponse:
     """Request a new email verification link (T-10)."""
-    async with verified_transaction(session_factory) as db_session:
+    async with verified_transaction(session_factory, role="system") as db_session:
         await auth_service.resend_verification(
             session=db_session, email=payload.email, settings=settings
         )
@@ -207,7 +207,7 @@ async def forgot_password(
     """Request a password reset link for an account (T-11)."""
     # Include commit latency, and release the pooled connection before waiting.
     response_deadline = monotonic() + 0.250
-    async with verified_transaction(session_factory) as db_session:
+    async with verified_transaction(session_factory, role="system") as db_session:
         await auth_service.forgot_password(
             session=db_session, email=payload.email, settings=settings
         )
@@ -233,7 +233,7 @@ async def reset_password(
 ) -> VerificationResponse:
     """Reset account password using a single-use action token and revoke all sessions (T-11)."""
     existing_cookie = request.cookies.get(settings.session_cookie_name)
-    async with verified_transaction(session_factory) as db_session:
+    async with verified_transaction(session_factory, role="system") as db_session:
         reset_user = await auth_service.reset_password(
             session=db_session,
             token=payload.token,
@@ -324,7 +324,7 @@ async def login(
     # Trust only the resolved ASGI request scheme (never raw client X-Forwarded-Proto).
     is_secure = request.url.scheme == "https"
 
-    async with verified_transaction(session_factory) as db_session:
+    async with verified_transaction(session_factory, role="system") as db_session:
         raw_token, user, _ = await auth_service.login(
             session=db_session,
             payload=payload,
@@ -375,13 +375,8 @@ async def logout(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> StatusResponse:
     """Revoke the current session and commit before clearing cookie and acknowledging."""
-    user_session, user = session_and_user
-    role = user.role if user.role in {"tenant", "owner", "admin"} else "guest"
-    async with verified_transaction(
-        session_factory,
-        user_id=user.id,
-        role=role,  # type: ignore[arg-type]
-    ) as db_session:
+    user_session, _ = session_and_user
+    async with verified_transaction(session_factory, role="system") as db_session:
         await auth_service.logout(session=db_session, session_id=user_session.id)
 
     if request.cookies.get(settings.session_cookie_name) is not None:
@@ -406,11 +401,11 @@ async def me(
 ) -> MeResponse:
     """Return authenticated account details without sensitive credentials or tokens."""
     _, user = session_and_user
-    role = user.role if user.role in {"tenant", "owner", "admin"} else "guest"
+    role = authenticated_request_role(user.role)
     async with verified_transaction(
         session_factory,
         user_id=user.id,
-        role=role,  # type: ignore[arg-type]
+        role=role,
     ) as db_session:
         row = await auth_service.get_user_profile(session=db_session, user_id=user.id)
 

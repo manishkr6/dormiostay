@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.models.email_outbox import EmailOutbox
-from app.db.session import verify_runtime_role
+from app.db.session import set_session_identity, verify_runtime_role
 from app.services.email_service import (
     BrevoAuthError,
     BrevoPermanentError,
@@ -175,6 +175,7 @@ async def process_outbox_batch(
 
                 if bind and hasattr(bind, "dialect") and bind.dialect.name == "postgresql":
                     await verify_runtime_role(session)
+                    await set_session_identity(session, role="worker")
                     stmt = stmt.with_for_update(skip_locked=True)
 
                 result = await session.execute(stmt)

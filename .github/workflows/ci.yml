@@ -69,6 +69,7 @@ jobs:
           import asyncio, asyncpg
           async def setup():
               conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
+              assert await conn.fetchval(\"SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user\")
               await conn.execute('''
                   DO \$\$
                   BEGIN
@@ -83,11 +84,19 @@ jobs:
               await conn.close()
           asyncio.run(setup())
           "
+          uv run --no-sync python -c "
+          import asyncio, os
+          from app.db.session import check_runtime_database
+          from app.db.test_target import validate_test_url
+          target = validate_test_url(os.environ['TEST_DATABASE_URL'], os.environ['TEST_DATABASE_NAME'])
+          asyncio.run(check_runtime_database(target.render_as_string(hide_password=False)))
+          "
           uv run alembic upgrade 0002_email_outbox
           uv run python -c "
           import asyncio, asyncpg
           async def grant():
               conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
+              assert await conn.fetchval(\"SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user\")
               await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE users, user_sessions TO dormiostay_app;')
               await conn.execute('GRANT SELECT, INSERT ON TABLE user_profiles TO dormiostay_app;')
               await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE email_outbox, email_verification_tokens, password_reset_tokens TO dormiostay_app;')
@@ -107,6 +116,29 @@ jobs:
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t10 /tmp/t10-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t11_password_reset_postgres.py -v --junitxml=/tmp/t11-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t11 /tmp/t11-pg-junit.xml
+      - name: Upgrade to T-12 RLS schema and run mandatory T-12 security tests
+        timeout-minutes: 3
+        env:
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync alembic upgrade 0003_row_level_security
+          uv run --no-sync python -c "
+          import asyncio, asyncpg
+          async def grant():
+              conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
+              assert await conn.fetchval(\"SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user\")
+              await conn.execute('GRANT UPDATE (full_name, phone, avatar_url, gender, preferred_budget_min, preferred_budget_max, preferred_areas, institution_id, updated_at) ON TABLE user_profiles TO dormiostay_app;')
+              await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE locations, institutions, amenities, property_categories, platform_settings TO dormiostay_app;')
+              await conn.execute('GRANT SELECT ON TABLE admin_email_outbox_status TO dormiostay_app;')
+              await conn.execute('GRANT SELECT, INSERT ON TABLE audit_logs TO dormiostay_app;')
+              await conn.close()
+          asyncio.run(grant())
+          "
+          uv run --no-sync pytest tests/security/test_postgres_rls_integration.py -v --junitxml=/tmp/t12-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t12 /tmp/t12-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
