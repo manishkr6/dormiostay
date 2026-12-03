@@ -21,12 +21,8 @@ from app.db.session import get_session_factory, verified_transaction
 from app.services import auth_service
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-PRE_AUTH_PATHS = frozenset(
-    {
-        "/api/v1/auth/signup",
-        "/api/v1/auth/login",
-    }
-)
+ACTION_PATHS = frozenset({"/api/v1/auth/verify-email", "/api/v1/auth/resend-verification"})
+PRE_AUTH_PATHS = ACTION_PATHS | {"/api/v1/auth/signup", "/api/v1/auth/login"}
 STALE_SESSION_ERROR_CODES = frozenset(
     {
         "SESSION_INVALID",
@@ -288,7 +284,7 @@ async def verify_csrf(
 
     # Native authenticated Bearer request: require HTTPS before session lookup/activity,
     # and exempt ONLY after validating the Bearer session.
-    if auth_header is not None and not is_pre_auth:
+    if auth_header is not None and (not is_pre_auth or normalized_path in ACTION_PATHS):
         if request.url.scheme != "https":
             raise AppError(
                 code="INSECURE_TRANSPORT",
@@ -318,6 +314,7 @@ async def verify_csrf(
                 settings=settings,
                 session_factory=session_factory,
                 transport="native",
+                update_activity=normalized_path not in ACTION_PATHS,
             )
         request.state.user_session = user_session
         request.state.user = user

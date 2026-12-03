@@ -1,4 +1,4 @@
-"""Enforce mandatory T-06 and T-07 PostgreSQL integration test identities and zero skips in CI."""
+"""Enforce mandatory PostgreSQL integration test identities and zero skips in CI."""
 
 import argparse
 import os
@@ -7,10 +7,19 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from pathlib import Path
 
+_API_ROOT = str(Path(__file__).resolve().parents[1])
+if _API_ROOT not in sys.path:
+    sys.path.insert(0, _API_ROOT)
+
+from sqlalchemy.exc import ArgumentError  # noqa: E402
+
+from app.db.test_target import validate_test_url  # noqa: E402
+
 EXPECTED_T06_POSTGRES_MODULE = "tests.integration.test_t06_auth_postgres"
 EXPECTED_T07_POSTGRES_MODULE = "tests.integration.test_t07_csrf_postgres"
 EXPECTED_T08_POSTGRES_MODULE = "tests.integration.test_t08_rate_limit_postgres"
 EXPECTED_T09_POSTGRES_MODULE = "tests.integration.test_t09_email_outbox_postgres"
+EXPECTED_T10_POSTGRES_MODULE = "tests.integration.test_t10_email_verification_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -34,6 +43,12 @@ EXPECTED_T09_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_t09_01_schema_and_least_privilege_grants[asyncio]",
     "test_pg_t09_02_transactional_enqueue_and_rollback[asyncio]",
     "test_pg_t09_03_concurrent_skip_locked_dispatch_and_webhook_update[asyncio]",
+)
+
+EXPECTED_T10_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_pg_t10_01_schema_and_least_privilege_grants[asyncio]",
+    "test_pg_t10_02_signup_token_persistence_verify_and_concurrent_race[asyncio]",
+    "test_pg_t10_03_resend_supersession_and_verified_guard[asyncio]",
 )
 
 
@@ -79,6 +94,20 @@ def _validate_pg_junit(
     suites = root.findall("testsuite") if root.tag == "testsuites" else [root]
     if not suites or any(s.tag != "testsuite" for s in suites):
         raise ValueError("No valid testsuite found in JUnit XML.")
+
+    if suite_label == "T-10":
+        if root.tag == "testsuites" and list(root) != suites:
+            raise ValueError("Unexpected child in JUnit testsuites.")
+        if len(list(root.iter("testsuite"))) != len(suites):
+            raise ValueError("Unexpected nested JUnit testsuite.")
+        if len(list(root.iter("testcase"))) != sum(len(s.findall("testcase")) for s in suites):
+            raise ValueError("Unexpected nested JUnit testcase.")
+        if root.tag == "testsuites":
+            for attr in ("tests", "skipped", "errors", "failures"):
+                if attr in root.attrib and _parse_non_negative_int(root.get(attr), attr) != sum(
+                    _parse_non_negative_int(s.get(attr), attr) for s in suites
+                ):
+                    raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
 
     expected_pairs = {(expected_module, name) for name in expected_tests}
     expected_names = set(expected_tests)
@@ -207,11 +236,36 @@ def validate_t09_pg_junit(
     )
 
 
+def validate_t10_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-10 PostgreSQL JUnit XML and environment opt-in."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-10 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T10_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T10_POSTGRES_TESTS,
+        suite_label="T-10",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t06", "t07", "t08", "t09"),
+        choices=("t06", "t07", "t08", "t09", "t10"),
         default="t06",
         help="Suite to validate (default: t06)",
     )
@@ -227,8 +281,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t07_pg_junit, "T07"
     elif parsed.suite == "t08":
         validator, prefix = validate_t08_pg_junit, "T08"
-    else:
+    elif parsed.suite == "t09":
         validator, prefix = validate_t09_pg_junit, "T09"
+    else:
+        validator, prefix = validate_t10_pg_junit, "T10"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

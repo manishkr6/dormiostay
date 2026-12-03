@@ -24,6 +24,7 @@ from app.core.errors import AppError
 from app.core.rate_limit import (
     rate_limit_csrf,
     rate_limit_login,
+    rate_limit_resend_verification,
     rate_limit_signup,
 )
 from app.db.models import User, UserSession
@@ -35,9 +36,12 @@ from app.schemas.auth import (
     LoginRequest,
     MeResponse,
     ProfileResponse,
+    ResendVerificationRequest,
     SignupRequest,
     StatusResponse,
     UserResponse,
+    VerificationResponse,
+    VerifyEmailRequest,
 )
 from app.services import auth_service
 
@@ -116,9 +120,10 @@ async def get_csrf(
 async def signup(
     payload: SignupRequest,
     request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
     session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> UserResponse:
-    """Create a new account and commit before returning 201."""
+    """Create a new account, commit, and queue verification email before returning 201."""
     if request.headers.get("Authorization") is not None:
         raise AppError(
             code="AMBIGUOUS_CREDENTIALS",
@@ -127,7 +132,7 @@ async def signup(
         )
 
     async with verified_transaction(session_factory) as db_session:
-        user = await auth_service.signup(session=db_session, payload=payload)
+        user = await auth_service.signup(session=db_session, payload=payload, settings=settings)
         result = UserResponse(
             id=user.id,
             email=user.email,
@@ -137,6 +142,47 @@ async def signup(
             created_at=user.created_at,
         )
     return result
+
+
+@router.post(
+    "/verify-email",
+    response_model=VerificationResponse,
+    dependencies=[Depends(reject_ambiguous_credentials)],
+    summary="Verify account email address using action token",
+)
+async def verify_email(
+    payload: VerifyEmailRequest,
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> VerificationResponse:
+    """Verify user's email address using a single-use action token (T-10)."""
+    async with verified_transaction(session_factory) as db_session:
+        await auth_service.verify_email(session=db_session, token=payload.token)
+    return VerificationResponse(status="ok", message="Email verified successfully.")
+
+
+@router.post(
+    "/resend-verification",
+    response_model=VerificationResponse,
+    dependencies=[
+        Depends(reject_ambiguous_credentials),
+        Depends(rate_limit_resend_verification),
+    ],
+    summary="Resend verification email to unverified account",
+)
+async def resend_verification(
+    payload: ResendVerificationRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+) -> VerificationResponse:
+    """Request a new email verification link (T-10)."""
+    async with verified_transaction(session_factory) as db_session:
+        await auth_service.resend_verification(
+            session=db_session, email=payload.email, settings=settings
+        )
+    return VerificationResponse(
+        status="ok",
+        message="If that email exists and is unverified, a verification link has been sent.",
+    )
 
 
 @router.post(

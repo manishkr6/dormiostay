@@ -42,3 +42,7 @@ Preserve the specifications unless the owner explicitly requests an amendment. E
 ## Owner approval and repository safety
 
 Obtain explicit owner authorization before staging, committing, pushing, creating a PR, merging, performing destructive operations, creating a worktree, mutating a remote database, changing infrastructure or deploying manually. An authorization may cover several named steps. Preserve historical branches, shared history, existing user changes and the frontend worktree at `/Users/manish/Desktop/dormiostay-frontend`. Keep credentials and unrelated paths outside the commit allowlist.
+
+## Operational readiness maintenance
+
+Inspect `docs/Operational Readiness Checklist.md` for each ticket. Before publication, record any new or changed migration, grant, configuration, secret, integration or activation prerequisite. Update statuses only from actual evidence, keep unresolved and deferred items visible, and reference applicable task IDs from the verification report. Before release activation, verify the applicable readiness gates and obtain the required owner approval.
