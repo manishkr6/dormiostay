@@ -136,8 +136,9 @@ def _setup_perm_app() -> tuple[TestClient, dict[str, tuple[UserSession, User]], 
     async def ep_admin_mfa(request: Request) -> dict[str, Any]:
         # Simulate T-13 MFA completion on request.state before calling require_admin
         request.state.mfa_completed = True
-        sess_user = await _resolve_user(request)
-        admin = await require_admin(sess_user, request)
+        raw = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        row = sessions[hash_session_token(raw)]
+        admin = await require_admin(row, request, mock_factory)
         return {"admin": str(admin.id)}
 
     async def _resolve_user(request: Request) -> User:
@@ -277,15 +278,37 @@ def test_require_admin_web_only_and_mfa_boundary() -> None:
     assert r_no_mfa.status_code == 403
     assert r_no_mfa.json()["error"]["code"] == "MFA_REQUIRED"
 
-    # Direct require_admin rejects native transport even if mfa_completed=True
+    # Direct require_admin rejects native transport even if session has mfa_verified_at
     fake_req = MagicMock(spec=Request)
     fake_req.state = MagicMock(auth_transport="native", mfa_completed=True)
+    mfa_sess = UserSession(
+        id=uuid4(),
+        user_id=admin.id,
+        token_hash="a" * 64,
+        last_activity_at=datetime.now(UTC),
+        expires_at=datetime.now(UTC) + timedelta(minutes=15),
+        absolute_expires_at=datetime.now(UTC) + timedelta(hours=8),
+        mfa_verified_at=datetime.now(UTC),
+    )
     with pytest.raises(Exception) as exc_info:
-        asyncio.run(require_admin(admin, fake_req))
+        asyncio.run(require_admin((mfa_sess, admin), fake_req, MagicMock()))
     assert getattr(exc_info.value, "code", None) == "ADMIN_NATIVE_ACCESS_DISALLOWED"
 
-    # Web transport with mfa_completed=True passes
+    # Forged request.state.mfa_completed=True cannot bypass missing session mfa_verified_at
+    no_mfa_sess = UserSession(
+        id=uuid4(),
+        user_id=admin.id,
+        token_hash="b" * 64,
+        last_activity_at=datetime.now(UTC),
+        expires_at=datetime.now(UTC) + timedelta(minutes=15),
+        absolute_expires_at=datetime.now(UTC) + timedelta(hours=8),
+        mfa_verified_at=None,
+    )
     fake_web_req = MagicMock(spec=Request)
     fake_web_req.state = MagicMock(auth_transport="web", mfa_completed=True)
     with pytest.raises(AppError, match="MFA"):
-        asyncio.run(require_admin(admin, fake_web_req))
+        asyncio.run(require_admin((no_mfa_sess, admin), fake_web_req, MagicMock()))
+
+    # A fabricated ORM session cannot establish privilege.
+    with pytest.raises(AppError, match="MFA"):
+        asyncio.run(require_admin((mfa_sess, admin), fake_web_req, MagicMock()))

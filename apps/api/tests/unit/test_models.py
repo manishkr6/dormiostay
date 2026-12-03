@@ -1,12 +1,27 @@
 from sqlalchemy import DateTime
 from sqlalchemy.orm import configure_mappers
 
-from app.db.models import Base
+from app.db.models import Base, admin_mfa
 
 
 def test_all_foundation_models_have_identity_and_timestamps() -> None:
     configure_mappers()
-    assert len(Base.metadata.tables) == 11
+    assert set(Base.metadata.tables) == {
+        "users",
+        "user_profiles",
+        "user_sessions",
+        "locations",
+        "institutions",
+        "amenities",
+        "property_categories",
+        "audit_logs",
+        "platform_settings",
+        "email_verification_tokens",
+        "password_reset_tokens",
+        admin_mfa.AdminMfa.__tablename__,
+        admin_mfa.AdminRecoveryCode.__tablename__,
+        admin_mfa.AdminMfaChallenge.__tablename__,
+    }
     for table in Base.metadata.tables.values():
         assert {"id", "created_at", "updated_at"} <= set(table.c.keys())
         assert isinstance(table.c.created_at.type, DateTime) and table.c.created_at.type.timezone

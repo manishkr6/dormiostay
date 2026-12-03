@@ -288,6 +288,23 @@ async def verify_csrf(
     signing_key = get_csrf_signing_key(settings)
     normalized_path = request.url.path.rstrip("/")
     is_pre_auth = normalized_path in PRE_AUTH_PATHS
+    admin_write = normalized_path.startswith("/api/v1/auth/admin/")
+    if admin_write:
+        if auth_header is not None or (client_type_header or "").strip().lower() == "native":
+            raise AppError(
+                code="ADMIN_NATIVE_ACCESS_DISALLOWED",
+                message="Web Admin access required.",
+                status_code=403,
+            )
+        challenge = request.cookies.get(settings.admin_mfa_challenge_cookie_name)
+        if cookie_token is not None and (
+            challenge is not None or normalized_path.endswith(("/login", "/verify"))
+        ):
+            raise AppError(
+                code="AMBIGUOUS_CREDENTIALS",
+                message="Sign out before starting Admin login.",
+                status_code=400,
+            )
 
     # Native authenticated Bearer request: require HTTPS before session lookup/activity,
     # and exempt ONLY after validating the Bearer session.
@@ -414,7 +431,7 @@ async def verify_csrf(
                     session_factory=session_factory,
                     transport="web",
                     pre_activity_check=_check_session_csrf,
-                    update_activity=not is_pre_auth,
+                    update_activity=not is_pre_auth and not admin_write,
                 )
         except AppError as exc:
             if is_pre_auth and exc.code in STALE_SESSION_ERROR_CODES:

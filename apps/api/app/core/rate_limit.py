@@ -30,7 +30,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.schemas.auth import ForgotPasswordRequest, LoginRequest, ResendVerificationRequest
+from app.schemas.auth import (
+    AdminLoginRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    ResendVerificationRequest,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +110,40 @@ RULE_LOGIN_IP = RateLimitRule(
     max_requests=20,
     window_seconds=15 * 60,
     fallback_max_requests=10,
+    fallback_window_seconds=15 * 60,
+)
+
+# Admin login (T-13): stricter than general login — 3 per 15 min per email; 10 per 15 min per IP.
+RULE_ADMIN_LOGIN_EMAIL = RateLimitRule(
+    name="admin_login_email",
+    max_requests=3,
+    window_seconds=15 * 60,
+    fallback_max_requests=2,
+    fallback_window_seconds=15 * 60,
+)
+
+RULE_ADMIN_LOGIN_IP = RateLimitRule(
+    name="admin_login_ip",
+    max_requests=10,
+    window_seconds=15 * 60,
+    fallback_max_requests=5,
+    fallback_window_seconds=15 * 60,
+)
+
+# Admin MFA verification (T-13): 5 attempts per 15 min per challenge/session; 15 per 15 min per IP.
+RULE_ADMIN_MFA_CHALLENGE = RateLimitRule(
+    name="admin_mfa_challenge",
+    max_requests=5,
+    window_seconds=15 * 60,
+    fallback_max_requests=3,
+    fallback_window_seconds=15 * 60,
+)
+
+RULE_ADMIN_MFA_IP = RateLimitRule(
+    name="admin_mfa_ip",
+    max_requests=15,
+    window_seconds=15 * 60,
+    fallback_max_requests=5,
     fallback_window_seconds=15 * 60,
 )
 
@@ -903,3 +942,55 @@ async def rate_limit_forgot_password(
         settings=settings,
         response=response,
     )
+
+
+async def rate_limit_admin_login(
+    request: Request,
+    response: Response,
+    payload: AdminLoginRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Apply stricter T-13 rate limits to Admin login by IP and normalized email."""
+    client_ip = get_client_ip(request, settings)
+    ip_key = make_rate_limit_key("admin_login", "ip", client_ip)
+    email_key = make_rate_limit_key("admin_login", "email", payload.email)
+
+    ip_result = await evaluate_rate_limit(ip_key, RULE_ADMIN_LOGIN_IP, settings)
+    email_result = await evaluate_rate_limit(email_key, RULE_ADMIN_LOGIN_EMAIL, settings)
+
+    blocking = [res for res in (ip_result, email_result) if not res.allowed]
+    if blocking:
+        worst = max(blocking, key=lambda res: res.retry_after)
+        enforce_rate_limit(worst)
+
+    if email_result.remaining < ip_result.remaining:
+        set_rate_limit_headers(response, email_result)
+    else:
+        set_rate_limit_headers(response, ip_result)
+
+
+async def rate_limit_admin_mfa(
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Rate limit Admin MFA verification/setup/recovery attempts by IP and challenge/session."""
+    client_ip = get_client_ip(request, settings)
+    ip_key = make_rate_limit_key("admin_mfa", "ip", client_ip)
+    ip_result = await evaluate_rate_limit(ip_key, RULE_ADMIN_MFA_IP, settings)
+
+    challenge_raw = request.cookies.get(settings.admin_mfa_challenge_cookie_name) or ""
+    session_raw = request.cookies.get(settings.session_cookie_name) or ""
+    actor_token = challenge_raw.strip() or session_raw.strip() or client_ip
+    actor_key = make_rate_limit_key("admin_mfa", "actor", actor_token)
+    actor_result = await evaluate_rate_limit(actor_key, RULE_ADMIN_MFA_CHALLENGE, settings)
+
+    blocking = [res for res in (ip_result, actor_result) if not res.allowed]
+    if blocking:
+        worst = max(blocking, key=lambda res: res.retry_after)
+        enforce_rate_limit(worst)
+
+    if actor_result.remaining < ip_result.remaining:
+        set_rate_limit_headers(response, actor_result)
+    else:
+        set_rate_limit_headers(response, ip_result)

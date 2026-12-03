@@ -457,9 +457,15 @@ async def revoke_all_sessions(
     session: AsyncSession,
     user_id: UUID,
     reason: str,
+    *,
+    admin: bool = True,
 ) -> int:
-    """Revoke all active sessions for a user (e.g. password reset, suspension, ban)."""
+    """Revoke all active sessions and pending MFA challenges for a user."""
+    from app.db.repositories import admin_mfa_repo
+
     now = datetime.now(UTC)
+    if admin:
+        await admin_mfa_repo.invalidate_user_challenges(session, user_id, now)
     return await session_repo.revoke_all_user_sessions(session, user_id, now, reason)
 
 
@@ -480,7 +486,9 @@ async def transition_user_status_and_revoke_sessions(
         return 0
     await user_repo.update_user_status(session, user_id, new_status)
     if new_status != "active":
-        return await revoke_all_sessions(session, user_id, reason)
+        return await revoke_all_sessions(
+            session, user_id, reason, admin=locked_user.role == "admin"
+        )
     return 0
 
 
@@ -500,7 +508,7 @@ async def update_password_and_revoke_sessions(
     if locked_user is None:
         return 0
     await user_repo.update_user_password_hash(session, user_id, new_password_hash)
-    return await revoke_all_sessions(session, user_id, reason)
+    return await revoke_all_sessions(session, user_id, reason, admin=locked_user.role == "admin")
 
 
 async def get_user_profile(
@@ -815,7 +823,7 @@ async def reset_password(
     new_password_hash = hash_password(new_password)
     await user_repo.update_user_password_hash(session, user.id, new_password_hash)
     user.password_hash = new_password_hash
-    await revoke_all_sessions(session, user.id, "password_reset")
+    await revoke_all_sessions(session, user.id, "password_reset", admin=user.role == "admin")
 
     return user
 

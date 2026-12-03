@@ -215,3 +215,94 @@ class ResetPasswordRequest(BaseModel):
     @classmethod
     def strip_token(cls, value: str) -> str:
         return value.strip() if isinstance(value, str) else value
+
+
+class AdminLoginRequest(BaseModel):
+    """Web-only administrator login payload (T-13)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(..., max_length=255, description="Admin account email address")
+    password: str = Field(..., min_length=1, max_length=255, description="Admin plaintext password")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def strip_email(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not EMAIL_PATTERN.match(cleaned):
+            raise ValueError("Invalid email address format.")
+        return cleaned
+
+
+class AdminLoginResponse(BaseModel):
+    """Pre-MFA challenge response after primary admin credential verification."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mfa_required: bool = True
+    mfa_enrolled: bool
+    challenge_expires_at: datetime
+
+
+class AdminMfaSetupRequest(BaseModel):
+    """Payload for staging a new TOTP secret (reauth required for active admins)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class AdminMfaSetupResponse(BaseModel):
+    """TOTP enrollment setup payload returned only to the authenticated setup caller."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    otpauth_uri: str
+    secret: str
+    issuer: str = "DormioStay"
+
+
+class AdminMfaEnableRequest(BaseModel):
+    """TOTP proof-of-possession code to enable or rotate admin MFA."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=6, max_length=12)
+
+
+class AdminMfaEnableResponse(BaseModel):
+    """Issued MFA-verified admin session info and one-time recovery codes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user: UserResponse
+    recovery_codes: list[str]
+
+
+class AdminMfaVerifyRequest(BaseModel):
+    """TOTP or single-use recovery code to complete an admin login challenge."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=6, max_length=32)
+
+
+class AdminRecoveryRegenerateRequest(BaseModel):
+    """Reauthenticated request to invalidate and regenerate all recovery codes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(..., min_length=1, max_length=255)
+
+
+class AdminRecoveryRegenerateResponse(BaseModel):
+    """Newly generated single-use recovery codes (shown once)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recovery_codes: list[str]

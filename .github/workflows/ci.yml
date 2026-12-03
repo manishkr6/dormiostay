@@ -139,6 +139,31 @@ jobs:
           "
           uv run --no-sync pytest tests/security/test_postgres_rls_integration.py -v --junitxml=/tmp/t12-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t12 /tmp/t12-pg-junit.xml
+      - name: Upgrade to T-13 Admin MFA schema and run mandatory T-13 security tests
+        timeout-minutes: 3
+        env:
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          ADMIN_BOOTSTRAP_DATABASE_URL: postgresql+asyncpg://dormiostay_bootstrap:test_bootstrap_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync alembic upgrade 0004_admin_mfa
+          uv run --no-sync python -c "
+          import asyncio, asyncpg
+          async def grant():
+              conn = await asyncpg.connect('postgresql://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci')
+              assert await conn.fetchval(\"SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user\")
+              await conn.execute(\"CREATE ROLE dormiostay_bootstrap LOGIN PASSWORD 'test_bootstrap_password' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION\")
+              await conn.execute('GRANT USAGE ON SCHEMA public TO dormiostay_bootstrap')
+              await conn.execute('GRANT SELECT (id,email,role,failed_login_count,created_at,updated_at), INSERT (id,email,password_hash,role,status,email_verified_at,locked_until,last_login_at) ON users TO dormiostay_bootstrap')
+              await conn.execute('GRANT INSERT (id,actor_id,action,target_type,target_id,ip) ON audit_logs TO dormiostay_bootstrap')
+              await conn.execute('GRANT SELECT, INSERT, UPDATE ON TABLE admin_mfa, admin_recovery_codes, admin_mfa_challenges TO dormiostay_app;')
+              await conn.close()
+          asyncio.run(grant())
+          "
+          uv run --no-sync pytest tests/security/test_t13_admin_mfa_postgres.py -v --junitxml=/tmp/t13-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t13 /tmp/t13-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

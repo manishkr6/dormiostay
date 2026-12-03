@@ -131,9 +131,12 @@ def test_migration_0003_structure_and_safe_uuid_cast() -> None:
     assert set(runpy.run_path(str(mig_path))["POLICIES"]) == set(governed_tables)
 
 
-def test_t12_pg_junit_enforcement_checker(tmp_path: Path) -> None:
-    from scripts.check_t06_pg_junit import EXPECTED_T12_POSTGRES_MODULE, EXPECTED_T12_POSTGRES_TESTS
+@pytest.mark.parametrize("ticket", ["t12", "t13"])
+def test_pg_junit_enforcement_checker(tmp_path: Path, ticket: str) -> None:
+    from scripts import check_t06_pg_junit as checker
 
+    module = getattr(checker, f"EXPECTED_{ticket.upper()}_POSTGRES_MODULE")
+    names = getattr(checker, f"EXPECTED_{ticket.upper()}_POSTGRES_TESTS")
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     env.update(
@@ -141,10 +144,11 @@ def test_t12_pg_junit_enforcement_checker(tmp_path: Path) -> None:
         TEST_DATABASE_NAME="dormiostay_t03_test_ci",
         TEST_DATABASE_URL="postgresql://dormiostay_app@localhost/dormiostay_t03_test_ci",
     )
-    cases = [
-        f'<testcase classname="{EXPECTED_T12_POSTGRES_MODULE}" name="{n}"/>'
-        for n in EXPECTED_T12_POSTGRES_TESTS
-    ]
+    env["DATABASE_URL_DIRECT"] = env["TEST_DATABASE_URL"].replace("dormiostay_app", "neondb_owner")
+    env["ADMIN_BOOTSTRAP_DATABASE_URL"] = env["TEST_DATABASE_URL"].replace(
+        "dormiostay_app", "dormiostay_bootstrap"
+    )
+    cases = [f'<testcase classname="{module}" name="{n}"/>' for n in names]
 
     def suite(records: list[str]) -> str:
         attrs = f'tests="{len(records)}" skipped="0" failures="0" errors="0"'
@@ -156,7 +160,7 @@ def test_t12_pg_junit_enforcement_checker(tmp_path: Path) -> None:
     def check(data: str, config: dict[str, str], expected: int) -> str:
         xml.write_text(data)
         result = subprocess.run(
-            [sys.executable, "scripts/check_t06_pg_junit.py", "--suite", "t12", str(xml)],
+            [sys.executable, "scripts/check_t06_pg_junit.py", "--suite", ticket, str(xml)],
             cwd=Path(__file__).resolve().parents[2],
             env=config,
             capture_output=True,
@@ -166,7 +170,10 @@ def test_t12_pg_junit_enforcement_checker(tmp_path: Path) -> None:
         assert result.returncode == expected, result.stderr
         return result.stdout
 
-    assert "T12_PG_CI_ENFORCEMENT_PASSED: total=4, mandatory=4" in check(valid, env, 0)
+    assert (
+        f"{ticket.upper()}_PG_CI_ENFORCEMENT_PASSED: total={len(names)}, mandatory={len(names)}"
+        in check(valid, env, 0)
+    )
     for key, value in (
         ("T06_POSTGRES_TEST", ""),
         ("T06_POSTGRES_TEST", "0"),
@@ -179,25 +186,33 @@ def test_t12_pg_junit_enforcement_checker(tmp_path: Path) -> None:
         ),
     ):
         check(valid, {**env, key: value}, 1)
+    if ticket == "t13":
+        for key in ("DATABASE_URL_DIRECT", "ADMIN_BOOTSTRAP_DATABASE_URL"):
+            for value in (
+                "",
+                env["TEST_DATABASE_URL"],
+                env[key].replace("localhost", "remote.invalid"),
+            ):
+                check(valid, {**env, key: value}, 1)
     for invalid in (
         suite(cases[:-1]),
         suite(cases + [cases[0]]),
-        valid.replace(EXPECTED_T12_POSTGRES_MODULE, "wrong.Class", 1),
+        valid.replace(module, "wrong.Class", 1),
         *(
             valid.replace("/>", f"><{tag}/></testcase>", 1)
             for tag in ("skipped", "error", "failure")
         ),
         "<bad",
-        valid.replace('tests="4"', 'tests="0"'),
-        f'<testsuites tests="3">{valid}</testsuites>',
+        valid.replace(f'tests="{len(names)}"', 'tests="0"'),
+        f'<testsuites tests="0">{valid}</testsuites>',
     ):
         check(invalid, env, 1)
-    tree = ast.parse(Path(__file__).with_name("test_postgres_rls_integration.py").read_text())
+    tree = ast.parse(Path(__file__).with_name(module.split(".")[-1] + ".py").read_text())
     assert (
         tuple(
             f"{n.name}[asyncio]"
             for n in tree.body
-            if isinstance(n, ast.AsyncFunctionDef) and n.name.startswith("test_pg_t12_")
+            if isinstance(n, ast.AsyncFunctionDef) and n.name.startswith(f"test_pg_{ticket}_")
         )
-        == EXPECTED_T12_POSTGRES_TESTS
+        == names
     )

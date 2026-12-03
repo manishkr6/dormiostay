@@ -16,6 +16,10 @@ from pydantic import AnyHttpUrl
 
 from app.core.config import Settings
 from app.core.rate_limit import (
+    RULE_ADMIN_LOGIN_EMAIL,
+    RULE_ADMIN_LOGIN_IP,
+    RULE_ADMIN_MFA_CHALLENGE,
+    RULE_ADMIN_MFA_IP,
     RateLimitRule,
     close_redis_client,
     evaluate_rate_limit,
@@ -99,6 +103,25 @@ async def test_redis_01_atomic_thresholds_and_retry_after(real_redis_url: str) -
         assert 1 <= ttl <= 30
         assert "@" not in key
         assert raw_email.lower() not in key
+
+        for admin_rule, limit, degraded in (
+            (RULE_ADMIN_LOGIN_EMAIL, 3, 2),
+            (RULE_ADMIN_LOGIN_IP, 10, 5),
+            (RULE_ADMIN_MFA_CHALLENGE, 5, 3),
+            (RULE_ADMIN_MFA_IP, 15, 5),
+        ):
+            assert admin_rule.fallback_max_requests == degraded
+            assert admin_rule.window_seconds == admin_rule.fallback_window_seconds == 900
+            admin_key = make_rate_limit_key(admin_rule.name, "test", uuid4().hex)
+            try:
+                for _ in range(limit):
+                    accepted = await evaluate_rate_limit(admin_key, admin_rule, settings)
+                    assert accepted.allowed and not accepted.is_fallback
+                denied = await evaluate_rate_limit(admin_key, admin_rule, settings)
+                assert not denied.allowed and not denied.is_fallback
+                assert 1 <= denied.retry_after <= 900
+            finally:
+                await _cleanup_key(real_redis_url, admin_key)
 
         # Sub-second PTTL ceiling check: 1400ms remaining must return Retry-After=2 (not 1)
         await asyncio.wait_for(observer.set(ceil_key, "3", px=1450), timeout=1.0)

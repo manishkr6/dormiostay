@@ -800,6 +800,7 @@ def test_09_sqlalchemy_atomic_commit_rollback_and_race() -> None:
                 """
             )
         )
+        # Deliberately retain the pre-0004 schema for ordinary-account compatibility.
     sm = sessionmaker(bind=engine, expire_on_commit=False)
 
     class SqliteAsyncSession:
