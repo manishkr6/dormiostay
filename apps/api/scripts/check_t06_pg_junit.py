@@ -10,6 +10,7 @@ from pathlib import Path
 EXPECTED_T06_POSTGRES_MODULE = "tests.integration.test_t06_auth_postgres"
 EXPECTED_T07_POSTGRES_MODULE = "tests.integration.test_t07_csrf_postgres"
 EXPECTED_T08_POSTGRES_MODULE = "tests.integration.test_t08_rate_limit_postgres"
+EXPECTED_T09_POSTGRES_MODULE = "tests.integration.test_t09_email_outbox_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -27,6 +28,12 @@ EXPECTED_T07_POSTGRES_TESTS: tuple[str, ...] = (
 
 EXPECTED_T08_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_t08_rate_limited_requests_preserve_session_activity_and_writes[asyncio]",
+)
+
+EXPECTED_T09_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_pg_t09_01_schema_and_least_privilege_grants[asyncio]",
+    "test_pg_t09_02_transactional_enqueue_and_rollback[asyncio]",
+    "test_pg_t09_03_concurrent_skip_locked_dispatch_and_webhook_update[asyncio]",
 )
 
 
@@ -184,11 +191,27 @@ def validate_t08_pg_junit(
     )
 
 
+def validate_t09_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-09 PostgreSQL JUnit XML and environment opt-in."""
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T09_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T09_POSTGRES_TESTS,
+        suite_label="T-09",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t06", "t07", "t08"),
+        choices=("t06", "t07", "t08", "t09"),
         default="t06",
         help="Suite to validate (default: t06)",
     )
@@ -202,8 +225,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t06_pg_junit, "T06"
     elif parsed.suite == "t07":
         validator, prefix = validate_t07_pg_junit, "T07"
-    else:
+    elif parsed.suite == "t08":
         validator, prefix = validate_t08_pg_junit, "T08"
+    else:
+        validator, prefix = validate_t09_pg_junit, "T09"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:
