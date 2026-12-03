@@ -1,6 +1,6 @@
 # T-11 verification report
 
-The integration branch is `feat/t11-password-reset-integration`, branched directly from verified remote `main` at `45bf91541f7a01f305321ba9bfa4d6d60829aaca` (live T-10 implementation `703220f68e38ea6db30b3bccfc204f01d673a9b2`). The implementation selectively reuses `feature/t11-implementation` at `0509dbc9e0cafb4e53b5e397bf5291677e39c704`, reconciles it with T-06 through T-10, and incorporates independent review corrections. Pre-publication status: **T-11 VERIFIED LOCALLY — AWAITING PR CI AND OWNER MERGE**.
+The integration branch `feat/t11-password-reset-integration` (reusing `feature/t11-implementation` at `0509dbc9e0cafb4e53b5e397bf5291677e39c704` onto `45bf91541f7a01f305321ba9bfa4d6d60829aaca`) was published as PR #22 (final approved head `52d1f3838cfbc4796a985a469042478d611363d2`), merged into `main` at `aae80c4a007439c3cc27064d1041a3def1e77ac8`, and verified on live Render staging. Status: **T-11 APPROVED — COMPLETE** (implementation, CI, staging deployment compatibility and documentation closure complete; public authentication and live email worker remain disabled pending subsequent release gates).
 
 ## Acceptance matrix
 
@@ -64,6 +64,33 @@ Preserved existing 19 mandatory identities: `T06_PG` (7), `T07_PG` (1), `T08_PG`
 - **Checklist updates (`docs/Operational Readiness Checklist.md`, 31 entries):** Added `DB-08` (`PENDING CONFIGURATION` for Neon `password_reset_tokens` `SELECT/INSERT/UPDATE` grants, `DELETE` denied, no T-11 migration required) and updated `AUTH-05` to `PENDING VERIFICATION`. Preserved all 30 existing entries (`DB-01`–`DB-07`, `EMAIL-01`–`EMAIL-05`, `NET-01`–`NET-03`, `AUTH-01`–`AUTH-09`, `OPS-01`–`OPS-06`).
 - **Sensitive payload retention:** `password_reset_tokens` stores only SHA-256 hex digests (`ck_password_reset_tokens_token_hash`), while `email_outbox` necessarily stores the rendered `#token=` reset link until retention/purge (`EMAIL-05`) is enforced. Worker crash after Brevo acceptance retains T-09's at-least-once dispatch window.
 - **Deployment compatibility:** `AUTH_ENDPOINTS_ENABLED` remains `false` (routes return `404` JSON `NOT_FOUND` and are absent from OpenAPI); live Brevo worker remains disabled; `pyproject.toml` and `requirements.txt` remain unchanged and synchronized; no new Alembic migration is needed (`password_reset_tokens` exists in `0001_foundation`).
+
+## Publication, CI and live staging verification
+
+- **PR #22:** `https://github.com/manishkr6/dormiostay/pull/22` (final approved head `52d1f3838cfbc4796a985a469042478d611363d2`, merged into `main` at `aae80c4a007439c3cc27064d1041a3def1e77ac8`).
+- **PR CI (`47103298847` on `52d1f3838cfbc4796a985a469042478d611363d2`):** `api`, `web` and `mobile` jobs all passed. `api` reported `724 passed, 27 skipped` and all seven enforcement markers:
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+  - `T09_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T10_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T11_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+- **Post-merge CI (`47104818891` on `aae80c4a007439c3cc27064d1041a3def1e77ac8`):** `api`, `web` and `mobile` jobs all passed. `api` reported `724 passed, 27 skipped` and all seven enforcement markers:
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+  - `T09_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T10_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T11_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+- **Live Render Staging (`aae80c4a007439c3cc27064d1041a3def1e77ac8`, `dormiostay-api` `8255724016` & `dormiostay-web` `8255724008`):**
+  - Web root (`https://dormiostay-web.onrender.com/`): `200`, security headers verified (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`).
+  - Direct API health/readiness (`GET /healthz`, `GET /readyz`): `200 {"status":"ok"}`, `200 {"status":"ready"}` (compatible with existing staging DB migration state, without Brevo/Redis credentials and with live email worker disabled).
+  - Web-proxied API health/readiness (`GET /api/v1/healthz`, `GET /api/v1/readyz`): `200 {"status":"ok"}`, `200 {"status":"ready"}`.
+  - Unknown routes (direct and proxied `/api/v1/nonexistent-t11`): `404` JSON `NOT_FOUND`.
+  - Disabled auth & T-10/T-11 routes (`GET /api/v1/auth/csrf`, `POST /api/v1/auth/verify-email`, `POST /api/v1/auth/resend-verification`, `POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`): `404` JSON `NOT_FOUND`; `GET /openapi.json` returns `200` with `5` paths and `auth_paths=[]`.
+  - CORS: `OPTIONS /healthz` with `Origin: https://dormiostay-web.onrender.com` returns `200` with `Access-Control-Allow-Origin`; untrusted `Origin: https://evil.example` returns `400` without `Access-Control-Allow-Origin`.
 
 ## Changed-file manifest
 
