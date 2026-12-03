@@ -1,10 +1,21 @@
 """Validated server-side configuration."""
 
+import ipaddress
+import json
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, AnyHttpUrl, Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import (
+    AliasChoices,
+    AnyHttpUrl,
+    Field,
+    ValidationError,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict, SettingsError
 
 AppEnvironment = Literal["development", "staging", "production"]
 
@@ -90,6 +101,73 @@ class Settings(BaseSettings):
         description="HttpOnly cookie name binding anonymous CSRF tokens to browser context",
     )
 
+    # T-08 Rate Limiting & Abuse Prevention Configuration
+    rate_limit_enabled: bool = Field(
+        default=True,
+        description="Master switch for rate limiting",
+    )
+    redis_url: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("redis_url", "REDIS_URL"),
+        description="Redis protocol URL (rediss:// for remote TLS; redis://localhost for local)",
+    )
+    upstash_redis_rest_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("upstash_redis_rest_url", "UPSTASH_REDIS_REST_URL"),
+        description="Unsupported REST-only Upstash URL; rejected if set without REDIS_URL",
+    )
+    upstash_redis_rest_token: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("upstash_redis_rest_token", "UPSTASH_REDIS_REST_TOKEN"),
+        repr=False,
+        description="Unsupported REST-only Upstash token; rejected if set without REDIS_URL",
+    )
+    rate_limit_connect_timeout_seconds: float = Field(
+        default=1.0,
+        gt=0,
+        le=10.0,
+        description="Redis operation timeout in seconds before falling back to in-memory limits",
+    )
+    trusted_proxies: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("trusted_proxies", "TRUSTED_PROXIES"),
+        description="Explicit trusted reverse proxy IPs or CIDRs; empty trusts no forwarded IPs",
+    )
+
+    @field_serializer("redis_url", "upstash_redis_rest_token", "csrf_secret_key")
+    def _redact_secret_fields(self, value: str | None) -> str | None:
+        if value is None or value == "":
+            return value
+        return "***"
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def parse_trusted_proxies(cls, value: Any) -> list[str]:
+        entries: list[str]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped.startswith("["):
+                parsed_json = json.loads(stripped)
+                if not isinstance(parsed_json, list):
+                    raise ValueError("trusted_proxies JSON must be a list of strings.")
+                entries = [str(part).strip() for part in parsed_json if str(part).strip()]
+            else:
+                entries = [part.strip() for part in stripped.split(",") if part.strip()]
+        elif isinstance(value, list):
+            entries = [str(part).strip() for part in value if str(part).strip()]
+        else:
+            entries = []
+
+        for entry in entries:
+            if entry in {"*", "0.0.0.0/0", "::/0"}:
+                raise ValueError("Wildcard trusted_proxies entries are prohibited.")
+            if "/" in entry:
+                net = ipaddress.ip_network(entry, strict=False)
+                if net.prefixlen == 0:
+                    raise ValueError("Wildcard CIDR trusted_proxies entries are prohibited.")
+        return entries
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
@@ -112,9 +190,50 @@ class Settings(BaseSettings):
                 )
         return self
 
+    @model_validator(mode="after")
+    def validate_rate_limit_configuration(self) -> "Settings":
+        if (
+            self.app_env != "development"
+            and self.auth_endpoints_enabled
+            and not self.rate_limit_enabled
+        ):
+            raise ValueError(
+                "rate_limit_enabled cannot be False when auth_endpoints_enabled is True "
+                "in deployed environments."
+            )
+
+        has_rest = bool(
+            (self.upstash_redis_rest_url and self.upstash_redis_rest_url.strip())
+            or (self.upstash_redis_rest_token and self.upstash_redis_rest_token.strip())
+        )
+        clean_redis_url = self.redis_url.strip() if self.redis_url else ""
+        if has_rest and not clean_redis_url:
+            raise ValueError(
+                "UPSTASH_REDIS_REST_URL/UPSTASH_REDIS_REST_TOKEN REST-only transport is not "
+                "supported; configure REDIS_URL (rediss://...) instead."
+            )
+
+        if clean_redis_url:
+            parsed = urlsplit(clean_redis_url)
+            if parsed.scheme.lower() not in {"redis", "rediss"} or not parsed.hostname:
+                raise ValueError("REDIS_URL must use redis:// or rediss:// with a valid host.")
+            if parsed.query:
+                raise ValueError("REDIS_URL query options are unsupported.")
+            host = parsed.hostname.strip("[]").lower()
+            is_local = host in {"localhost", "127.0.0.1", "::1"}
+            if self.app_env != "development" and not is_local and parsed.scheme.lower() != "rediss":
+                raise ValueError("Remote deployed REDIS_URL must use rediss:// (verified TLS).")
+
+        return self
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Load and validate settings once; validation errors stop application startup."""
 
-    return Settings.model_validate({})
+    try:
+        return Settings.model_validate({})
+    except (ValidationError, SettingsError):
+        # Leave the exception handler before raising: even __context__ must be safe.
+        pass
+    raise ValueError("Invalid API settings. Check server environment configuration.")

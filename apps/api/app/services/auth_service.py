@@ -283,6 +283,7 @@ async def validate_session(
     session_factory: async_sessionmaker[AsyncSession],
     transport: str = "web",
     pre_activity_check: Callable[[UserSession, User], None] | None = None,
+    update_activity: bool = True,
 ) -> tuple[UserSession, User]:
     """Validate server-side session by token hash, enforcing transport, expiry, and status.
 
@@ -379,6 +380,9 @@ async def validate_session(
 
     if pre_activity_check is not None:
         pre_activity_check(user_session, user)
+
+    if not update_activity:
+        return user_session, user
 
     # 5. Slide idle expiry window
     if user.role == "admin":

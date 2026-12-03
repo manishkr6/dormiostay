@@ -7,6 +7,10 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from pathlib import Path
 
+EXPECTED_T06_POSTGRES_MODULE = "tests.integration.test_t06_auth_postgres"
+EXPECTED_T07_POSTGRES_MODULE = "tests.integration.test_t07_csrf_postgres"
+EXPECTED_T08_POSTGRES_MODULE = "tests.integration.test_t08_rate_limit_postgres"
+
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
     "test_pg_05_08_fk_23503_rollback_and_unrelated_constraint[asyncio]",
@@ -21,15 +25,35 @@ EXPECTED_T07_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_t07_rejected_csrf_preserves_activity_and_expired_revokes[asyncio]",
 )
 
+EXPECTED_T08_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_pg_t08_rate_limited_requests_preserve_session_activity_and_writes[asyncio]",
+)
+
+
+def _parse_non_negative_int(raw: str | None, attr_name: str, *, required: bool = True) -> int:
+    if raw is None:
+        if required:
+            raise ValueError(f"Missing required testsuite attribute: {attr_name}")
+        return 0
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"Invalid testsuite attribute {attr_name}={raw!r}") from exc
+    if value < 0:
+        raise ValueError(f"Negative testsuite attribute {attr_name}={value}")
+    return value
+
 
 def _validate_pg_junit(
     xml_path: Path,
     *,
+    expected_module: str,
     expected_tests: tuple[str, ...],
     suite_label: str,
+    strict_identity: bool = False,
     env: Mapping[str, str] | None = None,
 ) -> tuple[int, list[str]]:
-    """Validate PostgreSQL JUnit XML and environment opt-in for a mandatory suite."""
+    """Validate PostgreSQL JUnit XML, module/test identities, and environment opt-in."""
     active_env = os.environ if env is None else env
     if active_env.get("T06_POSTGRES_TEST") != "1":
         raise ValueError("T06_POSTGRES_TEST must be set to '1'.")
@@ -49,23 +73,60 @@ def _validate_pg_junit(
     if not suites or any(s.tag != "testsuite" for s in suites):
         raise ValueError("No valid testsuite found in JUnit XML.")
 
-    expected_set = set(expected_tests)
+    expected_pairs = {(expected_module, name) for name in expected_tests}
+    expected_names = set(expected_tests)
     passed_names: set[str] = set()
     total_tests = 0
     for suite in suites:
-        for case in suite.findall("testcase"):
+        cases = suite.findall("testcase")
+        if strict_identity:
+            suite_errors = _parse_non_negative_int(
+                suite.attrib.get("errors"), "errors", required=True
+            )
+            suite_failures = _parse_non_negative_int(
+                suite.attrib.get("failures"), "failures", required=True
+            )
+            suite_skipped = _parse_non_negative_int(
+                suite.attrib.get("skipped"), "skipped", required=True
+            )
+
+            if suite_errors > 0 or suite_failures > 0 or suite_skipped > 0:
+                raise ValueError(
+                    f"{suite_label} testsuite reported non-zero errors={suite_errors}, "
+                    f"failures={suite_failures}, skipped={suite_skipped}."
+                )
+
+            suite_tests = _parse_non_negative_int(suite.attrib.get("tests"), "tests", required=True)
+            if suite_tests != len(cases):
+                raise ValueError(
+                    f"Contradictory {suite_label} testsuite total: "
+                    f"tests={suite_tests} vs testcases={len(cases)}."
+                )
+
+        for case in cases:
             total_tests += 1
-            name = case.attrib.get("name", "")
+            classname = case.attrib.get("classname", "").strip()
+            name = case.attrib.get("name", "").strip()
             if case.find("skipped") is not None:
-                raise ValueError(f"Mandatory test skipped: {name}")
+                raise ValueError(f"Mandatory test skipped: {classname}.{name}")
             if case.find("failure") is not None:
-                raise ValueError(f"Mandatory test failed: {name}")
+                raise ValueError(f"Mandatory test failed: {classname}.{name}")
             if case.find("error") is not None:
-                raise ValueError(f"Mandatory test errored: {name}")
-            if name not in expected_set:
+                raise ValueError(f"Mandatory test errored: {classname}.{name}")
+
+            if strict_identity or classname:
+                if (classname, name) not in expected_pairs:
+                    raise ValueError(
+                        f"Unexpected or mismatched test identity in {suite_label} "
+                        f"PostgreSQL JUnit: {classname}.{name}"
+                    )
+            elif name not in expected_names:
                 raise ValueError(f"Unexpected test case in {suite_label} PostgreSQL JUnit: {name}")
+
             if name in passed_names:
-                raise ValueError(f"Duplicate test case in {suite_label} PostgreSQL JUnit: {name}")
+                raise ValueError(
+                    f"Duplicate test identity in {suite_label} PostgreSQL JUnit: {name}"
+                )
             passed_names.add(name)
 
     missing = [req for req in expected_tests if req not in passed_names]
@@ -85,6 +146,7 @@ def validate_t06_pg_junit(
     """Validate T-06 PostgreSQL JUnit XML and environment opt-in."""
     return _validate_pg_junit(
         xml_path,
+        expected_module=EXPECTED_T06_POSTGRES_MODULE,
         expected_tests=EXPECTED_T06_POSTGRES_TESTS,
         suite_label="T-06",
         env=env,
@@ -99,8 +161,25 @@ def validate_t07_pg_junit(
     """Validate T-07 PostgreSQL JUnit XML and environment opt-in."""
     return _validate_pg_junit(
         xml_path,
+        expected_module=EXPECTED_T07_POSTGRES_MODULE,
         expected_tests=EXPECTED_T07_POSTGRES_TESTS,
         suite_label="T-07",
+        env=env,
+    )
+
+
+def validate_t08_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-08 PostgreSQL JUnit XML and environment opt-in."""
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T08_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T08_POSTGRES_TESTS,
+        suite_label="T-08",
+        strict_identity=True,
         env=env,
     )
 
@@ -109,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t06", "t07"),
+        choices=("t06", "t07", "t08"),
         default="t06",
         help="Suite to validate (default: t06)",
     )
@@ -119,8 +198,12 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code) if isinstance(exc.code, int) else 2
 
-    validator = validate_t06_pg_junit if parsed.suite == "t06" else validate_t07_pg_junit
-    prefix = "T06" if parsed.suite == "t06" else "T07"
+    if parsed.suite == "t06":
+        validator, prefix = validate_t06_pg_junit, "T06"
+    elif parsed.suite == "t07":
+        validator, prefix = validate_t07_pg_junit, "T07"
+    else:
+        validator, prefix = validate_t08_pg_junit, "T08"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

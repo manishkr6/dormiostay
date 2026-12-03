@@ -21,6 +21,11 @@ from app.core.csrf import (
     verify_csrf,
 )
 from app.core.errors import AppError
+from app.core.rate_limit import (
+    rate_limit_csrf,
+    rate_limit_login,
+    rate_limit_signup,
+)
 from app.db.models import User, UserSession
 from app.db.session import get_session_factory, verified_transaction
 from app.schemas.auth import (
@@ -42,6 +47,7 @@ router = APIRouter(dependencies=[Depends(verify_csrf)])
 @router.get(
     "/csrf",
     response_model=CsrfResponse,
+    dependencies=[Depends(rate_limit_csrf)],
     summary="Obtain a CSRF token for Web state-changing requests",
 )
 async def get_csrf(
@@ -104,7 +110,7 @@ async def get_csrf(
     "/signup",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(reject_ambiguous_credentials)],
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_signup)],
     summary="Register a new Tenant or Owner account",
 )
 async def signup(
@@ -136,6 +142,7 @@ async def signup(
 @router.post(
     "/login",
     response_model=None,
+    dependencies=[Depends(rate_limit_login)],
     summary="Authenticate and establish server-side session",
 )
 async def login(

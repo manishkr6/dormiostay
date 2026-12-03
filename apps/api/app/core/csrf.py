@@ -410,6 +410,7 @@ async def verify_csrf(
                     session_factory=session_factory,
                     transport="web",
                     pre_activity_check=_check_session_csrf,
+                    update_activity=not is_pre_auth,
                 )
         except AppError as exc:
             if is_pre_auth and exc.code in STALE_SESSION_ERROR_CODES:
@@ -417,9 +418,10 @@ async def verify_csrf(
                 return
             raise
 
-        request.state.user_session = user_session
-        request.state.user = user
-        request.state.auth_transport = "web"
+        if not is_pre_auth:
+            request.state.user_session = user_session
+            request.state.user = user
+            request.state.auth_transport = "web"
         return
 
     # Anonymous Web writes (e.g. signup, web login without session cookie)

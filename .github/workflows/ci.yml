@@ -25,6 +25,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: apps/api
@@ -88,6 +97,16 @@ jobs:
           uv run --no-sync python scripts/check_t06_pg_junit.py /tmp/t06-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t07_csrf_postgres.py -v --junitxml=/tmp/t07-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t07 /tmp/t07-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t08_rate_limit_postgres.py -v --junitxml=/tmp/t08-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t08 /tmp/t08-pg-junit.xml
+      - name: Run mandatory T-08 Redis integration tests
+        timeout-minutes: 3
+        env:
+          T08_REDIS_TEST: '1'
+          REDIS_URL: redis://localhost:6379/15
+        run: |
+          uv run --no-sync pytest tests/integration/test_t08_rate_limit_redis.py -v --junitxml=/tmp/t08-redis-junit.xml
+          uv run --no-sync python scripts/check_t08_redis_junit.py /tmp/t08-redis-junit.xml
 
   web:
     runs-on: ubuntu-latest
