@@ -7,6 +7,8 @@ import os
 import re
 from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime, timedelta
+from statistics import median
+from time import monotonic
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
@@ -34,7 +36,7 @@ from app.db.session import (
 )
 from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
-from app.schemas.auth import SignupRequest
+from app.schemas.auth import LoginRequest, SignupRequest
 from app.services import auth_service
 
 pytestmark = pytest.mark.anyio
@@ -480,6 +482,26 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
                     headers=native_headers,
                 )
             ).status_code == 200
+
+            # Alternate order to compare complete warm HTTP requests including PG commit.
+            known, missing = email, f"missing-{uuid4().hex}@example.com"
+            samples: dict[str, list[float]] = {known: [], missing: []}
+            for pair in range(7):
+                for address in (known, missing) if pair % 2 else (missing, known):
+                    started = monotonic()
+                    reply = await client.post(
+                        "/api/v1/auth/forgot-password",
+                        json={"email": address},
+                        headers=native_headers,
+                    )
+                    samples[address].append(monotonic() - started)
+                    assert reply.status_code == 200
+                    assert reply.json() == {
+                        "status": "ok",
+                        "message": "If that email exists, we sent a link.",
+                    }
+            assert min(samples[known] + samples[missing]) >= 0.250
+            assert abs(median(samples[known]) - median(samples[missing])) < 0.025
     finally:
         await reset_rate_limit_state()
         await engine.dispose()
@@ -581,6 +603,52 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
             )
             assert r_final_login.status_code == 200
 
+            # Rotation commits first. A waiting reset must retire the newly issued session.
+            async with verified_transaction(factory) as s:
+                await auth_service.forgot_password(s, email, settings)
+            _, (rotation_reset,) = await _reset_delivery_state(factory, user.id)
+
+            async def rotate(s: AsyncSession) -> None:
+                await auth_service.login(
+                    s,
+                    LoginRequest(email=email, password="FinalPassword789!", client_type="native"),
+                    settings,
+                    factory,
+                    client_type="native",
+                    native_rotation_token=r_final_login.json()["token"],
+                )
+
+            reset_after_rotation = await _compete(
+                factory,
+                rotate,
+                lambda: client.post(
+                    "/api/v1/auth/reset-password",
+                    json={"token": rotation_reset, "new_password": "AfterRotation789!"},
+                    headers=native_headers,
+                ),
+            )
+            assert reset_after_rotation.status_code == 200
+            async with factory() as observer:
+                reasons = await observer.scalars(
+                    text(
+                        "SELECT revocation_reason FROM user_sessions WHERE user_id=:uid "
+                        "AND revoked_at IS NOT NULL"
+                    ),
+                    {"uid": user.id},
+                )
+                assert sorted(reasons.all()) == [
+                    "password_reset",
+                    "password_reset",
+                    "session_rotation",
+                ]
+                assert (
+                    await observer.scalar(
+                        text("SELECT count(*) FROM user_sessions WHERE user_id=:uid"),
+                        {"uid": user.id},
+                    )
+                    == 3
+                )
+
             # 4. Concurrent resets with two distinct valid tokens serialize via FOR UPDATE
             #    and invalidate the second token -> contender gets TOKEN_ALREADY_USED
             from app.core.security import generate_action_token
@@ -596,9 +664,16 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
                 await password_reset_repo.create_reset_token(
                     s, user.id, hash_action_token(tok_b), exp
                 )
+
+            async def reset_and_suspend(s: AsyncSession) -> None:
+                await auth_service.reset_password(s, tok_a, "DistinctWinner123!")
+                await s.execute(
+                    text("UPDATE users SET status='suspended' WHERE id=:uid"), {"uid": user.id}
+                )
+
             r_diff_loser = await _compete(
                 factory,
-                lambda s: auth_service.reset_password(s, tok_a, "DistinctWinner123!"),
+                reset_and_suspend,
                 lambda: client.post(
                     "/api/v1/auth/reset-password",
                     json={"token": tok_b, "new_password": "DistinctLoser123!"},

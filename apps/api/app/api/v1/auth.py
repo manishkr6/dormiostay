@@ -1,6 +1,8 @@
 """Authentication API endpoints (T-06)."""
 
+import asyncio
 import secrets
+from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -203,10 +205,13 @@ async def forgot_password(
     session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ) -> VerificationResponse:
     """Request a password reset link for an account (T-11)."""
+    # Include commit latency, and release the pooled connection before waiting.
+    response_deadline = monotonic() + 0.250
     async with verified_transaction(session_factory) as db_session:
         await auth_service.forgot_password(
             session=db_session, email=payload.email, settings=settings
         )
+    await asyncio.sleep(max(0.0, response_deadline - monotonic()))
     return VerificationResponse(
         status="ok",
         message="If that email exists, we sent a link.",

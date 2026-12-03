@@ -20,7 +20,7 @@ from app.core.security import (
     verify_dummy_password,
     verify_password,
 )
-from app.db.models import User, UserProfile, UserSession
+from app.db.models import PasswordResetToken, User, UserProfile, UserSession
 from app.db.repositories import (
     password_reset_repo,
     session_repo,
@@ -713,6 +713,38 @@ async def forgot_password(
     )
 
 
+def _require_live_reset_token(
+    token_row: PasswordResetToken | None, now: datetime
+) -> PasswordResetToken:
+    if token_row is None:
+        raise AppError(
+            code="TOKEN_INVALID",
+            message="Invalid or malformed reset token.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if token_row.used_at is not None:
+        raise AppError(
+            code="TOKEN_ALREADY_USED",
+            message="This password reset token has already been used.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    expires_at = (
+        token_row.expires_at.replace(tzinfo=UTC)
+        if token_row.expires_at.tzinfo is None
+        else token_row.expires_at
+    )
+    if now >= expires_at:
+        raise AppError(
+            code="TOKEN_EXPIRED",
+            message="This password reset token has expired. Please request a new reset link.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return token_row
+
+
 async def reset_password(
     session: AsyncSession,
     token: str,
@@ -738,46 +770,19 @@ async def reset_password(
     token_hash = hash_action_token(clean_token)
     token_row = await password_reset_repo.get_reset_token_by_hash(session, token_hash)
 
-    if token_row is None:
-        raise AppError(
-            code="TOKEN_INVALID",
-            message="Invalid or malformed reset token.",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
-    if token_row.used_at is not None:
-        raise AppError(
-            code="TOKEN_ALREADY_USED",
-            message="This password reset token has already been used.",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
-    initial_expires_at = (
-        token_row.expires_at.replace(tzinfo=UTC)
-        if token_row.expires_at.tzinfo is None
-        else token_row.expires_at
-    )
-    if datetime.now(UTC) >= initial_expires_at:
-        raise AppError(
-            code="TOKEN_EXPIRED",
-            message="This password reset token has expired. Please request a new reset link.",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
+    token_row = _require_live_reset_token(token_row, datetime.now(UTC))
     user = await user_repo.get_user_by_id_for_update(session, token_row.user_id)
+    # Issuance or consumption may have committed while the account lock was held.
+    fresh_token = await password_reset_repo.get_reset_token_by_hash(
+        session, token_hash, populate_existing=True
+    )
+    now = datetime.now(UTC)
+    token_row = _require_live_reset_token(fresh_token, now)
     if user is None:
         raise AppError(
             code="USER_NOT_FOUND",
             message="User associated with this token was not found.",
             status_code=status.HTTP_404_NOT_FOUND,
-        )
-
-    now = datetime.now(UTC)
-    if now >= initial_expires_at:
-        raise AppError(
-            code="TOKEN_EXPIRED",
-            message="This password reset token has expired. Please request a new reset link.",
-            status_code=status.HTTP_400_BAD_REQUEST,
         )
 
     if user.status != "active":
@@ -798,22 +803,7 @@ async def reset_password(
         fresh_token = await password_reset_repo.get_reset_token_by_hash(
             session, token_hash, populate_existing=True
         )
-        if fresh_token is not None and fresh_token.used_at is not None:
-            raise AppError(
-                code="TOKEN_ALREADY_USED",
-                message="This password reset token has already been used.",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        if fresh_token is not None and now >= (
-            fresh_token.expires_at.replace(tzinfo=UTC)
-            if fresh_token.expires_at.tzinfo is None
-            else fresh_token.expires_at
-        ):
-            raise AppError(
-                code="TOKEN_EXPIRED",
-                message="This password reset token has expired. Please request a new reset link.",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
+        _require_live_reset_token(fresh_token, datetime.now(UTC))
         raise AppError(
             code="TOKEN_INVALID",
             message="Invalid or malformed reset token.",

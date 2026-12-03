@@ -642,6 +642,17 @@ def test_07_reset_password_clears_same_user_cookie_and_preserves_unrelated_user(
     assert settings.session_cookie_name in set_cookie
     assert "Max-Age=0" in set_cookie or "expires=" in set_cookie.lower()
 
+    # A revoked cookie with valid anonymous CSRF can complete reset and is cleared.
+    stale_token = generate_action_token()
+    db.add_token(user.id, stale_token)
+    client.cookies.set(settings.session_cookie_name, raw_sess)
+    stale_reply = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": stale_token, "new_password": "FreshPassword789!"},
+    )
+    assert stale_reply.status_code == 200
+    assert "Max-Age=0" in stale_reply.headers["set-cookie"]
+
 
 def test_08_transport_boundaries_get_405_and_disabled_404() -> None:
     db = InMemoryResetDb()
@@ -884,9 +895,10 @@ def test_09_sqlalchemy_atomic_commit_rollback_and_race() -> None:
             # Concurrent session consumes the token in DB
             as_other: Any = SqliteAsyncSession(s_other)
             await auth_service.reset_password(as_other, raw_tok, "WinnerPassword123!")
+            await user_repo.update_user_status(as_other, user_id, "suspended")
             await as_other.commit()
 
-            # Force reset_password on s4 to fall through initial check into mark_token_used race
+            # Force a stale initial read. The post-lock refresh must precede status disclosure.
             orig_get = password_reset_repo.get_reset_token_by_hash
 
             async def _first_stale_then_fresh(
