@@ -24,6 +24,9 @@ class JsonFormatter(logging.Formatter):
         request_id = getattr(record, "request_id", None)
         if isinstance(request_id, str) and re.fullmatch(r"[0-9a-f-]{36}", request_id):
             payload["request_id"] = request_id
+        event_code = getattr(record, "event_code", None)
+        if isinstance(event_code, str) and re.fullmatch(r"[A-Z0-9_]{3,64}", event_code):
+            payload["code"] = event_code
         # Never serialize arbitrary messages, SQL, parameters, traceback locals,
         # or driver exception strings. These can contain credentials and PII.
         return json.dumps(payload, separators=(",", ":"), default=str)

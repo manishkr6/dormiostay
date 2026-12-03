@@ -46,7 +46,7 @@ Terminal 1, from the repository root:
 
 ```sh
 cd apps/api
-uv run --no-sync uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uv run --no-sync uvicorn app.main:app --no-proxy-headers --reload --host 127.0.0.1 --port 8000
 ```
 
 Visit <http://127.0.0.1:8000/docs> or <http://127.0.0.1:8000/openapi.json>.
@@ -253,7 +253,7 @@ Client-side metadata is not a substitute for the later server share-preview tick
 `render.yaml` defines the infrastructure blueprint for deploying DormioStay on Render:
 
 - **Web Frontend (`dormiostay-web`)**: Render Static Site built with `npm ci && npm run build` and published from `./apps/web/dist`. The Blueprint rewrites `/api/*` to `https://dormiostay-api.onrender.com/api/*` before the React Router fallback.
-- **FastAPI Backend (`dormiostay-api`)**: Python 3.12 web service rooted in `apps/api/`, installing pinned dependencies from `requirements.txt` and starting ASGI server via `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Liveness probe is mounted at `/healthz` and readiness probe at `/readyz`. Sensitive credentials (`DATABASE_URL`, `SENTRY_DSN`) are defined with `sync: false` for secure manual dashboard entry, and `FRONTEND_ORIGIN` resolves automatically from `dormiostay-web` (`RENDER_EXTERNAL_URL`) via `fromService`.
+- **FastAPI Backend (`dormiostay-api`)**: Python 3.12 web service rooted in `apps/api/`, installing pinned dependencies from `requirements.txt` and starting ASGI server via `uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers`. Liveness probe is mounted at `/healthz` and readiness probe at `/readyz`. Sensitive credentials (`DATABASE_URL`, `SENTRY_DSN`) are defined with `sync: false` for secure manual dashboard entry, and `FRONTEND_ORIGIN` resolves automatically from `dormiostay-web` (`RENDER_EXTERNAL_URL`) via `fromService`.
 - **Email Worker**: Kept unprovisioned/commented out until T-09 implements `scripts/worker.py`.
 
 For comprehensive details on environment mapping, Neon PostgreSQL database branching, Upstash Redis configuration, sleeping API cold-start behavior, always-on upgrade steps, and mobile environment profiles, refer to [Deployment and Environments Guide](docs/deployment-and-environments.md).

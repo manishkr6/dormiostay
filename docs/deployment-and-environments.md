@@ -27,14 +27,14 @@ DormioStay follows a cloud-native, decoupled monorepo architecture designed for 
                            └──> Brevo (Transactional Email Outbox)
 ```
 
-| Layer | Hosting Provider | Deployment Unit | Monorepo Source |
-|---|---|---|---|
-| **Web Frontend** | Render Static Site | Global CDN Static Site | `apps/web` (build: `npm ci && npm run build`, publish: `apps/web/dist`, branch: `main`) |
-| **API Backend** | Render Web Service | Python 3.12 Web Service (`plan: free`) | `apps/api` (`pip install -r requirements.txt`, `uvicorn app.main:app`, branch: `main`) |
-| **Email Worker** | Render Cron Job *(Deferred)* | Python Scheduled Job | `apps/api` (`scripts/worker.py` scheduled after T-09 delivery) |
-| **Database** | Neon Serverless PostgreSQL | Managed PostgreSQL 17 | Connection pooled for runtime, direct for migrations |
-| **Cache & Limiting**| Upstash Redis | Serverless Redis | REST API / Redis protocol |
-| **Native Mobile** | EAS Build / Local CLI | Android AAB / iOS IPA | `apps/mobile` (Expo SDK 57 / React Native 0.86.3) |
+| Layer                | Hosting Provider             | Deployment Unit                        | Monorepo Source                                                                          |
+| -------------------- | ---------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Web Frontend**     | Render Static Site           | Global CDN Static Site                 | `apps/web` (build: `npm ci && npm run build`, publish: `apps/web/dist`, branch: `main`)  |
+| **API Backend**      | Render Web Service           | Python 3.12 Web Service (`plan: free`) | `apps/api` (`pip install -r requirements.txt`, `uvicorn app.main:app`, branch: `main`)   |
+| **Email Worker**     | Render Cron Job _(Deferred)_ | Python Scheduled Job                   | `apps/api` (`scripts/worker.py` scheduled after T-09 delivery)                           |
+| **Database**         | Neon Serverless PostgreSQL   | Managed PostgreSQL 17                  | Connection pooled for runtime, direct for migrations                                     |
+| **Cache & Limiting** | Upstash Redis                | Serverless Redis                       | Redis protocol (`REDIS_URL` with `rediss://` TLS in staging/prod; REST-only unsupported) |
+| **Native Mobile**    | EAS Build / Local CLI        | Android AAB / iOS IPA                  | `apps/mobile` (Expo SDK 57 / React Native 0.86.3)                                        |
 
 > [!CAUTION]
 > The Blueprint targets the verified staging API origin. Confirm both the service identity and HTTPS health before changing the destination.
@@ -45,23 +45,23 @@ DormioStay follows a cloud-native, decoupled monorepo architecture designed for 
 
 DormioStay strictly isolates development, staging, and production environments across client applications, compute services, and data layers.
 
-| Dimension | Development | Staging (T-05 Baseline) | Production (Future Launch) |
-|---|---|---|---|
-| **Web Frontend URL** | `http://localhost:5173` | `https://dormiostay-web.onrender.com` | `https://dormiostay.com` |
-| **Backend API URL** | `http://localhost:8000` | `https://dormiostay-api.onrender.com` | `https://api.dormiostay.com` |
-| **Web Proxy / Routing** | Vite dev server proxy (`/api` -> `localhost:8000`) | Render Static Site rewrite (verified API origin first, then SPA fallback) | Render Static Site rewrite / Custom domain routing |
-| **Render Service Plan** | N/A (Local) | `plan: free` (stateless compute) | `plan: starter` ($7/mo Always-On) |
-| **Render Branch** | Local working branch | `main` | `main` |
-| **`APP_ENV` Value** | `development` | `staging` | `production` |
-| **Database Target** | Local PostgreSQL (Docker `5433`) or disposable test DB | Neon `staging` branch (isolated test data) | Neon `production` primary branch |
-| **Database Pooling** | Direct connection or local pool | Neon Pooled Connection (`-pooler`) | Neon Pooled Connection (`-pooler`) |
-| **Database Migrations** | Guarded disposable test DB (`TEST_DATABASE_NAME`) | ALL remote migrations DISABLED (pending verified infrastructure) | ALL remote migrations DISABLED in T-05 |
-| **Redis Cache Target** | Local Redis (Docker `6380`) or Upstash dev DB | Dedicated Upstash staging DB | Dedicated Upstash production DB |
-| **Mobile App Variant** | `development` (`app.dormiostay.mobile.development`) | `preview` (`app.dormiostay.mobile.preview`) | `production` (`app.dormiostay.mobile`) |
-| **Mobile API Target** | Local HTTPS tunnel / dev server | `https://dormiostay-api.onrender.com/api/v1` | `https://api.dormiostay.com/api/v1` |
-| **Document Storage** | Local stub / dev R2 bucket | Staging R2 bucket (`dormiostay-docs-staging`) | Production R2 bucket (`dormiostay-docs-prod`) |
-| **Email Delivery** | Development mock (console status) | Staging Brevo sender (test accounts only) | Verified domain production sender |
-| **Telemetry (Sentry)** | Disabled / local mock | Staging Sentry DSN (redacted PII) | Production Sentry DSN (redacted PII) |
+| Dimension               | Development                                            | Staging (T-05 Baseline)                                                   | Production (Future Launch)                         |
+| ----------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------- | -------------------------------------------------- |
+| **Web Frontend URL**    | `http://localhost:5173`                                | `https://dormiostay-web.onrender.com`                                     | `https://dormiostay.com`                           |
+| **Backend API URL**     | `http://localhost:8000`                                | `https://dormiostay-api.onrender.com`                                     | `https://api.dormiostay.com`                       |
+| **Web Proxy / Routing** | Vite dev server proxy (`/api` -> `localhost:8000`)     | Render Static Site rewrite (verified API origin first, then SPA fallback) | Render Static Site rewrite / Custom domain routing |
+| **Render Service Plan** | N/A (Local)                                            | `plan: free` (stateless compute)                                          | `plan: starter` ($7/mo Always-On)                  |
+| **Render Branch**       | Local working branch                                   | `main`                                                                    | `main`                                             |
+| **`APP_ENV` Value**     | `development`                                          | `staging`                                                                 | `production`                                       |
+| **Database Target**     | Local PostgreSQL (Docker `5433`) or disposable test DB | Neon `staging` branch (isolated test data)                                | Neon `production` primary branch                   |
+| **Database Pooling**    | Direct connection or local pool                        | Neon Pooled Connection (`-pooler`)                                        | Neon Pooled Connection (`-pooler`)                 |
+| **Database Migrations** | Guarded disposable test DB (`TEST_DATABASE_NAME`)      | ALL remote migrations DISABLED (pending verified infrastructure)          | ALL remote migrations DISABLED in T-05             |
+| **Redis Cache Target**  | Local Redis (Docker `6380`) or Upstash dev DB          | Dedicated Upstash staging DB                                              | Dedicated Upstash production DB                    |
+| **Mobile App Variant**  | `development` (`app.dormiostay.mobile.development`)    | `preview` (`app.dormiostay.mobile.preview`)                               | `production` (`app.dormiostay.mobile`)             |
+| **Mobile API Target**   | Local HTTPS tunnel / dev server                        | `https://dormiostay-api.onrender.com/api/v1`                              | `https://api.dormiostay.com/api/v1`                |
+| **Document Storage**    | Local stub / dev R2 bucket                             | Staging R2 bucket (`dormiostay-docs-staging`)                             | Production R2 bucket (`dormiostay-docs-prod`)      |
+| **Email Delivery**      | Development mock (console status)                      | Staging Brevo sender (test accounts only)                                 | Verified domain production sender                  |
+| **Telemetry (Sentry)**  | Disabled / local mock                                  | Staging Sentry DSN (redacted PII)                                         | Production Sentry DSN (redacted PII)               |
 
 ---
 
@@ -70,6 +70,7 @@ DormioStay strictly isolates development, staging, and production environments a
 DormioStay's Render infrastructure is managed via `render.yaml` at the repository root.
 
 ### 3.1 Web Application (`dormiostay-web`)
+
 - **Runtime:** `static`
 - **Branch:** `main`
 - **Build Command:** `npm ci && npm run build`
@@ -84,12 +85,15 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 
 ### 3.2 FastAPI Backend (`dormiostay-api`)
+
 - **Runtime:** `python` (Python 3.12.9 pinned)
 - **Plan:** `free` (explicitly declared; 512 MB RAM, 0.1 CPU, spun down after 15m inactivity)
 - **Branch:** `main`
 - **Root Directory:** `apps/api`
 - **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+  The application alone resolves client IP and HTTPS from explicitly trusted peers. Before public auth activation, verify the actual Render ingress and same-origin Web rewrite, confirm distinct clients and native HTTPS, and configure the verified peer IPs/CIDRs through `TRUSTED_PROXIES` (CSV or JSON list). The empty default ignores forwarding headers. Redis protocol URLs use the deployment trust store and accept no query options.
+
+- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers`
 - **Health Check Path:** `/healthz` (liveness check with zero database dependency)
 - **Readiness Check Path:** `/readyz` (verifies database connectivity)
 - **Environment Variables:**
@@ -103,6 +107,7 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
 - **Disk:** Stateless (no persistent disk attachment; all uploads use presigned Cloudinary/R2 links)
 
 ### 3.3 Email Worker (Cron Job — T-09 Dependency)
+
 - **Status:** Unprovisioned / commented out in `render.yaml`.
 - **Reason:** T-09 owns `scripts/worker.py`. Scheduling a nonexistent worker would cause build failures and unnecessary compute billing. The cron job (`* * * * *`) will be activated upon T-09 implementation.
 
@@ -113,7 +118,9 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
 DormioStay's security specification mandates same-origin cookie authentication for the Web client.
 
 ### 4.1 The `onrender.com` Public Suffix List (PSL) Boundary
+
 Under Render's default domain structure, services receive subdomains such as:
+
 - Frontend: `https://dormiostay-web.onrender.com`
 - Backend: `https://dormiostay-api.onrender.com`
 
@@ -130,7 +137,9 @@ The first rule forwards `/api/*` to `https://dormiostay-api.onrender.com/api/*`.
 DormioStay uses Neon Serverless PostgreSQL with pgvector and connection pooling.
 
 ### 5.1 Connection Strings
+
 Two separate connection strings are used:
+
 1. **Pooled Runtime Application String (`DATABASE_URL`):**
    - Format: `postgresql+asyncpg://dormiostay_app:<password>@ep-<id>-pooler.<region>.aws.neon.tech/neondb?sslmode=verify-full` (`session.create_engine()` uses the system CA trust store via `ssl.create_default_context()` with `CERT_REQUIRED` and `check_hostname=True` when no explicit PostgreSQL TLS policy applies, preserves explicit CA trust via `PGSSLROOTCERT`/`~/.postgresql/root.crt`, and fails closed before transport on unsupported client-cert/key/CRL/protocol policies, invalid `HOME`/`~/.postgresql` paths, or dangling symlinks).
    - Uses Neon's built-in PgBouncer pooler (`-pooler`).
@@ -141,6 +150,7 @@ Two separate connection strings are used:
    - Connects as the administrative migration role.
 
 ### 5.2 Controlled Alembic Migration Execution & Strict Migration Safety Policy
+
 Migrations are **never** executed automatically during web service startup (`uvicorn app.main:app`). Running migrations at startup can cause race conditions during horizontal scaling or deployment rollouts.
 
 To prevent accidental data loss or target misconfiguration, `app.db.migration_guard` enforces an executable, fail-closed policy:
@@ -176,6 +186,7 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
 ## 6. Health & Readiness Probes, Cold Starts & Waking Banner
 
 ### 6.1 Probe Endpoints
+
 - **Platform Liveness Probe (`GET /healthz`):**
   - Returns `{"status": "ok"}` with HTTP 200.
   - Zero external dependencies (does not touch PostgreSQL or Redis).
@@ -189,12 +200,13 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
   - Returns `{"status": "unavailable"}` with HTTP 503 if database check fails.
 
 ### 6.2 Render Free-Tier Sleeping Behavior & Frontend Defense
+
 - On Render's Free tier, the web service automatically spins down (sleeps) after **15 minutes of inactivity**.
 - The next incoming request triggers a cold start, which takes approximately **40–70 seconds**.
 - **Frontend Startup Probe & Waking Banner:**
   - Upon web application mount, `<StartupProbe />` (`apps/web/src/components/ui/startup-probe.tsx`) issues a lightweight, unauthenticated `GET /api/v1/healthz` with a 65-second timeout.
   - If the backend is sleeping, the request exceeds 4 seconds, triggering the `WakingBanner` (`apps/web/src/components/ui/waking-banner.tsx`):
-    > *"Waking things up… this can take up to a minute."*
+    > _"Waking things up… this can take up to a minute."_
   - As soon as the API wakes up and responds, the banner automatically dismisses.
   - If the request times out or network is offline, the error is handled gracefully without crashing the UI, throwing uncaught rejections, or entering infinite request loops.
 - **Always-On Upgrade Checklist (Pre-Launch):**
@@ -210,24 +222,28 @@ DormioStay Native Mobile (`apps/mobile`) supports three distinct build profiles 
 
 ### 7.1 Mobile Profile Matrix
 
-| Configuration | Development | Preview (Staging) | Production |
-|---|---|---|---|
-| **EAS Profile** | `development` | `preview` | `production` |
-| **Android Package** | `app.dormiostay.mobile.development` | `app.dormiostay.mobile.preview` | `app.dormiostay.mobile` |
-| **iOS Bundle ID** | `app.dormiostay.mobile.development` | `app.dormiostay.mobile.preview` | `app.dormiostay.mobile` |
-| **Custom URL Scheme** | `dormiostay-development://` | `dormiostay-preview://` | `dormiostay://` |
-| **`EXPO_PUBLIC_API_BASE_URL`** | Local tunnel / dev API | `https://dormiostay-api.onrender.com/api/v1` | `https://api.dormiostay.com/api/v1` |
-| **Showcase Route (`/showcase`)** | Accessible | Blocked (`<Redirect href="/" />`) | Blocked (`<Redirect href="/" />`) |
-| **Distribution Channel** | Internal dev client / simulator | Internal testing (TestFlight / APK) | App Store / Google Play |
+| Configuration                    | Development                         | Preview (Staging)                            | Production                          |
+| -------------------------------- | ----------------------------------- | -------------------------------------------- | ----------------------------------- |
+| **EAS Profile**                  | `development`                       | `preview`                                    | `production`                        |
+| **Android Package**              | `app.dormiostay.mobile.development` | `app.dormiostay.mobile.preview`              | `app.dormiostay.mobile`             |
+| **iOS Bundle ID**                | `app.dormiostay.mobile.development` | `app.dormiostay.mobile.preview`              | `app.dormiostay.mobile`             |
+| **Custom URL Scheme**            | `dormiostay-development://`         | `dormiostay-preview://`                      | `dormiostay://`                     |
+| **`EXPO_PUBLIC_API_BASE_URL`**   | Local tunnel / dev API              | `https://dormiostay-api.onrender.com/api/v1` | `https://api.dormiostay.com/api/v1` |
+| **Showcase Route (`/showcase`)** | Accessible                          | Blocked (`<Redirect href="/" />`)            | Blocked (`<Redirect href="/" />`)   |
+| **Distribution Channel**         | Internal dev client / simulator     | Internal testing (TestFlight / APK)          | App Store / Google Play             |
 
 ### 7.2 Session & SecureStore Key Isolation
+
 To prevent staging authentication credentials from leaking into production (or vice-versa), `createSessionStore(apiBase)` dynamically hashes the target API base URL into the hardware-backed SecureStore key:
+
 ```text
 key = "dormiostay.session." + hex(apiBase)
 ```
+
 Switching environments automatically targets an independent SecureStore storage partition, guaranteeing zero credential crossover.
 
 ### 7.3 Mobile HTTPS Deep Link Handling & Association Deferral
+
 - **Deferred Native Association Declarations:**
   - Active native declarations (`associatedDomains` in iOS and `intentFilters` with `autoVerify: true` in Android) in `app.config.ts` are **intentionally deferred to T-10 / T-14M**.
   - **Prerequisites for Live Activation:**
@@ -248,36 +264,38 @@ Switching environments automatically targets an independent SecureStore storage 
 
 **Zero-Secret Policy:** No real passwords, API tokens, provider secrets, or connection strings are ever committed to version control.
 
-| Environment Variable | Where it Lives | Exposure |
-|---|---|---|
-| `APP_ENV` | `render.yaml` (`staging` for Blueprint) | Non-sensitive server configuration |
-| `DATABASE_URL` | Render Dashboard (`sync: false`) | **Server Secret** (Pooled Neon connection) |
-| `DATABASE_URL_DIRECT` | CI / Migration Terminal | **Server Secret** (Direct migration connection) |
-| `APPROVED_STAGING_HOST` | Deferred (Future Staging) | Authoritative independently configured host (cannot override remote block) |
-| `APPROVED_STAGING_DATABASE` | Deferred (Future Staging) | Authoritative independently configured db (cannot override remote block) |
-| `APPROVED_STAGING_MIGRATION_ROLE` | Deferred (Future Staging) | Authoritative migration role (`neondb_owner`) |
-| `MIGRATION_ENVIRONMENT` | CI / Migration Terminal | Non-sensitive environment flag (`staging`) |
-| `MIGRATION_CONFIRMATION` | CI / Migration Terminal | Non-sensitive explicit confirmation flag |
-| `FRONTEND_ORIGIN` | `render.yaml` (`fromService` -> `dormiostay-web` `RENDER_EXTERNAL_URL`) | Non-secret exact Render static-site CORS origin |
-| `SENTRY_DSN` | Render Dashboard (`sync: false`) | **Server Secret** (Backend Sentry DSN) |
-| `REQUEST_ID_HEADER` | `render.yaml` (`X-Request-ID`) | Non-sensitive server configuration |
-| `DATABASE_CONNECT_TIMEOUT_SECONDS` | `render.yaml` (`5.0`) | Non-sensitive server configuration |
-| `EXPO_PUBLIC_API_BASE_URL` | `eas.json` / EAS Secrets | **Public Mobile Config** (HTTPS API base) |
-| `EXPO_PUBLIC_SENTRY_DSN` | EAS Secrets | **Public Mobile Config** (Redacted native DSN) |
-| Android Signing Keystore | EAS Secret Files | **CI/Build Secret** (Never in repository) |
-| iOS Distribution Certificate | Apple Developer Portal / EAS Credentials | **CI/Build Secret** (Never in repository) |
+| Environment Variable               | Where it Lives                                                          | Exposure                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `APP_ENV`                          | `render.yaml` (`staging` for Blueprint)                                 | Non-sensitive server configuration                                         |
+| `DATABASE_URL`                     | Render Dashboard (`sync: false`)                                        | **Server Secret** (Pooled Neon connection)                                 |
+| `DATABASE_URL_DIRECT`              | CI / Migration Terminal                                                 | **Server Secret** (Direct migration connection)                            |
+| `APPROVED_STAGING_HOST`            | Deferred (Future Staging)                                               | Authoritative independently configured host (cannot override remote block) |
+| `APPROVED_STAGING_DATABASE`        | Deferred (Future Staging)                                               | Authoritative independently configured db (cannot override remote block)   |
+| `APPROVED_STAGING_MIGRATION_ROLE`  | Deferred (Future Staging)                                               | Authoritative migration role (`neondb_owner`)                              |
+| `MIGRATION_ENVIRONMENT`            | CI / Migration Terminal                                                 | Non-sensitive environment flag (`staging`)                                 |
+| `MIGRATION_CONFIRMATION`           | CI / Migration Terminal                                                 | Non-sensitive explicit confirmation flag                                   |
+| `FRONTEND_ORIGIN`                  | `render.yaml` (`fromService` -> `dormiostay-web` `RENDER_EXTERNAL_URL`) | Non-secret exact Render static-site CORS origin                            |
+| `SENTRY_DSN`                       | Render Dashboard (`sync: false`)                                        | **Server Secret** (Backend Sentry DSN)                                     |
+| `REQUEST_ID_HEADER`                | `render.yaml` (`X-Request-ID`)                                          | Non-sensitive server configuration                                         |
+| `DATABASE_CONNECT_TIMEOUT_SECONDS` | `render.yaml` (`5.0`)                                                   | Non-sensitive server configuration                                         |
+| `EXPO_PUBLIC_API_BASE_URL`         | `eas.json` / EAS Secrets                                                | **Public Mobile Config** (HTTPS API base)                                  |
+| `EXPO_PUBLIC_SENTRY_DSN`           | EAS Secrets                                                             | **Public Mobile Config** (Redacted native DSN)                             |
+| Android Signing Keystore           | EAS Secret Files                                                        | **CI/Build Secret** (Never in repository)                                  |
+| iOS Distribution Certificate       | Apple Developer Portal / EAS Credentials                                | **CI/Build Secret** (Never in repository)                                  |
 
 ---
 
 ## 9. Rollback, Troubleshooting & Monitoring
 
 ### 9.1 Render Web Service Rollback
+
 1. Open the Render Dashboard -> Service -> **Events**.
 2. Identify the last known successful deploy.
 3. Click the kebab menu (`...`) and select **Rollback to this deploy**.
 4. Render immediately switches traffic back to the prior release container.
 
 ### 9.2 Database Schema Rollback & Remote Migration Policy
+
 - **All remote migrations are disabled, including upgrades, downgrades and forward fixes, until a separately reviewed enabling change is explicitly authorized.**
 - In local development and test environments, schema rollbacks are tested against authorized disposable databases (`TEST_DATABASE_NAME=dormiostay_t03_test_*`).
 
@@ -287,29 +305,30 @@ Switching environments automatically targets an independent SecureStore storage 
 
 All tiers verified against current provider documentation as of November 2026.
 
-| Provider | Service Tier | Quota / Allocation | Estimated Cost |
-|---|---|---|---|
-| **Render** | Free Web Service (`plan: free`) | 512 MB RAM, 0.1 CPU, 750 free hours/mo (spins down) | **$0 / month** |
-| **Render** | Starter Web Service | 512 MB RAM, 0.5 CPU, Always-On (recommended for launch) | **$7 / month** |
-| **Render** | Static Site | Unlimited bandwidth, global CDN | **$0 / month** |
-| **Neon** | Free Tier | 0.5 GB storage, 10 branches, shared compute | **$0 / month** |
-| **Neon** | Launch Plan | Point-in-time restore, higher compute, no scale-to-zero | **$19 / month** |
-| **Upstash Redis** | Free Tier | 10,000 commands/day, 256 MB storage | **$0 / month** |
-| **Cloudflare R2** | Free Tier | 10 GB storage/mo, 1M Class A, 10M Class B ops, zero egress | **$0 / month** |
-| **Cloudinary** | Free Tier | 25 monthly credits (~25,000 transformations / 25 GB) | **$0 / month** |
-| **Brevo** | Free Tier | 300 transactional emails/day | **$0 / month** |
-| **Geoapify** | Free Tier | 3,000 credits/day (evaluation / non-commercial) | **$0 / month** |
-| **Apple Developer** | Individual / Org | TestFlight, Universal Links Team ID, App Store distribution | **$99 / year** |
-| **Google Play** | Developer Account | Play Console app distribution, Android App Links | **$25 one-time** |
-| **Expo (EAS)** | Free Tier | 30 Android builds/mo, 15 iOS builds/mo | **$0 / month** |
-| **Total MVP Run Rate** | **Development / Staging** | Full free-tier stack | **$0 / month** |
-| **Total Launch Run Rate**| **Production** | Always-On Render API ($7) + Developer Accounts | **~$15 / month** |
+| Provider                  | Service Tier                    | Quota / Allocation                                          | Estimated Cost   |
+| ------------------------- | ------------------------------- | ----------------------------------------------------------- | ---------------- |
+| **Render**                | Free Web Service (`plan: free`) | 512 MB RAM, 0.1 CPU, 750 free hours/mo (spins down)         | **$0 / month**   |
+| **Render**                | Starter Web Service             | 512 MB RAM, 0.5 CPU, Always-On (recommended for launch)     | **$7 / month**   |
+| **Render**                | Static Site                     | Unlimited bandwidth, global CDN                             | **$0 / month**   |
+| **Neon**                  | Free Tier                       | 0.5 GB storage, 10 branches, shared compute                 | **$0 / month**   |
+| **Neon**                  | Launch Plan                     | Point-in-time restore, higher compute, no scale-to-zero     | **$19 / month**  |
+| **Upstash Redis**         | Free Tier                       | 10,000 commands/day, 256 MB storage                         | **$0 / month**   |
+| **Cloudflare R2**         | Free Tier                       | 10 GB storage/mo, 1M Class A, 10M Class B ops, zero egress  | **$0 / month**   |
+| **Cloudinary**            | Free Tier                       | 25 monthly credits (~25,000 transformations / 25 GB)        | **$0 / month**   |
+| **Brevo**                 | Free Tier                       | 300 transactional emails/day                                | **$0 / month**   |
+| **Geoapify**              | Free Tier                       | 3,000 credits/day (evaluation / non-commercial)             | **$0 / month**   |
+| **Apple Developer**       | Individual / Org                | TestFlight, Universal Links Team ID, App Store distribution | **$99 / year**   |
+| **Google Play**           | Developer Account               | Play Console app distribution, Android App Links            | **$25 one-time** |
+| **Expo (EAS)**            | Free Tier                       | 30 Android builds/mo, 15 iOS builds/mo                      | **$0 / month**   |
+| **Total MVP Run Rate**    | **Development / Staging**       | Full free-tier stack                                        | **$0 / month**   |
+| **Total Launch Run Rate** | **Production**                  | Always-On Render API ($7) + Developer Accounts              | **~$15 / month** |
 
 ---
 
 ## 11. Infrastructure Actions Requiring Explicit User Approval
 
 The following operations must **never** be performed automatically by an AI agent without explicit user approval:
+
 1. Creating or provisioning live Render services, Blueprints, or environment groups.
 2. Creating Neon database branches or running schema migrations against staging or production.
 3. Submitting builds to EAS (`eas build`) or uploading native credentials.

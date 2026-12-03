@@ -77,7 +77,10 @@ def cleanup_patchers() -> Generator[None, None, None]:
         p.stop()
 
 
-def create_test_settings(auth_enabled: bool = True) -> Settings:
+def create_test_settings(
+    auth_enabled: bool = True,
+    rate_limit_enabled: bool = False,
+) -> Settings:
     """Create settings fixture with predictable configuration for tests."""
     return Settings(  # type: ignore[call-arg]
         _env_file=None,
@@ -85,6 +88,7 @@ def create_test_settings(auth_enabled: bool = True) -> Settings:
         database_url="postgresql+asyncpg://test:test@localhost:5432/neondb",
         frontend_origin=AnyHttpUrl("http://localhost:5173"),
         auth_endpoints_enabled=auth_enabled,
+        rate_limit_enabled=rate_limit_enabled,
         csrf_secret_key="test-csrf-secret-key-for-unit-tests-only-32chars" if auth_enabled else "",
         session_cookie_name="dormiostay_session",
         session_idle_timeout_minutes=30,
