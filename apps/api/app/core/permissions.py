@@ -1,0 +1,126 @@
+"""FastAPI authorization dependencies and role-based access control (T-12).
+
+Dependencies provided:
+- require_user: Enforces authenticated, active user (401 guest, 403 suspended/banned/inactive).
+- require_verified: Enforces authenticated active user with verified email (403 EMAIL_NOT_VERIFIED).
+- require_role(*roles): Checks server-validated user.role (403 FORBIDDEN_ROLE).
+- require_approved_owner: Enforces owner role + approved host application
+  (fails closed pending T-16).
+- require_admin: Enforces Web-only admin role and preserves the T-13 MFA boundary.
+"""
+
+from collections.abc import Callable, Coroutine
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import Depends, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_session_and_user, require_verified_user
+from app.core.errors import AppError
+from app.db.models import User, UserSession
+from app.db.session import get_session
+
+
+async def require_user(
+    session_and_user: Annotated[tuple[UserSession, User], Depends(get_current_session_and_user)],
+) -> User:
+    """Require an authenticated user with an active account status."""
+    _, user = session_and_user
+    if user.status != "active":
+        if user.status == "suspended":
+            msg = "Account is suspended."
+        elif user.status == "banned":
+            msg = "Account is banned."
+        else:
+            msg = "Account is inactive."
+        raise AppError(
+            code="ACCOUNT_DISABLED",
+            message=msg,
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    return user
+
+
+async def require_verified(
+    session_and_user: Annotated[tuple[UserSession, User], Depends(require_verified_user)],
+) -> User:
+    return session_and_user[1]
+
+
+def require_role(*allowed_roles: str) -> Callable[..., Coroutine[Any, Any, User]]:
+    """Dependency factory checking that the authenticated active user has an allowed role."""
+
+    async def _role_checker(
+        user: Annotated[User, Depends(require_user)],
+    ) -> User:
+        if user.role not in allowed_roles or user.role == "admin":
+            raise AppError(
+                code="FORBIDDEN_ROLE",
+                message=f"Access denied. Required role: {', '.join(allowed_roles)}.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return user
+
+    return _role_checker
+
+
+async def is_owner_approved(session: AsyncSession, user_id: UUID) -> bool:
+    """Check whether an owner user has an approved host application.
+
+    Fail-closed interim implementation pending T-16 (host_applications table).
+    Avoids querying a non-existent table (SQLSTATE 42P01) until T-16 creates it.
+    """
+    _ = (session, user_id)
+    return False
+
+
+async def require_approved_owner(
+    user: Annotated[User, Depends(require_user)],
+    db_session: Annotated[AsyncSession, Depends(get_session)],
+) -> User:
+    """Require an active owner with an approved host application (fails closed pending T-16)."""
+    if user.role != "owner":
+        raise AppError(
+            code="FORBIDDEN_ROLE",
+            message="Only owners may access this resource.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    if not await is_owner_approved(db_session, user.id):
+        raise AppError(
+            code="OWNER_NOT_APPROVED",
+            message=(
+                "Owner application is not approved. Only approved owners may perform this action."
+            ),
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    return user
+
+
+async def require_admin(
+    user: Annotated[User, Depends(require_user)],
+    request: Request,
+) -> User:
+    """Require a Web-only administrator and preserve the T-13 MFA enforcement boundary."""
+    if getattr(request.state, "auth_transport", None) != "web":
+        raise AppError(
+            code="ADMIN_NATIVE_ACCESS_DISALLOWED",
+            message="Admin access is not permitted on native mobile.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    if user.role != "admin":
+        raise AppError(
+            code="FORBIDDEN_ROLE",
+            message="Administrator privileges required.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    # T-13 must bind a verified second factor to this live server-side session.
+    raise AppError(
+        code="MFA_REQUIRED",
+        message="MFA verification is required for administrative operations.",
+        status_code=status.HTTP_403_FORBIDDEN,
+    )

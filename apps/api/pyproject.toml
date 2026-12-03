@@ -37,7 +37,8 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["app", "tests", "alembic"]
+explicit_package_bases = true
+files = ["app", "tests", "alembic", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

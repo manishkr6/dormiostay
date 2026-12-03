@@ -6,7 +6,7 @@ import stat
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from fastapi import Request
@@ -19,7 +19,21 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-Role = Literal["guest", "tenant", "owner", "admin"]
+Role = Literal["guest", "tenant", "owner", "account", "admin", "system", "worker"]
+_PUBLIC_REQUEST_ROLES = frozenset({"guest", "tenant", "owner", "account"})
+_ALL_ROLES = frozenset({"guest", "tenant", "owner", "account", "admin", "system", "worker"})
+_NO_UID_ROLES = frozenset({"guest", "system", "worker"})
+
+
+def authenticated_request_role(role: str) -> Literal["tenant", "owner", "account"]:
+    """Public auth cannot establish an administrative database context."""
+    if role == "admin":
+        return "account"
+    if role == "tenant":
+        return "tenant"
+    if role == "owner":
+        return "owner"
+    raise ValueError("Invalid authenticated account role")
 
 
 def async_url(value: str) -> URL:
@@ -42,13 +56,16 @@ async def verify_runtime_role(session: AsyncSession) -> None:
     """Fail closed on elevated roles, role memberships, ownership or schema DDL access."""
     unsafe = await session.scalar(
         text("""
-        SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole
+        SELECT current_user <> 'dormiostay_app' OR current_user <> session_user
+            OR r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole
             OR r.rolreplication
             OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=r.oid)
             OR EXISTS (SELECT 1 FROM pg_database WHERE datname=current_database()
                        AND datdba=r.oid)
             OR EXISTS (SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
                        AND relowner=r.oid)
+            OR EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace='public'::regnamespace
+                       AND proowner=r.oid)
             OR has_schema_privilege(current_user, 'public', 'CREATE')
         FROM pg_roles r WHERE rolname=current_user
     """)
@@ -173,6 +190,29 @@ async def check_runtime_database(database_url: str) -> None:
         await engine.dispose()
 
 
+async def set_session_identity(
+    session: AsyncSession,
+    role: Role,
+    user_id: UUID | None = None,
+) -> None:
+    """Set transaction-local PostgreSQL RLS identity GUCs using parameterized set_config."""
+    if role not in _ALL_ROLES:
+        raise ValueError(f"Invalid role: {role}")
+    if role not in _NO_UID_ROLES and user_id is None:
+        raise ValueError("Authenticated roles require a user ID")
+
+    if (role in _NO_UID_ROLES and user_id is not None) or (
+        user_id is not None and not isinstance(user_id, UUID)
+    ):
+        raise ValueError("Invalid identity for transaction role")
+    await session.execute(
+        text(
+            "SELECT set_config('app.user_id', :user_id, true), set_config('app.role', :role, true)"
+        ),
+        {"user_id": str(user_id) if user_id else "", "role": role},
+    )
+
+
 @asynccontextmanager
 async def transaction(
     factory: async_sessionmaker[AsyncSession],
@@ -185,16 +225,28 @@ async def transaction(
     Commit and rollback both clear the identity before the connection is reused.
     Callers must not commit early or start another transaction within this scope.
     """
-    if role not in {"guest", "tenant", "owner", "admin"} or (role != "guest" and user_id is None):
+    if role not in _ALL_ROLES or (role not in _NO_UID_ROLES and user_id is None):
         raise ValueError("Authenticated roles require a user ID")
     async with factory() as session, session.begin():
-        await session.execute(
-            text(
-                "SELECT set_config('app.user_id', :user_id, true), "
-                "set_config('app.role', :role, true)"
-            ),
-            {"user_id": str(user_id) if user_id else "", "role": role},
-        )
+        await set_session_identity(session, role=role, user_id=user_id)
+        yield session
+
+
+@asynccontextmanager
+async def system_transaction(
+    factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    """Execute a verified transaction under the internal 'system' RLS context."""
+    async with verified_transaction(factory, role="system") as session:
+        yield session
+
+
+@asynccontextmanager
+async def worker_transaction(
+    factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    """Execute a verified transaction under the internal 'worker' RLS context."""
+    async with verified_transaction(factory, role="worker") as session:
         yield session
 
 
@@ -218,9 +270,11 @@ async def verified_transaction(
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """Guest by default; future authentication supplies trusted request.state identity."""
+    """Guest by default; authenticated requests supply trusted request.state identity."""
     factory = get_session_factory(request)
-    async with verified_transaction(
-        factory, getattr(request.state, "user_id", None), getattr(request.state, "role", "guest")
-    ) as session:
+    role = getattr(request.state, "role", "guest")
+    if role not in _PUBLIC_REQUEST_ROLES:
+        raise ValueError("Invalid or privileged role on request state")
+    user_id = getattr(request.state, "user_id", None)
+    async with verified_transaction(factory, user_id, cast(Role, role)) as session:
         yield session

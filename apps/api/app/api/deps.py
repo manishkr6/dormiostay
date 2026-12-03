@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.models import User, UserSession
-from app.db.session import get_session_factory, verified_transaction
+from app.db.session import authenticated_request_role, get_session_factory, verified_transaction
 from app.services import auth_service
 
 
@@ -116,7 +116,7 @@ async def get_current_session_and_user(
     if cached_session is not None and cached_user is not None and cached_transport == transport:
         user_session, user = cached_session, cached_user
     else:
-        async with verified_transaction(session_factory) as db_session:
+        async with verified_transaction(session_factory, role="system") as db_session:
             user_session, user = await auth_service.validate_session(
                 session=db_session,
                 raw_token=raw_token,
@@ -125,8 +125,9 @@ async def get_current_session_and_user(
                 transport=transport,
             )
 
+    request.state.auth_transport = transport
     request.state.user_id = user.id
-    request.state.role = user.role
+    request.state.role = authenticated_request_role(user.role)
 
     return user_session, user
 
