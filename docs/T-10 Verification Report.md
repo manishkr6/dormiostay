@@ -1,6 +1,6 @@
 # T-10 verification report
 
-The reviewed integration branch is `feat/t10-email-verification-integration`, based on verified remote main `1c2f5ad1ee9265a2e8889eba71fd79a6a083f7e5`. The implementation reused `feature/t10-implementation` at `7ffc59c`. This is the pre-publication evidence record. The PR records its final SHA, CI run and actual service markers after GitHub executes the workflow. Owner merge and subsequent release gates are separate.
+The integration branch `feat/t10-email-verification-integration` (reusing `feature/t10-implementation` at `7ffc59c` onto `1c2f5ad1ee9265a2e8889eba71fd79a6a083f7e5`) was published as PR #20 (`e65e2d217078ace62451511d0b62a5f961044d95`), merged to `main` at `703220f68e38ea6db30b3bccfc204f01d673a9b2`, and verified on live Render staging. Status: **T-10 APPROVED — COMPLETE** (implementation, CI, staging deployment compatibility and documentation closure complete; public authentication and live email worker remain disabled pending subsequent release gates).
 
 ## Acceptance
 
@@ -83,6 +83,39 @@ DB-01–07 cover the recorded staging baseline, pending 0002 migration and objec
 Verification-token rows store only digests. Outbox HTML and text necessarily contain the raw action link. Restrict access to those payloads, keep them out of diagnostics, and establish retention and purge evidence under EMAIL-05 before activation. Expiry prevents use after 24 hours. It does not erase the email body. The worker retains T-09's at-least-once delivery window after provider acceptance and before database commit.
 
 Public auth remains disabled and the live worker unprovisioned. No new secret, table grant or migration is needed for disabled staging startup. T-11, T-12, T-13, T-14/T-14M, real sender and webhook configuration, association files, operational tests and explicit activation approval remain release dependencies.
+
+## Publication, CI and live staging verification
+
+- **PR #20:** `https://github.com/manishkr6/dormiostay/pull/20` (head `e65e2d217078ace62451511d0b62a5f961044d95`, merged into `main` at `703220f68e38ea6db30b3bccfc204f01d673a9b2`).
+- **PR CI (`47062307934` on `e65e2d217078ace62451511d0b62a5f961044d95`):** `api`, `web` and `mobile` jobs all passed. `api` reported `714 passed, 24 skipped` and all six enforcement markers:
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+  - `T09_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T10_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+- **Post-merge CI (`47063655362` on `703220f68e38ea6db30b3bccfc204f01d673a9b2`):** `api`, `web` and `mobile` jobs all passed. `api` reported `714 passed, 24 skipped` and all six enforcement markers:
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+  - `T09_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+  - `T10_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`
+- **Live Render Staging (`703220f68e38ea6db30b3bccfc204f01d673a9b2`, `dormiostay-api` & `dormiostay-web`):**
+  - Web root (`https://dormiostay-web.onrender.com/`): `200`, security headers verified (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`).
+  - Direct API health/readiness (`GET /healthz`, `GET /readyz`): `200 {"status":"ok"}`, `200 {"status":"ready"}` (compatible with existing staging DB migration state, without Brevo/Redis credentials and with live email worker disabled).
+  - Web-proxied API health/readiness (`GET /api/v1/healthz`, `GET /api/v1/readyz`): `200 {"status":"ok"}`, `200 {"status":"ready"}`.
+  - Unknown routes (direct and proxied `/api/v1/nonexistent-t10`): `404` JSON `NOT_FOUND`.
+  - Disabled auth & new T-10 routes: `GET /api/v1/auth/csrf`, `POST /api/v1/auth/verify-email` and `POST /api/v1/auth/resend-verification` return `404 NOT_FOUND`; `GET /openapi.json` returns `200` with `5` paths and `auth_paths=[]`.
+  - CORS: `OPTIONS /healthz` with `Origin: https://dormiostay-web.onrender.com` returns `200` with `Access-Control-Allow-Origin`; untrusted `Origin: https://evil.example` returns `400` without `Access-Control-Allow-Origin`.
+
+## Verification-link contract for Web and Mobile UI
+
+Subsequent Web (`T-14` / frontend) and Mobile (`T-14M`) implementations must consume verification links using the approved fragment contract:
+
+- **Action link format:** `https://<frontend_origin>/verify-email#token=<url_encoded_raw_token>`
+- **Fragment extraction:** Clients read `token` from the URL fragment (`window.location.hash` / deep-link URI fragment) rather than query parameters so the credential is never sent in HTTP `GET` request paths or referrer/access logs.
+- **Explicit confirmation:** Navigating to `/verify-email` (`GET`) must **never** consume the token; the client must extract the token from the fragment and submit an explicit `POST /api/v1/auth/verify-email` with `{"token": "..."}` (using Web `Origin` + `X-CSRF-Token`, or native HTTPS `X-Client-Type: native` + `Content-Type: application/json`).
 
 ## Commit manifest
 
