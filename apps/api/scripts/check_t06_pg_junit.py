@@ -20,6 +20,7 @@ EXPECTED_T07_POSTGRES_MODULE = "tests.integration.test_t07_csrf_postgres"
 EXPECTED_T08_POSTGRES_MODULE = "tests.integration.test_t08_rate_limit_postgres"
 EXPECTED_T09_POSTGRES_MODULE = "tests.integration.test_t09_email_outbox_postgres"
 EXPECTED_T10_POSTGRES_MODULE = "tests.integration.test_t10_email_verification_postgres"
+EXPECTED_T11_POSTGRES_MODULE = "tests.integration.test_t11_password_reset_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -49,6 +50,12 @@ EXPECTED_T10_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_t10_01_schema_and_least_privilege_grants[asyncio]",
     "test_pg_t10_02_signup_token_persistence_verify_and_concurrent_race[asyncio]",
     "test_pg_t10_03_resend_supersession_and_verified_guard[asyncio]",
+)
+
+EXPECTED_T11_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_pg_t11_01_schema_and_least_privilege_grants[asyncio]",
+    "test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback[asyncio]",
+    "test_pg_t11_03_concurrent_reset_race_and_reused_rejection[asyncio]",
 )
 
 
@@ -261,11 +268,36 @@ def validate_t10_pg_junit(
     )
 
 
+def validate_t11_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-11 PostgreSQL JUnit XML and environment opt-in."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-11 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T11_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T11_POSTGRES_TESTS,
+        suite_label="T-11",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t06", "t07", "t08", "t09", "t10"),
+        choices=("t06", "t07", "t08", "t09", "t10", "t11"),
         default="t06",
         help="Suite to validate (default: t06)",
     )
@@ -283,8 +315,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t08_pg_junit, "T08"
     elif parsed.suite == "t09":
         validator, prefix = validate_t09_pg_junit, "T09"
-    else:
+    elif parsed.suite == "t10":
         validator, prefix = validate_t10_pg_junit, "T10"
+    else:
+        validator, prefix = validate_t11_pg_junit, "T11"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

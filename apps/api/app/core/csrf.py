@@ -21,7 +21,14 @@ from app.db.session import get_session_factory, verified_transaction
 from app.services import auth_service
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-ACTION_PATHS = frozenset({"/api/v1/auth/verify-email", "/api/v1/auth/resend-verification"})
+ACTION_PATHS = frozenset(
+    {
+        "/api/v1/auth/verify-email",
+        "/api/v1/auth/resend-verification",
+        "/api/v1/auth/forgot-password",
+        "/api/v1/auth/reset-password",
+    }
+)
 PRE_AUTH_PATHS = ACTION_PATHS | {"/api/v1/auth/signup", "/api/v1/auth/login"}
 STALE_SESSION_ERROR_CODES = frozenset(
     {

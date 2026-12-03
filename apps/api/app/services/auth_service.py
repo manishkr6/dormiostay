@@ -21,7 +21,12 @@ from app.core.security import (
     verify_password,
 )
 from app.db.models import User, UserProfile, UserSession
-from app.db.repositories import session_repo, user_repo, verification_repo
+from app.db.repositories import (
+    password_reset_repo,
+    session_repo,
+    user_repo,
+    verification_repo,
+)
 from app.db.session import verified_transaction
 from app.schemas.auth import LoginRequest, SignupRequest
 from app.services import email_service
@@ -662,3 +667,198 @@ async def resend_verification(
         settings=settings,
         user_id=user.id,
     )
+
+
+async def forgot_password(
+    session: AsyncSession,
+    email: str,
+    settings: Settings,
+) -> None:
+    """Request a password reset token (T-11).
+
+    Locks the matching account row FOR UPDATE before invalidating prior unused
+    reset tokens and creating a 30-minute single-use hashed token + outbox email.
+    Ineligible or absent accounts return silently so the route emits the generic response.
+    """
+    clean_email = email.strip().lower()
+    user = await user_repo.get_user_by_email_ci(session, clean_email, for_update=True)
+
+    if user is None or user.status != "active":
+        return
+
+    now = datetime.now(UTC)
+    await password_reset_repo.invalidate_user_reset_tokens(session, user.id, now)
+
+    raw_token = generate_action_token()
+    token_hash = hash_action_token(raw_token)
+    expires_at = now + timedelta(minutes=30)
+
+    await password_reset_repo.create_reset_token(
+        session=session,
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+    )
+
+    profile_row = await user_repo.get_user_with_profile(session, user.id)
+    recipient_name = profile_row[1].full_name if profile_row and profile_row[1] else None
+
+    email_service.queue_password_reset_email(
+        session=session,
+        recipient=user.email,
+        recipient_name=recipient_name,
+        raw_token=raw_token,
+        settings=settings,
+        user_id=user.id,
+    )
+
+
+async def reset_password(
+    session: AsyncSession,
+    token: str,
+    new_password: str,
+) -> User:
+    """Reset account password using a single-use action token and revoke all sessions (T-11)."""
+    is_valid, err_msg = validate_password_strength(new_password)
+    if not is_valid:
+        raise AppError(
+            code="WEAK_PASSWORD",
+            message=err_msg or "Password does not meet security requirements.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+
+    clean_token = token.strip()
+    if not clean_token or len(clean_token) < 10:
+        raise AppError(
+            code="TOKEN_INVALID",
+            message="Invalid or malformed reset token.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    token_hash = hash_action_token(clean_token)
+    token_row = await password_reset_repo.get_reset_token_by_hash(session, token_hash)
+
+    if token_row is None:
+        raise AppError(
+            code="TOKEN_INVALID",
+            message="Invalid or malformed reset token.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if token_row.used_at is not None:
+        raise AppError(
+            code="TOKEN_ALREADY_USED",
+            message="This password reset token has already been used.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    initial_expires_at = (
+        token_row.expires_at.replace(tzinfo=UTC)
+        if token_row.expires_at.tzinfo is None
+        else token_row.expires_at
+    )
+    if datetime.now(UTC) >= initial_expires_at:
+        raise AppError(
+            code="TOKEN_EXPIRED",
+            message="This password reset token has expired. Please request a new reset link.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user = await user_repo.get_user_by_id_for_update(session, token_row.user_id)
+    if user is None:
+        raise AppError(
+            code="USER_NOT_FOUND",
+            message="User associated with this token was not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    now = datetime.now(UTC)
+    if now >= initial_expires_at:
+        raise AppError(
+            code="TOKEN_EXPIRED",
+            message="This password reset token has expired. Please request a new reset link.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if user.status != "active":
+        if user.status == "suspended":
+            msg = "Account is suspended."
+        elif user.status == "banned":
+            msg = "Account is banned."
+        else:
+            msg = "Account is inactive."
+        raise AppError(
+            code="ACCOUNT_DISABLED",
+            message=msg,
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    marked = await password_reset_repo.mark_token_used(session, token_row.id, now)
+    if not marked:
+        fresh_token = await password_reset_repo.get_reset_token_by_hash(
+            session, token_hash, populate_existing=True
+        )
+        if fresh_token is not None and fresh_token.used_at is not None:
+            raise AppError(
+                code="TOKEN_ALREADY_USED",
+                message="This password reset token has already been used.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        if fresh_token is not None and now >= (
+            fresh_token.expires_at.replace(tzinfo=UTC)
+            if fresh_token.expires_at.tzinfo is None
+            else fresh_token.expires_at
+        ):
+            raise AppError(
+                code="TOKEN_EXPIRED",
+                message="This password reset token has expired. Please request a new reset link.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        raise AppError(
+            code="TOKEN_INVALID",
+            message="Invalid or malformed reset token.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    await password_reset_repo.invalidate_user_reset_tokens(session, user.id, now)
+
+    new_password_hash = hash_password(new_password)
+    await user_repo.update_user_password_hash(session, user.id, new_password_hash)
+    user.password_hash = new_password_hash
+    await revoke_all_sessions(session, user.id, "password_reset")
+
+    return user
+
+
+async def should_clear_ambient_cookie_after_reset(
+    session: AsyncSession,
+    *,
+    reset_user_id: UUID,
+    existing_cookie_token: str | None,
+) -> bool:
+    """Return True if an ambient Web session cookie belongs to the reset user or is stale."""
+    if existing_cookie_token is None:
+        return False
+    stripped = existing_cookie_token.strip()
+    if not stripped:
+        return True
+    ambient = await session_repo.get_session_with_user_by_token_hash(
+        session, hash_session_token(stripped)
+    )
+    if ambient is None:
+        return True
+    ambient_session, ambient_user = ambient
+    if ambient_user.id == reset_user_id or ambient_session.revoked_at is not None:
+        return True
+    now = datetime.now(UTC)
+    idle_exp = (
+        ambient_session.expires_at.replace(tzinfo=UTC)
+        if ambient_session.expires_at.tzinfo is None
+        else ambient_session.expires_at
+    )
+    abs_exp = (
+        ambient_session.absolute_expires_at.replace(tzinfo=UTC)
+        if ambient_session.absolute_expires_at.tzinfo is None
+        else ambient_session.absolute_expires_at
+    )
+    return now >= idle_exp or now >= abs_exp

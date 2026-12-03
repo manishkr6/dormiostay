@@ -30,7 +30,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.schemas.auth import LoginRequest, ResendVerificationRequest
+from app.schemas.auth import ForgotPasswordRequest, LoginRequest, ResendVerificationRequest
 
 logger = logging.getLogger(__name__)
 
@@ -884,6 +884,22 @@ async def rate_limit_resend_verification(
         scope="email",
         raw_identifier=payload.email,
         rule=RULE_RESEND_VERIFICATION_EMAIL,
+        settings=settings,
+        response=response,
+    )
+
+
+async def rate_limit_forgot_password(
+    response: Response,
+    payload: ForgotPasswordRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Apply the T-08 password-reset budget to the normalized email address."""
+    await enforce_scoped_rate_limit(
+        namespace="password_reset",
+        scope="email",
+        raw_identifier=payload.email,
+        rule=RULE_PASSWORD_RESET_EMAIL,
         settings=settings,
         response=response,
     )
