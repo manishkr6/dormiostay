@@ -2,13 +2,13 @@
 
 **Ticket:** T-08 · Rate limiting with Redis and safe fallback
 
-**Branch:** `feat/t08-rate-limit-integration`
+**Implementation PR:** [#16](https://github.com/manishkr6/dormiostay/pull/16) (`feat/t08-rate-limit-integration` head `f4acbe391a327e05e70aa25a58c0128167a25af8`)
 
-**Base (`origin/main`):** `8a8361c0acb65bbff4f206713983476d29fde50a`
+**Merge SHA:** `b79d8f510792541af0860e89916278eac69e1585` (onto `8a8361c0acb65bbff4f206713983476d29fde50a`)
 
 **Historical Source:** `feature/t08-rate-limiting-abuse-prevention` (`789019f`)
 
-**Status:** `CORRECTIONS VERIFIED — MANDATORY CI VERIFICATION PENDING`
+**Status:** `APPROVED — COMPLETE`
 
 ---
 
@@ -112,16 +112,39 @@ The targeted correction run passed six cases, including both shared fallback cle
 
 All 13 mandatory integration identities collected once. The 18 local skips comprise four database tests, nine mandatory PostgreSQL tests, four mandatory Redis tests, and one offline grant guard test. The Prettier check explicitly includes both changed documents using `--ignore-path /dev/null` because the repository default ignores `docs/`.
 
-### Mandatory Integration & CI Enforcement (`PENDING CI`)
+### Mandatory Integration & CI Enforcement (PR #16 & Post-Merge CI Passed)
 
-- **T-06 PostgreSQL** (`test_t06_auth_postgres.py`, 7 identities via `check_t06_pg_junit.py`) — **PENDING CI**
-- **T-07 PostgreSQL** (`test_t07_csrf_postgres.py`, 1 identity via `check_t06_pg_junit.py --suite t07`) — **PENDING CI**
-- **T-08 PostgreSQL** (`test_t08_rate_limit_postgres.py`, 1 identity via `check_t06_pg_junit.py --suite t08`) — **PENDING CI**
-- **T-08 Real Redis** (`test_t08_rate_limit_redis.py`, 4 identities via `check_t08_redis_junit.py` against `redis:7-alpine`) — **PENDING CI**
+- **PR #16 CI (`f4acbe391a327e05e70aa25a58c0128167a25af8`)**:
+  - `api` (`144055122697`), `web` (`144055122448`), `mobile` (`144055123543`): `completed` / `success` (`644 passed, 18 skipped` baseline + mandatory integration suites below)
+  - `T06_PG_CI_ENFORCEMENT_PASSED: total=7, mandatory=7`
+  - `T07_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`
+  - `T08_REDIS_CI_ENFORCEMENT_PASSED: total=4, mandatory=4`
+- **Post-Merge `main` CI (`b79d8f510792541af0860e89916278eac69e1585`)**:
+  - `api` (`144057703679`), `web` (`144057704227`), `mobile` (`144057704121`): `completed` / `success`
+
+### Live Render Staging Verification (`b79d8f510792541af0860e89916278eac69e1585`)
+
+- **Web root (`https://dormiostay-web.onrender.com/`)**: `200`, security headers verified (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`).
+- **Direct API health & readiness**: `GET /healthz` -> `200 {"status":"ok"}`, `GET /readyz` -> `200 {"status":"ready"}` (started cleanly without live `REDIS_URL`, with `render.yaml` Uvicorn startup omitting `--proxy-headers` in favor of `TrustedProxyMiddleware`).
+- **Web-proxied API health & readiness**: `GET /api/v1/healthz` -> `200 {"status":"ok"}`, `GET /api/v1/readyz` -> `200 {"status":"ready"}`.
+- **Unknown API routes**: Direct `/api/v1/nonexistent-t08` and proxied `/api/v1/nonexistent-t08` -> `404` JSON `{"error":{"code":"NOT_FOUND",...}}`.
+- **Disabled authentication**: `GET /api/v1/auth/csrf` -> `404` (`NOT_FOUND`); `GET /openapi.json` -> `200` (`4` paths, `auth_paths=[]`).
+- **CORS**: `OPTIONS /healthz` with `Origin: https://dormiostay-web.onrender.com` -> `200` (`Access-Control-Allow-Origin: https://dormiostay-web.onrender.com`); untrusted `Origin: https://evil.example` -> `400` (no `Access-Control-Allow-Origin`).
+
+### Deferred Public-Authentication Release Prerequisites
+
+Before enabling `AUTH_ENDPOINTS_ENABLED=true` in staging/production:
+
+1. Verify actual Render edge ingress and Web `/api/*` rewrite forwarding behavior.
+2. Configure `TRUSTED_PROXIES` explicitly to match verified ingress proxies and confirm distinct client quota identities.
+3. Verify resolved native HTTPS (`X-Forwarded-Proto: https`) through the trusted proxy boundary.
+4. Configure verified TLS `REDIS_URL` (`rediss://...`).
+5. Complete remaining security release gates (T-09 outbox/worker, T-10 email verification, T-11 password reset, T-12 permissions/RLS, T-13 Admin MFA, T-14M native SecureStore).
 
 ---
 
-## 7. Exact Proposed Commit Manifest
+## 7. Exact Implementation Commit Manifest (PR #16)
 
 - `.env.example`
 - `README.md`
