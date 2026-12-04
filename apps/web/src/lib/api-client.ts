@@ -113,7 +113,13 @@ async function request<T>(path: string, options: ApiOptions = {}, csrf = true): 
     });
     const parsedUrl = new URL(url, 'https://same-origin.invalid');
     const isAuthTransition =
-      parsedUrl.pathname === '/api/v1/auth/login' || parsedUrl.pathname === '/api/v1/auth/logout';
+      parsedUrl.pathname === '/api/v1/auth/login' ||
+      parsedUrl.pathname === '/api/v1/auth/admin/login' ||
+      parsedUrl.pathname === '/api/v1/auth/logout' ||
+      parsedUrl.pathname === '/api/v1/auth/reset-password' ||
+      parsedUrl.pathname === '/api/v1/auth/admin/mfa/enable' ||
+      parsedUrl.pathname === '/api/v1/auth/admin/mfa/verify' ||
+      parsedUrl.pathname === '/api/v1/auth/admin/mfa/recovery-codes/regenerate';
     if (response.ok && isAuthTransition) {
       clearCsrfToken();
     }

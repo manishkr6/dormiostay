@@ -22,6 +22,13 @@ describe('DormioStay Mobile Brand Tokens', () => {
     expect(tokens.colors.infoText).toBe('#1e40af');
   });
 
+  it('defines permanent two-colour brand wordmark tokens', () => {
+    expect(tokens.colors.brandWordmarkDormioLight).toBe('#312e81');
+    expect(tokens.colors.brandWordmarkStayLight).toBe('#6d4aff');
+    expect(tokens.colors.brandWordmarkDormioDark).toBe('#ffffff');
+    expect(tokens.colors.brandWordmarkStayDark).toBe('#c4b5fd');
+  });
+
   it('defines minimum touch target meeting 44pt iOS / 48dp Android standards', () => {
     expect(tokens.target).toBeGreaterThanOrEqual(48);
   });

@@ -9,7 +9,8 @@ function renderWelcome() {
     <MemoryRouter initialEntries={['/welcome']}>
       <Routes>
         <Route path="/welcome" element={<Welcome />} />
-        <Route path="/auth" element={<div>Auth Page</div>} />
+        <Route path="/signup" element={<div>Signup Page</div>} />
+        <Route path="/login" element={<div>Login Page</div>} />
         <Route path="/" element={<div>Home Page</div>} />
       </Routes>
     </MemoryRouter>,
@@ -61,7 +62,7 @@ describe('Welcome Component (Web)', () => {
       await user.click(primaryBtn);
     }
 
-    expect(screen.getByText('Auth Page')).toBeInTheDocument();
+    expect(screen.getByText('Signup Page')).toBeInTheDocument();
   });
 
   it('stores welcome seen flag and navigates to home on Explore Stays click', async () => {
@@ -94,6 +95,6 @@ describe('Welcome Component (Web)', () => {
       await user.click(signInBtn);
     }
 
-    expect(screen.getByText('Auth Page')).toBeInTheDocument();
+    expect(screen.getByText('Login Page')).toBeInTheDocument();
   });
 });

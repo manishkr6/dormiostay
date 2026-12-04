@@ -1,115 +1,172 @@
 import { useState } from 'react';
-import { Mail, CheckCircle2, RotateCcw, ArrowLeft, ExternalLink } from 'lucide-react';
+import { Mail, CheckCircle2, RotateCcw, ArrowLeft, AlertCircle } from 'lucide-react';
+import { Input } from '../ui/input';
 import { Button } from '../ui/button';
+import { formatAuthError, resendVerificationApi, verifyEmailApi } from '../../lib/auth-api';
 
 export interface VerifyEmailViewProps {
+  submitRequest?: typeof resendVerificationApi;
   email?: string;
+  token?: string | null;
   onVerified?: () => void;
   onBackToLogin?: () => void;
+  hideHeading?: boolean;
   className?: string;
 }
 
 export function VerifyEmailView({
-  email = 'student@icfai.edu.in',
+  submitRequest = resendVerificationApi,
+  email = '',
+  token = null,
   onVerified,
   onBackToLogin,
+  hideHeading = false,
   className,
 }: VerifyEmailViewProps) {
+  const [resendEmail, setResendEmail] = useState(email);
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [resendStatus, setResendStatus] = useState<string | undefined>();
+  const [resending, setResending] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSimulateEmailClick = () => {
+  const handleConfirmVerify = async () => {
+    if (!token || loading) return;
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess(true);
+    setErrorMessage(null);
+    try {
+      const res = await verifyEmailApi(token);
+      setSuccessMessage(res.message || 'Email verified successfully!');
       onVerified?.();
-    }, 600);
+    } catch (error: unknown) {
+      setErrorMessage(formatAuthError(error));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleResend = () => {
-    setResendStatus('A new verification link has been sent to your inbox.');
-    setTimeout(() => setResendStatus(undefined), 4000);
+  const handleResend = async () => {
+    const targetEmail = (resendEmail || email).trim();
+    if (!targetEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(targetEmail)) {
+      setErrorMessage('Please enter a valid email address to resend verification.');
+      return;
+    }
+    if (resending) return;
+    setResending(true);
+    setErrorMessage(null);
+    setResendStatus(null);
+    try {
+      const res = await submitRequest(targetEmail);
+      setResendStatus(
+        res.message || 'If the account is eligible, a verification link has been sent.',
+      );
+    } catch (error: unknown) {
+      setErrorMessage(formatAuthError(error));
+    } finally {
+      setResending(false);
+    }
   };
 
   return (
     <div className={className}>
       <div className="text-center space-y-4">
-        {/* Envelope Icon */}
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-100 text-primary-600 shadow-sm ring-1 ring-primary-600/20">
-          <Mail className="h-8 w-8" aria-hidden="true" />
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-100 text-primary-600 shadow-sm ring-1 ring-primary-600/20">
+          <Mail className="h-7 w-7" aria-hidden="true" />
         </div>
 
-        <h3 className="font-heading text-2xl font-bold text-primary-900">Check your email</h3>
+        {!hideHeading && (
+          <h3 className="font-heading text-2xl font-bold text-primary-900">
+            {token ? 'Confirm your email' : 'Check your email'}
+          </h3>
+        )}
 
-        <p className="text-sm text-ink/80 max-w-sm mx-auto leading-relaxed">
-          We sent a secure verification link to{' '}
-          <strong className="text-ink font-semibold">{email}</strong>. Open your email inbox and tap
-          the link to activate your account.
-        </p>
+        {!token && (
+          <p className="text-sm text-ink/80 max-w-sm mx-auto leading-relaxed">
+            {email ? (
+              <>
+                Check the inbox for <strong className="text-ink font-semibold">{email}</strong>.
+                Follow the verification link when it arrives.
+              </>
+            ) : (
+              'Open the verification link from your inbox, or enter your email below to request a new link.'
+            )}
+          </p>
+        )}
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-xl border border-error/30 bg-error-bg p-3 text-xs font-medium text-error-text flex items-center gap-2 text-left"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
 
         {resendStatus && (
-          <div className="rounded-xl border border-info/30 bg-info-bg p-3 text-xs font-medium text-info-text">
+          <div
+            role="status"
+            className="rounded-xl border border-info/30 bg-info-bg p-3 text-xs font-medium text-info-text"
+          >
             {resendStatus}
           </div>
         )}
 
-        {success ? (
-          <div className="rounded-xl border border-success/30 bg-success-bg p-4 text-center space-y-3">
+        {successMessage ? (
+          <div
+            role="status"
+            className="rounded-xl border border-success/30 bg-success-bg p-4 text-center space-y-3"
+          >
             <div className="flex items-center justify-center gap-2 text-success-text font-bold text-sm">
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-              <span>Email verified successfully!</span>
+              <span>{successMessage}</span>
             </div>
-            <p className="text-xs text-muted">Your DormioStay session has been authenticated.</p>
             <Button
               variant="primary"
               size="default"
               onClick={onBackToLogin}
               className="w-full justify-center"
             >
-              Proceed to Dashboard
+              Continue to Sign In
             </Button>
           </div>
         ) : (
           <div className="space-y-4 pt-2">
-            <div className="rounded-xl bg-surface-muted p-4 border border-border/80 text-xs text-muted text-left space-y-2">
-              <p className="font-semibold text-ink flex items-center gap-1.5">
-                <span>Backend Link Contract</span>
-                <span className="rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-bold text-primary-900">
-                  T-10 / T-11
-                </span>
-              </p>
-              <p>
-                In production, clicking the link in your email routes to{' '}
-                <code className="rounded bg-border px-1 py-0.5 text-primary-900 font-mono text-[11px]">
-                  /verify-email?token=...
-                </code>
-                . For this prototype evaluation, click below to simulate tapping the email link:
-              </p>
-            </div>
+            {token && (
+              <Button
+                type="button"
+                variant="primary"
+                size="default"
+                loading={loading}
+                disabled={loading}
+                onClick={handleConfirmVerify}
+                className="w-full justify-center shadow-sm"
+              >
+                <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                <span>Verify Email Address</span>
+              </Button>
+            )}
 
-            <Button
-              type="button"
-              variant="primary"
-              size="default"
-              loading={loading}
-              onClick={handleSimulateEmailClick}
-              className="w-full justify-center shadow-sm"
-              aria-label="Simulate clicking verification link"
-            >
-              <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
-              <span>Simulate clicking verification link</span>
-            </Button>
+            {!email && (
+              <Input
+                label="Email address"
+                type="email"
+                placeholder="student@icfai.edu.in"
+                value={resendEmail}
+                onChange={(e) => setResendEmail(e.target.value)}
+                autoComplete="email"
+              />
+            )}
 
             <div className="flex items-center justify-between text-xs text-muted pt-2">
               <button
                 type="button"
+                disabled={resending}
                 onClick={handleResend}
-                className="inline-flex items-center gap-1 font-semibold text-primary-600 hover:text-primary-800 hover:underline"
+                className="inline-flex items-center gap-1 font-semibold text-primary-600 hover:text-primary-800 hover:underline disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Resend verification email
+                <span>{resending ? 'Sending…' : 'Resend verification email'}</span>
               </button>
 
               <button
@@ -118,7 +175,7 @@ export function VerifyEmailView({
                 className="inline-flex items-center gap-1 font-medium text-ink/70 hover:text-ink hover:underline"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Back to sign in
+                <span>Back to login</span>
               </button>
             </div>
           </div>

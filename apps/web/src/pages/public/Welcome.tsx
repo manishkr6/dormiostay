@@ -1,12 +1,13 @@
 import { useNavigate } from 'react-router';
 import { Search, ArrowRight } from 'lucide-react';
 import { PageHead } from '../../components/seo/PageHead';
+import { BrandWordmark } from '../../components/brand/BrandWordmark';
 
 export function Welcome() {
   const navigate = useNavigate();
 
   const handleGetStarted = () => {
-    navigate('/auth');
+    navigate('/signup');
   };
 
   const handleExplore = () => {
@@ -19,7 +20,7 @@ export function Welcome() {
   };
 
   const handleSignIn = () => {
-    navigate('/auth');
+    navigate('/login');
   };
 
   return (
@@ -50,14 +51,7 @@ export function Welcome() {
                 />
               </div>
 
-              <div className="flex items-baseline gap-0.5">
-                <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1E1B4B]">
-                  Dormio
-                </span>
-                <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#EA580C]">
-                  Stay
-                </span>
-              </div>
+              <BrandWordmark variant="light" size="lg" />
 
               <div className="flex items-center gap-3 w-64 mt-2">
                 <div className="flex-1 h-px bg-purple-200" />

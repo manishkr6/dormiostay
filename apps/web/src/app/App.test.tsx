@@ -2,10 +2,64 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router';
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AppRoutes } from './router';
 import { Providers } from './providers';
+
+function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('/api/v1/auth/me')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            user: {
+              id: '9a5acc0c-7c13-45ac-b35b-08b9c2f93735',
+              email: `${role}@dormiostay.in`,
+              role,
+              status: 'active',
+              email_verified: true,
+              created_at: '2026-12-03T00:00:00Z',
+            },
+            profile: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }
+    if (url.includes('/api/v1/auth/admin/session')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: '9a5acc0c-7c13-45ac-b35b-08b9c2f93735',
+            email: 'admin@dormiostay.in',
+            role: 'admin',
+            status: 'active',
+            email_verified: true,
+            created_at: '2026-12-03T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }
+    return Promise.resolve(
+      new Response(JSON.stringify({ status: 'ok' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+  });
+}
+
+beforeEach(() => {
+  mockAuthenticatedFetch('tenant');
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 it('renders the component showcase with all button variants and states', () => {
   render(<App />);
@@ -15,7 +69,10 @@ it('renders the component showcase with all button variants and states', () => {
   expect(document.querySelectorAll('.button-matrix-row button')).toHaveLength(36);
   expect(screen.getByText('Skip to content')).toHaveAttribute('href', '#main-content');
 });
-it.each(['Auth', 'Tenant', 'Owner', 'Admin'])('renders the nested %s layout', (name) => {
+it.each(['Auth', 'Tenant', 'Owner', 'Admin'])('renders the nested %s layout', async (name) => {
+  const role = name === 'Owner' ? 'owner' : name === 'Admin' ? 'admin' : 'tenant';
+  vi.restoreAllMocks();
+  mockAuthenticatedFetch(role);
   render(
     <Providers>
       <MemoryRouter initialEntries={[`/${name.toLowerCase()}`]}>
@@ -23,7 +80,7 @@ it.each(['Auth', 'Tenant', 'Owner', 'Admin'])('renders the nested %s layout', (n
       </MemoryRouter>
     </Providers>,
   );
-  expect(screen.getByRole('heading', { level: 1, name: `${name} workspace` })).toBeVisible();
+  expect(await screen.findByRole('heading', { level: 1, name: `${name} workspace` })).toBeVisible();
   expect(document.querySelector(`.layout-${name.toLowerCase()}`)).toBeInTheDocument();
   expect(document.title).toBe(`${name} layout preview | DormioStay`);
 });
@@ -71,12 +128,12 @@ it('preserves initial keyboard access and focuses each destination across all la
   renderRoutes();
   await user.tab();
   expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
-  for (const name of ['Auth', 'Tenant', 'Owner', 'Admin', 'UI kit']) {
+  for (const name of ['Auth', 'Tenant', 'UI kit']) {
     const header = screen.getByRole('banner');
     within(header).getByRole('link', { name }).focus();
     await user.keyboard('{Enter}');
-    const main = screen.getByRole('main');
-    expect(main).toHaveFocus();
+    const main = await screen.findByRole('main');
+    await waitFor(() => expect(main).toHaveFocus());
     expect(main).toHaveTextContent(name === 'UI kit' ? 'Thoughtful details.' : `${name} workspace`);
     await user.tab();
     expect(main).toContainElement(document.activeElement as HTMLElement);
@@ -88,13 +145,17 @@ it.each(['Auth', 'Tenant', 'Owner', 'Admin', 'UI kit'])(
   async (name) => {
     const user = userEvent.setup();
     // Root → /showcase also covers navigation without a layout remount.
+    if (name === 'Owner' || name === 'Admin') {
+      vi.restoreAllMocks();
+      mockAuthenticatedFetch(name === 'Owner' ? 'owner' : 'admin');
+    }
     renderRoutes('/');
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
     const dialog = screen.getByRole('dialog', { name: 'Layout previews' });
     within(dialog).getByRole('link', { name }).focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    const main = screen.getByRole('main');
+    const main = await screen.findByRole('main');
     await waitFor(() => expect(main).toHaveFocus());
     await user.tab();
     expect(main).toContainElement(document.activeElement as HTMLElement);
@@ -136,10 +197,10 @@ it('back and forward navigation focus the destination layout', async () => {
     </Providers>,
   );
   await user.click(screen.getByRole('button', { name: 'Back' }));
-  expect(screen.getByRole('main')).toHaveFocus();
+  expect(await screen.findByRole('main')).toHaveFocus();
   expect(screen.getByRole('main')).toHaveTextContent('Thoughtful details.');
   await user.click(screen.getByRole('button', { name: 'Forward' }));
-  expect(screen.getByRole('main')).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   expect(screen.getByRole('main')).toHaveTextContent('Tenant workspace');
 });
 

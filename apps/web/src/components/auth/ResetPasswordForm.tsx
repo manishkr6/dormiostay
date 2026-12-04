@@ -1,66 +1,110 @@
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { Link } from 'react-router';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
+import {
+  formatAuthError,
+  resetPasswordApi,
+  resetPasswordSchema,
+  type ResetPasswordFormValues,
+} from '../../lib/auth-api';
 
 export interface ResetPasswordFormProps {
+  token?: string | null;
   onSuccess?: () => void;
   onBackToLogin?: () => void;
+  hideHeading?: boolean;
   className?: string;
 }
 
-export function ResetPasswordForm({ onSuccess, onBackToLogin, className }: ResetPasswordFormProps) {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
+export function ResetPasswordForm({
+  token,
+  onSuccess,
+  onBackToLogin,
+  hideHeading = false,
+  className,
+}: ResetPasswordFormProps) {
   const [submitted, setSubmitted] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const newErrors: Record<string, string> = {};
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ResetPasswordFormValues>({
+    resolver: zodResolver(resetPasswordSchema),
+    mode: 'onTouched',
+    defaultValues: { password: '', confirmPassword: '' },
+  });
 
-    if (!password) {
-      newErrors.password = 'Please enter a new password';
-    } else if (password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters';
+  const password = useWatch({ control, name: 'password' }) ?? '';
+  const confirmPassword = useWatch({ control, name: 'confirmPassword' }) ?? '';
+
+  const onSubmit = async (values: ResetPasswordFormValues) => {
+    if (!token) {
+      setServerError('Password reset token is missing or invalid.');
+      return;
     }
-
-    if (password !== confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    setErrors(newErrors);
-    if (Object.keys(newErrors).length > 0) return;
-
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    setServerError(null);
+    try {
+      await resetPasswordApi(token, values.password);
       setSubmitted(true);
       onSuccess?.();
-    }, 600);
+    } catch (error: unknown) {
+      setServerError(formatAuthError(error));
+    }
   };
 
-  const hasLength = password.length >= 8;
-  const hasNumber = /\d/.test(password);
+  const hasLength = password.length >= 10;
   const hasMatch = password.length > 0 && password === confirmPassword;
 
   return (
     <div className={className}>
-      <div className="text-center space-y-2 mb-6">
-        <h3 className="font-heading text-2xl font-bold text-primary-900">Create new password</h3>
-        <p className="text-sm text-ink/80 leading-relaxed max-w-sm mx-auto">
-          Please enter and confirm your new secure password.
-        </p>
-      </div>
+      {!hideHeading && (
+        <div className="text-center space-y-2 mb-6">
+          <h3 className="font-heading text-2xl font-bold text-primary-900">Create new password</h3>
+          <p className="text-sm text-ink/80 leading-relaxed max-w-sm mx-auto">
+            Please enter and confirm your new secure password.
+          </p>
+        </div>
+      )}
 
-      {submitted ? (
-        <div className="rounded-xl border border-success/30 bg-success-bg p-4 text-center space-y-3">
+      {!token && !submitted ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-error/30 bg-error-bg p-4 text-center space-y-3"
+        >
+          <div className="flex items-center justify-center gap-2 text-error-text font-bold text-sm">
+            <AlertCircle className="h-5 w-5" aria-hidden="true" />
+            <span>Reset link is missing or invalid</span>
+          </div>
+          <p className="text-xs text-ink/80">
+            Open the full reset link from your email or request a new password reset link.
+          </p>
+          <Link
+            to="/forgot-password"
+            className="inline-block text-xs font-semibold text-primary-600 hover:underline"
+          >
+            Request a new reset link →
+          </Link>
+        </div>
+      ) : submitted ? (
+        <div
+          role="status"
+          className="rounded-xl border border-success/30 bg-success-bg p-4 text-center space-y-3"
+        >
           <div className="flex items-center justify-center gap-2 text-success-text font-bold text-sm">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
             <span>Password updated successfully!</span>
           </div>
-          <p className="text-xs text-muted">You can now sign in with your new password.</p>
+          <p className="text-xs text-muted">
+            Previous sessions for the account whose password you reset have been signed out. You can
+            now sign in with your new password.
+          </p>
           <Button
             variant="primary"
             size="default"
@@ -71,40 +115,42 @@ export function ResetPasswordForm({ onSuccess, onBackToLogin, className }: Reset
           </Button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          {serverError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-error/30 bg-error-bg p-3 text-xs font-medium text-error-text flex items-center gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{serverError}</span>
+            </div>
+          )}
+
           <Input
             label="New Password"
             type="password"
-            placeholder="Min 8 characters"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            {...(errors.password ? { error: errors.password } : {})}
+            placeholder="At least 10 characters"
             required
             autoComplete="new-password"
+            {...register('password')}
+            {...(errors.password?.message ? { error: errors.password.message } : {})}
           />
 
           <Input
             label="Confirm New Password"
             type="password"
             placeholder="Repeat new password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            {...(errors.confirmPassword ? { error: errors.confirmPassword } : {})}
             required
             autoComplete="new-password"
+            {...register('confirmPassword')}
+            {...(errors.confirmPassword?.message ? { error: errors.confirmPassword.message } : {})}
           />
 
-          {/* Password checklist */}
           <div className="rounded-xl bg-surface-muted p-3 text-xs space-y-1.5 text-muted">
             <p className="font-semibold text-ink">Password requirements:</p>
             <div className="flex items-center gap-2">
               <span className={hasLength ? 'text-success font-bold' : 'text-muted'}>
-                {hasLength ? '✓' : '•'} At least 8 characters
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={hasNumber ? 'text-success font-bold' : 'text-muted'}>
-                {hasNumber ? '✓' : '•'} Contains at least one number
+                {hasLength ? '✓' : '•'} At least 10 characters
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -118,7 +164,8 @@ export function ResetPasswordForm({ onSuccess, onBackToLogin, className }: Reset
             type="submit"
             variant="primary"
             size="default"
-            loading={loading}
+            loading={isSubmitting}
+            disabled={isSubmitting}
             className="w-full justify-center shadow-sm"
           >
             Update Password

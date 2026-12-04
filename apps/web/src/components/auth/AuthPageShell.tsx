@@ -5,6 +5,7 @@ import { SignupForm, type UserRoleChoice } from './SignupForm';
 import { VerifyEmailView } from './VerifyEmailView';
 import { ForgotPasswordForm } from './ForgotPasswordForm';
 import { ResetPasswordForm } from './ResetPasswordForm';
+import { BrandWordmark } from '../brand/BrandWordmark';
 import { cn } from '../../lib/utils';
 
 export type AuthScreenMode =
@@ -17,6 +18,13 @@ export interface AuthPageShellProps {
   className?: string;
   isModal?: boolean;
 }
+
+const previewUser = {
+  id: 'preview',
+  status: 'active',
+  email_verified: false,
+  created_at: '',
+};
 
 export function AuthPageShell({
   initialScreen = 'login',
@@ -71,11 +79,8 @@ export function AuthPageShell({
           />
         </div>
 
-        <h2 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-primary-900">
-          DormioStay
-          <span className="text-primary-600" aria-hidden="true">
-            .
-          </span>
+        <h2 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight">
+          <BrandWordmark variant="light" size="lg" showPeriod />
         </h2>
         <p className="mt-1 text-xs text-muted">
           Verified Student Accommodations & PG Marketplace in Sikkim
@@ -105,8 +110,11 @@ export function AuthPageShell({
       <div className="mt-4">
         {currentScreen === 'login' && (
           <LoginForm
-            onSuccess={(email) => {
-              setUserEmail(email);
+            submitRequest={async ({ email }) => ({
+              user: { ...previewUser, email, role: selectedRole, status: 'active' },
+            })}
+            onSuccess={(user) => {
+              setUserEmail(user.email);
             }}
             onForgotPassword={() => setCurrentScreen('forgot-password')}
             onSwitchToSignup={() => setCurrentScreen('signup')}
@@ -115,10 +123,16 @@ export function AuthPageShell({
 
         {currentScreen === 'signup' && (
           <SignupForm
+            submitRequest={async ({ email, role }) => ({
+              ...previewUser,
+              email,
+              role,
+              status: 'active',
+            })}
             initialRole={selectedRole}
-            onSuccess={(role, email) => {
-              setSelectedRole(role);
-              setUserEmail(email);
+            onSuccess={(user) => {
+              setSelectedRole(user.role === 'owner' ? 'owner' : 'tenant');
+              setUserEmail(user.email);
               setCurrentScreen('verify-email');
             }}
             onSwitchToLogin={() => setCurrentScreen('login')}
@@ -127,16 +141,19 @@ export function AuthPageShell({
 
         {currentScreen === 'verify-email' && (
           <VerifyEmailView
+            submitRequest={async () => ({
+              status: 'ok',
+              message: 'Preview only. No email was sent.',
+            })}
             email={userEmail}
-            onVerified={() => {
-              setTimeout(() => setCurrentScreen('login'), 1200);
-            }}
+            onVerified={() => setCurrentScreen('login')}
             onBackToLogin={() => setCurrentScreen('login')}
           />
         )}
 
         {currentScreen === 'forgot-password' && (
           <ForgotPasswordForm
+            submitRequest={async () => ({ status: 'ok', message: 'Preview only.' })}
             onSubmitSuccess={(email) => {
               setUserEmail(email);
             }}
@@ -146,9 +163,7 @@ export function AuthPageShell({
 
         {currentScreen === 'reset-password' && (
           <ResetPasswordForm
-            onSuccess={() => {
-              setTimeout(() => setCurrentScreen('login'), 1000);
-            }}
+            onSuccess={() => setCurrentScreen('login')}
             onBackToLogin={() => setCurrentScreen('login')}
           />
         )}
