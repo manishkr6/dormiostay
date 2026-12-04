@@ -211,3 +211,18 @@ All three prior findings are closed for the 39-path candidate on `feat/t14m-nati
 - **Rejected reset links.** Both new cases submit through the reset screen, assert one API call and removal of the submit control after rejection, then complete recovery on the same screen. The second call explicitly checks the fresh token and password.
 
 AUTH-07 remains pending for physical release-candidate credential lifecycle verification. Hosted link association and Web fallback, live staging authentication, delivery, public activation and pre-launch DPDP requirements retain their existing gates. Controlled publication requires owner authorization.
+
+## Post-Merge Closure Evidence
+
+- **PR #30:** https://github.com/manishkr6/dormiostay/pull/30 (`feat/t14m-native-auth-integration` -> `main`, base `15e80ca13a399812bb734cb0a1a5e1374ae5d650`)
+- **Implementation & Formatting Commits:** `fe72e57aece7893329b727d632bb84a0518437f3` (`feat(mobile): integrate secure native authentication (T-14M)`) and `e9a90c9c7608dadea534ceefe5dc0269cbe5729e` (`style(mobile): format native-auth-screens test with Prettier`)
+- **Merge Commit SHA (`main`):** `75cda8e447d8f4e8f418f837df85e56fec481210`
+- **PR #30 Push & PR CI:** Push CI (`47353293469`) and PR CI (`47353303183`) both `completed` / **`success`** (`mobile` `22/22` suites, `189/189` tests; `web` `15/15` files; `api` `739` passed, `34` skipped, `9` enforcement gates / `29` mandatory identities).
+- **Post-Merge GitHub CI (`47354426628` on `75cda8e447d8f4e8f418f837df85e56fec481210`):** `completed` / **`success`**
+  - `mobile` (`145115055615`): **`success`** — `22/22` suites, `189/189` tests passed
+  - `web` (`145115056161`): **`success`** — `15/15` test files, `163/163` tests passed
+  - `api` (`145115056342`): **`success`** — `739` passed, `34` expected offline skips, plus all 9 enforcement gates / 29 mandatory integration identities (`T06_PG: 7/7`, `T07_PG: 1/1`, `T08_PG: 1/1`, `T08_REDIS: 4/4`, `T09_PG: 3/3`, `T10_PG: 3/3`, `T11_PG: 3/3`, `T12_PG: 4/4`, `T13_PG: 3/3`)
+- **Applicable Render Staging Verification:** PR #30 touched only `apps/mobile`, `package-lock.json`, and `docs/`, so `dormiostay-web` (`7852111e00a194dda09ba4cb20fe9ce0a14146d9`) and `dormiostay-api` (`3b16acd5748b99f90245792e1f9328d63f1c0292`) remain intentionally unchanged. Live staging checks verified `200` Web root + security headers (`Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`), `200` direct & proxied `/api/v1/healthz` and `/api/v1/readyz`, `404` unknown route and disabled `/api/v1/auth/{login,signup}`, exact trusted vs. untrusted CORS, and 5-path OpenAPI (`auth_or_admin_paths=[]`).
+- **Remaining Readiness & DPDP Gates:** `AUTH-04` (hosted AASA/`assetlinks.json`), `AUTH-07` (physical release-candidate hardware lifecycle), `AUTH-09` & `EMAIL-05` (live staging E2E & email delivery), `AUTH-02` (`AUTH_ENDPOINTS_ENABLED=false`), `DB-02`–`DB-08` (remote migrations/grants), and pre-launch DPDP legal/counsel compliance (`T-44`/`T-44M`).
+
+**T-14M COMPLETE — IMPLEMENTATION MERGED, INDEPENDENT REVIEW APPROVED, FINAL CI AND DOCUMENTATION VERIFIED**
