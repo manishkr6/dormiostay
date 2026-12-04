@@ -1,4 +1,4 @@
-import { safeIncomingPath, isAllowedRoute } from '../lib/linking';
+import { extractAuthActionLink, isAllowedRoute, safeIncomingPath } from '../lib/linking';
 
 describe('Deep Linking and Safe Path Redirection', () => {
   it('allows approved public routes', () => {
@@ -79,5 +79,19 @@ describe('Component Showcase Route Guarding', () => {
     expect(safeIncomingPath('dormiostay://showcase', false)).toBe('/');
     expect(safeIncomingPath('dormiostay-development://showcase', false)).toBe('/');
     expect(safeIncomingPath('https://dormiostay.com/showcase', false)).toBe('/');
+  });
+});
+
+describe('Malformed Percent-Encoding Mitigation', () => {
+  it('safely rejects malformed percent-encoded URLs and repeated % runs before routing', () => {
+    const repeatedPercent = '%'.repeat(500);
+    expect(safeIncomingPath(`https://dormiostay.com/help?x=${repeatedPercent}`)).toBe('/');
+    expect(safeIncomingPath(`dormiostay://verify-email?token=%E0%A4%A`)).toBe('/');
+    expect(
+      extractAuthActionLink(`https://dormiostay.com/verify-email?token=%E0%A4%A${repeatedPercent}`),
+    ).toBeNull();
+    expect(
+      extractAuthActionLink(`https://dormiostay.com/reset-password#token=%E0%A4%A`),
+    ).toBeNull();
   });
 });
