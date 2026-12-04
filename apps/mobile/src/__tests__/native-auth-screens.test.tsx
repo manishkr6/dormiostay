@@ -334,10 +334,7 @@ describe('Native Auth Screens & Deep-Link Security (T-14M)', () => {
         message: 'Password updated',
       });
       await fireEvent.changeText(ui.getByLabelText('New password'), 'FreshStrongPass#2026');
-      await fireEvent.changeText(
-        ui.getByLabelText('Confirm new password'),
-        'FreshStrongPass#2026',
-      );
+      await fireEvent.changeText(ui.getByLabelText('Confirm new password'), 'FreshStrongPass#2026');
       await fireEvent.press(ui.getByLabelText('Update password'));
 
       expect(await ui.findByText('Password updated successfully!')).toBeTruthy();
