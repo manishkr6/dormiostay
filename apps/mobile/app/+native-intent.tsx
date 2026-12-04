@@ -1,4 +1,4 @@
-import { safeIncomingPath } from '../src/lib/linking';
+import { routeIncomingLink } from '../src/lib/action-link';
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
-  return safeIncomingPath(path);
+  return routeIncomingLink(path);
 }

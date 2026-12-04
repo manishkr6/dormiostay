@@ -1,12 +1,44 @@
-import { Tabs } from 'expo-router';
+import { ActivityIndicator, View } from 'react-native';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Building, Calendar, Clock, Compass, User } from 'lucide-react-native';
+import { useAuth } from '../../src/providers/auth-context';
 import { tokens as t } from '../../src/theme';
 
 export default function OwnerLayout() {
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+  const { status, user } = useAuth();
 
+  if (status === 'loading') {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: t.colors.ivory,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <ActivityIndicator accessibilityLabel="Checking session" color={t.colors.violet} />
+      </View>
+    );
+  }
+
+  if (status !== 'authenticated' || !user || user.role === 'admin') {
+    return <Redirect href={{ pathname: '/auth/login', params: { returnTo: pathname } }} />;
+  }
+  if (!user.email_verified) {
+    return <Redirect href="/auth/verify-email" />;
+  }
+  if (user.role === 'tenant') {
+    return <Redirect href="/tenant" />;
+  }
+
+  // /auth/me has no owner approval field. Only identity/account screens
+  // can be reached until a server-backed approval contract is available.
+  if (!['/owner', '/owner/account'].includes(pathname)) return <Redirect href="/owner/account" />;
   return (
     <Tabs
       screenOptions={{
@@ -47,6 +79,7 @@ export default function OwnerLayout() {
       <Tabs.Screen
         name="properties"
         options={{
+          href: null,
           title: 'Properties',
           tabBarLabel: 'Properties',
           tabBarAccessibilityLabel: 'Owner Properties Tab',
@@ -58,6 +91,7 @@ export default function OwnerLayout() {
       <Tabs.Screen
         name="visits"
         options={{
+          href: null,
           title: 'Visits',
           tabBarLabel: 'Visits',
           tabBarAccessibilityLabel: 'Owner Visits Tab',
@@ -69,6 +103,7 @@ export default function OwnerLayout() {
       <Tabs.Screen
         name="availability"
         options={{
+          href: null,
           title: 'Availability',
           tabBarLabel: 'Availability',
           tabBarAccessibilityLabel: 'Owner Availability Tab',

@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import actionHosts from './src/lib/action-hosts.json';
 import tokens from './src/theme/tokens.json';
 
 function validateApiBase(value: string): string {
@@ -30,12 +31,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (apiBase) validateApiBase(apiBase);
   const suffix = variant === 'production' ? '' : `.${variant}`;
 
+  const scheme =
+    variant === 'production'
+      ? 'dormiostay'
+      : variant === 'preview'
+        ? 'dormiostay-preview'
+        : 'dormiostay-development';
+  const hosts = actionHosts[scheme];
   return {
     ...config,
     name: variant === 'production' ? 'DormioStay' : `DormioStay ${variant}`,
     slug: 'dormiostay-mobile',
     version: '0.1.0',
-    scheme: `dormiostay${variant === 'production' ? '' : `-${variant}`}`,
+    scheme,
     userInterfaceStyle: 'light',
     orientation: 'default',
     icon: './assets/icon.png',
@@ -46,9 +54,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       infoPlist: {
         EXDevMenuShowFloatingActionButton: false,
       },
-      // NOTE: iOS Universal Links (associatedDomains) are deferred to T-10/T-14M
-      // pending production domain ownership, hosted apple-app-site-association file,
-      // and Apple Developer Team ID association.
+      associatedDomains: hosts.map((host) => 'applinks:' + host),
     },
     android: {
       package: `app.dormiostay.mobile${suffix}`,
@@ -71,9 +77,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         backgroundColor: tokens.colors.indigo,
       },
       softwareKeyboardLayoutMode: 'resize',
-      // NOTE: Android App Links (intentFilters with autoVerify) are deferred to T-10/T-14M
-      // pending production domain ownership, hosted /.well-known/assetlinks.json manifest,
-      // and EAS production keystore SHA-256 fingerprint generation.
+      intentFilters: hosts.map((host) => ({
+        action: 'VIEW',
+        autoVerify: true,
+        category: ['BROWSABLE', 'DEFAULT'],
+        data: ['/verify-email', '/reset-password'].map((path) => ({ scheme: 'https', host, path })),
+      })),
     },
     plugins: [
       'expo-router',
@@ -87,6 +96,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       './plugins/with-ios-scene-delegate.cjs',
+      './plugins/with-network-inspector-disabled.cjs',
     ],
     experiments: { typedRoutes: true },
   };

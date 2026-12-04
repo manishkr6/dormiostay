@@ -52,10 +52,9 @@ export default function TenantProfileScreen() {
         ) : (
           /* Authenticated Student Profile */
           <Card>
-            <Badge label="Verified Student" tone="success" />
-            <Heading>{user?.name || 'Tenzing Norbu'}</Heading>
-            <Body>{user?.college || 'ICFAI University Sikkim • B.Tech Computer Science'}</Body>
-            <Body muted>{user?.email || 'tenzing.norbu@icfai.edu.in'}</Body>
+            <Badge label="Tenant account" tone="info" />
+            <Heading>{user?.name}</Heading>
+            <Body muted>{user?.email}</Body>
             <View style={{ marginTop: 12 }}>
               <Button label="Sign Out" variant="ghost" onPress={logout} />
             </View>

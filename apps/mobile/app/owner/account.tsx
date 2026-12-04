@@ -1,3 +1,4 @@
+import { useAuth } from '../../src/providers/auth-context';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '../../src/components/screen';
@@ -5,19 +6,16 @@ import { Badge, Body, Button, Card, Heading } from '../../src/components/ui';
 import { isDevelopment } from '../../src/lib/config';
 
 export default function OwnerAccountScreen() {
+  const { user, profile, logout } = useAuth();
   const router = useRouter();
 
   return (
-    <Screen
-      title="Owner Account"
-      subtitle="Business contact details, banking info, and payout preferences"
-      safeBottom={false}
-    >
+    <Screen title="Owner Account" subtitle="Your DormioStay account" safeBottom={false}>
       <Card>
-        <Badge label="Verified Owner" tone="success" />
-        <Heading>Pemba Lepcha (Mock Account)</Heading>
-        <Body>Registered PG Operator • Tadong, East Sikkim</Body>
-        <Body muted>pemba.lepcha@gmail.com • +91 94340 54321</Body>
+        <Badge label="Owner account" tone="info" />
+        <Heading>{profile?.full_name ?? user?.email}</Heading>
+        <Body>{user?.email}</Body>
+        <Button label="Sign Out" onPress={() => void logout()} />
       </Card>
 
       <Card>

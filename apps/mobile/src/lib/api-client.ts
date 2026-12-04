@@ -18,6 +18,9 @@ type Transport = (url: string, init: RequestInit) => Promise<Response>;
 type Options = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
+  skipAuth?: boolean;
+  bearer?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
 };
@@ -67,13 +70,18 @@ export function createApiClient(base: string | undefined, dependencies: Dependen
     try {
       // Also bounds SecureStore/body-reading promises if an adapter ignores AbortSignal.
       const work = async () => {
-        controller.signal.throwIfAborted();
-        const token = await dependencies.getSessionToken?.();
-        controller.signal.throwIfAborted();
+        if (controller.signal.aborted) throw new Error('Request cancelled');
+        const token = options.skipAuth
+          ? null
+          : (options.bearer ?? (await dependencies.getSessionToken?.()));
+        if (controller.signal.aborted) throw new Error('Request cancelled');
         // eslint-disable-next-line no-control-regex
         if (token && /[\s\x00-\x1f\x7f]/.test(token))
           throw new ApiError('INVALID_CREDENTIAL', 'Session credential is invalid.');
-        const headers: Record<string, string> = { Accept: 'application/json' };
+        const headers: Record<string, string> = {
+          Accept: 'application/json',
+          ...(options.headers ?? {}),
+        };
         if (token) headers.Authorization = `Bearer ${token}`;
         let body: string | undefined;
         if (options.body !== undefined) {
@@ -92,7 +100,7 @@ export function createApiClient(base: string | undefined, dependencies: Dependen
           signal: controller.signal,
           ...(body === undefined ? {} : { body }),
         });
-        controller.signal.throwIfAborted();
+        if (controller.signal.aborted) throw new Error('Request cancelled');
         if (response.redirected || (response.status >= 300 && response.status < 400))
           throw new ApiError('REDIRECT_REJECTED', 'Unexpected API redirect.');
         if (response.url && new URL(response.url).origin !== url.origin)
@@ -109,7 +117,7 @@ export function createApiClient(base: string | undefined, dependencies: Dependen
             response.status,
           );
         }
-        controller.signal.throwIfAborted();
+        if (controller.signal.aborted) throw new Error('Request cancelled');
         if (!response.ok) {
           const error = record(data) && record(data.error) ? data.error : {};
           const fields = record(error.fields)

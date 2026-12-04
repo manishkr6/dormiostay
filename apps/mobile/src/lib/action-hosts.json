@@ -1,0 +1,5 @@
+{
+  "dormiostay": ["dormiostay.com", "www.dormiostay.com"],
+  "dormiostay-development": ["development.dormiostay.com"],
+  "dormiostay-preview": ["staging.dormiostay.com", "preview.dormiostay.com"]
+}

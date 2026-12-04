@@ -1,0 +1,48 @@
+import React from 'react';
+import { render } from '@testing-library/react-native';
+import { usePathname } from 'expo-router';
+import OwnerLayout from '../../app/owner/_layout';
+import TenantLayout from '../../app/tenant/_layout';
+import { useAuth } from '../providers/auth-context';
+
+jest.mock('../providers/auth-context', () => ({ useAuth: jest.fn() }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+jest.mock('expo-router', () => {
+  const { Text } = jest.requireActual('react-native');
+  const React = jest.requireActual('react');
+  return {
+    usePathname: jest.fn(),
+    Redirect: ({ href }: { href: unknown }) =>
+      React.createElement(Text, null, JSON.stringify(href)),
+    Tabs: Object.assign(() => React.createElement(Text, null, 'Protected tabs'), {
+      Screen: () => null,
+    }),
+  };
+});
+
+it.each([
+  ['owner', 'loading', null, false, 'loading'],
+  ['tenant', 'guest', null, false, 'login'],
+  ['tenant', 'authenticated', 'admin', true, 'login'],
+  ['tenant', 'authenticated', 'owner', true, '/owner'],
+  ['owner', 'authenticated', 'tenant', true, '/tenant'],
+  ['tenant', 'authenticated', 'tenant', false, '/auth/verify-email'],
+  ['owner', 'authenticated', 'owner', true, '/owner/account'],
+  ['tenant', 'authenticated', 'tenant', true, 'Protected tabs'],
+] as const)(
+  'guards %s for %s %s verified=%s',
+  async (layout, status, role, email_verified, expected) => {
+    jest
+      .mocked(usePathname)
+      .mockReturnValue(layout === 'owner' ? '/owner/properties' : '/tenant/saved');
+    jest
+      .mocked(useAuth)
+      .mockReturnValue({ status, user: role ? { role, email_verified } : null } as ReturnType<
+        typeof useAuth
+      >);
+    const ui = await render(layout === 'owner' ? <OwnerLayout /> : <TenantLayout />);
+    if (expected === 'loading') expect(ui.getByLabelText('Checking session')).toBeTruthy();
+    else expect(ui.getByText(new RegExp(expected))).toBeTruthy();
+    if (expected !== 'Protected tabs') expect(ui.queryByText('Protected tabs')).toBeNull();
+  },
+);

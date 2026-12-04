@@ -1,67 +1,292 @@
-import { useState } from 'react';
-import { View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Screen } from '../../src/components/screen';
-import { Badge, Body, Button, Card, Heading, Input } from '../../src/components/ui';
-import { useFeedback } from '../../src/providers/feedback';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { AlertCircle, ArrowRight, Lock, Mail, ShieldAlert } from 'lucide-react-native';
+import { AuthMobileLayout } from '../../src/components/auth-mobile-layout';
+import { AuthInput } from '../../src/components/auth-input';
+import { BrandWordmark } from '../../src/components/brand-wordmark';
+import { useAuth } from '../../src/providers/auth-context';
+import {
+  formatAuthError,
+  loginSchema,
+  roleHomePath,
+  type LoginFormValues,
+} from '../../src/lib/auth-api';
+import { useSession } from '../../src/providers/session-context';
+import { safeIncomingPath } from '../../src/lib/linking';
+import { tokens as t } from '../../src/theme';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const showFeedback = useFeedback();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const params = useLocalSearchParams<{ returnTo?: string }>();
+  const { status, user, login, logout, sessionNotice, clearSessionNotice } = useAuth();
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const { intendedDestination } = useSession();
+  const [previousDestination] = useState(intendedDestination);
+  const rawReturn =
+    typeof params.returnTo === 'string' ? params.returnTo : (previousDestination ?? '');
+  const safeReturn = rawReturn.startsWith('/') ? safeIncomingPath(rawReturn) : '/';
+
+  useEffect(() => {
+    if (status === 'authenticated' && user) {
+      const target =
+        safeReturn.startsWith('/' + user.role + '/') && user.email_verified
+          ? safeReturn
+          : roleHomePath(user);
+      router.replace(target as Href);
+    }
+  }, [router, safeReturn, status, user]);
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    mode: 'onTouched',
+    defaultValues: { email: '', password: '' },
+  });
+
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
+    clearSessionNotice();
+    try {
+      await login(values.email.trim(), values.password);
+    } catch (error: unknown) {
+      setServerError(formatAuthError(error));
+    }
+  };
 
   return (
-    <Screen
-      title="Sign In to DormioStay"
-      subtitle="Visual auth foundation preview (no real authentication active in T-04M)"
+    <AuthMobileLayout
+      variant="login"
+      heading={
+        <Text accessibilityRole="header" style={styles.heading}>
+          Welcome to{'\n'}
+          <BrandWordmark variant="light" size="lg" />
+          <Text style={styles.headingDot}>.</Text>
+        </Text>
+      }
+      subtitle="Sign in to your account"
     >
-      <Card>
-        <Badge label="Foundation Preview" tone="info" />
-        <Heading>Welcome Back</Heading>
-        <Body muted>
-          Enter your university email or owner credentials. Full server-side session authentication
-          will be activated in ticket T-06.
-        </Body>
-
-        <Input
-          label="Email Address"
-          value={email}
-          onChangeText={setEmail}
-          placeholder="student@icfai.edu.in"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        <Input
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Enter your password"
-          secureTextEntry
-        />
-
-        <Button
-          label="Sign In (Mock Preview)"
-          variant="primary"
-          onPress={() => {
-            showFeedback({
-              message: 'Authentication will be connected in tickets T-06/T-07.',
-              tone: 'info',
-            });
-          }}
-        />
-
-        <View style={{ gap: 8, marginTop: 8 }}>
-          <Button
-            label="Don't have an account? Sign Up"
-            variant="ghost"
-            onPress={() => router.push('/auth/signup')}
-          />
-          <Button label="Back to Explore" variant="secondary" onPress={() => router.push('/')} />
+      {sessionNotice && !serverError && (
+        <View accessibilityRole="alert" style={styles.noticeBanner}>
+          <ShieldAlert size={16} color={t.colors.warningText} accessible={false} />
+          <Text style={styles.noticeText}>{sessionNotice}</Text>
+          {sessionNotice.includes('removal failed') && (
+            <Pressable accessibilityRole="button" onPress={() => void logout()}>
+              <Text>Retry sign-out</Text>
+            </Pressable>
+          )}
         </View>
-      </Card>
-    </Screen>
+      )}
+
+      {serverError && (
+        <View accessibilityRole="alert" style={styles.errorBanner}>
+          <AlertCircle size={16} color={t.colors.errorText} accessible={false} />
+          <Text style={styles.errorText}>{serverError}</Text>
+        </View>
+      )}
+
+      <Controller
+        control={control}
+        name="email"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <AuthInput
+            label="Email address"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+            leftIcon={<Mail size={18} color={t.colors.slate} accessible={false} />}
+            error={errors.email?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="password"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <AuthInput
+            label="Password"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="Enter your password"
+            isPassword
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={handleSubmit(onSubmit)}
+            leftIcon={<Lock size={18} color={t.colors.slate} accessible={false} />}
+            error={errors.password?.message}
+          />
+        )}
+      />
+
+      <View style={styles.forgotRow}>
+        <Pressable
+          onPress={() => router.push('/auth/forgot-password')}
+          accessibilityRole="button"
+          accessibilityLabel="Forgot password?"
+          hitSlop={8}
+          style={styles.forgotBtn}
+        >
+          <Text style={styles.forgotText}>Forgot password?</Text>
+        </Pressable>
+      </View>
+
+      <Pressable
+        onPress={handleSubmit(onSubmit)}
+        disabled={isSubmitting}
+        accessibilityRole="button"
+        accessibilityLabel="Sign in to DormioStay"
+        accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
+        style={[styles.primaryBtn, isSubmitting && styles.btnDisabled]}
+      >
+        {isSubmitting ? (
+          <ActivityIndicator color={t.colors.surface} />
+        ) : (
+          <View style={styles.btnInner}>
+            <Text style={styles.primaryBtnText}>Sign in to DormioStay</Text>
+            <ArrowRight size={18} color={t.colors.surface} accessible={false} />
+          </View>
+        )}
+      </Pressable>
+
+      <View style={styles.footerRow}>
+        <Text style={styles.footerLabel}>New to DormioStay? </Text>
+        <Pressable
+          onPress={() => router.push('/auth/signup')}
+          accessibilityRole="button"
+          accessibilityLabel="Create an account"
+          hitSlop={8}
+        >
+          <Text style={styles.footerLink}>Create an account</Text>
+        </Pressable>
+      </View>
+    </AuthMobileLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  heading: {
+    fontFamily: t.fonts.heading,
+    fontSize: 30,
+    lineHeight: 36,
+    color: t.colors.charcoal,
+    textAlign: 'center',
+  },
+  headingDot: {
+    color: t.colors.violet,
+  },
+  noticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(146, 64, 14, 0.25)',
+    backgroundColor: t.colors.warningBg,
+    padding: 12,
+    marginBottom: 14,
+  },
+  noticeText: {
+    flex: 1,
+    fontFamily: t.fonts.medium,
+    fontSize: 13,
+    color: t.colors.warningText,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(220, 38, 38, 0.28)',
+    backgroundColor: t.colors.errorBg,
+    padding: 12,
+    marginBottom: 14,
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: t.fonts.medium,
+    fontSize: 13,
+    color: t.colors.errorText,
+  },
+  forgotRow: {
+    alignItems: 'flex-end',
+    marginTop: -4,
+    marginBottom: 18,
+  },
+  forgotBtn: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  forgotText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 13,
+    color: t.colors.violet,
+  },
+  primaryBtn: {
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: t.colors.violet,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: t.colors.indigo,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  btnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  primaryBtnText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 16,
+    color: t.colors.surface,
+  },
+  btnDisabled: {
+    opacity: 0.65,
+  },
+  btnPressed: {
+    backgroundColor: t.colors.violetPressed,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 22,
+    minHeight: 44,
+  },
+  footerLabel: {
+    fontFamily: t.fonts.body,
+    fontSize: 14,
+    color: t.colors.slate,
+  },
+  footerLink: {
+    fontFamily: t.fonts.bold,
+    fontSize: 14,
+    color: t.colors.violet,
+  },
+});
