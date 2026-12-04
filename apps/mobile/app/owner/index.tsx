@@ -21,25 +21,11 @@ export default function OwnerOverviewScreen() {
         </Body>
         <View style={{ gap: 8, marginTop: 4 }}>
           <Button
-            label="View Properties"
+            label="Owner account"
             variant="secondary"
-            onPress={() => router.push('/owner/properties')}
-          />
-          <Button
-            label="Switch to Tenant Shell"
-            variant="ghost"
-            onPress={() => router.push('/tenant')}
+            onPress={() => router.push('/owner/account')}
           />
           <Button label="Back to Public Explore" variant="ghost" onPress={() => router.push('/')} />
-        </View>
-      </Card>
-
-      <Card>
-        <Heading>Key Metrics (Foundation Mock)</Heading>
-        <View style={{ gap: 6 }}>
-          <Body>• Active Listings: 2 properties</Body>
-          <Body>• Total Inquiries this month: 14</Body>
-          <Body>• Confirmed Visits: 3 pending</Body>
         </View>
       </Card>
     </Screen>

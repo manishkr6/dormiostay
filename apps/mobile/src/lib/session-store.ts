@@ -8,10 +8,14 @@ export class SessionStorageError extends Error {
   }
 }
 // Per-API namespace prevents credentials crossing development/staging/production.
-export function createSessionStore(apiBase: string) {
-  const key = `dormiostay.session.${Array.from(apiBase)
+export function sessionStorageKey(apiBase: string) {
+  return `dormiostay.session.${Array.from(apiBase)
     .map((c) => c.charCodeAt(0).toString(16))
     .join('')}`;
+}
+
+export function createSessionStore(apiBase: string) {
+  const key = sessionStorageKey(apiBase);
   const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
   async function guarded<T>(operation: () => Promise<T>): Promise<T> {
     try {

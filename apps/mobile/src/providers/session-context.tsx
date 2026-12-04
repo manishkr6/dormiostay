@@ -1,3 +1,4 @@
+import { useOptionalAuth } from './auth-context';
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -49,7 +50,6 @@ export interface SessionContextValue {
   user: SessionUser | null;
   intendedDestination: string | null;
   setIntendedDestination: (path: string | null) => void;
-  loginSimulated: (user?: SessionUser) => void;
   logout: () => void;
   savedIds: Set<string>;
   toggleSave: (propertyId: string) => boolean;
@@ -70,7 +70,6 @@ export function useSession(): SessionContextValue {
       user: null,
       intendedDestination: null,
       setIntendedDestination: () => {},
-      loginSimulated: () => {},
       logout: () => {},
       savedIds: new Set(),
       toggleSave: () => false,
@@ -83,13 +82,27 @@ export function useSession(): SessionContextValue {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const auth = useOptionalAuth();
+  const identity = auth?.status === 'authenticated' ? auth.user : null;
+  const user = identity
+    ? { name: auth?.profile?.full_name ?? identity.email, email: identity.email }
+    : null;
+  const logout = () => {
+    void auth?.logout();
+  };
+  const [previousIdentity, setPreviousIdentity] = useState(identity?.id);
   const [intendedDestination, setIntendedDestination] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   // Temporary development policy: Welcome screen is shown on every fresh app launch.
   // During an active session, once dismissed via Explore, it remains dismissed.
   const [hasSeenWelcome, setHasSeenWelcomeState] = useState<boolean>(false);
   const [isWelcomeReady, setIsWelcomeReady] = useState<boolean>(true);
+
+  if (previousIdentity !== identity?.id) {
+    setPreviousIdentity(identity?.id);
+    setSavedIds(new Set());
+    setIntendedDestination(null);
+  }
 
   useEffect(() => {
     // Warm up SecureStore silently for forward compatibility
@@ -104,21 +117,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setHasSeenWelcome = async (seen: boolean) => {
     setHasSeenWelcomeState(seen);
     await setStoredWelcomeSeen(seen);
-  };
-
-  const loginSimulated = (newUser?: SessionUser) => {
-    setUser(
-      newUser || {
-        name: 'Tenzing Norbu',
-        email: 'tenzing.norbu@icfai.edu.in',
-        college: 'ICFAI University Sikkim',
-      },
-    );
-  };
-
-  const logout = () => {
-    setUser(null);
-    setIntendedDestination(null);
   };
 
   const toggleSave = (propertyId: string): boolean => {
@@ -145,7 +143,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         user,
         intendedDestination,
         setIntendedDestination,
-        loginSimulated,
         logout,
         savedIds,
         toggleSave,

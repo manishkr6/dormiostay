@@ -1,11 +1,40 @@
-import { Tabs } from 'expo-router';
+import { ActivityIndicator, View } from 'react-native';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Bookmark, Calendar, Compass, User } from 'lucide-react-native';
+import { useAuth } from '../../src/providers/auth-context';
 import { tokens as t } from '../../src/theme';
 
 export default function TenantLayout() {
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+  const { status, user } = useAuth();
+
+  if (status === 'loading') {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: t.colors.ivory,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <ActivityIndicator accessibilityLabel="Checking session" color={t.colors.violet} />
+      </View>
+    );
+  }
+
+  if (status !== 'authenticated' || !user || user.role === 'admin') {
+    return <Redirect href={{ pathname: '/auth/login', params: { returnTo: pathname } }} />;
+  }
+  if (!user.email_verified) {
+    return <Redirect href="/auth/verify-email" />;
+  }
+  if (user.role === 'owner') {
+    return <Redirect href="/owner" />;
+  }
 
   return (
     <Tabs

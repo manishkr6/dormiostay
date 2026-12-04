@@ -6,6 +6,9 @@ const baseRoutes = new Set([
   '/help',
   '/auth/login',
   '/auth/signup',
+  '/auth/verify-email',
+  '/auth/forgot-password',
+  '/auth/reset-password',
   '/tenant',
   '/tenant/saved',
   '/tenant/visits',
@@ -45,11 +48,14 @@ export function isAllowedRoute(route: string, isDev: boolean = isDevelopment()):
  */
 export function safeIncomingPath(path: string, isDev: boolean = isDevelopment()): string {
   try {
+    if (/[\\%\s]/.test(path) || path.split('/').some((part) => part === '.' || part === '..'))
+      return '/';
     if (path.startsWith('/') && !path.startsWith('//')) {
       return isAllowedRoute(path, isDev) ? path : '/';
     }
+    if (!/^[a-z-]+:\/\//i.test(path)) return '/';
     const url = new URL(path);
-    if (url.username || url.password || url.search || url.hash) {
+    if (url.port || url.username || url.password || url.search || url.hash) {
       return '/';
     }
 
@@ -68,5 +74,56 @@ export function safeIncomingPath(path: string, isDev: boolean = isDevelopment())
     return isAllowedRoute(route, isDev) ? route : '/';
   } catch {
     return '/';
+  }
+}
+
+export interface AuthActionLinkTarget {
+  route: '/auth/verify-email' | '/auth/reset-password';
+  token: string;
+}
+
+/**
+ * Extracts a single-use email-verification or password-reset action token from
+ * an allowlisted HTTPS or DormioStay custom-scheme link. Rejects untrusted
+ * origins, embedded credentials, and non-action routes.
+ */
+export function extractAuthActionLink(rawUrl: string): AuthActionLinkTarget | null {
+  try {
+    if (!/^[a-z-]+:\/\//i.test(rawUrl)) return null;
+    const url = new URL(rawUrl);
+    if (url.port || url.username || url.password) {
+      return null;
+    }
+    let normalizedPath = '';
+    if (url.protocol === 'https:') {
+      if (!ALLOWED_HTTPS_HOSTS.has(url.hostname)) {
+        return null;
+      }
+      normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
+    } else if (
+      ['dormiostay:', 'dormiostay-development:', 'dormiostay-preview:'].includes(url.protocol)
+    ) {
+      normalizedPath = '/' + [url.hostname, ...url.pathname.split('/')].filter(Boolean).join('/');
+    } else {
+      return null;
+    }
+
+    let targetRoute: '/auth/verify-email' | '/auth/reset-password' | null = null;
+    if (normalizedPath === '/verify-email' || normalizedPath === '/auth/verify-email') {
+      targetRoute = '/auth/verify-email';
+    } else if (normalizedPath === '/reset-password' || normalizedPath === '/auth/reset-password') {
+      targetRoute = '/auth/reset-password';
+    }
+    if (!targetRoute) {
+      return null;
+    }
+
+    if (/[\\%\s]/.test(rawUrl) || rawUrl.split('/').some((part) => part === '.' || part === '..'))
+      return null;
+    if (url.search && url.hash) return null;
+    const match = /^[?#]token=([A-Za-z0-9_-]{16,255})$/.exec(url.hash || url.search);
+    return match?.[1] ? { route: targetRoute, token: match[1] } : null;
+  } catch {
+    return null;
   }
 }
