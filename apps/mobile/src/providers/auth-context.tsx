@@ -36,6 +36,8 @@ export interface AuthContextValue {
   clearSessionNotice: () => void;
   login: (email: string, password: string) => Promise<UserResponse>;
   logout: () => Promise<LogoutResult>;
+  syncProfile: (id: string, updated: ProfileResponse) => void;
+  credentialForUser: (id: string) => string;
   refreshSession: (options?: { silent?: boolean }) => Promise<UserResponse | null>;
 }
 
@@ -107,6 +109,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     hideIdentity();
     return secureAuthStore.clearSessionToken();
   }, [hideIdentity]);
+
+  const credentialForUser = useCallback((id: string) => {
+    if (
+      !active.current ||
+      pendingMutations.current ||
+      blockRestore.current ||
+      userIdRef.current !== id ||
+      !credential.current
+    ) {
+      throw new Error('Session changed before request');
+    }
+    return credential.current;
+  }, []);
+
+  const syncProfile = useCallback((id: string, updated: ProfileResponse) => {
+    if (
+      active.current &&
+      !pendingMutations.current &&
+      !blockRestore.current &&
+      userIdRef.current === id
+    ) {
+      setProfile(updated);
+    }
+  }, []);
 
   const refreshSession = useCallback(async (): Promise<UserResponse | null> => {
     if (pendingMutations.current) await mutationChainRef.current;
@@ -262,6 +288,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearSessionNotice,
         login,
         logout,
+        syncProfile,
+        credentialForUser,
         refreshSession,
       }}
     >

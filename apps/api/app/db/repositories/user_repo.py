@@ -1,6 +1,7 @@
 """Repository for User and UserProfile database operations."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -148,3 +149,19 @@ async def mark_user_email_verified(
     """Record email verification timestamp on the user."""
     stmt = update(User).where(User.id == user_id).values(email_verified_at=verified_at)
     await session.execute(stmt)
+
+
+async def update_user_profile_fields(
+    session: AsyncSession,
+    user_id: UUID,
+    values: dict[str, Any],
+) -> UserProfile | None:
+    """Update explicit allowlisted columns on user_profiles for the owning user."""
+    stmt = (
+        update(UserProfile)
+        .where(UserProfile.user_id == user_id)
+        .values(**values)
+        .returning(UserProfile)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()

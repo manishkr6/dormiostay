@@ -65,6 +65,8 @@ describe('Native Auth Screens & Deep-Link Security (T-14M)', () => {
       clearSessionNotice: jest.fn(),
       login: mockLogin,
       logout: mockLogout,
+      syncProfile: jest.fn(),
+      credentialForUser: () => 'fixture',
       refreshSession: mockRefreshSession,
     });
   });
