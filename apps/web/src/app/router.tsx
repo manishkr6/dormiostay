@@ -23,6 +23,12 @@ const PrototypeShowcase = lazy(() =>
   import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
 );
 const Welcome = lazy(() => import('../pages/public/Welcome').then((m) => ({ default: m.Welcome })));
+const TenantProfilePage = lazy(() =>
+  import('../pages/profile/ProfilePages').then((m) => ({ default: m.TenantProfilePage })),
+);
+const OwnerAccountPage = lazy(() =>
+  import('../pages/profile/ProfilePages').then((m) => ({ default: m.OwnerAccountPage })),
+);
 
 function RouteFallback() {
   return (
@@ -104,6 +110,7 @@ export function AppRoutes() {
           }
         >
           <Route index element={<LayoutPreview name="Tenant" />} />
+          <Route path="profile" element={<TenantProfilePage />} />
         </Route>
         <Route
           path="owner"
@@ -114,6 +121,7 @@ export function AppRoutes() {
           }
         >
           <Route index element={<LayoutPreview name="Owner" />} />
+          <Route path="account" element={<OwnerAccountPage />} />
         </Route>
         <Route
           path="admin"

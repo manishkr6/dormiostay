@@ -88,6 +88,18 @@ describe('AuthProvider lifecycle and concurrency (T-14M)', () => {
     const { getCtx } = await renderWithProvider();
     expect(getCtx().status).toBe('authenticated');
     expect(getCtx().user?.email).toBe('student@icfai.edu.in');
+    expect(getCtx().credentialForUser('u1')).toBe('valid_opaque_token_12345678');
+    expect(() => getCtx().credentialForUser('u2')).toThrow();
+    const updated = { full_name: 'Updated Student', preferred_areas: [] };
+    await act(async () => getCtx().syncProfile('u2', updated));
+    expect(getCtx().profile).toBeNull();
+    await act(async () => getCtx().syncProfile('u1', updated));
+    expect(getCtx().profile).toEqual(updated);
+    await act(async () => {
+      await getCtx().logout();
+    });
+    expect(() => getCtx().credentialForUser('u1')).toThrow();
+    expect(getCtx().profile).toBeNull();
   });
 
   it('does not establish authenticated state when SecureStore write fails', async () => {

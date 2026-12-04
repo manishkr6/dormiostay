@@ -1,4 +1,5 @@
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
@@ -122,10 +123,13 @@ describe('Navigation Entry Points Showcase Guarding', () => {
     process.env.APP_VARIANT = 'production';
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { queryByText } = await render(
-      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-        <OwnerAccountScreen />
-      </SafeAreaProvider>,
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <OwnerAccountScreen />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
     );
     expect(queryByText('Component Showcase')).toBeNull();
   });
@@ -134,10 +138,13 @@ describe('Navigation Entry Points Showcase Guarding', () => {
     process.env.APP_VARIANT = 'development';
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { getByText } = await render(
-      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-        <OwnerAccountScreen />
-      </SafeAreaProvider>,
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <OwnerAccountScreen />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
     );
     expect(getByText('Component Showcase')).toBeTruthy();
   });

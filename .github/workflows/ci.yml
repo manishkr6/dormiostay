@@ -164,6 +164,15 @@ jobs:
           "
           uv run --no-sync pytest tests/security/test_t13_admin_mfa_postgres.py -v --junitxml=/tmp/t13-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t13 /tmp/t13-pg-junit.xml
+      - name: Verify mandatory T-14P profile operations against PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t14p_profile_postgres.py -v --junitxml=/tmp/t14p-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t14p /tmp/t14p-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
