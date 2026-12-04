@@ -4,7 +4,13 @@
 **Branch:** `feat/t14-web-auth-integration`  
 **Base Revision (`origin/main`):** `ed45ae6bb8764d95110a12f7de92e7311781536c`  
 **Live Staging Baseline:** `3b16acd5748b99f90245792e1f9328d63f1c0292` (unchanged; no deployment or remote mutation performed)  
-**Status:** `T-14 READY FOR OWNER MERGE APPROVAL`
+**Status:** `T-14 APPROVED — COMPLETE`
+
+**Merged Implementation PR & SHA:** PR #28 (`fdda18aee311493c6e6b89bd22cc972208490ee8`) merged to `main` at `7852111e00a194dda09ba4cb20fe9ce0a14146d9`
+
+**PR CI / Post-Merge CI:** `47274879034` (`success`) / `47275933261` (`success` — API `739` passed / `34` skipped + 9 enforcement markers / 29 executions; Web `163/163`; Mobile `136/136`)
+
+**Render Staging Deployment:** `dormiostay-web` (`8277902290` at `7852111e00a194dda09ba4cb20fe9ce0a14146d9`) + `dormiostay-api` (`3b16acd5748b99f90245792e1f9328d63f1c0292`, unchanged backend)
 
 ---
 
@@ -171,7 +177,7 @@ Dependencies remain T-04, T-06, T-07, T-08, T-10, T-11, T-12 and T-13. The owner
 
 Web typecheck and zero-warning ESLint passed after `npm ci`. Vitest passed **163/163 across 15 files**, with 163 distinct file/fully-qualified test identities and zero skips. The production build passed at **594.75 kB / 183.87 kB gzip** for the main JS chunk. Vite retained its size advisory. Admin MFA, Welcome and the prototype remain lazy chunks. The pre-review 142-test run and its build sizes are retained in section 1.
 
-Mobile `config:check` (`development`, `preview`, `production` variants + EAS profiles), typecheck, and zero-warning ESLint passed after `npm ci`. Jest passed **136/136 across 17 suites**, all distinct file/test identities, now resolving `react` and `react-dom` `19.2.3` from `apps/mobile/node_modules` via `require.resolve`. Native iOS simulator smoke test passed on booted `iPhone 18 Pro` (`CF719833-9C7C-4FAB-A04F-357335100CF1`, iOS `27.2`) with `app.dormiostay.mobile.development` and Metro (`4538` modules bundled in `1099ms`): the Welcome screen rendered cleanly with `dormiostay-logo.png` and the two-colour `DormioStay` wordmark (`Dormio` `#312E81`, `Stay` `#6D4AFF`) with zero React-version, invalid-hook-call, or Fabric renderer errors. Physical device and VoiceOver/TalkBack checks remain pending.
+Mobile `config:check` (`development`, `preview`, `production` variants + EAS profiles), typecheck, and zero-warning ESLint passed after `npm ci`. Jest passed **136/136 across 17 suites**, all distinct file/test identities, now resolving `react` and `react-dom` `19.2.3` from `apps/mobile/node_modules` via `require.resolve`. Native iOS simulator smoke test passed on booted `iPhone 18 Pro` (`CF719833-9C7C-4FAB-A04F-357335100CF1`, iOS `27.2`) with `app.dormiostay.mobile.development` and Metro (`4538` modules bundled in `1099ms`): the Welcome screen rendered cleanly with `dormiostay-logo.png` and the two-colour `DormioStay` wordmark (`Dormio` `#312E81`, `Stay` `#6D4AFF`) with zero React-version, invalid-hook-call, or Fabric renderer errors (interactive button/navigation taps on the simulator were not exercised; covered by Jest navigation tests). Physical device and VoiceOver/TalkBack checks remain pending.
 
 React Hook Form, its resolver, Zod and local QR generation are Web runtime dependencies; QR types are development-only. Workspace manifest declarations match the regenerated `package-lock.json`, and clean `npm ci --fetch-retries=5 --fetch-timeout=60000` passed without `--force` or `--legacy-peer-deps` (`apps/web`: React/React DOM `19.3.1`; `apps/mobile`: React/React DOM `19.2.3`). Fresh CI installation on the final PR revision remains pending. No backend suite was rerun.
 
@@ -181,8 +187,10 @@ The repository format check and explicit Prettier checks on the report and readi
 
 All **31 readiness IDs** are preserved. AUTH-04 and AUTH-09 retain deferred status. AUTH-01/02, AUTH-06/07/08, EMAIL-05 and OPS-02/04/05/06 retain their operational gates. No new migration, grant, infrastructure change, secret or activation is required by the Web code. Public auth and the live email worker remain disabled. The nine unchanged CI enforcers still require 29 unique service identities (T06 PG 7, T07 PG 1, T08 PG 1, T08 Redis 4, T09 PG 3, T10 PG 3, T11 PG 3, T12 PG 4, T13 PG 3). Earlier backend evidence remains 739 passes and 34 expected offline skips. No remote requirement was promoted.
 
-### Gemini handoff
+### Post-merge CI, Render deployment, and closure
 
-Dependency blocker resolved (`apps/mobile/package.json` pinned to `react`/`react-dom` `19.2.3`, `apps/mobile/jest.config.cjs` updated to resolve Mobile-local React, `package-lock.json` regenerated, clean `npm ci` verified, iOS simulator smoke test passed, and Web 163/163 + Mobile 136/136 tests passed). Revised publication allowlist adds `apps/mobile/package.json` and `apps/mobile/jest.config.cjs` to Astra's 45-file reviewed candidate (47 files total). Staging, committing, pushing, opening one scoped PR, and verifying API/Web/Mobile CI on the final PR head SHA. Merge requires separate owner approval. Record the merge SHA, post-merge CI and applicable staging evidence before closure. Preserve public activation as a separate release decision.
+- **PR #28 Merged:** `fdda18aee311493c6e6b89bd22cc972208490ee8` merged into `main` at **`7852111e00a194dda09ba4cb20fe9ce0a14146d9`** (`feat/t14-web-auth-integration` preserved).
+- **Post-Merge CI (`47275933261` on `7852111e00a194dda09ba4cb20fe9ce0a14146d9`):** `api` (`739` passed, `34` expected skips, all 9 enforcement markers / 29 executions passed), `web` (`15/15` files, `163/163` passed), `mobile` (`17/17` suites, `136/136` passed).
+- **Render Staging Deployment & Smoke Tests:** `dormiostay-web` (`8277902290` at `7852111e00a194dda09ba4cb20fe9ce0a14146d9`) deployed cleanly. Non-mutating smoke tests verified: `https://dormiostay-web.onrender.com/` `200` + security headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`); dedicated routes (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`, `/admin/mfa`) + `/assets/sikkim-auth-bg.webp` + `/assets/dormiostay-logo.png` all `200`; direct & proxied `/healthz` & `/readyz` `200`; unknown API route `404` JSON `NOT_FOUND`; trusted Origin `200` (`Access-Control-Allow-Origin`) vs untrusted Origin `400`; disabled auth endpoints (`/api/v1/auth/csrf`, `login`, `signup`, `admin/login`) all `404`; 5-path `/openapi.json` (`auth_or_admin_paths=[]`). No remote migration, DB grant, public auth activation, or email-worker activation occurred.
 
-**T-14 READY FOR OWNER MERGE APPROVAL**
+**T-14 APPROVED — COMPLETE**
