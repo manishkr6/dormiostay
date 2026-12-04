@@ -1,12 +1,12 @@
 import { useField } from '../../hooks/use-field';
-import { useState, type InputHTMLAttributes } from 'react';
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { Field, type FieldProps } from './field';
 import { Button } from './button';
 import { cn } from '../../lib/utils';
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> &
-  FieldProps & { prefix?: string };
+  FieldProps & { prefix?: string; leftIcon?: ReactNode };
 export function Input({
   label,
   helper,
@@ -16,6 +16,7 @@ export function Input({
   className,
   type = 'text',
   prefix,
+  leftIcon,
   ...props
 }: Props) {
   const field = useField({
@@ -40,6 +41,11 @@ export function Input({
             {prefix}
           </span>
         )}
+        {!prefix && leftIcon && (
+          <span aria-hidden="true" className="input-icon">
+            {leftIcon}
+          </span>
+        )}
         <input
           {...props}
           {...field}
@@ -47,6 +53,7 @@ export function Input({
           className={cn(
             'control',
             prefix && 'has-prefix',
+            !prefix && leftIcon && 'has-icon',
             type === 'password' && 'has-toggle',
             className,
           )}

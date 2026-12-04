@@ -14,6 +14,10 @@ Read the Feature Ticket List’s **Global Context** and the entire assigned tick
 
 Preserve the specifications unless the owner explicitly requests an amendment. Establish current ticket status from verified remote main history, the ticket verification report and CI for the recorded revision.
 
+## Brand identity and UI standards
+
+All future DormioStay Web and native Mobile implementations must follow the authoritative two-colour brand-wordmark standard in `docs/Frontend Specification Document.md`. Reuse the centralized semantic wordmark tokens and existing `BrandWordmark` components. Use Deep Indigo `#312E81` `Dormio` and Royal Violet `#6D4AFF` `Stay` on light backgrounds, and White `#FFFFFF` `Dormio` and Light Lavender `#C4B5FD` `Stay` on dark or photographic backgrounds. Preserve the original logo (`dormiostay-logo.png`) and do not introduce independent branding colours or duplicated wordmark implementations.
+
 ## Seven-step development workflow
 
 1. **Existing code and requirement analysis.** Verify `origin/main`, inspect the working tree and relevant historical branches, and map acceptance criteria to existing code and tests. Classify each item as complete, reusable with changes, missing or outside scope before editing.

@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { useOptionalAuth } from '../lib/auth-store';
+import { roleHomePath } from '../lib/auth-api';
 import { Menu, ArrowUpRight } from 'lucide-react';
 import { Drawer } from '../components/ui/drawer';
 import { Button } from '../components/ui/button';
+import { BrandWordmark } from '../components/brand/BrandWordmark';
 
 const previews = [
   { to: '/showcase', label: 'UI kit' },
@@ -12,6 +15,7 @@ const previews = [
   { to: '/admin', label: 'Admin' },
 ];
 export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Owner' | 'Admin' }) {
+  const auth = useOptionalAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
   const navigating = useRef(false);
@@ -51,13 +55,17 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             <span className="brand-icon">
               <img src="/logo-icon.png" alt="" width={36} height={36} className="brand-icon-img" />
             </span>
-            DormioStay
-            <span className="brand-dot" aria-hidden="true">
-              .
-            </span>
+            <BrandWordmark variant="light" size="sm" showPeriod />
           </Link>
           <div className="desktop-nav">{navigation}</div>
-          <span className="header-note">Foundation / 04</span>
+          {auth?.user ? (
+            <div>
+              <Link to={roleHomePath(auth.user.role, auth.adminMfaVerified)}>My workspace</Link>
+              <Button onClick={() => void auth.logout()}>Sign out</Button>
+            </div>
+          ) : (
+            <Link to="/login">Sign in</Link>
+          )}
           <div className="mobile-menu">
             <Drawer
               title="Layout previews"
@@ -81,6 +89,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
           </div>
         </div>
       </header>
+      {auth?.errorMessage && <p role="alert">{auth.errorMessage}</p>}
       <div className={dashboard ? 'dashboard-frame' : undefined}>
         {dashboard && (
           <aside className="sidebar">
@@ -117,7 +126,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                 height={28}
                 className="footer-logo-icon"
               />
-              <span className="footer-brand">DormioStay</span>
+              <BrandWordmark variant="dark" size="sm" className="footer-brand" />
             </div>
             <p>Find your stay. Live with confidence.</p>
           </div>

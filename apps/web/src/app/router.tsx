@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { AuthLayout } from '../layouts/AuthLayout';
@@ -6,14 +6,38 @@ import { TenantLayout } from '../layouts/TenantLayout';
 import { OwnerLayout } from '../layouts/OwnerLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { Showcase } from '../pages/public/Showcase';
-import { PrototypeShowcase } from '../pages/public/PrototypeShowcase';
-import { Welcome } from '../pages/public/Welcome';
 import { LayoutPreview } from '../pages/LayoutPreview';
 import { NotFound } from '../pages/NotFound';
+import { AuthContext } from '../lib/auth-store';
+import { GuestOnly, RequireAuth } from '../components/auth/RouteGuards';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  ResetPasswordPage,
+  SignupPage,
+  VerifyEmailPage,
+} from '../pages/auth/AuthPages';
 
-// Layout previews contain no protected data. Real role guards arrive with auth tickets.
+const AdminMfaPage = lazy(() => import('../pages/auth/AdminMfaPage'));
+const PrototypeShowcase = lazy(() =>
+  import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
+);
+const Welcome = lazy(() => import('../pages/public/Welcome').then((m) => ({ default: m.Welcome })));
+
+function RouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen bg-canvas flex items-center justify-center px-4 text-sm text-muted"
+    >
+      Loading DormioStay…
+    </div>
+  );
+}
+
 export function AppRoutes() {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
   const lastPath = useRef(pathname);
   // Keep route focus above the layouts, which remount when their route changes.
   // Leave initial page focus and in-page anchor navigation to the browser.
@@ -24,26 +48,84 @@ export function AppRoutes() {
     }
   }, [pathname]);
   return (
-    <Routes>
-      <Route path="welcome" element={<Welcome />} />
-      <Route path="prototype" element={<PrototypeShowcase />} />
-      <Route element={<PublicLayout />}>
-        <Route index element={<Showcase />} />
-        <Route path="showcase" element={<Showcase />} />
-        <Route path="*" element={<NotFound />} />
-      </Route>
-      <Route path="auth" element={<AuthLayout />}>
-        <Route index element={<LayoutPreview name="Auth" />} />
-      </Route>
-      <Route path="tenant" element={<TenantLayout />}>
-        <Route index element={<LayoutPreview name="Tenant" />} />
-      </Route>
-      <Route path="owner" element={<OwnerLayout />}>
-        <Route index element={<LayoutPreview name="Owner" />} />
-      </Route>
-      <Route path="admin" element={<AdminLayout />}>
-        <Route index element={<LayoutPreview name="Admin" />} />
-      </Route>
-    </Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="welcome" element={<Welcome />} />
+        <Route
+          path="prototype"
+          element={
+            <AuthContext.Provider value={null}>
+              <PrototypeShowcase />
+            </AuthContext.Provider>
+          }
+        />
+        <Route
+          path="login"
+          element={
+            <GuestOnly>
+              <LoginPage />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="signup"
+          element={
+            <GuestOnly>
+              <SignupPage />
+            </GuestOnly>
+          }
+        />
+        <Route path="verify-email" element={<VerifyEmailPage key={key} />} />
+        <Route
+          path="forgot-password"
+          element={
+            <GuestOnly>
+              <ForgotPasswordPage />
+            </GuestOnly>
+          }
+        />
+        <Route path="reset-password" element={<ResetPasswordPage key={key} />} />
+        <Route path="admin/mfa" element={<AdminMfaPage />} />
+
+        <Route element={<PublicLayout />}>
+          <Route index element={<Showcase />} />
+          <Route path="showcase" element={<Showcase />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+        <Route path="auth" element={<AuthLayout />}>
+          <Route index element={<LayoutPreview name="Auth" />} />
+        </Route>
+        <Route
+          path="tenant"
+          element={
+            <RequireAuth allowedRoles={['tenant']} requireVerified>
+              <TenantLayout />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<LayoutPreview name="Tenant" />} />
+        </Route>
+        <Route
+          path="owner"
+          element={
+            <RequireAuth allowedRoles={['owner']} requireVerified>
+              <OwnerLayout />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<LayoutPreview name="Owner" />} />
+        </Route>
+        <Route
+          path="admin"
+          element={
+            <RequireAuth allowedRoles={['admin']} requireAdminMfa>
+              <AdminLayout />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<LayoutPreview name="Admin" />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }

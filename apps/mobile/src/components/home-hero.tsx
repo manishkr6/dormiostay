@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { Bell, Search, SlidersHorizontal, User, MapPin, ChevronDown } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tokens as t } from '../theme';
+import { BrandWordmark } from './brand-wordmark';
 import heroMountainImage from '../../assets/hero-mountain-blended.png';
 import dormioStayLogo from '../../assets/dormiostay-logo.png';
 
@@ -40,7 +41,7 @@ export function HomeHero({
               resizeMode="contain"
               accessibilityLabel="DormioStay logo"
             />
-            <Text style={styles.brandTitle}>DormioStay</Text>
+            <BrandWordmark variant="light" size="md" />
           </View>
           <Text style={styles.brandSubtitle}>PGs • Hostels • Co-living</Text>
         </View>

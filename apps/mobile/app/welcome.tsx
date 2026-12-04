@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Line } from 'react-native-svg';
 import { Search } from 'lucide-react-native';
 import { useSession } from '../src/providers/session-context';
+import { BrandWordmark } from '../src/components/brand-wordmark';
 import dormioStayLogo from '../assets/dormiostay-logo.png';
 import welcomeHeroImage from '../assets/welcome-hero.png';
 
@@ -90,8 +91,7 @@ export default function WelcomeScreen() {
 
           {/* Wordmark */}
           <View style={styles.wordmarkRow}>
-            <Text style={styles.wordmarkDormio}>Dormio</Text>
-            <Text style={styles.wordmarkStay}>Stay</Text>
+            <BrandWordmark variant="light" size="lg" />
           </View>
 
           {/* Tagline with hairline dividers */}

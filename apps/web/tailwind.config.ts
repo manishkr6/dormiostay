@@ -32,6 +32,10 @@ export default {
         'info-bg': color('info-bg'),
         'warning-text': color('warning-text'),
         'warning-bg': color('warning-bg'),
+        'brand-dormio-light': 'var(--brand-wordmark-dormio-light)',
+        'brand-stay-light': 'var(--brand-wordmark-stay-light)',
+        'brand-dormio-dark': 'var(--brand-wordmark-dormio-dark)',
+        'brand-stay-dark': 'var(--brand-wordmark-stay-dark)',
       },
       fontFamily: { heading: ['var(--font-heading)'], sans: ['var(--font-body)'] },
       borderRadius: {
