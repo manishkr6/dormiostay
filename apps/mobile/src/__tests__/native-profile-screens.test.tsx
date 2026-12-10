@@ -22,9 +22,13 @@ jest.mock('expo-router', () => ({
   useRouter: jest.fn(),
 }));
 
-jest.mock('../providers/auth-context', () => ({
-  useAuth: jest.fn(),
-}));
+jest.mock('../providers/auth-context', () => {
+  const useAuth = jest.fn();
+  return {
+    useAuth,
+    useOptionalAuth: () => useAuth(),
+  };
+});
 
 jest.mock('../providers/session-context', () => ({
   useSession: jest.fn(),

@@ -4,9 +4,10 @@ import { render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
 
-jest.mock('../providers/auth-context', () => ({
-  useAuth: () => ({ user: { email: 'owner@example.test' }, profile: null, logout: jest.fn() }),
-}));
+jest.mock('../providers/auth-context', () => {
+  const auth = () => ({ user: { email: 'owner@example.test' }, profile: null, logout: jest.fn() });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
 
 // Mock expo-router without loading untransformed ESM node_modules
 jest.mock('expo-router', () => ({
