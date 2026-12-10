@@ -61,6 +61,7 @@ describe('Native Auth Screens & Deep-Link Security (T-14M)', () => {
       user: null,
       profile: null,
       authDisabled: false,
+      sessionGeneration: 1,
       sessionNotice: null,
       clearSessionNotice: jest.fn(),
       login: mockLogin,

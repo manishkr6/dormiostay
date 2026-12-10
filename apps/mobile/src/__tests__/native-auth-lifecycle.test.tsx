@@ -315,7 +315,11 @@ describe('AuthProvider lifecycle and concurrency (T-14M)', () => {
   });
 
   it('withholds the identity on foreground when SecureStore cannot restore it', async () => {
-    const subscription = jest.spyOn(AppState, 'addEventListener');
+    const subscription = jest
+      .spyOn(AppState, 'addEventListener')
+      .mockReturnValue({ remove: jest.fn() } as unknown as ReturnType<
+        typeof AppState.addEventListener
+      >);
     try {
       mockedStore.getSessionToken.mockResolvedValueOnce('old').mockResolvedValueOnce(null);
       mockedAuthApi.fetchMeApi.mockResolvedValueOnce({ user: existingUser, profile: null });
@@ -330,6 +334,47 @@ describe('AuthProvider lifecycle and concurrency (T-14M)', () => {
       });
       expect(getCtx().status).toBe('guest');
       expect(getCtx().user).toBeNull();
+    } finally {
+      subscription.mockRestore();
+    }
+  });
+
+  it('increments sessionGeneration on same-user token replacement and blocks credentialForUser while revalidating', async () => {
+    const subscription = jest
+      .spyOn(AppState, 'addEventListener')
+      .mockReturnValue({ remove: jest.fn() } as unknown as ReturnType<
+        typeof AppState.addEventListener
+      >);
+    try {
+      mockedStore.getSessionToken
+        .mockResolvedValueOnce('tok-1')
+        .mockResolvedValueOnce('tok-1')
+        .mockResolvedValueOnce('tok-2');
+      mockedAuthApi.fetchMeApi.mockResolvedValue({ user: existingUser, profile: null });
+      const { getCtx } = await renderWithProvider();
+      const genAfterInitial = getCtx().sessionGeneration;
+      expect(getCtx().credentialForUser(existingUser.id)).toBe('tok-1');
+
+      const listener = subscription.mock.calls.find(([event]) => event === 'change')![1];
+      await act(async () => {
+        listener('background');
+      });
+      expect(getCtx().status).toBe('loading');
+      expect(() => getCtx().credentialForUser(existingUser.id)).toThrow(
+        'Session changed before request',
+      );
+
+      await act(async () => {
+        listener('active');
+      });
+      expect(getCtx().sessionGeneration).toBe(genAfterInitial);
+      expect(getCtx().credentialForUser(existingUser.id)).toBe('tok-1');
+
+      await act(async () => {
+        await getCtx().refreshSession();
+      });
+      expect(getCtx().sessionGeneration).toBe(genAfterInitial + 1);
+      expect(getCtx().credentialForUser(existingUser.id)).toBe('tok-2');
     } finally {
       subscription.mockRestore();
     }

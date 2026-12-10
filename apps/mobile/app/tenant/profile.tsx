@@ -6,12 +6,15 @@ import { Body, Button, Card, Heading } from '../../src/components/ui';
 import { OwnProfileSection } from '../../src/components/own-profile-section';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
 import { useSession } from '../../src/providers/session-context';
+import { useAuth } from '../../src/providers/auth-context';
 import { isDevelopment } from '../../src/lib/config';
 import { tokens as t } from '../../src/theme';
 
 export default function TenantProfileScreen() {
   const router = useRouter();
   const { isGuest, setIntendedDestination } = useSession();
+  const { status, user } = useAuth();
+  const showGuest = isGuest && !(status === 'loading' && user?.role === 'tenant');
 
   const handleSignIn = () => {
     setIntendedDestination('/tenant/profile');
@@ -30,7 +33,7 @@ export default function TenantProfileScreen() {
         subtitle="Manage your personal information and student preferences"
         safeBottom={false}
       >
-        {isGuest ? (
+        {showGuest ? (
           /* Premium Guest Profile Presentation */
           <View style={styles.guestProfileCard}>
             <View style={styles.avatarCircle}>
@@ -159,7 +162,7 @@ export default function TenantProfileScreen() {
       </Screen>
 
       {/* Docked Persistent Bottom Navigation Bar */}
-      <BottomTabBar activeTab="profile" />
+      <BottomTabBar activeTab="profile" exploreRoute={isGuest ? '/' : '/tenant'} />
     </View>
   );
 }

@@ -1,5 +1,12 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { onlineManager } from '@tanstack/react-query';
 import { requestTracker } from '../lib/request-state';
@@ -26,6 +33,7 @@ export function Screen({
   noPadding?: boolean;
   initialScrollY?: number;
 }) {
+  const { fontScale } = useWindowDimensions();
   const [online, setOnline] = useState(onlineManager.isOnline());
   useEffect(() => onlineManager.subscribe(setOnline), []);
   const requests = useSyncExternalStore(requestTracker.subscribe, requestTracker.getSnapshot);
@@ -77,7 +85,7 @@ export function Screen({
             <Badge label="Waking things up… this can take up to a minute." tone="info" />
           )}
           {title && (
-            <View style={{ gap: 4 }}>
+            <View key={fontScale} style={{ gap: 4, width: '100%' }}>
               <Heading>{title}</Heading>
               {subtitle && <Body muted>{subtitle}</Body>}
             </View>

@@ -97,6 +97,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       './plugins/with-ios-scene-delegate.cjs',
       './plugins/with-network-inspector-disabled.cjs',
+      './plugins/with-android-font-scale.cjs',
     ],
     experiments: { typedRoutes: true },
   };

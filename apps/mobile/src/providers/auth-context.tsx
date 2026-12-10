@@ -29,6 +29,7 @@ export interface LogoutResult {
 
 export interface AuthContextValue {
   status: AuthStatus;
+  sessionGeneration: number;
   user: UserResponse | null;
   profile: ProfileResponse | null;
   authDisabled: boolean;
@@ -68,6 +69,9 @@ export function useOptionalAuth(): AuthContextValue | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
+  const [sessionGeneration, setSessionGeneration] = useState(0);
+  const generation = useRef(0);
+  const validated = useRef(false);
   const [user, setUser] = useState<UserResponse | null>(null);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [authDisabled, setAuthDisabled] = useState(false);
@@ -95,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const hideIdentity = useCallback(() => {
+    validated.current = false;
     userIdRef.current = null;
     emailRef.current = null;
     credential.current = null;
@@ -110,18 +115,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return secureAuthStore.clearSessionToken();
   }, [hideIdentity]);
 
-  const credentialForUser = useCallback((id: string) => {
-    if (
-      !active.current ||
-      pendingMutations.current ||
-      blockRestore.current ||
-      userIdRef.current !== id ||
-      !credential.current
-    ) {
-      throw new Error('Session changed before request');
-    }
-    return credential.current;
-  }, []);
+  const credentialForUser = useCallback(
+    (id: string) => {
+      if (
+        generation.current !== sessionGeneration ||
+        !validated.current ||
+        !active.current ||
+        pendingMutations.current ||
+        blockRestore.current ||
+        userIdRef.current !== id ||
+        !credential.current
+      ) {
+        throw new Error('Session changed before request');
+      }
+      return credential.current;
+    },
+    [sessionGeneration],
+  );
 
   const syncProfile = useCallback((id: string, updated: ProfileResponse) => {
     if (
@@ -142,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
     const epoch = ++authEpochRef.current;
+    validated.current = false;
     setStatus('loading');
     try {
       const token = await secureAuthStore.getSessionToken();
@@ -152,7 +163,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       const me = await fetchMeApi(token);
       if (epoch !== authEpochRef.current || !active.current) return null;
-      if (userIdRef.current !== me.user.id) queryClient.clear();
+      if (credential.current !== token || userIdRef.current !== me.user.id) {
+        queryClient.clear();
+        setSessionGeneration(++generation.current);
+      }
+      validated.current = true;
       userIdRef.current = me.user.id;
       credential.current = token;
       emailRef.current = me.user.email;
@@ -198,6 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       focusManager.setFocused(false);
       if (active.current) void refreshSession();
       else {
+        validated.current = false;
         ++authEpochRef.current;
         setStatus('loading');
       }
@@ -234,6 +250,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         queryClient.clear();
         blockRestore.current = false;
+        validated.current = active.current;
+        setSessionGeneration(++generation.current);
         credential.current = res.token;
         emailRef.current = res.user.email;
         userIdRef.current = res.user.id;
@@ -281,6 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         status,
+        sessionGeneration,
         user,
         profile,
         authDisabled,

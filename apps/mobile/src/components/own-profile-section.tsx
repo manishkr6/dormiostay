@@ -16,9 +16,17 @@ import { AccountSummaryCard, ProfileFormCard } from './profile-editor';
 import { Card, ErrorState, Heading, LoadingState } from './ui';
 
 export function OwnProfileSection({ expectedRole }: { expectedRole: 'tenant' | 'owner' }) {
-  const { status, user } = useAuth();
-  if (status !== 'authenticated' || user?.role !== expectedRole) return null;
-  return <AccountProfile key={user.id} expectedRole={expectedRole} userId={user.id} />;
+  const { status, user, sessionGeneration } = useAuth();
+  if ((status !== 'authenticated' && status !== 'loading') || user?.role !== expectedRole) {
+    return null;
+  }
+  return (
+    <AccountProfile
+      key={JSON.stringify([user.id, sessionGeneration])}
+      expectedRole={expectedRole}
+      userId={user.id}
+    />
+  );
 }
 
 function AccountProfile({
@@ -30,7 +38,7 @@ function AccountProfile({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { logout, refreshSession, credentialForUser, syncProfile } = useAuth();
+  const { status, logout, refreshSession, credentialForUser, syncProfile } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
 
   const queryKey = ['own-profile', userId] as const;
@@ -55,6 +63,7 @@ function AccountProfile({
 
   const profileQuery = useQuery({
     queryKey,
+    enabled: status === 'authenticated',
     networkMode: 'always',
     queryFn: ({ signal }) => getMyProfileApi(credentialForUser(userId), signal).then(ownResponse),
     retry: (failureCount, error) => {
@@ -72,27 +81,40 @@ function AccountProfile({
   }, [profileQuery.error, queryClient, refreshSession]);
 
   const currentQuery = () => queryClient.getQueryCache().find({ queryKey, exact: true });
+  function validatedCredential() {
+    try {
+      return credentialForUser(userId);
+    } catch {
+      return undefined;
+    }
+  }
+
   const mutation = useMutation({
-    onMutate: currentQuery,
     networkMode: 'always',
-    mutationFn: (payload: UpdateProfilePayload) => {
+    mutationFn: async (payload: UpdateProfilePayload) => {
       const scope = lifetime.current;
-      if (!scope || scope.signal.aborted) throw new Error('Profile closed');
-      return updateMyProfileApi(payload, credentialForUser(userId), scope.signal).then(ownResponse);
-    },
-    onSuccess: (updated, _payload, originalQuery) => {
-      if (lifetime.current?.signal.aborted || !originalQuery || currentQuery() !== originalQuery)
-        return;
-      void queryClient.cancelQueries({ queryKey, exact: true });
-      queryClient.setQueryData(queryKey, updated);
-      syncProfile(userId, updated.profile);
-    },
-    onError: (error, _payload, originalQuery) => {
-      if (lifetime.current?.signal.aborted || !originalQuery || currentQuery() !== originalQuery)
-        return;
-      if (profileAccessDenied(error)) {
-        queryClient.removeQueries({ queryKey, exact: true });
-        void refreshSession();
+      const originalQuery = currentQuery();
+      if (!scope || scope.signal.aborted || !originalQuery) return undefined;
+      const token = validatedCredential();
+      if (!token) return undefined;
+      function isCurrent() {
+        if (scope?.signal.aborted || currentQuery() !== originalQuery) return false;
+        return validatedCredential() === token;
+      }
+      try {
+        const updated = ownResponse(await updateMyProfileApi(payload, token, scope.signal));
+        if (!isCurrent()) return undefined;
+        void queryClient.cancelQueries({ queryKey, exact: true });
+        queryClient.setQueryData(queryKey, updated);
+        syncProfile(userId, updated.profile);
+        return updated.profile;
+      } catch (error) {
+        if (!isCurrent()) return undefined;
+        if (profileAccessDenied(error)) {
+          queryClient.removeQueries({ queryKey, exact: true });
+          void refreshSession();
+        }
+        throw error;
       }
     },
   });
@@ -115,23 +137,25 @@ function AccountProfile({
     );
   }
 
-  if (profileQuery.isError) {
-    return (
-      <Card>
-        <ErrorState
-          message={formatProfileError(profileQuery.error)}
-          onRetry={() => void profileQuery.refetch()}
-        />
-      </Card>
-    );
-  }
-
-  if (!profileQuery.data) {
-    return null;
-  }
+  const readError = profileQuery.error;
+  const errorCard = readError && (
+    <Card>
+      <ErrorState
+        message={formatProfileError(readError)}
+        onRetry={() => void profileQuery.refetch()}
+      />
+    </Card>
+  );
+  const transientFailure =
+    readError instanceof ApiError &&
+    (readError.code === 'NETWORK_ERROR' ||
+      readError.code === 'TIMEOUT' ||
+      (readError.status ?? 0) >= 500);
+  if (!profileQuery.data || (readError && !transientFailure)) return errorCard;
 
   return (
     <View style={{ gap: 16 }}>
+      {errorCard}
       <AccountSummaryCard
         account={profileQuery.data.account}
         onResetPassword={() => router.push('/auth/forgot-password')}
@@ -143,7 +167,16 @@ function AccountProfile({
         data={profileQuery.data}
         isSaving={mutation.isPending}
         onSave={async (payload) => {
-          await mutation.mutateAsync(payload);
+          const originalQuery = currentQuery();
+          const result = await mutation.mutateAsync(payload);
+          if (
+            !validatedCredential() ||
+            lifetime.current?.signal.aborted ||
+            !originalQuery ||
+            currentQuery() !== originalQuery
+          )
+            return undefined;
+          return result;
         }}
       />
     </View>

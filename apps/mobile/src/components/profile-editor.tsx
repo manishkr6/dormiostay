@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Badge, Body, Button, Card, Heading, Input } from './ui';
 import {
   formatProfileError,
@@ -60,12 +60,13 @@ export function AccountSummaryCard({
   onSignOut: () => void;
   signingOut: boolean;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
-    <Card>
+    <Card key={fontScale}>
       <Heading>Account Summary</Heading>
-      <Body muted>
+      <Text style={styles.accountDescription}>
         Account identity, role, and verification state are server-managed and read-only.
-      </Body>
+      </Text>
 
       <View style={styles.badgeRow}>
         <Badge label={account.role === 'owner' ? 'Owner' : 'Tenant'} tone="info" />
@@ -78,7 +79,11 @@ export function AccountSummaryCard({
 
       <View style={styles.readOnlyBox}>
         <Text style={styles.readOnlyLabel}>Email address</Text>
-        <Text style={styles.readOnlyValue} selectable>
+        <Text
+          style={styles.readOnlyValue}
+          selectable
+          accessibilityLabel={`Email address: ${account.email}, read-only`}
+        >
           {account.email}
         </Text>
       </View>
@@ -120,7 +125,7 @@ export function ProfileFormCard({
 }: {
   data: OwnProfileResponse;
   isSaving: boolean;
-  onSave: (payload: UpdateProfilePayload) => Promise<void>;
+  onSave: (payload: UpdateProfilePayload) => Promise<OwnProfileData | undefined>;
 }) {
   const isTenant = data.account.role === 'tenant';
   const [serverError, setServerError] = useState<string | null>(null);
@@ -129,6 +134,9 @@ export function ProfileFormCard({
   const {
     control,
     handleSubmit,
+    getValues,
+    getFieldState,
+    setValue,
     reset,
     formState: { dirtyFields, errors, isDirty },
   } = useForm<TenantProfileFormValues>({
@@ -136,40 +144,59 @@ export function ProfileFormCard({
     defaultValues: toFormDefaults(data.profile),
   });
 
+  type Field = keyof TenantProfileFormValues;
+  const editsDuringSave = useRef<Set<Field> | null>(null);
   useEffect(() => {
+    const current = getValues();
+    const preserve = (Object.keys(current) as Field[]).filter(
+      (field) => getFieldState(field).isDirty || editsDuringSave.current?.has(field),
+    );
     reset(toFormDefaults(data.profile));
-  }, [data.profile, reset]);
+    for (const field of preserve) setValue(field, current[field], { shouldDirty: true });
+  }, [data.profile, getFieldState, getValues, reset, setValue]);
 
-  const onSubmit = handleSubmit(async (values) => {
-    setServerError(null);
-    setSavedNotice(null);
+  const handleSavePress = () => {
+    if (editsDuringSave.current) return;
+    const edited = new Set<Field>();
+    editsDuringSave.current = edited;
+    const submittedFields = { ...dirtyFields };
+    void handleSubmit(async (values) => {
+      setServerError(null);
+      setSavedNotice(null);
 
-    const payload: UpdateProfilePayload = {
-      ...(dirtyFields.fullName && { full_name: values.fullName.trim() }),
-      ...(dirtyFields.phone && { phone: values.phone.trim() || null }),
-    };
+      const payload: UpdateProfilePayload = {
+        ...(submittedFields.fullName && { full_name: values.fullName.trim() }),
+        ...(submittedFields.phone && { phone: values.phone.trim() || null }),
+      };
 
-    if (isTenant) {
-      if (dirtyFields.gender) payload.gender = values.gender ? values.gender : null;
-      if (dirtyFields.budgetMin)
-        payload.preferred_budget_min = values.budgetMin.trim()
-          ? Number(values.budgetMin.trim())
-          : null;
-      if (dirtyFields.budgetMax)
-        payload.preferred_budget_max = values.budgetMax.trim()
-          ? Number(values.budgetMax.trim())
-          : null;
-      if (dirtyFields.preferredAreasText)
-        payload.preferred_areas = parsePreferredAreas(values.preferredAreasText);
-    }
+      if (isTenant) {
+        if (submittedFields.gender) payload.gender = values.gender ? values.gender : null;
+        if (submittedFields.budgetMin)
+          payload.preferred_budget_min = values.budgetMin.trim()
+            ? Number(values.budgetMin.trim())
+            : null;
+        if (submittedFields.budgetMax)
+          payload.preferred_budget_max = values.budgetMax.trim()
+            ? Number(values.budgetMax.trim())
+            : null;
+        if (submittedFields.preferredAreasText)
+          payload.preferred_areas = parsePreferredAreas(values.preferredAreasText);
+      }
 
-    try {
-      await onSave(payload);
-      setSavedNotice('Profile updated successfully.');
-    } catch (error) {
-      setServerError(formatProfileError(error));
-    }
-  });
+      try {
+        const saved = await onSave(payload);
+        if (!saved) return;
+        const current = getValues();
+        reset(toFormDefaults(saved));
+        for (const field of edited) setValue(field, current[field], { shouldDirty: true });
+        if (!edited.size) setSavedNotice('Profile updated successfully.');
+      } catch (error) {
+        setServerError(formatProfileError(error));
+      }
+    })().finally(() => {
+      editsDuringSave.current = null;
+    });
+  };
 
   return (
     <Card>
@@ -201,6 +228,7 @@ export function ProfileFormCard({
             value={value}
             onChangeText={(text) => {
               setSavedNotice(null);
+              editsDuringSave.current?.add('fullName');
               onChange(text);
             }}
             ref={ref}
@@ -222,6 +250,7 @@ export function ProfileFormCard({
             value={value}
             onChangeText={(text) => {
               setSavedNotice(null);
+              editsDuringSave.current?.add('phone');
               onChange(text);
             }}
             ref={ref}
@@ -255,6 +284,7 @@ export function ProfileFormCard({
                         accessibilityState={{ checked: selected, selected }}
                         onPress={() => {
                           setSavedNotice(null);
+                          editsDuringSave.current?.add('gender');
                           onChange(option.value);
                         }}
                         style={[styles.chip, selected && styles.chipSelected]}
@@ -279,6 +309,7 @@ export function ProfileFormCard({
                 value={value}
                 onChangeText={(text) => {
                   setSavedNotice(null);
+                  editsDuringSave.current?.add('budgetMin');
                   onChange(text);
                 }}
                 ref={ref}
@@ -299,6 +330,7 @@ export function ProfileFormCard({
                 value={value}
                 onChangeText={(text) => {
                   setSavedNotice(null);
+                  editsDuringSave.current?.add('budgetMax');
                   onChange(text);
                 }}
                 ref={ref}
@@ -319,6 +351,7 @@ export function ProfileFormCard({
                 value={value}
                 onChangeText={(text) => {
                   setSavedNotice(null);
+                  editsDuringSave.current?.add('preferredAreasText');
                   onChange(text);
                 }}
                 ref={ref}
@@ -338,7 +371,7 @@ export function ProfileFormCard({
           variant="primary"
           loading={isSaving}
           disabled={!isDirty || isSaving}
-          onPress={() => void onSubmit()}
+          onPress={handleSavePress}
         />
         <Button
           label="Discard Unsaved Changes"
@@ -347,7 +380,7 @@ export function ProfileFormCard({
           onPress={() => {
             setServerError(null);
             setSavedNotice(null);
-            reset(toFormDefaults(data.profile));
+            reset();
           }}
         />
       </View>
@@ -356,6 +389,12 @@ export function ProfileFormCard({
 }
 
 const styles = StyleSheet.create({
+  accountDescription: {
+    width: '100%',
+    fontFamily: t.fonts.body,
+    fontSize: 16,
+    color: t.colors.slate,
+  },
   badgeRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
