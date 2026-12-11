@@ -1,3 +1,4 @@
+import { matchesCatalog } from '../../../../catalog-filters';
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router';
 import { Layers } from 'lucide-react';
@@ -42,7 +43,7 @@ export function PrototypeShowcase() {
 
     return MOCK_LISTINGS.filter((listing) => {
       // Area filter
-      if (filters.area !== 'All Areas' && listing.area !== filters.area) {
+      if (!matchesCatalog(filters, listing)) {
         return false;
       }
       // Sharing filter
@@ -100,13 +101,12 @@ export function PrototypeShowcase() {
   };
 
   const handleQuickFilter = (type: 'area' | 'sharing' | 'budget' | 'verified', value: string) => {
-    if (type === 'area') setFilters((prev) => ({ ...prev, area: value }));
     if (type === 'sharing') setFilters((prev) => ({ ...prev, sharing: value }));
     if (type === 'budget') setFilters((prev) => ({ ...prev, maxBudget: Number(value) }));
     if (type === 'verified') setFilters((prev) => ({ ...prev, verifiedOnly: true }));
 
     const el = document.getElementById('explore-listings');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    el?.scrollIntoView?.({ behavior: 'smooth' });
   };
 
   const openAuth = (mode: AuthScreenMode, role: UserRoleChoice = 'tenant') => {
@@ -184,7 +184,7 @@ export function PrototypeShowcase() {
       <PublicSiteHeader
         onOpenAuth={(mode) => openAuth(mode)}
         onNavigateSection={(id) => {
-          document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+          document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth' });
         }}
       />
 
@@ -192,7 +192,7 @@ export function PrototypeShowcase() {
         {/* SURFACE B: Homepage Hero with Floating Search Panel */}
         <HomepageHero
           onSearchClick={() => {
-            document.getElementById('explore-listings')?.scrollIntoView({ behavior: 'smooth' });
+            document.getElementById('explore-listings')?.scrollIntoView?.({ behavior: 'smooth' });
           }}
           onQuickFilter={handleQuickFilter}
           onOwnerClick={() => openAuth('signup', 'owner')}
@@ -207,7 +207,9 @@ export function PrototypeShowcase() {
                   message: `Showing ${filteredListings.length} matching stays`,
                   tone: 'info',
                 });
-                document.getElementById('explore-listings')?.scrollIntoView({ behavior: 'smooth' });
+                document
+                  .getElementById('explore-listings')
+                  ?.scrollIntoView?.({ behavior: 'smooth' });
               }}
               totalCount={filteredListings.length}
             />
@@ -229,13 +231,8 @@ export function PrototypeShowcase() {
         {/* SURFACE B3: Stay Categories (Boys PG, Girls PG, Co-living, Hostels) */}
         <StayCategoriesSection
           onSelectCategory={(category) => {
-            if (category.id === 'cat-boys') setFilters((prev) => ({ ...prev, gender: 'Boys' }));
-            if (category.id === 'cat-girls') setFilters((prev) => ({ ...prev, gender: 'Girls' }));
-            if (category.id === 'cat-coliving')
-              setFilters((prev) => ({ ...prev, gender: 'Co-ed' }));
-            if (category.id === 'cat-hostels')
-              setFilters((prev) => ({ ...prev, sharing: 'Double' }));
-            document.getElementById('explore-listings')?.scrollIntoView({ behavior: 'smooth' });
+            setFilters((prev) => ({ ...prev, categoryId: category.id }));
+            document.getElementById('explore-listings')?.scrollIntoView?.({ behavior: 'smooth' });
           }}
         />
 
@@ -250,7 +247,7 @@ export function PrototypeShowcase() {
           onToggleSave={handleToggleSave}
           savedIds={savedIds}
           onSeeAll={() => {
-            document.getElementById('explore-listings')?.scrollIntoView({ behavior: 'smooth' });
+            document.getElementById('explore-listings')?.scrollIntoView?.({ behavior: 'smooth' });
           }}
         />
 

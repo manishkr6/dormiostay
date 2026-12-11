@@ -4,7 +4,7 @@ import { BottomSheet } from '../ui/bottom-sheet';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Switch } from '../ui/switch';
-import { AMENITIES_LIST } from '../../fixtures/mock-listings';
+import { usePublicMasterData } from '../../lib/master-data-api';
 import { type FilterState, INITIAL_FILTERS } from './filter-types';
 import { cn } from '../../lib/utils';
 
@@ -26,6 +26,8 @@ interface FilterFormContentProps {
 
 function FilterFormContent({ filters, onApply, onReset, totalCount }: FilterFormContentProps) {
   const [draft, setDraft] = useState<FilterState>(filters);
+  const { amenities } = usePublicMasterData(['amenities']);
+  const amenityNames = (amenities.isError ? [] : (amenities.data ?? [])).map((item) => item.name);
 
   const toggleAmenity = (amenity: string) => {
     setDraft((prev) => {
@@ -42,7 +44,7 @@ function FilterFormContent({ filters, onApply, onReset, totalCount }: FilterForm
   return (
     <>
       <div className="flex flex-col gap-6 py-2 text-ink max-h-[65vh] overflow-y-auto px-1">
-        {/* Verification Toggle */}
+        {amenities.isError && <p role="alert">Unable to load amenities.</p>}
         <div className="rounded-xl border border-primary-600/20 bg-primary-100/40 p-4">
           <Switch
             label="Verified stays only (physically inspected)"
@@ -140,14 +142,18 @@ function FilterFormContent({ filters, onApply, onReset, totalCount }: FilterForm
             Essential Amenities
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {AMENITIES_LIST.map((amenity) => (
-              <Checkbox
-                key={amenity}
-                label={amenity}
-                checked={draft.amenities.includes(amenity)}
-                onChange={() => toggleAmenity(amenity)}
-              />
-            ))}
+            {amenityNames.length === 0 ? (
+              <p className="text-xs text-muted col-span-full">No active amenities available.</p>
+            ) : (
+              amenityNames.map((amenity) => (
+                <Checkbox
+                  key={amenity}
+                  label={amenity}
+                  checked={draft.amenities.includes(amenity)}
+                  onChange={() => toggleAmenity(amenity)}
+                />
+              ))
+            )}
           </div>
         </div>
 
@@ -219,7 +225,8 @@ export function SearchFilterSheet({
   totalResultsCount = 6,
 }: SearchFilterSheetProps) {
   const activeCount =
-    (filters.area !== 'All Areas' ? 1 : 0) +
+    (filters.locationId ? 1 : 0) +
+    (filters.categoryId ? 1 : 0) +
     (filters.sharing !== 'All' ? 1 : 0) +
     (filters.maxBudget > 0 ? 1 : 0) +
     (filters.gender !== 'All' ? 1 : 0) +

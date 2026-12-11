@@ -1,3 +1,5 @@
+import { matchesCatalog, locationLabels } from '../../catalog-filters';
+import { usePublicMasterData } from '../src/lib/master-data-api';
 import { useState, useMemo, useEffect } from 'react';
 import { Pressable, Text, View, StyleSheet, FlatList } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -50,9 +52,10 @@ export default function ExploreScreen() {
     null,
   );
 
+  const { locations } = usePublicMasterData(filters.locationId ? ['locations'] : []);
   const filteredListings = useMemo(() => {
     return MOCK_LISTINGS.filter((item) => {
-      if (filters.area !== 'All Areas' && item.area !== filters.area) return false;
+      if (!matchesCatalog(filters, item)) return false;
       if (
         filters.sharing !== 'All' &&
         !item.sharingTypes.includes(filters.sharing as 'Single' | 'Double' | 'Triple')
@@ -103,7 +106,8 @@ export default function ExploreScreen() {
     setActiveQuickFilter(filterKey);
     switch (filterKey) {
       case 'nearCampus':
-        setFilters((prev) => ({ ...prev, area: 'Tadong' }));
+        setActiveQuickFilter(null);
+        setSearchModalVisible(true);
         break;
       case 'under8k':
         setFilters((prev) => ({ ...prev, maxBudget: 8000 }));
@@ -118,24 +122,12 @@ export default function ExploreScreen() {
   };
 
   const handleCategorySelect = (category: StayCategory) => {
-    switch (category.id) {
-      case 'cat-boys':
-        setFilters((prev) => ({ ...prev, gender: 'Boys' }));
-        break;
-      case 'cat-girls':
-        setFilters((prev) => ({ ...prev, gender: 'Girls' }));
-        break;
-      case 'cat-coliving':
-        setFilters((prev) => ({ ...prev, gender: 'Co-ed' }));
-        break;
-      case 'cat-hostels':
-        setFilters((prev) => ({ ...prev, sharing: 'Double' }));
-        break;
-    }
+    setFilters((prev) => ({ ...prev, categoryId: category.id }));
   };
 
   const activeFilterCount =
-    (filters.area !== 'All Areas' ? 1 : 0) +
+    (filters.locationId ? 1 : 0) +
+    (filters.categoryId ? 1 : 0) +
     (filters.sharing !== 'All' ? 1 : 0) +
     (filters.maxBudget > 0 ? 1 : 0) +
     (filters.gender !== 'All' ? 1 : 0) +
@@ -149,10 +141,15 @@ export default function ExploreScreen() {
         <HomeHero
           onOpenSearch={() => setSearchModalVisible(true)}
           onOpenFilters={() => setFilterSheetVisible(true)}
-          onClearLocality={() => setFilters((prev) => ({ ...prev, area: 'All Areas' }))}
+          onClearLocality={() => setFilters((prev) => ({ ...prev, locationId: null }))}
           activeFilterCount={activeFilterCount}
-          onSelectLocality={(loc) => setFilters((prev) => ({ ...prev, area: loc }))}
-          selectedLocality={filters.area}
+          onSelectLocality={(loc) => setFilters((prev) => ({ ...prev, locationId: loc }))}
+          selectedLocality={
+            filters.locationId
+              ? (locationLabels(locations.data ?? []).get(filters.locationId) ??
+                'Unavailable location')
+              : 'All Areas'
+          }
         />
 
         {/* 2. Quick Filter Shortcut Cards (4 pastel cards: Near Campus, Under ₹8k, Girls PG, Boys PG) */}
@@ -250,7 +247,7 @@ export default function ExploreScreen() {
         onClose={() => setSearchModalVisible(false)}
         onSelectProperty={() => router.push('/property-preview')}
         onApplyLocality={(loc) => {
-          setFilters((prev) => ({ ...prev, area: loc }));
+          setFilters((prev) => ({ ...prev, locationId: loc }));
         }}
         onOpenFilters={() => setFilterSheetVisible(true)}
         activeFilterCount={activeFilterCount}

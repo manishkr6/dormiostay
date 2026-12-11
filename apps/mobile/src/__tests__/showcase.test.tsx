@@ -150,3 +150,13 @@ describe('Navigation Entry Points Showcase Guarding', () => {
     expect(getByText('Component Showcase')).toBeTruthy();
   });
 });
+
+// Showcase visibility is independent of network availability.
+jest.mock('../lib/master-data-api', () => ({
+  usePublicMasterData: () => ({
+    locations: { data: [] },
+    institutions: { data: [] },
+    categories: { data: [] },
+    amenities: { data: [] },
+  }),
+}));

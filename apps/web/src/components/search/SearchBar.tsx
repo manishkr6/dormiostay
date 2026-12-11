@@ -1,9 +1,11 @@
+import { locationLabels } from '../../../../catalog-filters';
 import { useState } from 'react';
 import { Search, MapPin, Users, IndianRupee, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { SearchFilterSheet } from './SearchFilterSheet';
 import { type FilterState, INITIAL_FILTERS } from './filter-types';
-import { SIKKIM_AREAS, SHARING_TYPES } from '../../fixtures/mock-listings';
+import { SHARING_TYPES } from '../../fixtures/mock-listings';
+import { usePublicMasterData } from '../../lib/master-data-api';
 import { cn } from '../../lib/utils';
 
 export interface SearchBarProps {
@@ -22,11 +24,18 @@ export function SearchBar({
   className,
 }: SearchBarProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
-
-  const handleAreaChange = (area: string) => {
-    onFilterChange({ ...filters, area });
-  };
-
+  const { locations, institutions, categories } = usePublicMasterData([
+    'locations',
+    'institutions',
+    'categories',
+  ]);
+  const rows = locations.isError ? [] : (locations.data ?? []);
+  const labels = locationLabels(rows);
+  const options = rows.filter((row) => row.type === 'city' || row.type === 'neighbourhood');
+  const institutionByLoc = new Map<string, string>();
+  for (const inst of institutions.data ?? []) {
+    institutionByLoc.set(inst.location_id, inst.aliases[0] ?? inst.name);
+  }
   const handleSharingChange = (sharing: string) => {
     onFilterChange({ ...filters, sharing });
   };
@@ -40,12 +49,17 @@ export function SearchBar({
   };
 
   const activeChips: Array<{ label: string; onRemove: () => void }> = [];
-  if (filters.area !== 'All Areas') {
+  if (filters.locationId) {
     activeChips.push({
-      label: `Area: ${filters.area}`,
-      onRemove: () => clearFilter('area', 'All Areas'),
+      label: `Area: ${labels.get(filters.locationId) ?? 'Unavailable location'}`,
+      onRemove: () => clearFilter('locationId', null),
     });
   }
+  if (filters.categoryId)
+    activeChips.push({
+      label: `Category: ${categories.data?.find((row) => row.id === filters.categoryId)?.name ?? 'Unavailable category'}`,
+      onRemove: () => clearFilter('categoryId', null),
+    });
   if (filters.sharing !== 'All') {
     activeChips.push({
       label: `${filters.sharing} Room`,
@@ -98,22 +112,24 @@ export function SearchBar({
               >
                 Location or Campus
               </label>
+              {locations.isError && <p role="alert">Unable to load locations.</p>}
               <select
                 id="search-area-select"
-                value={filters.area}
-                onChange={(e) => handleAreaChange(e.target.value)}
+                value={filters.locationId ?? ''}
+                onChange={(e) => onFilterChange({ ...filters, locationId: e.target.value || null })}
                 className="w-full bg-transparent text-sm font-bold text-ink focus:outline-none cursor-pointer"
                 aria-label="Filter by Sikkim location or campus proximity"
               >
-                {SIKKIM_AREAS.map((area) => (
-                  <option key={area} value={area}>
-                    {area === 'Tadong'
-                      ? 'Tadong (Near ICFAI Sikkim)'
-                      : area === 'Majhitar'
-                        ? 'Majhitar (Near SMIT)'
-                        : area}
-                  </option>
-                ))}
+                <option value="">All Areas</option>
+                {options.map((loc) => {
+                  const nearInst = institutionByLoc.get(loc.id);
+                  const label = labels.get(loc.id);
+                  return (
+                    <option key={loc.id} value={loc.id}>
+                      {nearInst ? `${label} (Near ${nearInst})` : label}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
