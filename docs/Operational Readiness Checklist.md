@@ -75,3 +75,9 @@ The **owner approval** column names the action requiring explicit authorization.
 ## T-15 catalog availability
 
 Under DB-06 and OPS-06, verify the restricted runtime role can read active catalog data with public authentication disabled. Validate the approved catalog contents, Admin-only catalog write grants and system-only audit insertion on the applicable release target. The CLI seeds only local databases. Populating a hosted catalog or changing grants requires separate owner authorization. These prerequisites carry no new readiness ID or status change.
+
+## T-16 private verification documents
+
+DB-02, DB-06 and DB-07 cover the authorized migration from `0004_admin_mfa` to `0005_host_applications`, its recovery plan and restricted runtime grants. Verify forced RLS and the review trigger on the target. The runtime needs SELECT, INSERT and UPDATE on applications, and SELECT and INSERT on documents.
+
+Before enabling Owner writes, verify the private R2 bucket has public development URLs and public custom-domain access disabled. Configure the server-side R2 account, bucket and scoped credentials. Allow browser PUT from the exact Web origin with Content-Type and If-None-Match. Verify that the browser sends the signed byte length, conditional replay preserves the first object, and the server receives a signed GET range response. Retain confirmed keys through the lifetime of all issued upload credentials. Agree a private retention and deletion procedure for unconfirmed and confirmed objects, including response to accidentally uploaded unmasked ID. OPS-04 and OPS-06 cover redacted evidence and release review. EMAIL-05 and AUTH-02 retain delivery and activation approval. The DPDP review of notice, purpose, minimisation and retention precedes public release.

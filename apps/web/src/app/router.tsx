@@ -32,6 +32,9 @@ const TenantProfilePage = lazy(() =>
 const OwnerAccountPage = lazy(() =>
   import('../pages/profile/ProfilePages').then((m) => ({ default: m.OwnerAccountPage })),
 );
+const HostApplicationPage = lazy(() =>
+  import('../pages/owner/HostApplicationPage').then((m) => ({ default: m.HostApplicationPage })),
+);
 
 function RouteFallback() {
   return (
@@ -125,6 +128,7 @@ export function AppRoutes() {
         >
           <Route index element={<LayoutPreview name="Owner" />} />
           <Route path="account" element={<OwnerAccountPage />} />
+          <Route path="application" element={<HostApplicationPage />} />
         </Route>
         <Route
           path="admin"

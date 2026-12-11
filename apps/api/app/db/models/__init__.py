@@ -182,3 +182,37 @@ class PlatformSetting(Base):
     __tablename__ = "platform_settings"
     key: Mapped[str] = mapped_column(Text, unique=True)
     value: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class HostApplication(Base):
+    __tablename__ = "host_applications"
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    status: Mapped[str] = mapped_column(Text, server_default=text("'draft'"))
+    legal_name: Mapped[str] = mapped_column(Text)
+    business_name: Mapped[str | None] = mapped_column(Text)
+    contact_phone: Mapped[str] = mapped_column(Text)
+    property_address: Mapped[str] = mapped_column(Text)
+    city_location_id: Mapped[UUID | None] = mapped_column(ForeignKey("locations.id"))
+    notes: Mapped[str | None] = mapped_column(Text)
+    review_notes: Mapped[str | None] = mapped_column(Text)
+    reviewed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    documents: Mapped[list["VerificationDocument"]] = relationship(
+        back_populates="application", lazy="raise"
+    )
+
+
+class VerificationDocument(Base):
+    __tablename__ = "verification_documents"
+    application_id: Mapped[UUID] = mapped_column(ForeignKey("host_applications.id"), index=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    doc_type: Mapped[str] = mapped_column(Text)
+    storage_key: Mapped[str] = mapped_column(Text, unique=True)
+    content_type: Mapped[str] = mapped_column(Text)
+    size_bytes: Mapped[int] = mapped_column()
+    status: Mapped[str] = mapped_column(Text, server_default=text("'uploaded'"))
+    application: Mapped[HostApplication] = relationship(back_populates="documents", lazy="raise")

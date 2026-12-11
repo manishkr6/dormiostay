@@ -14,11 +14,12 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import get_current_session_and_user, require_verified_user
 from app.core.errors import AppError
-from app.db.models import User, UserSession
+from app.db.models import HostApplication, User, UserSession
 from app.db.session import get_session, get_session_factory, verified_transaction
 from app.services.admin_mfa_service import require_live_admin_session
 
@@ -67,13 +68,16 @@ def require_role(*allowed_roles: str) -> Callable[..., Coroutine[Any, Any, User]
 
 
 async def is_owner_approved(session: AsyncSession, user_id: UUID) -> bool:
-    """Check whether an owner user has an approved host application.
-
-    Fail-closed interim implementation pending T-16 (host_applications table).
-    Avoids querying a non-existent table (SQLSTATE 42P01) until T-16 creates it.
-    """
-    _ = (session, user_id)
-    return False
+    """Check whether an owner user has an approved host application (T-16)."""
+    stmt = (
+        select(HostApplication.id)
+        .where(
+            HostApplication.owner_id == user_id,
+            HostApplication.status == "approved",
+        )
+        .limit(1)
+    )
+    return (await session.scalar(stmt)) is not None
 
 
 async def require_approved_owner(

@@ -193,7 +193,38 @@ class Settings(BaseSettings):
     brevo_api_url: str = Field(
         default="https://api.brevo.com/v3/smtp/email",
         validation_alias=AliasChoices("brevo_api_url", "BREVO_API_URL"),
-        description="Brevo transactional email API URL",
+        description="Brevo SMTP API endpoint",
+    )
+
+    # T-16 Private Verification Documents (Cloudflare R2 S3-compatible)
+    r2_account_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("r2_account_id", "R2_ACCOUNT_ID"),
+        description="Cloudflare R2 account identifier",
+    )
+    r2_access_key_id: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("r2_access_key_id", "R2_ACCESS_KEY_ID"),
+        description="Cloudflare R2 S3 access key ID",
+    )
+    r2_secret_access_key: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("r2_secret_access_key", "R2_SECRET_ACCESS_KEY"),
+        description="Cloudflare R2 S3 secret access key",
+    )
+    r2_bucket_private: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("r2_bucket_private", "R2_BUCKET_PRIVATE"),
+        description="Private R2 bucket name for verification documents",
+    )
+    r2_presign_expiry_seconds: int = Field(
+        default=300,
+        gt=0,
+        le=300,
+        validation_alias=AliasChoices("r2_presign_expiry_seconds", "R2_PRESIGN_EXPIRY_SECONDS"),
+        description="Short-lived presigned URL expiry in seconds (default 300s)",
     )
     email_worker_batch_size: int = Field(
         default=20,

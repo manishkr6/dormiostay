@@ -234,9 +234,7 @@ describe('Profile & Account Pages (T-14P)', () => {
 
     renderWithQuery(<OwnerAccountPage />);
 
-    expect(
-      await screen.findByText('Not yet available (host verification workflow opens in T-16)'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Not started yet/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Minimum monthly budget/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Preferred areas/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Reset password' })).toHaveAttribute(

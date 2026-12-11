@@ -3,6 +3,8 @@ import { ApiError } from './api-client';
 import { apiClient } from './client';
 
 export type ProfileGender = 'female' | 'male' | 'non_binary' | 'prefer_not_to_say';
+export type OwnerApplicationStatus =
+  'not_available' | 'draft' | 'submitted' | 'needs_info' | 'approved' | 'rejected';
 
 export interface OwnProfileAccount {
   id: string;
@@ -11,7 +13,7 @@ export interface OwnProfileAccount {
   status: 'active' | 'suspended' | 'banned';
   email_verified: boolean;
   created_at: string;
-  owner_application_status: 'not_available' | null;
+  owner_application_status: OwnerApplicationStatus | null;
 }
 
 export interface OwnProfileData {

@@ -22,7 +22,9 @@ class OwnProfileAccountResponse(BaseModel):
     status: Literal["active", "suspended", "banned"]
     email_verified: bool
     created_at: datetime
-    owner_application_status: Literal["not_available"] | None = None
+    owner_application_status: (
+        Literal["not_available", "draft", "submitted", "needs_info", "approved", "rejected"] | None
+    ) = None
 
 
 class OwnProfileDataResponse(BaseModel):

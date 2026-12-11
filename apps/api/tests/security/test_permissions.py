@@ -88,6 +88,7 @@ def _setup_perm_app() -> tuple[TestClient, dict[str, tuple[UserSession, User]], 
 
     mock_session.begin = _begin
     mock_session.begin_nested = _begin
+    mock_session.scalar = AsyncMock(return_value=None)
 
     @asynccontextmanager
     async def _ctx() -> AsyncIterator[Any]:
@@ -250,10 +251,12 @@ def test_require_approved_owner_fails_closed_pending_t16() -> None:
     assert r_own.status_code == 403
     assert r_own.json()["error"]["code"] == "OWNER_NOT_APPROVED"
 
-    # Direct helper executes zero SQL and fails closed
+    # Direct helper fails closed when no approved application exists and passes when approved
     mock_sess = AsyncMock()
+    mock_sess.scalar.return_value = None
     assert asyncio.run(is_owner_approved(mock_sess, UUID(int=1))) is False
-    mock_sess.execute.assert_not_called()
+    mock_sess.scalar.return_value = UUID(int=2)
+    assert asyncio.run(is_owner_approved(mock_sess, UUID(int=1))) is True
 
 
 def test_require_admin_web_only_and_mfa_boundary() -> None:
