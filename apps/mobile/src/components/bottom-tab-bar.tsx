@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Home, Heart, Calendar, Bell, User } from 'lucide-react-native';
@@ -9,14 +9,17 @@ export type BottomTabKey = 'explore' | 'saved' | 'visits' | 'notifications' | 'p
 
 export interface BottomTabBarProps {
   activeTab?: BottomTabKey;
+  exploreRoute?: '/' | '/tenant';
 }
 
-export function BottomTabBar({ activeTab = 'explore' }: BottomTabBarProps) {
+export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: BottomTabBarProps) {
+  const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   // Safe-area bottom padding ensuring Android gesture bar and iOS home indicator clearance
   const bottomInset = Math.max(insets.bottom, 12);
 
+  const scroll = React.useRef<ScrollView>(null);
   const tabs: {
     key: BottomTabKey;
     label: string;
@@ -30,7 +33,7 @@ export function BottomTabBar({ activeTab = 'explore' }: BottomTabBarProps) {
       icon: (color) => (
         <Home size={22} color={color} strokeWidth={activeTab === 'explore' ? 2.4 : 2} />
       ),
-      route: '/',
+      route: exploreRoute,
     },
     {
       key: 'saved',
@@ -76,8 +79,15 @@ export function BottomTabBar({ activeTab = 'explore' }: BottomTabBarProps) {
   };
 
   return (
-    <View
-      style={[styles.container, { paddingBottom: bottomInset }]}
+    <ScrollView
+      key={fontScale}
+      ref={scroll}
+      horizontal
+      style={styles.viewport}
+      contentContainerStyle={[styles.container, { paddingBottom: bottomInset }]}
+      onContentSizeChange={() => {
+        if (activeTab === 'profile') scroll.current?.scrollToEnd({ animated: false });
+      }}
       accessibilityRole="tablist"
       accessibilityLabel="Main Navigation Tabs"
     >
@@ -91,9 +101,9 @@ export function BottomTabBar({ activeTab = 'explore' }: BottomTabBarProps) {
             accessibilityRole="tab"
             accessibilityLabel={`${tab.label} tab`}
             accessibilityState={{ selected: isActive }}
-            hitSlop={6}
             onPress={() => handleTabPress(tab.key, tab.route)}
-            style={({ pressed }) => [styles.tabButton, pressed && styles.tabButtonPressed]}
+            android_ripple={{ color: t.colors.lavender }}
+            style={styles.tabButton}
           >
             <View style={styles.iconWrapper}>{tab.icon(color)}</View>
             <Text style={[styles.tabLabel, { color }, isActive && styles.tabLabelActive]}>
@@ -103,13 +113,14 @@ export function BottomTabBar({ activeTab = 'explore' }: BottomTabBarProps) {
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  viewport: { flexGrow: 0, flexShrink: 0 },
   container: {
-    width: '100%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -126,14 +137,13 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   tabButton: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: t.target,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
-    minHeight: 48, // 48dp minimum accessible touch target
-  },
-  tabButtonPressed: {
-    opacity: 0.7,
+    minHeight: t.target,
   },
   iconWrapper: {
     position: 'relative',

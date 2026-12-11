@@ -61,6 +61,8 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
           {auth?.user ? (
             <div>
               <Link to={roleHomePath(auth.user.role, auth.adminMfaVerified)}>My workspace</Link>
+              {auth.user.role === 'tenant' && <Link to="/tenant/profile">Profile</Link>}
+              {auth.user.role === 'owner' && <Link to="/owner/account">Account</Link>}
               <Button onClick={() => void auth.logout()}>Sign out</Button>
             </div>
           ) : (

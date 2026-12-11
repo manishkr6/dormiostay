@@ -1,11 +1,13 @@
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
 
-jest.mock('../providers/auth-context', () => ({
-  useAuth: () => ({ user: { email: 'owner@example.test' }, profile: null, logout: jest.fn() }),
-}));
+jest.mock('../providers/auth-context', () => {
+  const auth = () => ({ user: { email: 'owner@example.test' }, profile: null, logout: jest.fn() });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
 
 // Mock expo-router without loading untransformed ESM node_modules
 jest.mock('expo-router', () => ({
@@ -122,10 +124,13 @@ describe('Navigation Entry Points Showcase Guarding', () => {
     process.env.APP_VARIANT = 'production';
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { queryByText } = await render(
-      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-        <OwnerAccountScreen />
-      </SafeAreaProvider>,
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <OwnerAccountScreen />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
     );
     expect(queryByText('Component Showcase')).toBeNull();
   });
@@ -134,10 +139,13 @@ describe('Navigation Entry Points Showcase Guarding', () => {
     process.env.APP_VARIANT = 'development';
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { getByText } = await render(
-      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-        <OwnerAccountScreen />
-      </SafeAreaProvider>,
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <OwnerAccountScreen />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
     );
     expect(getByText('Component Showcase')).toBeTruthy();
   });

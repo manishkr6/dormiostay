@@ -1,4 +1,5 @@
 jest.mock('expo-constants', () => ({ expoConfig: { scheme: 'dormiostay' } }));
+import { getMyProfileApi, updateMyProfileApi } from '../lib/profile-api';
 import { apiClient } from '../lib/client';
 import {
   fetchMeApi,
@@ -123,4 +124,14 @@ it('keeps preview action credentials out of the production client', () => {
       initial: true,
     }),
   ).toBe('/');
+});
+
+it('passes the validated Bearer and cancellation signal to the profile transport', async () => {
+  const signal = new AbortController().signal;
+  await getMyProfileApi(token, signal);
+  await updateMyProfileApi({ phone: null }, token, signal);
+  expect(request.mock.calls).toEqual([
+    ['/users/me/profile', { bearer: token, signal }],
+    ['/users/me/profile', { method: 'PATCH', bearer: token, signal, body: { phone: null } }],
+  ]);
 });

@@ -42,6 +42,7 @@ export function Button({
   focused?: boolean | undefined;
 }) {
   const [focus, setFocus] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const filled = variant === 'primary' || variant === 'destructive';
   const color = filled
     ? t.colors.surface
@@ -67,7 +68,9 @@ export function Button({
       onPress={onPress}
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
-      style={({ pressed }) => [
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[
         styles.button,
         {
           backgroundColor: pressed ? (filled ? t.colors.indigo : t.colors.lavender) : background,

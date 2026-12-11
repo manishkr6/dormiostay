@@ -2,15 +2,19 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { User, ShieldCheck, HelpCircle, MapPin, ChevronRight, Sparkles } from 'lucide-react-native';
 import { Screen } from '../../src/components/screen';
-import { Badge, Body, Button, Card, Heading } from '../../src/components/ui';
+import { Body, Button, Card, Heading } from '../../src/components/ui';
+import { OwnProfileSection } from '../../src/components/own-profile-section';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
 import { useSession } from '../../src/providers/session-context';
+import { useOptionalAuth } from '../../src/providers/auth-context';
 import { isDevelopment } from '../../src/lib/config';
 import { tokens as t } from '../../src/theme';
 
 export default function TenantProfileScreen() {
   const router = useRouter();
-  const { isGuest, user, logout, setIntendedDestination } = useSession();
+  const { isGuest, setIntendedDestination } = useSession();
+  const auth = useOptionalAuth();
+  const showGuest = isGuest && !(auth?.status === 'loading' && auth.user?.role === 'tenant');
 
   const handleSignIn = () => {
     setIntendedDestination('/tenant/profile');
@@ -29,7 +33,7 @@ export default function TenantProfileScreen() {
         subtitle="Manage your personal information and student preferences"
         safeBottom={false}
       >
-        {isGuest ? (
+        {showGuest ? (
           /* Premium Guest Profile Presentation */
           <View style={styles.guestProfileCard}>
             <View style={styles.avatarCircle}>
@@ -50,15 +54,7 @@ export default function TenantProfileScreen() {
             </View>
           </View>
         ) : (
-          /* Authenticated Student Profile */
-          <Card>
-            <Badge label="Tenant account" tone="info" />
-            <Heading>{user?.name}</Heading>
-            <Body muted>{user?.email}</Body>
-            <View style={{ marginTop: 12 }}>
-              <Button label="Sign Out" variant="ghost" onPress={logout} />
-            </View>
-          </Card>
+          <OwnProfileSection expectedRole="tenant" />
         )}
 
         {/* Public Information, Help & Resources */}
@@ -166,7 +162,7 @@ export default function TenantProfileScreen() {
       </Screen>
 
       {/* Docked Persistent Bottom Navigation Bar */}
-      <BottomTabBar activeTab="profile" />
+      <BottomTabBar activeTab="profile" exploreRoute={isGuest ? '/' : '/tenant'} />
     </View>
   );
 }

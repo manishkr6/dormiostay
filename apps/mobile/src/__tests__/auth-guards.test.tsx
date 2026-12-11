@@ -46,3 +46,27 @@ it.each([
     if (expected !== 'Protected tabs') expect(ui.queryByText('Protected tabs')).toBeNull();
   },
 );
+
+it.each([
+  ['owner', '/owner/account'],
+  ['tenant', '/tenant/profile'],
+] as const)(
+  'keeps %s tabs mounted behind loading overlay during foreground revalidation',
+  async (layout, pathname) => {
+    jest.mocked(usePathname).mockReturnValue(pathname);
+    jest.mocked(useAuth).mockReturnValue({
+      status: 'loading',
+      user: { role: layout, email_verified: true },
+    } as ReturnType<typeof useAuth>);
+    const ui = await render(layout === 'owner' ? <OwnerLayout /> : <TenantLayout />);
+    expect(ui.getByLabelText('Checking session')).toBeTruthy();
+    expect(ui.queryByText('Protected tabs')).toBeNull();
+    const hiddenTabs = ui.getByText('Protected tabs', { includeHiddenElements: true });
+    expect(hiddenTabs).toBeTruthy();
+    const container = hiddenTabs.parent;
+    expect(container?.props.pointerEvents).toBe('none');
+    expect(container?.props.accessibilityElementsHidden).toBe(true);
+    expect(container?.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(container?.props.style).toEqual(expect.objectContaining({ display: 'none' }));
+  },
+);
