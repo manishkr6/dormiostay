@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { Screen } from '../../src/components/screen';
 import { Button, Card, Heading } from '../../src/components/ui';
 import { OwnProfileSection } from '../../src/components/own-profile-section';
@@ -15,6 +15,11 @@ export default function OwnerAccountScreen() {
       <Card>
         <Heading>Navigation Shortcuts</Heading>
         <View style={{ gap: 12 }}>
+          <Button
+            label="Host Verification Application"
+            variant="primary"
+            onPress={() => router.push('/owner/application' as Href)}
+          />
           {isDevelopment() && (
             <Button
               label="Component Showcase"
