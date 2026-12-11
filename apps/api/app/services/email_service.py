@@ -463,3 +463,93 @@ async def send_outbox_email(
     error_msg = f"HTTP {response.status_code} Client Error"
     logger.warning("Brevo client error for outbox item %s: %s", item.id, error_msg)
     raise BrevoPermanentError(error_msg)
+
+
+def build_host_application_decision_email(
+    *,
+    recipient_name: str | None,
+    decision: str,
+    review_notes: str | None,
+) -> tuple[str, str, str]:
+    """Build subject, HTML, and plaintext bodies for host application review outcomes (T-17)."""
+    display_name = recipient_name.strip() if recipient_name and recipient_name.strip() else "Owner"
+    escaped_name = html.escape(display_name)
+    notes_clean = review_notes.strip() if review_notes and review_notes.strip() else ""
+    escaped_notes = html.escape(notes_clean)
+
+    if decision == "approved":
+        subject = "Your DormioStay host application is approved"
+        headline = "Host application approved"
+        summary = (
+            "Your DormioStay host verification has been approved. "
+            "You can now prepare and submit property listings."
+        )
+    elif decision == "needs_info":
+        subject = "Action needed on your DormioStay host application"
+        headline = "Additional information requested"
+        summary = (
+            "An administrator requested updates or additional verification details "
+            "before approving your host application."
+        )
+    else:
+        subject = "Update on your DormioStay host application"
+        headline = "Host application rejected"
+        summary = (
+            "Your host application was not approved at this time. "
+            "You may update your details or documents and resubmit."
+        )
+
+    notes_text = f"\nReviewer notes: {notes_clean}\n" if notes_clean else ""
+    notes_html = f"<p><strong>Reviewer notes:</strong> {escaped_notes}</p>" if notes_clean else ""
+
+    text_content = (
+        f"Hello {display_name},\n\n{summary}\n{notes_text}\n"
+        "Sign in to DormioStay to view your application status.\n\n"
+        "DormioStay Trust & Safety"
+    )
+    html_content = (
+        f"<p>Hello {escaped_name},</p>"
+        f"<h2>{html.escape(headline)}</h2>"
+        f"<p>{html.escape(summary)}</p>"
+        f"{notes_html}"
+        "<p>Sign in to DormioStay to view your application status.</p>"
+        "<p>DormioStay Trust &amp; Safety</p>"
+    )
+    return subject, html_content, text_content
+
+
+def build_owner_account_status_email(
+    *,
+    recipient_name: str | None,
+    action: str,
+    reason: str,
+) -> tuple[str, str, str]:
+    """Build subject, HTML, and plaintext bodies for owner suspension/reactivation (T-17)."""
+    display_name = recipient_name.strip() if recipient_name and recipient_name.strip() else "Owner"
+    escaped_name = html.escape(display_name)
+    clean_reason = reason.strip()
+    escaped_reason = html.escape(clean_reason)
+
+    if action == "suspend":
+        subject = "Your DormioStay owner account has been suspended"
+        headline = "Owner account suspended"
+        summary = (
+            "Your DormioStay owner account has been suspended "
+            "and active sessions have been revoked."
+        )
+    else:
+        subject = "Your DormioStay owner account has been reactivated"
+        headline = "Owner account reactivated"
+        summary = "Your DormioStay owner account has been reactivated. You may sign in again."
+
+    text_content = (
+        f"Hello {display_name},\n\n{summary}\n\nReason: {clean_reason}\n\nDormioStay Trust & Safety"
+    )
+    html_content = (
+        f"<p>Hello {escaped_name},</p>"
+        f"<h2>{html.escape(headline)}</h2>"
+        f"<p>{html.escape(summary)}</p>"
+        f"<p><strong>Reason:</strong> {escaped_reason}</p>"
+        "<p>DormioStay Trust &amp; Safety</p>"
+    )
+    return subject, html_content, text_content

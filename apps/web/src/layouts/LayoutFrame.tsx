@@ -110,6 +110,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             {navigation}
             {kind === 'Admin' && (
               <nav aria-label="Admin management" className="preview-nav">
+                <NavLink to="/admin/hosts">Host applications</NavLink>
                 <NavLink to="/admin/locations">Master data</NavLink>
               </nav>
             )}

@@ -71,9 +71,12 @@ async def is_owner_approved(session: AsyncSession, user_id: UUID) -> bool:
     """Check whether an owner user has an approved host application (T-16)."""
     stmt = (
         select(HostApplication.id)
+        .join(User, User.id == HostApplication.owner_id)
         .where(
             HostApplication.owner_id == user_id,
             HostApplication.status == "approved",
+            User.role == "owner",
+            User.status == "active",
         )
         .limit(1)
     )

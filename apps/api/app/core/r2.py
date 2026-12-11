@@ -30,6 +30,12 @@ class PresignedPutResult:
 
 
 @dataclass(frozen=True)
+class PresignedGetResult:
+    url: str
+    expires_in: int
+
+
+@dataclass(frozen=True)
 class VerifiedUploadToken:
     owner_id: UUID
     storage_key: str
@@ -156,6 +162,72 @@ def create_presigned_put(
         expires_in=expires_in,
         upload_token=upload_token,
     )
+
+
+def create_presigned_get(
+    settings: Settings,
+    *,
+    storage_key: str,
+    content_type: str,
+    now: datetime | None = None,
+) -> PresignedGetResult:
+    """Generate a short-lived SigV4 presigned GET URL for authorized Admin document viewing."""
+    if (
+        not settings.r2_account_id
+        or not settings.r2_access_key_id
+        or not settings.r2_secret_access_key
+        or not settings.r2_bucket_private
+    ):
+        raise AppError(
+            code="STORAGE_UNAVAILABLE",
+            message="Private document storage is not configured on this server.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    current_dt = now or datetime.now(UTC)
+    expires_in = settings.r2_presign_expiry_seconds
+    host = f"{settings.r2_account_id}.r2.cloudflarestorage.com"
+    canonical_uri = f"/{quote(settings.r2_bucket_private, safe='')}/{quote(storage_key, safe='/')}"
+    amz_date = current_dt.strftime("%Y%m%dT%H%M%SZ")
+    date_stamp = current_dt.strftime("%Y%m%d")
+    credential_scope = f"{date_stamp}/auto/s3/aws4_request"
+
+    query_params = [
+        ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
+        ("X-Amz-Credential", f"{settings.r2_access_key_id}/{credential_scope}"),
+        ("X-Amz-Date", amz_date),
+        ("X-Amz-Expires", str(expires_in)),
+        ("X-Amz-SignedHeaders", "host"),
+        ("response-cache-control", "private, no-store, max-age=0"),
+        ("response-content-disposition", "attachment"),
+        ("response-content-type", content_type),
+    ]
+    canonical_query = "&".join(
+        f"{quote(k, safe='')}={quote(v, safe='')}" for k, v in sorted(query_params)
+    )
+    canonical_headers = f"host:{host}\n"
+    canonical_request = "\n".join(
+        [
+            "GET",
+            canonical_uri,
+            canonical_query,
+            canonical_headers,
+            "host",
+            "UNSIGNED-PAYLOAD",
+        ]
+    )
+    string_to_sign = "\n".join(
+        [
+            "AWS4-HMAC-SHA256",
+            amz_date,
+            credential_scope,
+            hashlib.sha256(canonical_request.encode("utf-8")).hexdigest(),
+        ]
+    )
+    sig_key = _signing_key(settings.r2_secret_access_key, date_stamp)
+    signature = hmac.new(sig_key, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
+    url = f"https://{host}{canonical_uri}?{canonical_query}&X-Amz-Signature={signature}"
+    return PresignedGetResult(url=url, expires_in=expires_in)
 
 
 def verify_upload_token(

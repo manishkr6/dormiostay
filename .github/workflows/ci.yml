@@ -209,6 +209,15 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t16_host_applications_postgres.py -v --junitxml=/tmp/t16-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t16 /tmp/t16-pg-junit.xml
+      - name: Verify mandatory T-17 admin host review operations against PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t17_admin_hosts_postgres.py -v --junitxml=/tmp/t17-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t17 /tmp/t17-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
