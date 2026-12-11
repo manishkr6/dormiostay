@@ -378,3 +378,38 @@ All 31 operational readiness IDs retain their recorded status. The fixes introdu
   - Cumulative against `76e92e06a333809032904a936b00f2ee1bb01ac1` (18 paths: 16 modified, 2 added) and against `main` (38 paths: 22 modified, 16 added).
 - **Independent-review impact assessment:** Narrow `useAuth` → `useOptionalAuth` swap in `TenantProfileScreen` (matching `SessionProvider`) plus test-mock alignment in `showcase.test.tsx` and `native-profile-screens.test.tsx`; zero change to authentication boundaries, `AuthProvider`, `sessionGeneration`, `OwnerLayout`/`TenantLayout` revalidation isolation, `ProfileFormCard` save-race reconciliation, or `fontScale` draft retention.
 - **Remaining merge conditions:** TalkBack/Tenant, TalkBack/Owner, VoiceOver/Tenant, and VoiceOver/Owner spoken observations (`§8.2`), publication and passing CI on the updated PR #33 revision, and explicit final merge authorization.
+
+## 11. Final CI, iOS Simulator Audit, and Explicit VoiceOver Pre-Release Deferral
+
+- **Final PR #33 CI evidence (`1e0486e189b4cb8473dc3ce46bb627633e7432f6`):**
+  - Push CI #131 (`48556576863`): `api` (`149187328666`), `web` (`149187328795`), `mobile` (`149187328148`) — all `completed / success`.
+  - PR CI #132 (`48556591023`): `api` (`149187377467`), `web` (`149187377001`), `mobile` (`149187377586`) — all `completed / success`.
+  - All 10 mandatory enforcement gates and 30 distinct integration identities are covered by the passing `api` CI steps (`ci.yml` lines 107–183; raw GitHub Actions job logs return `HTTP 403` unauthenticated and `gh` is not installed locally). Verified test counts: Mobile `212/212` across 24 suites, Web `169/169`, API `767` passed (`35` expected offline skips). GitHub Actions Node.js 20 deprecation warnings are tracked separately.
+- **iOS Simulator XCUITest audit (`iPhone 18 Pro`, `Review.xcodeproj` `testInspect`):**
+  - Owner (`Large` and `Accessibility Extra Large`): `TEST EXECUTE SUCCEEDED`, 0 audit issues (`Save Changes` `336.0 × 50.0 pt`), confirming `Email address: ${account.email}, read-only` closed the prior Owner email audit finding.
+  - Tenant (`Large`): `TEST EXECUTE SUCCEEDED`, 0 audit issues. (`Accessibility Extra Large`): `OwnProfileSection` (`AccountSummaryCard` and `ProfileFormCard`) passed, while static support footer text in `apps/mobile/app/tenant/profile.tsx` flagged `AUDIT ISSUE 8 Label not human-readable element=dormiostay@gmail.com`. Simulator audits do not constitute actual spoken VoiceOver verification.
+- **Explicit owner-authorized pre-production-release VoiceOver deferral (timing change only, not a waiver):**
+  - **Responsible verifier:** Manish Kumar Baitha, project owner, with agent-assisted verification.
+  - **Deadline:** Before public production release.
+  - **VoiceOver/Tenant:** Pending.
+  - **VoiceOver/Owner:** Pending.
+  - **Tenant support email intelligibility (`dormiostay@gmail.com`):** Pending.
+  - **Owner read-only email context:** Pending.
+  - **Spoken labels, roles, states, traversal, validation announcements, focus recovery, and successful save feedback:** Pending.
+  - Public production release remains blocked until these requirements pass and any confirmed accessibility defects discovered during verification are resolved.
+- **Android TalkBack (`§8.2`):**
+  - **TalkBack service & technical limitation:** Enabled `com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService` (`17.0.0.889642762`, `Explore by touch=true`, `Display speech output=true`) on `Pixel_8_Pro` (`emulator-5554`, Android 17). Headless ADB automation cannot capture direct TalkBack swipe traversal or spoken TTS output: `adb shell input` bypasses `TouchExplorer` (verified on Welcome `Get Started`), `/dev/input/event1` (`virtio_input_multi_touch_1`) is `crw-rw---- root input` (denying `sendevent`), `adb emu event send` (`EV_ABS` + `EV_KEY:BTN_TOUCH:1` + `EV_SYN:0:0`) does not drive `TouchExplorer`, and `uiautomator dump` exits `137` while `TalkBackService` holds the accessibility lock. Direct spoken TalkBack TTS output and swipe-gesture focus order therefore remain **UNVERIFIED** via headless ADB.
+  - **Owner manual testing note:** The owner indicated manual TalkBack testing was performed, but detailed §8.2 observations were not recorded and are not fabricated here.
+  - **Strongest available alternative evidence (UIAutomator + Jest RNTL + final-candidate runtime, `§8.3`, `§8.4`, `§10.1`, `212/212` Mobile tests):** Verified for both Tenant and Owner: read-only `Account Summary` + Owner `not_available` status, absence of Tenant preferences on Owner, Tenant `Gender:` radio `checked` state, `Save Changes` `disabled` vs. `enabled` state, keyboard-open (`mInputShown=true`) validation errors (`Maximum budget must be greater than or equal to minimum budget.` and `Phone number must be 7-20 valid phone characters.`), `Profile updated successfully.` + cold-reopen persistence + `Discard Unsaved Changes` recovery, and `font_scale` `1.0` → `2.0` Recents return with `Keyboard.dismiss()`, route retention, and unsaved draft retention (`§10.1`).
+  - **Cleanup verified:** TalkBack disabled (`accessibility_enabled=0`, `enabled_accessibility_services` deleted), `font_scale=1.0` restored, `Pixel_8_Pro` shut down, Metro (`8082`) and temporary HTTPS API (`8443`) stopped, and Docker PostgreSQL/Redis (`dormiostay-postgres-1`, `dormiostay-redis-1`, `dormiostay_t03_test_t14p`), certificates, and artifacts preserved.
+  - **Independent acceptance decision:** Astra returned **`T-14P ACCEPTANCE APPROVED — EXPLICIT OWNER DEFERRAL AND MERGE AUTHORIZATION REQUIRED`**, permitting explicit owner deferral of the direct spoken Android TalkBack (`TalkBack/Tenant`, `TalkBack/Owner`) and physical iPhone VoiceOver (`VoiceOver/Tenant`, `VoiceOver/Owner`) §8.2 observations to the mandatory pre-production-release gate.
+- **Explicit owner-authorized pre-production-release accessibility deferral (timing change only, not a waiver):**
+  - **Responsible verifier:** Manish Kumar Baitha, project owner, with agent-assisted verification.
+  - **Deadline:** Before public production release.
+  - **Pending & release-blocking §8.2 records:**
+    1. **Android TalkBack/Tenant:** Pending.
+    2. **Android TalkBack/Owner:** Pending.
+    3. **iOS VoiceOver/Tenant:** Pending.
+    4. **iOS VoiceOver/Owner:** Pending.
+  - **Preserved §8.2 scope:** Spoken labels, roles, states, bidirectional traversal, Tenant support email intelligibility (`dormiostay@gmail.com`), Owner read-only email context, spoken validation announcements, focus recovery, successful save feedback, and enlarged-text traversal.
+  - **Release block:** Public production release remains blocked until all four records pass and any confirmed accessibility defects are resolved. Direct spoken accessibility verification is not claimed as complete at merge.
