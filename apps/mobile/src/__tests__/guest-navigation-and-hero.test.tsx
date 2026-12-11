@@ -4,6 +4,52 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
 import { SessionProvider } from '../providers/session-context';
 
+const mockCatalog = { southName: 'College Town' };
+
+jest.mock('../fixtures/mock-listings', () => {
+  const data = jest.requireActual<typeof import('../fixtures/mock-listings')>(
+    '../fixtures/mock-listings',
+  );
+  return {
+    ...data,
+    MOCK_LISTINGS: data.MOCK_LISTINGS.map((listing) =>
+      listing.id === 'prop-pg-006'
+        ? { ...listing, categoryId: '59daf4c5-643d-482a-93fd-0cd05ea2d17a' }
+        : listing,
+    ),
+  };
+});
+jest.mock('../lib/master-data-api', () => ({
+  usePublicMasterData: () => ({
+    locations: {
+      data: [
+        { id: 'north', name: 'North District', parent_id: null, type: 'district' },
+        { id: 'south', name: 'South District', parent_id: null, type: 'district' },
+        {
+          id: 'b138d8f0-e5bc-46a8-a46a-37529daba78d',
+          name: 'College Town',
+          parent_id: 'north',
+          type: 'city',
+        },
+        {
+          id: '6b34e2c7-ea08-4b8b-9c09-8086cfea4edd',
+          name: mockCatalog.southName,
+          parent_id: 'south',
+          type: 'city',
+        },
+      ],
+    },
+    institutions: { data: [] },
+    amenities: { data: [] },
+    categories: {
+      data: [
+        { id: '59daf4c5-643d-482a-93fd-0cd05ea2d17a', name: 'Student Studios' },
+        { id: 'b642c8e1-b894-45d2-9744-906c1142cc53', name: 'New Dorms' },
+        { id: '2cc82ad7-5c10-4703-8ede-3d2ac1ced42a', name: 'Boys PG' },
+      ],
+    },
+  }),
+}));
 // Router mock handlers
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -117,6 +163,44 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(getAllByText('Pine Ridge Student Residency').length).toBeGreaterThan(0);
     });
 
+    it('filters the result list by location and category IDs across rename, empty results and reset', async () => {
+      const page = await renderWithProviders(<ExploreScreen />);
+      const press = async (name: string) => {
+        await fireEvent.press(page.getByRole('button', { name }));
+      };
+      const pine = () => page.queryByLabelText(/^Pine Ridge Student Residency, Tadong\./);
+      const hostel = () => page.queryByLabelText(/^Majhitar Riverside Student Hostel, Majhitar\./);
+      await press('Filter: Near Campus');
+      await press('Filter by College Town · North District');
+      expect(pine()).toBeTruthy();
+      expect(hostel()).toBeNull();
+      await press('Filter: Near Campus');
+      await press('Filter by College Town · South District');
+      expect(hostel()).toBeTruthy();
+      expect(pine()).toBeNull();
+      try {
+        mockCatalog.southName = 'Renamed campus';
+        await press('Select location');
+        expect(page.getByRole('button', { name: 'Renamed campus', selected: true })).toBeTruthy();
+        await fireEvent.press(page.getByRole('button', { name: /Show .* Stays/ }));
+        expect(page.getByText('Renamed campus')).toBeTruthy();
+        expect(hostel()).toBeTruthy();
+        expect(pine()).toBeNull();
+      } finally {
+        mockCatalog.southName = 'College Town';
+      }
+      await press('Clear all active filters');
+      await press('Category: Boys PG');
+      expect(page.getByLabelText(/^Kanchenjunga Heights Boys PG, Tadong\./)).toBeTruthy();
+      await press('Category: Student Studios');
+      expect(hostel()).toBeTruthy();
+      expect(pine()).toBeNull();
+      await press('Category: New Dorms');
+      expect(page.getByText('No accommodations found matching filters')).toBeTruthy();
+      await press('Clear all active filters');
+      expect(pine()).toBeTruthy();
+      expect(hostel()).toBeTruthy();
+    });
     it('opens AuthGateModal when a guest taps save on a property card', async () => {
       const { getAllByLabelText, getByText } = await renderWithProviders(<ExploreScreen />);
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet, type ImageSourcePropType } from 'react-native';
 import { Bed, User, Users, Building } from 'lucide-react-native';
+import { usePublicMasterData } from '../lib/master-data-api';
 import { tokens as t } from '../theme';
 import { type StayCategory } from '../fixtures/mock-listings';
 import catBoysImage from '../../assets/cat-boys.jpg';
@@ -13,7 +14,8 @@ export interface StayCategoriesSectionProps {
 }
 
 export function StayCategoriesSection({ onSelectCategory }: StayCategoriesSectionProps) {
-  const categories: {
+  const { categories: catalog } = usePublicMasterData(['categories']);
+  const presentation: {
     id: string;
     name: string;
     subtitle: string;
@@ -60,6 +62,15 @@ export function StayCategoriesSection({ onSelectCategory }: StayCategoriesSectio
     },
   ];
 
+  const categories = (catalog.data ?? []).map((item) => {
+    const matched = presentation.find(
+      (entry) => entry.name.toLowerCase() === item.name.toLowerCase(),
+    );
+    return matched
+      ? { ...matched, id: item.id, name: item.name }
+      : { ...presentation[3]!, id: item.id, name: item.name, subtitle: '' };
+  });
+
   return (
     <View style={styles.sectionContainer}>
       {/* Section Header */}
@@ -67,47 +78,49 @@ export function StayCategoriesSection({ onSelectCategory }: StayCategoriesSectio
         <Text style={styles.sectionTitle}>Explore your kind of stay</Text>
       </View>
 
-      {/* 4 Category Cards in one row */}
+      {catalog.isError && <Text accessibilityRole="alert">Unable to load stay categories.</Text>}
+      {catalog.isSuccess && !categories.length && <Text>No active stay categories.</Text>}
       <View style={styles.cardsRow}>
-        {categories.map((category) => (
-          <Pressable
-            key={category.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Category: ${category.name}`}
-            onPress={() =>
-              onSelectCategory?.({
-                id: category.id,
-                name: category.name,
-                subtitle: category.subtitle,
-                image: '',
-                bgColor: category.bgColor,
-                textColor: category.textColor,
-                iconName: 'Bed',
-              })
-            }
-            style={styles.cardPressable}
-          >
-            <View style={styles.categoryCard}>
-              {/* Category Photo */}
-              <View style={styles.imageWrapper}>
-                <Image
-                  source={category.imageSource}
-                  style={styles.categoryImage}
-                  resizeMode="cover"
-                  accessibilityLabel={`${category.name} room photo`}
-                />
-              </View>
+        {!catalog.isError &&
+          categories.map((category) => (
+            <Pressable
+              key={category.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Category: ${category.name}`}
+              onPress={() =>
+                onSelectCategory?.({
+                  id: category.id,
+                  name: category.name,
+                  subtitle: category.subtitle,
+                  image: '',
+                  bgColor: category.bgColor,
+                  textColor: category.textColor,
+                  iconName: 'Bed',
+                })
+              }
+              style={styles.cardPressable}
+            >
+              <View style={styles.categoryCard}>
+                {/* Category Photo */}
+                <View style={styles.imageWrapper}>
+                  <Image
+                    source={category.imageSource}
+                    style={styles.categoryImage}
+                    resizeMode="cover"
+                    accessibilityLabel={`${category.name} room photo`}
+                  />
+                </View>
 
-              {/* Pastel Footer with Icon and Title */}
-              <View style={[styles.cardFooter, { backgroundColor: category.bgColor }]}>
-                {category.icon(category.textColor)}
-                <Text style={[styles.categoryName, { color: category.textColor }]}>
-                  {category.name}
-                </Text>
+                {/* Pastel Footer with Icon and Title */}
+                <View style={[styles.cardFooter, { backgroundColor: category.bgColor }]}>
+                  {category.icon(category.textColor)}
+                  <Text style={[styles.categoryName, { color: category.textColor }]}>
+                    {category.name}
+                  </Text>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        ))}
+            </Pressable>
+          ))}
       </View>
     </View>
   );

@@ -7,6 +7,34 @@ import {
   MobileFilterState,
 } from '../components/search-filter-sheet';
 
+jest.mock('../lib/master-data-api', () => ({
+  usePublicMasterData: () => ({
+    locations: {
+      data: [
+        {
+          id: 'loc-1',
+          name: 'Tadong',
+          type: 'neighbourhood',
+          parent_id: null,
+          latitude: null,
+          longitude: null,
+          aliases: [],
+          display_order: 1,
+        },
+      ],
+      isLoading: false,
+      error: null,
+    },
+    institutions: { data: [], isLoading: false, error: null },
+    amenities: {
+      data: [{ id: 'am-1', name: 'Wi-Fi', icon: 'wifi' }],
+      isLoading: false,
+      error: null,
+    },
+    propertyCategories: { data: [], isLoading: false, error: null },
+  }),
+}));
+
 const safeAreaMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
@@ -39,7 +67,7 @@ describe('SearchFilterSheet Component', () => {
     const onApply = jest.fn();
     const modifiedFilters: MobileFilterState = {
       ...INITIAL_MOBILE_FILTERS,
-      area: 'Tadong',
+      locationId: 'loc-1',
       maxBudget: 8000,
     };
 
@@ -96,7 +124,7 @@ describe('SearchFilterSheet Component', () => {
     await waitFor(() => {
       expect(onApply).toHaveBeenCalledWith(
         expect.objectContaining({
-          area: 'Tadong',
+          locationId: 'loc-1',
           sharing: 'Single',
         }),
       );

@@ -1,5 +1,5 @@
-export interface FilterState {
-  area: string;
+import { type CatalogFilters } from '../../../../catalog-filters';
+export interface FilterState extends CatalogFilters {
   sharing: string;
   maxBudget: number;
   amenities: string[];
@@ -10,7 +10,8 @@ export interface FilterState {
 }
 
 export const INITIAL_FILTERS: FilterState = {
-  area: 'All Areas',
+  locationId: null,
+  categoryId: null,
   sharing: 'All',
   maxBudget: 0,
   amenities: [],

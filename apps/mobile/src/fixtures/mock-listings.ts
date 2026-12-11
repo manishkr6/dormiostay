@@ -9,6 +9,8 @@ export interface RoomConfiguration {
 }
 
 export interface PropertyListing {
+  locationId?: string;
+  categoryId?: string;
   id: string;
   name: string;
   tagline: string;
@@ -37,9 +39,11 @@ export interface PropertyListing {
   houseRules: string[];
 }
 
-export const MOCK_LISTINGS: PropertyListing[] = [
+export const MOCK_LISTINGS: (PropertyListing & { locationId: string; categoryId: string })[] = [
   {
     id: 'prop-pg-001',
+    locationId: 'b138d8f0-e5bc-46a8-a46a-37529daba78d',
+    categoryId: 'c3d35e1c-573e-4465-a400-923790294a17',
     name: 'Pine Ridge Student Residency',
     tagline: 'Quiet, premium student living with scenic valley balconies',
     area: 'Tadong',
@@ -101,6 +105,8 @@ export const MOCK_LISTINGS: PropertyListing[] = [
   },
   {
     id: 'prop-pg-002',
+    locationId: 'b138d8f0-e5bc-46a8-a46a-37529daba78d',
+    categoryId: '2cc82ad7-5c10-4703-8ede-3d2ac1ced42a',
     name: 'Kanchenjunga Heights Boys PG',
     tagline: 'Spacious rooms with high-speed fiber internet and home-cooked food',
     area: 'Tadong',
@@ -160,6 +166,8 @@ export const MOCK_LISTINGS: PropertyListing[] = [
   },
   {
     id: 'prop-pg-003',
+    locationId: 'b138d8f0-e5bc-46a8-a46a-37529daba78d',
+    categoryId: '94a3a262-d7e5-4ffa-a248-8797b0261d62',
     name: 'Orchid Villa Girls PG',
     tagline: 'Safe, gated accommodation with biometric entry and resident warden',
     area: '5th Mile',
@@ -220,6 +228,8 @@ export const MOCK_LISTINGS: PropertyListing[] = [
   },
   {
     id: 'prop-pg-004',
+    locationId: 'cdd1be6b-9646-4e72-87a3-ae4ebea8aa10',
+    categoryId: 'c3d35e1c-573e-4465-a400-923790294a17',
     name: 'Mayal Valley Homestay & PG',
     tagline: 'Warm family atmosphere with dedicated study spaces and terrace garden',
     area: 'Ranipool',
@@ -259,6 +269,8 @@ export const MOCK_LISTINGS: PropertyListing[] = [
   },
   {
     id: 'prop-pg-005',
+    locationId: 'b138d8f0-e5bc-46a8-a46a-37529daba78d',
+    categoryId: 'c3d35e1c-573e-4465-a400-923790294a17',
     name: 'Alpine Nest Executive Student Living',
     tagline: 'Modern private studio rooms with kitchenette and soundproof windows',
     area: 'Tadong',
@@ -305,6 +317,8 @@ export const MOCK_LISTINGS: PropertyListing[] = [
   },
   {
     id: 'prop-pg-006',
+    locationId: '6b34e2c7-ea08-4b8b-9c09-8086cfea4edd',
+    categoryId: '57a3b1ff-6c57-4bf4-b4e9-3a82996d5012',
     name: 'Majhitar Riverside Student Hostel',
     tagline: 'Budget-friendly student rooms with meal plans and recreation hall',
     area: 'Majhitar',

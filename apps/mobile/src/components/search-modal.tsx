@@ -1,3 +1,4 @@
+import { locationLabels } from '../../../catalog-filters';
 import React, { useState, useMemo } from 'react';
 import {
   Modal,
@@ -14,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Search, X, SlidersHorizontal, MapPin, Building, ArrowLeft } from 'lucide-react-native';
 import { tokens as t } from '../theme';
 import { MOCK_LISTINGS, type PropertyListing } from '../fixtures/mock-listings';
+import { usePublicMasterData } from '../lib/master-data-api';
 
 export interface SearchModalProps {
   visible: boolean;
@@ -24,14 +26,6 @@ export interface SearchModalProps {
   activeFilterCount?: number;
   initialQuery?: string;
 }
-
-const CAMPUS_SUGGESTIONS = [
-  { name: 'Tadong (ICFAI University)', value: 'Tadong', tag: 'ICFAI Sikkim' },
-  { name: '5th Mile (Sikkim University)', value: '5th Mile', tag: 'Sikkim University' },
-  { name: 'Majhitar (SMIT Campus)', value: 'Majhitar', tag: 'SMIT' },
-  { name: 'Gangtok Central', value: 'Gangtok', tag: 'Central East Sikkim' },
-  { name: 'Ranipool', value: 'Ranipool', tag: 'Suburban Hub' },
-];
 
 export function SearchModal({
   visible,
@@ -44,6 +38,36 @@ export function SearchModal({
 }: SearchModalProps) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState(initialQuery);
+  const { locations, institutions } = usePublicMasterData(
+    visible ? ['locations', 'institutions'] : [],
+  );
+
+  const dynamicSuggestions = useMemo(() => {
+    const locationList = locations.data ?? [];
+    const labels = locationLabels(locationList);
+    const locationById = new Map(locationList.map((l) => [l.id, l]));
+    const instLocationIds = new Set<string>();
+    const items: { key: string; name: string; value: string }[] = [];
+
+    for (const inst of institutions.data ?? []) {
+      const loc = locationById.get(inst.location_id);
+      if (!loc) continue;
+      instLocationIds.add(loc.id);
+      items.push({
+        key: inst.id,
+        name: `${labels.get(loc.id)} (${inst.name})`,
+        value: loc.id,
+      });
+    }
+
+    for (const loc of locationList) {
+      if ((loc.type === 'city' || loc.type === 'neighbourhood') && !instLocationIds.has(loc.id)) {
+        items.push({ key: loc.id, name: labels.get(loc.id) ?? loc.name, value: loc.id });
+      }
+    }
+
+    return items;
+  }, [locations.data, institutions.data]);
 
   const trimmed = query.trim().toLowerCase();
 
@@ -139,20 +163,28 @@ export function SearchModal({
           {/* If no search typed yet, show Campus Suggestions */}
           {!trimmed && (
             <View style={styles.suggestionsBlock}>
-              <Text style={styles.sectionHeading}>POPULAR CAMPUS HUBS IN EAST SIKKIM</Text>
+              <Text style={styles.sectionHeading}>LOCATIONS AND CAMPUSES</Text>
               <View style={styles.chipsRow}>
-                {CAMPUS_SUGGESTIONS.map((camp) => (
-                  <Pressable
-                    key={camp.name}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Filter by ${camp.name}`}
-                    onPress={() => handleSelectCampus(camp.value)}
-                    style={({ pressed }) => [styles.suggestionChip, pressed && styles.chipPressed]}
-                  >
-                    <MapPin size={13} color={t.colors.violet} />
-                    <Text style={styles.chipText}>{camp.name}</Text>
-                  </Pressable>
-                ))}
+                {(locations.isError || institutions.isError) && (
+                  <Text accessibilityRole="alert">Unable to load campus locations.</Text>
+                )}
+                {!locations.isError &&
+                  !institutions.isError &&
+                  dynamicSuggestions.map((camp) => (
+                    <Pressable
+                      key={camp.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Filter by ${camp.name}`}
+                      onPress={() => handleSelectCampus(camp.value)}
+                      style={({ pressed }) => [
+                        styles.suggestionChip,
+                        pressed && styles.chipPressed,
+                      ]}
+                    >
+                      <MapPin size={13} color={t.colors.violet} />
+                      <Text style={styles.chipText}>{camp.name}</Text>
+                    </Pressable>
+                  ))}
               </View>
             </View>
           )}

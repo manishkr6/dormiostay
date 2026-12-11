@@ -19,7 +19,7 @@ export function HomepageHero({ onQuickFilter, children, className }: HomepageHer
       id: 'near-campus',
       label: 'Near Campus',
       filterType: 'area' as const,
-      value: 'Tadong',
+      value: '',
       icon: GraduationCap,
       bgColor: 'bg-[#F3F0FF] hover:bg-[#EDE9FE]',
       iconColor: 'text-[#7C3AED]',
@@ -62,6 +62,10 @@ export function HomepageHero({ onQuickFilter, children, className }: HomepageHer
     filterType: 'area' | 'sharing' | 'budget' | 'verified',
     value: string,
   ) => {
+    if (id === 'near-campus') {
+      document.getElementById('search-area-select')?.focus();
+      return;
+    }
     if (activeQuickFilter === id) {
       setActiveQuickFilter(null);
       onQuickFilter?.(filterType, filterType === 'budget' ? '0' : 'All');

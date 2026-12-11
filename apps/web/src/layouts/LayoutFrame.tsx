@@ -103,6 +103,11 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             </h2>
             <p>Shared layout preview</p>
             {navigation}
+            {kind === 'Admin' && (
+              <nav aria-label="Admin management" className="preview-nav">
+                <NavLink to="/admin/locations">Master data</NavLink>
+              </nav>
+            )}
             <span className="sidebar-note">
               DormioStay foundation
               <ArrowUpRight aria-hidden="true" />

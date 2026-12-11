@@ -24,6 +24,7 @@ EXPECTED_T11_POSTGRES_MODULE = "tests.integration.test_t11_password_reset_postgr
 EXPECTED_T12_POSTGRES_MODULE = "tests.security.test_postgres_rls_integration"
 EXPECTED_T13_POSTGRES_MODULE = "tests.security.test_t13_admin_mfa_postgres"
 EXPECTED_T14P_POSTGRES_MODULE = "tests.integration.test_t14p_profile_postgres"
+EXPECTED_T15_POSTGRES_MODULE = "tests.integration.test_t15_master_data_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -78,6 +79,10 @@ EXPECTED_T14P_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t14p_profile_roundtrip_and_rls_isolation[asyncio]",
 )
 
+EXPECTED_T15_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t15_master_data_crud_rls_audit_and_seed[asyncio]",
+)
+
 
 def _parse_non_negative_int(raw: str | None, attr_name: str, *, required: bool = True) -> int:
     if raw is None:
@@ -122,7 +127,7 @@ def _validate_pg_junit(
     if not suites or any(s.tag != "testsuite" for s in suites):
         raise ValueError("No valid testsuite found in JUnit XML.")
 
-    if suite_label in {"T-10", "T-12", "T-13", "T-14P"}:
+    if suite_label in {"T-10", "T-12", "T-13", "T-14P", "T-15"}:
         if root.tag == "testsuites" and list(root) != suites:
             raise ValueError("Unexpected child in JUnit testsuites.")
         if len(list(root.iter("testsuite"))) != len(suites):
@@ -404,11 +409,36 @@ def validate_t14p_pg_junit(
     )
 
 
+def validate_t15_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-15 PostgreSQL JUnit XML and environment opt-in."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-15 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T15_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T15_POSTGRES_TESTS,
+        suite_label="T-15",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t06", "t07", "t08", "t09", "t10", "t11", "t12", "t13", "t14p"),
+        choices=("t06", "t07", "t08", "t09", "t10", "t11", "t12", "t13", "t14p", "t15"),
         default="t06",
         help="Suite to validate (default: t06)",
     )
@@ -434,8 +464,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t12_pg_junit, "T12"
     elif parsed.suite == "t13":
         validator, prefix = validate_t13_pg_junit, "T13"
-    else:
+    elif parsed.suite == "t14p":
         validator, prefix = validate_t14p_pg_junit, "T14P"
+    else:
+        validator, prefix = validate_t15_pg_junit, "T15"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

@@ -1,12 +1,13 @@
+import { type CatalogFilters, locationLabels } from '../../../catalog-filters';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View, StyleSheet } from 'react-native';
 import { Modal } from './overlay';
 import { Button, Checkbox, Switch } from './ui';
 import { tokens as t } from '../theme';
-import { SIKKIM_AREAS, SHARING_TYPES, AMENITIES_LIST } from '../fixtures/mock-listings';
+import { SHARING_TYPES } from '../fixtures/mock-listings';
+import { usePublicMasterData } from '../lib/master-data-api';
 
-export interface MobileFilterState {
-  area: string;
+export interface MobileFilterState extends CatalogFilters {
   sharing: string;
   maxBudget: number;
   gender: string;
@@ -16,7 +17,8 @@ export interface MobileFilterState {
 }
 
 export const INITIAL_MOBILE_FILTERS: MobileFilterState = {
-  area: 'All Areas',
+  locationId: null,
+  categoryId: null,
   sharing: 'All',
   maxBudget: 0,
   gender: 'All',
@@ -60,10 +62,23 @@ export function SearchFilterSheet({
     });
   };
 
+  const { locations, amenities } = usePublicMasterData(visible ? ['locations', 'amenities'] : []);
+  const rows = locations.isError ? [] : (locations.data ?? []);
+  const labels = locationLabels(rows);
+  const dynamicAreas = [
+    { id: null, label: 'All Areas' },
+    ...rows
+      .filter((row) => row.type === 'city' || row.type === 'neighbourhood')
+      .map((row) => ({ id: row.id, label: labels.get(row.id) })),
+  ];
+  const amenityNames = (amenities.isError ? [] : (amenities.data ?? [])).map((a) => a.name);
+
   return (
     <Modal visible={visible} title="Filter Stays" onClose={onClose} sheet>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {/* Verified Switch */}
+        {(locations.isError || amenities.isError) && (
+          <Text accessibilityRole="alert">Unable to load some filter options.</Text>
+        )}
         <View style={styles.verifiedBox}>
           <Switch
             label="Verified stays only (physically checked)"
@@ -76,17 +91,17 @@ export function SearchFilterSheet({
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Sikkim Location / Campus</Text>
           <View style={styles.chipRow}>
-            {SIKKIM_AREAS.map((a) => (
+            {dynamicAreas.map((a) => (
               <Pressable
-                key={a}
+                key={a.id ?? 'all'}
                 accessibilityRole="button"
-                accessibilityLabel={a}
-                accessibilityState={{ selected: draft.area === a }}
-                onPress={() => setDraft((p) => ({ ...p, area: a }))}
-                style={[styles.chip, draft.area === a && styles.chipActive]}
+                accessibilityLabel={a.label}
+                accessibilityState={{ selected: draft.locationId === a.id }}
+                onPress={() => setDraft((p) => ({ ...p, locationId: a.id }))}
+                style={[styles.chip, draft.locationId === a.id && styles.chipActive]}
               >
-                <Text style={[styles.chipText, draft.area === a && styles.chipTextActive]}>
-                  {a}
+                <Text style={[styles.chipText, draft.locationId === a.id && styles.chipTextActive]}>
+                  {a.label}
                 </Text>
               </Pressable>
             ))}
@@ -163,7 +178,7 @@ export function SearchFilterSheet({
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Essential Amenities</Text>
           <View style={{ gap: 8 }}>
-            {AMENITIES_LIST.map((am) => (
+            {amenityNames.map((am) => (
               <Checkbox
                 key={am}
                 label={am}

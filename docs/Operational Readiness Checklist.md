@@ -70,3 +70,8 @@ The **owner approval** column names the action requiring explicit authorization.
   - **Pending & release-blocking records:** `Android TalkBack/Tenant` (Pending), `Android TalkBack/Owner` (Pending), `iOS VoiceOver/Tenant` (Pending), and `iOS VoiceOver/Owner` (Pending).
   - **Preserved §8.2 requirements:** Tenant support email intelligibility (`dormiostay@gmail.com` in `apps/mobile/app/tenant/profile.tsx`), Owner read-only email context, spoken labels, roles, states, bidirectional traversal, validation announcements, focus recovery, successful save feedback, and enlarged-text traversal.
   - **Release block:** Public production release remains blocked until all four records pass and any confirmed accessibility defects are resolved. All 31 existing readiness IDs above retain their recorded statuses.
+
+
+## T-15 catalog availability
+
+Under DB-06 and OPS-06, verify the restricted runtime role can read active catalog data with public authentication disabled. Validate the approved catalog contents, Admin-only catalog write grants and system-only audit insertion on the applicable release target. The CLI seeds only local databases. Populating a hosted catalog or changing grants requires separate owner authorization. These prerequisites carry no new readiness ID or status change.
