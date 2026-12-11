@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -23,6 +24,12 @@ EXPECTED_T08_REDIS_TESTS: tuple[str, ...] = (
     "test_redis_04_unavailability_fallback_and_same_endpoint_recovery[asyncio]",
 )
 
+EXPECTED_T19_REDIS_MODULE = "tests.integration.test_t19_geo_redis"
+
+EXPECTED_T19_REDIS_TESTS: tuple[str, ...] = (
+    "test_t19_redis_01_geo_cache_ttl_and_rate_limit[asyncio]",
+)
+
 
 def _parse_non_negative_int(raw: str | None, attr_name: str) -> int:
     if raw is None:
@@ -36,12 +43,15 @@ def _parse_non_negative_int(raw: str | None, attr_name: str) -> int:
     return value
 
 
-def validate_t08_redis_junit(
+def _validate_redis_junit(
     xml_path: Path,
     *,
+    expected_module: str,
+    expected_tests: tuple[str, ...],
+    suite_label: str,
     env: Mapping[str, str] | None = None,
 ) -> tuple[int, list[str]]:
-    """Validate T-08 Redis JUnit XML, full module/test identities, and disposable Redis config."""
+    """Validate Redis JUnit XML, full module/test identities, and disposable Redis config."""
     active_env = os.environ if env is None else env
     if active_env.get("T08_REDIS_TEST") != "1":
         raise ValueError("T08_REDIS_TEST must be set to '1'.")
@@ -58,7 +68,23 @@ def validate_t08_redis_junit(
     if not suites or any(s.tag != "testsuite" for s in suites):
         raise ValueError("No valid testsuite found in JUnit XML.")
 
-    expected_pairs = {(EXPECTED_T08_REDIS_MODULE, name) for name in EXPECTED_T08_REDIS_TESTS}
+    if root.tag == "testsuites":
+        if list(root) != suites:
+            raise ValueError("Unexpected element in testsuites.")
+        for attr in ("tests", "skipped", "failures", "errors"):
+            if attr in root.attrib and _parse_non_negative_int(root.get(attr), attr) != sum(
+                _parse_non_negative_int(s.get(attr), attr) for s in suites
+            ):
+                raise ValueError("Contradictory root testsuites totals.")
+    if len(list(root.iter("testsuite"))) != len(suites) or len(list(root.iter("testcase"))) != sum(
+        len(s.findall("testcase")) for s in suites
+    ):
+        raise ValueError("Unexpected nested JUnit evidence.")
+    for tag in ("error", "failure", "skipped"):
+        if next(root.iter(tag), None) is not None:
+            raise ValueError(f"Mandatory test {tag} in Redis JUnit.")
+
+    expected_pairs = {(expected_module, name) for name in expected_tests}
     passed_pairs: set[tuple[str, str]] = set()
     total_tests = 0
 
@@ -94,35 +120,83 @@ def validate_t08_redis_junit(
             identity = (classname, name)
             if identity not in expected_pairs:
                 raise ValueError(
-                    f"Unexpected or mismatched test identity in T-08 Redis JUnit: "
+                    f"Unexpected or mismatched test identity in {suite_label} Redis JUnit: "
                     f"{classname}.{name}"
                 )
             if identity in passed_pairs:
-                raise ValueError(f"Duplicate test identity in T-08 Redis JUnit: {classname}.{name}")
+                raise ValueError(
+                    f"Duplicate test identity in {suite_label} Redis JUnit: {classname}.{name}"
+                )
             passed_pairs.add(identity)
 
     missing = [
-        f"{EXPECTED_T08_REDIS_MODULE}.{req}"
-        for req in EXPECTED_T08_REDIS_TESTS
-        if (EXPECTED_T08_REDIS_MODULE, req) not in passed_pairs
+        f"{expected_module}.{req}"
+        for req in expected_tests
+        if (expected_module, req) not in passed_pairs
     ]
     if missing:
-        raise ValueError(f"Missing mandatory T-08 Redis test identities: {', '.join(missing)}")
+        raise ValueError(
+            f"Missing mandatory {suite_label} Redis test identities: {', '.join(missing)}"
+        )
 
-    return total_tests, list(EXPECTED_T08_REDIS_TESTS)
+    return total_tests, list(expected_tests)
+
+
+def validate_t08_redis_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-08 Redis JUnit XML, full module/test identities, and disposable Redis config."""
+    return _validate_redis_junit(
+        xml_path,
+        expected_module=EXPECTED_T08_REDIS_MODULE,
+        expected_tests=EXPECTED_T08_REDIS_TESTS,
+        suite_label="T-08",
+        env=env,
+    )
+
+
+def validate_t19_redis_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-19 Redis JUnit XML, full module/test identities, and disposable Redis config."""
+    return _validate_redis_junit(
+        xml_path,
+        expected_module=EXPECTED_T19_REDIS_MODULE,
+        expected_tests=EXPECTED_T19_REDIS_TESTS,
+        suite_label="T-19",
+        env=env,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("Usage: check_t08_redis_junit.py <junit_xml_path>", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description="Enforce mandatory Redis JUnit identities.")
+    parser.add_argument(
+        "--suite",
+        choices=("t08", "t19"),
+        default="t08",
+        help="Suite to validate (default: t08)",
+    )
+    parser.add_argument("xml_path", help="Path to pytest JUnit XML file")
     try:
-        total, verified = validate_t08_redis_junit(Path(args[0]))
+        parsed = parser.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 2
+
+    if parsed.suite == "t08":
+        validator, prefix = validate_t08_redis_junit, "T08_REDIS"
+    else:
+        validator, prefix = validate_t19_redis_junit, "T19_REDIS"
+
+    try:
+        total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:
-        print(f"T08_REDIS_CI_ENFORCEMENT_FAILED: {exc}", file=sys.stderr)
+        print(f"{prefix}_CI_ENFORCEMENT_FAILED: {exc}", file=sys.stderr)
         return 1
-    print(f"T08_REDIS_CI_ENFORCEMENT_PASSED: total={total}, mandatory={len(verified)}")
+    print(f"{prefix}_CI_ENFORCEMENT_PASSED: total={total}, mandatory={len(verified)}")
     return 0
 
 

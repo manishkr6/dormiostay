@@ -46,3 +46,6 @@ def configure_logging() -> None:
         child = logging.getLogger(name)
         child.handlers.clear()
         child.propagate = True
+    # Suppress httpx/httpcore INFO/DEBUG logs that can include query-string API keys.
+    for client_logger in ("httpx", "httpcore"):
+        logging.getLogger(client_logger).setLevel(logging.WARNING)
