@@ -239,6 +239,53 @@ class Settings(BaseSettings):
         description="Explicit email development simulation mode",
     )
 
+    # T-19 Geoapify Geocoding & Autocomplete Configuration
+    geoapify_api_key: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("geoapify_api_key", "GEOAPIFY_API_KEY"),
+        description="Server-only Geoapify API key (never exposed to Web or Mobile)",
+    )
+    geoapify_timeout_seconds: float = Field(
+        default=3.0,
+        gt=0,
+        le=15.0,
+        validation_alias=AliasChoices("geoapify_timeout_seconds", "GEOAPIFY_TIMEOUT_SECONDS"),
+        description="Bounded timeout in seconds for Geoapify provider requests",
+    )
+    geoapify_country_filter: str = Field(
+        default="countrycode:in",
+        min_length=1,
+        validation_alias=AliasChoices("geoapify_country_filter", "GEOAPIFY_COUNTRY_FILTER"),
+        description="Default Geoapify country/area filter",
+    )
+    geoapify_proximity_bias: str = Field(
+        default="proximity:88.61,27.33",
+        min_length=1,
+        validation_alias=AliasChoices("geoapify_proximity_bias", "GEOAPIFY_PROXIMITY_BIAS"),
+        description="Default Geoapify proximity bias (lon,lat; Gangtok default)",
+    )
+    geoapify_lang: str = Field(
+        default="en",
+        pattern=r"^[a-z]{2}$",
+        validation_alias=AliasChoices("geoapify_lang", "GEOAPIFY_LANG"),
+        description="Default language for Geoapify responses",
+    )
+    geoapify_autocomplete_limit: int = Field(
+        default=5,
+        gt=0,
+        le=10,
+        validation_alias=AliasChoices("geoapify_autocomplete_limit", "GEOAPIFY_AUTOCOMPLETE_LIMIT"),
+        description="Maximum suggestions returned per autocomplete query",
+    )
+    geoapify_cache_ttl_seconds: int = Field(
+        default=86400,
+        ge=86400,
+        le=86400,
+        validation_alias=AliasChoices("geoapify_cache_ttl_seconds", "GEOAPIFY_CACHE_TTL_SECONDS"),
+        description="Redis cache TTL in seconds for validated Geoapify results (24h)",
+    )
+
     @property
     def is_email_dev_mode(self) -> bool:
         """Dev mode is active if explicitly enabled or if no sender/key is set."""
@@ -251,6 +298,7 @@ class Settings(BaseSettings):
         "totp_encryption_key",
         "brevo_api_key",
         "brevo_webhook_secret",
+        "geoapify_api_key",
     )
     def _redact_secret_fields(self, value: str | None) -> str | None:
         if value is None or value == "":

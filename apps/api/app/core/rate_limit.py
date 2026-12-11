@@ -211,6 +211,15 @@ RULE_AI_SEARCH_GUEST = RateLimitRule(
     fallback_window_seconds=24 * 60 * 60,
 )
 
+# Geoapify autocomplete (T-19): 60 per minute per authenticated user; stricter fallback 20/min.
+RULE_GEO_AUTOCOMPLETE_USER = RateLimitRule(
+    name="geo_autocomplete_user",
+    max_requests=60,
+    window_seconds=60,
+    fallback_max_requests=20,
+    fallback_window_seconds=60,
+)
+
 
 # =============================================================================
 # Trusted Proxy and Client IP Extraction
@@ -544,6 +553,13 @@ def _build_redis_client(clean_url: str, timeout_seconds: float) -> aioredis.Redi
         kwargs["ssl_cert_reqs"] = "required"
         kwargs["ssl_check_hostname"] = True
     return aioredis.from_url(clean_url, **kwargs)
+
+
+@asynccontextmanager
+async def acquire_redis_client(settings: Settings) -> AsyncIterator[Any | None]:
+    """Public wrapper around the shared Redis pool reservation helper."""
+    async with _acquire_redis_client(settings) as client:
+        yield client
 
 
 @asynccontextmanager
@@ -994,3 +1010,20 @@ async def rate_limit_admin_mfa(
         set_rate_limit_headers(response, actor_result)
     else:
         set_rate_limit_headers(response, ip_result)
+
+
+async def check_geo_autocomplete_rate_limit(
+    response: Response,
+    *,
+    user_id: object,
+    settings: Settings,
+) -> None:
+    """Enforce authenticated per-user rate limit for Geoapify autocomplete (T-19)."""
+    if not settings.rate_limit_enabled:
+        raise AppError(
+            "GEO_UNAVAILABLE", "Address lookup is unavailable. Place the pin manually.", 503
+        )
+    key = make_rate_limit_key("geo_autocomplete", "user", str(user_id))
+    result = await evaluate_rate_limit(key, RULE_GEO_AUTOCOMPLETE_USER, settings)
+    enforce_rate_limit(result)
+    set_rate_limit_headers(response, result)
