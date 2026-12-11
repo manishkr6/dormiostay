@@ -151,3 +151,16 @@ The six example result rows per platform carry explicit location and category re
 | API and enforcement | Full offline API suite **774 passed, 36 skipped**. Ruff and mypy passed. The separate real PostgreSQL regression ran as dormiostay_app on the approved disposable target. Its JUnit checker accepted exactly test_t15_master_data_crud_rls_audit_and_seed[asyncio]. One Alembic head, 0004_admin_mfa. Enforcement remains 11 gates and 31 distinct identities. |
 
 All mandatory local acceptance checks pass. The previous audit, privilege, transaction, seed and Admin transport corrections are included in this candidate. DB-06 and OPS-06 retain the hosted grants and catalog availability prerequisites. All 31 readiness rows and their statuses, the four pending T-14P reader observations, DPDP requirements and the disabled public authentication setting are preserved. Publication awaits owner authorization. Hosted CI, merge, post-merge CI and applicable staging evidence remain pending.
+
+---
+
+## 8. CI Typing Correction & Verification Lesson
+
+- **Failed CI run on `59eeb0a7e91910f981069d1afaf94515109d9f8b`:** Push CI `#136` (`48708468336`) and PR CI `#137` (`48708604023`) passed `web` and `mobile`, while `api` failed at `Check types` (`uv run --no-sync mypy`).
+- **Root cause:** `fake_get_loc` in `apps/api/tests/unit/test_t15_master_data.py` typed `lid: object` and used `# type: ignore[arg-type]` on `nodes.get(lid)`, causing `mypy` (`unused-ignore` + `call-overload`) to fail when `tests/` was included.
+- **Minimum correction:** Imported `UUID`, changed `lid: UUID`, and removed `# type: ignore[arg-type]` in `apps/api/tests/unit/test_t15_master_data.py` (test typing only; zero runtime or security changes).
+- **Verified results:**
+  - `uv run --no-sync mypy` — `Success: no issues found in 101 source files` (covers `app`, `scripts`, and `tests`).
+  - `uv run --no-sync ruff check tests/unit/test_t15_master_data.py` and `ruff format --check` — passed.
+  - `uv run --no-sync pytest tests/unit/test_t15_master_data.py -v` — `7 passed`.
+- **Verification lesson:** Future local type-checking must match the complete CI scope (`uv run --no-sync mypy`), including `tests/`, rather than checking `app` and `scripts` alone.

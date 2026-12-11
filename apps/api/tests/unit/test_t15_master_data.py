@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -120,9 +120,9 @@ async def test_service_rejects_self_parent_invalid_level_and_cycles(
         ),
     }
 
-    async def fake_get_loc(_s: object, lid: object, *, for_update: bool = False) -> object:
+    async def fake_get_loc(_s: object, lid: UUID, *, for_update: bool = False) -> object:
         _ = for_update
-        return nodes.get(lid)  # type: ignore[arg-type]
+        return nodes.get(lid)
 
     monkeypatch.setattr(master_data_repo, "get_location_by_id", fake_get_loc)
 
