@@ -9,6 +9,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+AdminReviewAction = Literal["approve", "needs_info", "reject"]
+OwnerAccountStatusAction = Literal["suspend", "reactivate"]
+OwnerAccountStatus = Literal["active", "suspended", "banned"]
+
 HostApplicationStatus = Literal["draft", "submitted", "needs_info", "approved", "rejected"]
 DocumentType = Literal["government_id", "property_proof", "business_license", "other"]
 AllowedContentType = Literal["application/pdf", "image/jpeg", "image/png"]
@@ -135,3 +139,109 @@ class OwnerApplicationEnvelopeResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     application: HostApplicationResponse | None = None
+
+
+class AdminHostApplicationSummary(BaseModel):
+    """Summary item for Admin review queue (no raw documents or private storage keys)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    owner_id: UUID
+    owner_email: str
+    owner_account_status: OwnerAccountStatus
+    status: HostApplicationStatus
+    legal_name: str
+    business_name: str | None = None
+    contact_phone: str
+    city_location_id: UUID | None = None
+    submitted_at: datetime | None = None
+    reviewed_at: datetime | None = None
+    updated_at: datetime
+    document_count: int
+
+
+class AdminHostApplicationQueueResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminHostApplicationSummary]
+    total: int
+    page: int
+    page_size: int
+
+
+class AdminHostApplicationDetail(BaseModel):
+    """Detailed host application view for Web Admin drawer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    owner_id: UUID
+    owner_email: str
+    owner_account_status: OwnerAccountStatus
+    status: HostApplicationStatus
+    legal_name: str
+    business_name: str | None = None
+    contact_phone: str
+    property_address: str
+    city_location_id: UUID | None = None
+    notes: str | None = None
+    review_notes: str | None = None
+    reviewed_by: UUID | None = None
+    submitted_at: datetime | None = None
+    reviewed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    documents: list[VerificationDocumentResponse] = Field(default_factory=list)
+
+
+class AdminHostApplicationDecisionRequest(BaseModel):
+    """Admin review decision payload with strict extra-field rejection."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: AdminReviewAction
+    review_notes: str = Field(min_length=5, max_length=2000)
+    expected_updated_at: datetime
+
+    @field_validator("review_notes")
+    @classmethod
+    def clean_review_notes(cls, value: str) -> str:
+        cleaned = _reject_full_aadhaar(value, "review_notes")
+        if not cleaned or len(cleaned) < 5:
+            raise ValueError("A review reason of at least 5 characters is required.")
+        return cleaned
+
+
+class AdminOwnerAccountStatusRequest(BaseModel):
+    """Admin suspension or reactivation payload for an Owner account."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: OwnerAccountStatusAction
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        cleaned = _reject_full_aadhaar(value, "reason")
+        if not cleaned or len(cleaned) < 5:
+            raise ValueError("Reason must be at least 5 characters.")
+        return cleaned
+
+
+class AdminOwnerAccountStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    owner_id: UUID
+    owner_account_status: OwnerAccountStatus
+    sessions_revoked: int
+    application_status: HostApplicationStatus | None = None
+
+
+class AdminDocumentLinkResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    expires_in: int
+    content_type: AllowedContentType

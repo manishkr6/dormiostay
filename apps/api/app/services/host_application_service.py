@@ -6,18 +6,30 @@ import html
 import time
 from datetime import UTC, datetime
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.r2 import create_presigned_put, verify_r2_object, verify_upload_token
+from app.core.r2 import (
+    create_presigned_get,
+    create_presigned_put,
+    verify_r2_object,
+    verify_upload_token,
+)
 from app.db.models import HostApplication, User, VerificationDocument
 from app.db.repositories import host_application_repo
 from app.db.session import set_session_identity
 from app.schemas.host_application import (
+    AdminDocumentLinkResponse,
+    AdminHostApplicationDecisionRequest,
+    AdminHostApplicationDetail,
+    AdminHostApplicationQueueResponse,
+    AdminHostApplicationSummary,
+    AdminOwnerAccountStatusRequest,
+    AdminOwnerAccountStatusResponse,
     AllowedContentType,
     DocumentConfirmRequest,
     DocumentPresignRequest,
@@ -27,6 +39,7 @@ from app.schemas.host_application import (
     HostApplicationRequest,
     HostApplicationResponse,
     HostApplicationStatus,
+    OwnerAccountStatus,
     OwnerApplicationEnvelopeResponse,
     VerificationDocumentResponse,
 )
@@ -342,3 +355,345 @@ async def confirm_document(
     )
 
     return _to_doc_response(doc)
+
+
+def _to_admin_summary(
+    app: HostApplication, owner: User, doc_count: int
+) -> AdminHostApplicationSummary:
+    return AdminHostApplicationSummary(
+        id=app.id,
+        owner_id=app.owner_id,
+        owner_email=owner.email,
+        owner_account_status=cast(OwnerAccountStatus, owner.status),
+        status=cast(HostApplicationStatus, app.status),
+        legal_name=app.legal_name,
+        business_name=app.business_name,
+        contact_phone=app.contact_phone,
+        city_location_id=app.city_location_id,
+        submitted_at=app.submitted_at,
+        reviewed_at=app.reviewed_at,
+        updated_at=app.updated_at,
+        document_count=doc_count,
+    )
+
+
+def _to_admin_detail(
+    app: HostApplication, owner: User, docs: list[VerificationDocument]
+) -> AdminHostApplicationDetail:
+    return AdminHostApplicationDetail(
+        id=app.id,
+        owner_id=app.owner_id,
+        owner_email=owner.email,
+        owner_account_status=cast(OwnerAccountStatus, owner.status),
+        status=cast(HostApplicationStatus, app.status),
+        legal_name=app.legal_name,
+        business_name=app.business_name,
+        contact_phone=app.contact_phone,
+        property_address=app.property_address,
+        city_location_id=app.city_location_id,
+        notes=app.notes,
+        review_notes=app.review_notes,
+        reviewed_by=app.reviewed_by,
+        submitted_at=app.submitted_at,
+        reviewed_at=app.reviewed_at,
+        created_at=app.created_at,
+        updated_at=app.updated_at,
+        documents=[_to_doc_response(d) for d in docs],
+    )
+
+
+async def list_admin_host_applications(
+    session: AsyncSession,
+    *,
+    status_filter: HostApplicationStatus | None,
+    page: int,
+    page_size: int,
+) -> AdminHostApplicationQueueResponse:
+    rows, total = await host_application_repo.list_admin_applications(
+        session, status_filter=status_filter, page=page, page_size=page_size
+    )
+    return AdminHostApplicationQueueResponse(
+        items=[_to_admin_summary(app, owner, count) for app, owner, count in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+async def get_admin_host_application_detail(
+    session: AsyncSession, *, application_id: UUID
+) -> AdminHostApplicationDetail:
+    row = await host_application_repo.get_admin_application_by_id(session, application_id)
+    if row is None:
+        raise AppError(
+            code="HOST_APPLICATION_NOT_FOUND",
+            message="Host application not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    app, owner = row
+    docs = await host_application_repo.list_documents_by_application_id(session, app.id)
+    return _to_admin_detail(app, owner, docs)
+
+
+async def get_admin_document_link(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    admin_user: User,
+    document_id: UUID,
+    client_ip: str | None = None,
+) -> AdminDocumentLinkResponse:
+    doc = await host_application_repo.get_verification_document_by_id(session, document_id)
+    if doc is None:
+        raise AppError(
+            code="DOCUMENT_NOT_FOUND",
+            message="Verification document not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    signed = create_presigned_get(
+        settings,
+        storage_key=doc.storage_key,
+        content_type=doc.content_type,
+    )
+
+    await host_application_repo.insert_audit_as_system(
+        session,
+        actor_id=admin_user.id,
+        action="admin.verification_document.link_issued",
+        target_type="verification_document",
+        target_id=doc.id,
+        before=None,
+        after={
+            "application_id": str(doc.application_id),
+            "owner_id": str(doc.owner_id),
+            "doc_type": doc.doc_type,
+            "expires_in": signed.expires_in,
+        },
+        ip=client_ip,
+        restore_role="admin",
+    )
+
+    return AdminDocumentLinkResponse(
+        url=signed.url,
+        expires_in=signed.expires_in,
+        content_type=cast(AllowedContentType, doc.content_type),
+    )
+
+
+async def review_host_application(
+    session: AsyncSession,
+    *,
+    admin_user: User,
+    application_id: UUID,
+    payload: AdminHostApplicationDecisionRequest,
+    client_ip: str | None = None,
+) -> AdminHostApplicationDetail:
+    owner_id = await host_application_repo.get_owner_id_by_application_id(session, application_id)
+    if owner_id is None:
+        raise AppError(
+            code="HOST_APPLICATION_NOT_FOUND",
+            message="Host application not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    if owner_id == admin_user.id:
+        raise AppError(
+            code="SELF_REVIEW_FORBIDDEN",
+            message="Administrators cannot review their own host application.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    await host_application_repo.acquire_owner_application_lock(session, owner_id)
+    locked = await host_application_repo.get_admin_application_by_id(
+        session, application_id, for_update=True
+    )
+    if locked is None:
+        raise AppError(
+            code="HOST_APPLICATION_NOT_FOUND",
+            message="Host application not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    app, owner = locked
+
+    if app.updated_at != payload.expected_updated_at:
+        raise AppError(
+            code="STALE_APPLICATION_STATE",
+            message=(
+                "Application was updated since you opened it. Refresh and review the latest state."
+            ),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    prev_status = app.status
+    prev_notes = app.review_notes
+    docs = await host_application_repo.list_documents_by_application_id(session, app.id)
+
+    if payload.action == "approve":
+        if app.status != "submitted":
+            raise AppError(
+                code="INVALID_APPLICATION_TRANSITION",
+                message="Only submitted host applications can be approved.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if owner.status != "active":
+            raise AppError(
+                code="OWNER_NOT_ACTIVE",
+                message="Cannot approve an application for a suspended or banned owner.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if not any(d.status != "rejected" for d in docs):
+            raise AppError(
+                code="MISSING_VERIFICATION_DOCUMENTS",
+                message="At least one active verification document is required before approval.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+        target_status = "approved"
+    elif payload.action == "needs_info":
+        if app.status != "submitted":
+            raise AppError(
+                code="INVALID_APPLICATION_TRANSITION",
+                message="Only submitted host applications can be moved to needs_info.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        target_status = "needs_info"
+    else:
+        if app.status not in ("submitted", "needs_info"):
+            raise AppError(
+                code="INVALID_APPLICATION_TRANSITION",
+                message="Only submitted or needs_info host applications can be rejected.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        target_status = "rejected"
+
+    now = datetime.now(UTC)
+    app.status = target_status
+    app.review_notes = payload.review_notes
+    app.reviewed_by = admin_user.id
+    app.reviewed_at = now
+    await session.flush()
+    await session.refresh(app)
+
+    await host_application_repo.insert_audit_as_system(
+        session,
+        actor_id=admin_user.id,
+        action=f"host_application.{payload.action}",
+        target_type="host_application",
+        target_id=app.id,
+        before={"status": prev_status, "review_notes": prev_notes},
+        after={"status": app.status, "review_notes": app.review_notes},
+        reason=payload.review_notes,
+        ip=client_ip,
+        restore_role="admin",
+    )
+
+    subject, html_body, text_body = email_service.build_host_application_decision_email(
+        recipient_name=app.legal_name,
+        decision=app.status,
+        review_notes=app.review_notes,
+    )
+    await host_application_repo.queue_email_as_system(
+        session,
+        actor_id=admin_user.id,
+        recipient=owner.email,
+        recipient_name=app.legal_name,
+        subject=subject,
+        html_content=html_body,
+        text_content=text_body,
+        tags=["host_application", f"host_application_{app.status}"],
+        metadata={"application_id": str(app.id), "decision": app.status},
+        restore_role="admin",
+    )
+
+    return _to_admin_detail(app, owner, docs)
+
+
+async def update_owner_account_status(
+    session: AsyncSession,
+    *,
+    admin_user: User,
+    owner_id: UUID,
+    payload: AdminOwnerAccountStatusRequest,
+    client_ip: str | None = None,
+) -> AdminOwnerAccountStatusResponse:
+    if owner_id == admin_user.id:
+        raise AppError(
+            code="SELF_MODIFICATION_FORBIDDEN",
+            message="Administrators cannot suspend or reactivate their own account.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    await host_application_repo.acquire_owner_application_lock(session, owner_id)
+    owner = await host_application_repo.get_owner_user_for_update(session, owner_id)
+    if owner is None:
+        raise AppError(
+            code="OWNER_NOT_FOUND",
+            message="Owner account not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    prev_status = owner.status
+    if payload.action == "suspend":
+        if owner.status != "active":
+            raise AppError(
+                code="INVALID_ACCOUNT_TRANSITION",
+                message="Only active owner accounts can be suspended.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        owner.status = "suspended"
+        await session.flush()
+        sessions_revoked = await host_application_repo.revoke_sessions_as_system(
+            session, actor_id=admin_user.id, owner_id=owner.id, restore_role="admin"
+        )
+        audit_action = "owner.suspended"
+    else:
+        if owner.status != "suspended":
+            raise AppError(
+                code="INVALID_ACCOUNT_TRANSITION",
+                message="Only suspended owner accounts can be reactivated.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        owner.status = "active"
+        sessions_revoked = 0
+        audit_action = "owner.reactivated"
+
+    await session.flush()
+    await session.refresh(owner)
+
+    app_status = await host_application_repo.get_status_by_owner_id(session, owner.id)
+
+    await host_application_repo.insert_audit_as_system(
+        session,
+        actor_id=admin_user.id,
+        action=audit_action,
+        target_type="user",
+        target_id=owner.id,
+        before={"status": prev_status},
+        after={"status": owner.status, "sessions_revoked": sessions_revoked},
+        reason=payload.reason,
+        ip=client_ip,
+        restore_role="admin",
+    )
+
+    subject, html_body, text_body = email_service.build_owner_account_status_email(
+        recipient_name=None,
+        action=payload.action,
+        reason=payload.reason,
+    )
+    await host_application_repo.queue_email_as_system(
+        session,
+        actor_id=admin_user.id,
+        recipient=owner.email,
+        subject=subject,
+        html_content=html_body,
+        text_content=text_body,
+        tags=["owner_account", f"owner_{payload.action}"],
+        metadata={"owner_id": str(owner.id), "action": payload.action},
+        restore_role="admin",
+    )
+
+    return AdminOwnerAccountStatusResponse(
+        owner_id=owner.id,
+        owner_account_status=cast(OwnerAccountStatus, owner.status),
+        sessions_revoked=sessions_revoked,
+        application_status=cast(HostApplicationStatus | None, app_status),
+    )

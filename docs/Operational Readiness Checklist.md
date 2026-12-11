@@ -94,3 +94,17 @@ Two additional spoken observations on `/owner/application` are pending. By expli
 | iOS VoiceOver — Owner host application | Pending spoken verification (release-blocking; deferred Dec 11, 2026) |
 
 On each platform, record spoken form labels, roles, values, selected and disabled states, forward and reverse focus traversal, document selection, upload progress, completion and error announcements, validation feedback and focus recovery, submitted and approved locked-state announcements, and enlarged-text usability. Record the build, device, OS, date, verifier, observations and any defect and retest evidence in the T-16M verification report.
+
+## T-17 Admin host review
+
+Before enabling hosted Admin review, verify the existing DB-02/06/07 migration and restricted grants, AUTH-06 Web MFA, and OPS-04/06 redaction and storage checks. Use an authorized synthetic hosted fixture to check the R2 signed GET, attachment disposition, allowed content type, no-store response, expiry and durable link-issuance audit. An issued link remains usable until expiry. Confirm the procedure for private document retention, orphan deletion, unsafe content and accidentally unmasked identity documents. DPDP review and email activation approvals remain outstanding.
+
+T-18 owns listing visibility on suspension when property storage exists. The T-15 hosted catalog HTTP 500 remains open.
+
+### T-31 release requirement for T-17 Owner notifications
+
+On December 11, 2026, project owner Manish Kumar Baitha explicitly authorized deferring T-17’s recipient-scoped in-app Owner notification to **T-31**, which owns the shared notification service and host decision events. Status: **PENDING / NOT IMPLEMENTED**. Delivery remains mandatory for T-31 completion and before public production release. T-17 schedules transactional email through the outbox and displays application status and review notes. The in-app notification remains a separate outstanding acceptance requirement.
+
+- For each committed approval (`approved`), rejection (`rejected`), or request for more information (`needs_info`), deliver one notification to the Owner of the reviewed application. Create it atomically with the decision or reliably process a durable event after commit. Verify rollback produces no notification and retries produce neither duplicate notifications nor duplicate decision emails.
+- Verify recipient isolation through RLS and the shared list, unread-count and mark-read APIs. Only the intended Owner may see, count or mark the notification as read.
+- T-31 provides the Web notification bell, unread count, notifications page and mark-read action. T-31M integrates the same APIs into the Android and iOS Owner inbox from Overview or Account. Verify consistent read state across Web and Mobile, including when push is unavailable or permission is denied.
