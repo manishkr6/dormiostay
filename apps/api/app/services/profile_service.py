@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.db.models import User, UserProfile
-from app.db.repositories import user_repo
+from app.db.repositories import host_application_repo, user_repo
 from app.schemas.profile import (
     OwnProfileAccountResponse,
     OwnProfileDataResponse,
@@ -20,7 +20,12 @@ TENANT_PREFERENCE_FIELDS = frozenset(
 )
 
 
-def _to_own_profile_response(user: User, profile: UserProfile | None) -> OwnProfileResponse:
+def _to_own_profile_response(
+    user: User,
+    profile: UserProfile | None,
+    *,
+    host_app_status: str | None = None,
+) -> OwnProfileResponse:
     if user.role not in ("tenant", "owner"):
         raise AppError(
             code="FORBIDDEN_ROLE",
@@ -34,11 +39,17 @@ def _to_own_profile_response(user: User, profile: UserProfile | None) -> OwnProf
     role = cast(Literal["tenant", "owner"], user.role)
     user_status = cast(Literal["active", "suspended", "banned"], user.status)
 
-    # T-16 (host_applications) is not yet implemented; return an honest unavailable state
-    # for Owners without inventing approval status or duplicating it in user_profiles.
-    owner_application_status: Literal["not_available"] | None = (
-        "not_available" if role == "owner" else None
-    )
+    owner_application_status: (
+        Literal["not_available", "draft", "submitted", "needs_info", "approved", "rejected"] | None
+    ) = None
+    if role == "owner":
+        if host_app_status in ("draft", "submitted", "needs_info", "approved", "rejected"):
+            owner_application_status = cast(
+                Literal["draft", "submitted", "needs_info", "approved", "rejected"],
+                host_app_status,
+            )
+        else:
+            owner_application_status = "not_available"
 
     account = OwnProfileAccountResponse(
         id=user.id,
@@ -68,7 +79,12 @@ async def get_own_profile(session: AsyncSession, user: User) -> OwnProfileRespon
             status_code=status.HTTP_404_NOT_FOUND,
         )
     db_user, db_profile = row
-    return _to_own_profile_response(db_user, db_profile)
+    host_app_status = (
+        await host_application_repo.get_status_by_owner_id(session, db_user.id)
+        if db_user.role == "owner" and hasattr(session, "scalar")
+        else None
+    )
+    return _to_own_profile_response(db_user, db_profile, host_app_status=host_app_status)
 
 
 async def update_own_profile(
@@ -160,7 +176,12 @@ async def update_own_profile(
         )
         updates = {k: v for k, v in updates.items() if k not in {"full_name", "phone"}}
         if not updates:
-            return _to_own_profile_response(db_user, created)
+            host_app_status = (
+                await host_application_repo.get_status_by_owner_id(session, db_user.id)
+                if db_user.role == "owner" and hasattr(session, "scalar")
+                else None
+            )
+            return _to_own_profile_response(db_user, created, host_app_status=host_app_status)
 
     updated_profile = await user_repo.update_user_profile_fields(
         session=session, user_id=db_user.id, values=updates
@@ -169,4 +190,9 @@ async def update_own_profile(
         raise AppError(
             code="PROFILE_NOT_FOUND", message="Profile could not be updated.", status_code=404
         )
-    return _to_own_profile_response(db_user, updated_profile)
+    host_app_status = (
+        await host_application_repo.get_status_by_owner_id(session, db_user.id)
+        if db_user.role == "owner" and hasattr(session, "scalar")
+        else None
+    )
+    return _to_own_profile_response(db_user, updated_profile, host_app_status=host_app_status)

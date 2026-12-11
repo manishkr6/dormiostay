@@ -52,7 +52,23 @@ export function AccountSummarySection({ account, onLogout }: AccountSummarySecti
           <div>
             <dt className="text-xs font-medium text-muted">Host application status</dt>
             <dd className="font-medium text-ink">
-              Not yet available (host verification workflow opens in T-16)
+              {account.owner_application_status === 'draft' && 'Draft saved'}
+              {account.owner_application_status === 'submitted' && 'Submitted for review'}
+              {account.owner_application_status === 'needs_info' && 'More information requested'}
+              {account.owner_application_status === 'approved' && 'Approved'}
+              {account.owner_application_status === 'rejected' && 'Rejected'}
+              {(!account.owner_application_status ||
+                account.owner_application_status === 'not_available') &&
+                'Not started yet'}{' '}
+              <Link
+                to="/owner/application"
+                className="ml-2 text-xs font-semibold text-primary-600 underline hover:text-primary-700"
+              >
+                {account.owner_application_status &&
+                account.owner_application_status !== 'not_available'
+                  ? 'Manage application'
+                  : 'Start host application'}
+              </Link>
             </dd>
           </div>
         )}

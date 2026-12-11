@@ -10,6 +10,7 @@ from starlette.middleware.cors import CORSMiddleware
 from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
 from app.api.v1.master_data import admin_router as admin_master_data_router
+from app.api.v1.owner import owner_router
 from app.api.v1.router import router as api_router
 from app.api.v1.users import router as users_router
 from app.core.config import Settings, get_settings
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
         application.include_router(users_router, prefix="/api/v1/users", tags=["users"])
         application.include_router(admin_master_data_router, prefix="/api/v1/admin")
+        application.include_router(owner_router, prefix="/api/v1/owner")
     return application
 
 
