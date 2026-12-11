@@ -1,0 +1,346 @@
+"""Pydantic schemas for T-18 Owner property APIs and public-safe projections."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+PropertyStatus = Literal[
+    "draft",
+    "pending_review",
+    "changes_requested",
+    "approved",
+    "rejected",
+    "suspended",
+    "archived",
+]
+PropertyVerificationStatus = Literal["unverified", "verified"]
+SharingType = Literal["single", "double", "triple", "four"]
+GenderPolicy = Literal["boys", "girls", "coed"]
+FoodPolicy = Literal["included", "optional", "not_provided"]
+VisitorPolicy = Literal["allowed_daytime", "restricted", "not_allowed"]
+SmokingPolicy = Literal["allowed", "designated_area", "not_allowed"]
+
+
+def _clean_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped if stripped else None
+
+
+class PropertyCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=3, max_length=160)
+    category_id: UUID
+    description: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3 or len(cleaned) > 160:
+            raise ValueError("Property name must be between 3 and 160 characters.")
+        return cleaned
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+
+class PropertyBasicStepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=3, max_length=160)
+    category_id: UUID | None = None
+    description: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("category_id", "name", mode="before")
+    @classmethod
+    def require_value_when_supplied(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Omit this field to keep its current value.")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if len(cleaned) < 3 or len(cleaned) > 160:
+            raise ValueError("Property name must be between 3 and 160 characters.")
+        return cleaned
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+
+class PropertyHouseRulesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gender_policy: GenderPolicy | None = None
+    food_policy: FoodPolicy | None = None
+    visitor_policy: VisitorPolicy | None = None
+    curfew_time: str | None = Field(default=None, max_length=32)
+    smoking_policy: SmokingPolicy | None = None
+
+    @field_validator("curfew_time")
+    @classmethod
+    def validate_curfew_time(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+
+class PropertyLocationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: UUID
+    private_full_address: str = Field(min_length=5, max_length=500)
+    public_address_text: str = Field(min_length=3, max_length=300)
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    public_latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    public_longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    show_exact_location: bool = False
+    landmark: str | None = Field(default=None, max_length=200)
+
+    @field_validator("private_full_address")
+    @classmethod
+    def validate_private_address(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 5:
+            raise ValueError("Private full address must be at least 5 characters.")
+        return cleaned
+
+    @field_validator("public_address_text")
+    @classmethod
+    def validate_public_address(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Public address must be at least 3 characters.")
+        return cleaned
+
+    @field_validator("landmark")
+    @classmethod
+    def validate_landmark(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+    def has_safe_public_address(self) -> bool:
+        private = " ".join(self.private_full_address.casefold().split())
+        return all(
+            private not in " ".join(value.casefold().split())
+            for value in (self.public_address_text, self.landmark or "")
+        )
+
+    @model_validator(mode="after")
+    def validate_public_coordinates_pair(self) -> PropertyLocationRequest:
+        if not self.has_safe_public_address():
+            raise ValueError("Public location must omit the private address.")
+        if (self.public_latitude is None) != (self.public_longitude is None):
+            raise ValueError(
+                "public_latitude and public_longitude must both be provided or both omitted."
+            )
+        return self
+
+
+class PropertyAmenitiesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amenity_ids: list[UUID] = Field(max_length=50)
+
+
+class PropertyStepUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    step: Literal["basic", "rules", "location", "amenities"]
+    basic: PropertyBasicStepRequest | None = None
+    rules: PropertyHouseRulesRequest | None = None
+    location: PropertyLocationRequest | None = None
+    amenities: PropertyAmenitiesRequest | None = None
+
+    @model_validator(mode="after")
+    def validate_step_payload(self) -> PropertyStepUpdateRequest:
+        payload_by_step = {
+            "basic": self.basic,
+            "rules": self.rules,
+            "location": self.location,
+            "amenities": self.amenities,
+        }
+        if payload_by_step[self.step] is None:
+            raise ValueError(f"Step '{self.step}' requires the '{self.step}' payload object.")
+        for key, value in payload_by_step.items():
+            if key != self.step and value is not None:
+                raise ValueError(f"Unexpected '{key}' payload for step '{self.step}'.")
+        return self
+
+
+class RoomConfigurationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sharing_type: SharingType
+    description: str | None = Field(default=None, max_length=1000)
+    monthly_rent: int = Field(gt=0, le=1_000_000)
+    security_deposit: int = Field(default=0, ge=0, le=5_000_000)
+    additional_charges: str | None = Field(default=None, max_length=500)
+    total_beds: int = Field(gt=0, le=500)
+    available_beds: int = Field(ge=0, le=500)
+
+    @field_validator("description", "additional_charges")
+    @classmethod
+    def validate_optional_text(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+    @model_validator(mode="after")
+    def validate_beds(self) -> RoomConfigurationCreateRequest:
+        if self.available_beds > self.total_beds:
+            raise ValueError("available_beds cannot exceed total_beds.")
+        return self
+
+
+class RoomConfigurationUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sharing_type: SharingType | None = None
+    description: str | None = Field(default=None, max_length=1000)
+    monthly_rent: int | None = Field(default=None, gt=0, le=1_000_000)
+    security_deposit: int | None = Field(default=None, ge=0, le=5_000_000)
+    additional_charges: str | None = Field(default=None, max_length=500)
+    total_beds: int | None = Field(default=None, gt=0, le=500)
+    available_beds: int | None = Field(default=None, ge=0, le=500)
+    is_active: bool | None = None
+
+    @field_validator(
+        "sharing_type",
+        "monthly_rent",
+        "security_deposit",
+        "total_beds",
+        "available_beds",
+        "is_active",
+        mode="before",
+    )
+    @classmethod
+    def require_value_when_supplied(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Omit this field to keep its current value.")
+        return value
+
+    @field_validator("description", "additional_charges")
+    @classmethod
+    def validate_optional_text(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+    @model_validator(mode="after")
+    def validate_partial_beds(self) -> RoomConfigurationUpdateRequest:
+        if (
+            self.total_beds is not None
+            and self.available_beds is not None
+            and self.available_beds > self.total_beds
+        ):
+            raise ValueError("available_beds cannot exceed total_beds.")
+        return self
+
+
+class OwnerPropertyLocationResponse(BaseModel):
+    id: UUID
+    property_id: UUID
+    location_id: UUID
+    private_full_address: str
+    public_address_text: str
+    latitude: float
+    longitude: float
+    public_latitude: float
+    public_longitude: float
+    show_exact_location: bool
+    landmark: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RoomConfigurationResponse(BaseModel):
+    id: UUID
+    property_id: UUID
+    sharing_type: SharingType
+    description: str | None
+    monthly_rent: int
+    security_deposit: int
+    additional_charges: str | None
+    total_beds: int
+    available_beds: int
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class PropertyImageResponse(BaseModel):
+    id: UUID
+    property_id: UUID
+    cloudinary_public_id: str
+    url: str
+    alt_text: str
+    sort_order: int
+    is_cover: bool
+    is_active: bool
+
+
+class OwnerPropertyDetailResponse(BaseModel):
+    id: UUID
+    owner_id: UUID
+    name: str
+    slug: str
+    category_id: UUID
+    description: str | None
+    gender_policy: GenderPolicy | None
+    food_policy: FoodPolicy | None
+    visitor_policy: VisitorPolicy | None
+    curfew_time: str | None
+    smoking_policy: SmokingPolicy | None
+    status: PropertyStatus
+    verification_status: PropertyVerificationStatus
+    published_at: datetime | None
+    last_availability_update_at: datetime | None
+    view_count: int
+    created_at: datetime
+    updated_at: datetime
+    location: OwnerPropertyLocationResponse | None
+    rooms: list[RoomConfigurationResponse]
+    images: list[PropertyImageResponse]
+    amenity_ids: list[UUID]
+
+
+class PublicPropertyLocationResponse(BaseModel):
+    """Public-safe location projection: never includes private_full_address or exact coords."""
+
+    location_id: UUID
+    public_address_text: str
+    public_latitude: float
+    public_longitude: float
+    landmark: str | None
+
+
+class PublicPropertyDetailResponse(BaseModel):
+    """Public-safe property projection excluding owner PII, private address, and exact coords."""
+
+    id: UUID
+    name: str
+    slug: str
+    category_id: UUID
+    description: str | None
+    gender_policy: GenderPolicy | None
+    food_policy: FoodPolicy | None
+    visitor_policy: VisitorPolicy | None
+    curfew_time: str | None
+    smoking_policy: SmokingPolicy | None
+    verification_status: PropertyVerificationStatus
+    published_at: datetime | None
+    last_availability_update_at: datetime | None
+    location: PublicPropertyLocationResponse | None
+    rooms: list[RoomConfigurationResponse]
+    images: list[PropertyImageResponse]
+    amenity_ids: list[UUID]

@@ -1,0 +1,232 @@
+"""PostgreSQL repository helpers for T-18 properties, rooms, locations, and visibility."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import cast
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, and_, delete, func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.db.models import (
+    Amenity,
+    Location,
+    Property,
+    PropertyAmenity,
+    PropertyCategory,
+    PropertyImage,
+    PropertyLocation,
+    RoomConfiguration,
+)
+from app.schemas.property import PublicPropertyLocationResponse
+
+
+def public_visibility_clause() -> ColumnElement[bool]:
+    """Authoritative public listing visibility predicate (T-18 + inherited T-17).
+
+    Combines listing moderation status (`approved`) with live Owner eligibility
+    (`users.role = 'owner'`, `users.status = 'active'`, `host_applications.status = 'approved'`).
+    Future public search (T-24), property detail (T-27), homepage (T-25), and
+    SEO/sitemap consumers must reuse this predicate.
+    """
+    return and_(
+        Property.status == "approved",
+        func.dormiostay_is_eligible_owner(Property.owner_id).is_(True),
+    )
+
+
+async def get_active_category(session: AsyncSession, category_id: UUID) -> PropertyCategory | None:
+    stmt = select(PropertyCategory).where(
+        PropertyCategory.id == category_id,
+        PropertyCategory.is_active.is_(True),
+    )
+    return cast(PropertyCategory | None, await session.scalar(stmt))
+
+
+async def get_active_location(session: AsyncSession, location_id: UUID) -> Location | None:
+    stmt = select(Location).where(
+        Location.id == location_id,
+        Location.is_active.is_(True),
+    )
+    return cast(Location | None, await session.scalar(stmt))
+
+
+async def list_active_amenities_by_ids(
+    session: AsyncSession, amenity_ids: Sequence[UUID]
+) -> list[Amenity]:
+    if not amenity_ids:
+        return []
+    stmt = select(Amenity).where(
+        Amenity.id.in_(list(amenity_ids)),
+        Amenity.is_active.is_(True),
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def insert_property_savepoint(session: AsyncSession, prop: Property) -> None:
+    async with session.begin_nested():
+        session.add(prop)
+        await session.flush()
+
+
+async def get_owner_property(
+    session: AsyncSession,
+    property_id: UUID,
+    owner_id: UUID,
+    *,
+    for_update: bool = False,
+) -> Property | None:
+    stmt = select(Property).where(
+        Property.id == property_id,
+        Property.owner_id == owner_id,
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return cast(Property | None, await session.scalar(stmt))
+
+
+async def load_owner_property_full(
+    session: AsyncSession,
+    property_id: UUID,
+    owner_id: UUID,
+) -> Property | None:
+    stmt = (
+        select(Property)
+        .options(
+            selectinload(Property.location),
+            selectinload(Property.rooms),
+            selectinload(Property.images),
+            selectinload(Property.amenities),
+        )
+        .where(
+            Property.id == property_id,
+            Property.owner_id == owner_id,
+        )
+        .execution_options(populate_existing=True)
+    )
+    return cast(Property | None, await session.scalar(stmt))
+
+
+async def list_owner_properties_full(
+    session: AsyncSession,
+    owner_id: UUID,
+) -> list[Property]:
+    stmt = (
+        select(Property)
+        .options(
+            selectinload(Property.location),
+            selectinload(Property.rooms),
+            selectinload(Property.images),
+            selectinload(Property.amenities),
+        )
+        .where(Property.owner_id == owner_id)
+        .order_by(Property.created_at.desc())
+        .execution_options(populate_existing=True)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def get_property_location(
+    session: AsyncSession, property_id: UUID, *, for_update: bool = False
+) -> PropertyLocation | None:
+    stmt = select(PropertyLocation).where(PropertyLocation.property_id == property_id)
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return cast(PropertyLocation | None, await session.scalar(stmt))
+
+
+async def get_room_for_update(
+    session: AsyncSession, property_id: UUID, room_id: UUID
+) -> RoomConfiguration | None:
+    stmt = (
+        select(RoomConfiguration)
+        .where(
+            RoomConfiguration.id == room_id,
+            RoomConfiguration.property_id == property_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return cast(RoomConfiguration | None, await session.scalar(stmt))
+
+
+async def replace_property_amenities(
+    session: AsyncSession,
+    property_id: UUID,
+    amenity_ids: Sequence[UUID],
+) -> None:
+    await session.execute(delete(PropertyAmenity).where(PropertyAmenity.property_id == property_id))
+    for amenity_id in amenity_ids:
+        session.add(PropertyAmenity(property_id=property_id, amenity_id=amenity_id))
+    await session.flush()
+
+
+async def get_public_visible_property_by_slug(
+    session: AsyncSession,
+    slug: str,
+) -> (
+    tuple[
+        Property,
+        PublicPropertyLocationResponse | None,
+        list[RoomConfiguration],
+        list[PropertyImage],
+        list[UUID],
+    ]
+    | None
+):
+    """Fetch a single publicly visible property using explicit public-safe projections."""
+    prop_stmt = select(Property).where(Property.slug == slug, public_visibility_clause())
+    prop = cast(Property | None, await session.scalar(prop_stmt))
+    if prop is None:
+        return None
+
+    loc_stmt = text("SELECT * FROM public.dormiostay_public_location(:pid)")
+    loc_row = (await session.execute(loc_stmt, {"pid": prop.id})).first()
+    public_loc = (
+        PublicPropertyLocationResponse(
+            location_id=cast(UUID, loc_row.location_id),
+            public_address_text=cast(str, loc_row.public_address_text),
+            public_latitude=cast(float, loc_row.public_latitude),
+            public_longitude=cast(float, loc_row.public_longitude),
+            landmark=cast(str | None, loc_row.landmark),
+        )
+        if loc_row is not None
+        else None
+    )
+
+    rooms_stmt = (
+        select(RoomConfiguration)
+        .where(
+            RoomConfiguration.property_id == prop.id,
+            RoomConfiguration.is_active.is_(True),
+        )
+        .order_by(RoomConfiguration.monthly_rent.asc(), RoomConfiguration.created_at.asc())
+    )
+    rooms = list((await session.scalars(rooms_stmt)).all())
+
+    images_stmt = (
+        select(PropertyImage)
+        .where(
+            PropertyImage.property_id == prop.id,
+            PropertyImage.is_active.is_(True),
+        )
+        .order_by(PropertyImage.sort_order.asc(), PropertyImage.created_at.asc())
+    )
+    images = list((await session.scalars(images_stmt)).all())
+
+    amenities_stmt = select(PropertyAmenity.amenity_id).where(
+        PropertyAmenity.property_id == prop.id
+    )
+    amenity_ids = list((await session.scalars(amenities_stmt)).all())
+
+    return prop, public_loc, rooms, images, amenity_ids
+
+
+async def touch_property_availability_timestamp(
+    session: AsyncSession, prop: Property, now: datetime
+) -> None:
+    prop.last_availability_update_at = now
+    await session.flush()

@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -216,3 +217,189 @@ class VerificationDocument(Base):
     size_bytes: Mapped[int] = mapped_column()
     status: Mapped[str] = mapped_column(Text, server_default=text("'uploaded'"))
     application: Mapped[HostApplication] = relationship(back_populates="documents", lazy="raise")
+
+
+class Property(Base):
+    __tablename__ = "properties"
+    __table_args__ = (
+        CheckConstraint("char_length(btrim(name)) BETWEEN 3 AND 160", name="name_length"),
+        CheckConstraint(
+            "status IN ('draft', 'pending_review', 'changes_requested', 'approved', "
+            "'rejected', 'suspended', 'archived')",
+            name="status",
+        ),
+        CheckConstraint(
+            "verification_status IN ('unverified', 'verified')",
+            name="verification_status",
+        ),
+        CheckConstraint(
+            "gender_policy IS NULL OR gender_policy IN ('boys', 'girls', 'coed')",
+            name="gender_policy",
+        ),
+        CheckConstraint(
+            "food_policy IS NULL OR food_policy IN ('included', 'optional', 'not_provided')",
+            name="food_policy",
+        ),
+        CheckConstraint(
+            "visitor_policy IS NULL OR visitor_policy IN "
+            "('allowed_daytime', 'restricted', 'not_allowed')",
+            name="visitor_policy",
+        ),
+        CheckConstraint(
+            "smoking_policy IS NULL OR smoking_policy IN "
+            "('allowed', 'designated_area', 'not_allowed')",
+            name="smoking_policy",
+        ),
+        CheckConstraint("view_count >= 0", name="view_count"),
+        Index("ix_properties_status_published_at", "status", "published_at"),
+    )
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    slug: Mapped[str] = mapped_column(Text, unique=True)
+    category_id: Mapped[UUID] = mapped_column(
+        ForeignKey("property_categories.id", ondelete="RESTRICT"), index=True
+    )
+    description: Mapped[str | None] = mapped_column(Text)
+    gender_policy: Mapped[str | None] = mapped_column(Text)
+    food_policy: Mapped[str | None] = mapped_column(Text)
+    visitor_policy: Mapped[str | None] = mapped_column(Text)
+    curfew_time: Mapped[str | None] = mapped_column(Text)
+    smoking_policy: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default=text("'draft'"))
+    verification_status: Mapped[str] = mapped_column(Text, server_default=text("'unverified'"))
+    verified_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_availability_update_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    view_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    location: Mapped["PropertyLocation | None"] = relationship(
+        back_populates="property", uselist=False, lazy="raise"
+    )
+    rooms: Mapped[list["RoomConfiguration"]] = relationship(back_populates="property", lazy="raise")
+    images: Mapped[list["PropertyImage"]] = relationship(back_populates="property", lazy="raise")
+    amenities: Mapped[list["PropertyAmenity"]] = relationship(
+        back_populates="property", lazy="raise"
+    )
+
+
+class PropertyLocation(Base):
+    __tablename__ = "property_locations"
+    __table_args__ = (
+        CheckConstraint(
+            "strpos(lower(regexp_replace(public_address_text, '[[:space:]]+', ' ', 'g')), "
+            "lower(btrim(regexp_replace(private_full_address, '[[:space:]]+', ' ', 'g')))) = "
+            "0 AND strpos(lower(regexp_replace(coalesce(landmark, ''), '[[:space:]]+', ' ', "
+            "'g')), lower(btrim(regexp_replace(private_full_address, '[[:space:]]+', ' ', "
+            "'g')))) = 0 ",
+            name="public_address",
+        ),
+        CheckConstraint(
+            "(show_exact_location AND public_latitude = latitude AND public_longitude = "
+            "longitude) OR (NOT show_exact_location AND (sin(radians(public_latitude - "
+            "latitude) / 2)^2 + cos(radians(latitude)) * cos(radians(public_latitude)) * "
+            "sin(radians(public_longitude - longitude) / 2)^2) >= sin(radians(0.000999) / "
+            "2)^2) ",
+            name="public_pin",
+        ),
+        CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude"),
+        CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude"),
+        CheckConstraint("public_latitude BETWEEN -90 AND 90", name="public_latitude"),
+        CheckConstraint("public_longitude BETWEEN -180 AND 180", name="public_longitude"),
+        Index(
+            "ix_property_locations_public_coords",
+            "public_latitude",
+            "public_longitude",
+        ),
+    )
+    property_id: Mapped[UUID] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), unique=True
+    )
+    location_id: Mapped[UUID] = mapped_column(
+        ForeignKey("locations.id", ondelete="RESTRICT"), index=True
+    )
+    private_full_address: Mapped[str] = mapped_column(Text)
+    public_address_text: Mapped[str] = mapped_column(Text)
+    latitude: Mapped[float] = mapped_column()
+    longitude: Mapped[float] = mapped_column()
+    public_latitude: Mapped[float] = mapped_column()
+    public_longitude: Mapped[float] = mapped_column()
+    show_exact_location: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    landmark: Mapped[str | None] = mapped_column(Text)
+    property: Mapped[Property] = relationship(back_populates="location", lazy="raise")
+
+
+class RoomConfiguration(Base):
+    __tablename__ = "room_configurations"
+    __table_args__ = (
+        CheckConstraint(
+            "sharing_type IN ('single', 'double', 'triple', 'four')",
+            name="sharing_type",
+        ),
+        CheckConstraint("monthly_rent > 0", name="monthly_rent"),
+        CheckConstraint("security_deposit >= 0", name="security_deposit"),
+        CheckConstraint("total_beds > 0", name="total_beds"),
+        CheckConstraint(
+            "available_beds >= 0 AND available_beds <= total_beds",
+            name="available_beds",
+        ),
+        Index(
+            "ix_room_configurations_search",
+            "property_id",
+            "monthly_rent",
+            "sharing_type",
+            "available_beds",
+        ),
+    )
+    property_id: Mapped[UUID] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), index=True
+    )
+    sharing_type: Mapped[str] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    monthly_rent: Mapped[int] = mapped_column(Integer)
+    security_deposit: Mapped[int] = mapped_column(Integer, server_default="0")
+    additional_charges: Mapped[str | None] = mapped_column(Text)
+    total_beds: Mapped[int] = mapped_column(Integer)
+    available_beds: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    property: Mapped[Property] = relationship(back_populates="rooms", lazy="raise")
+
+
+class PropertyImage(Base):
+    __tablename__ = "property_images"
+    __table_args__ = (
+        CheckConstraint("sort_order >= 0", name="sort_order"),
+        Index(
+            "uq_property_images_cover",
+            "property_id",
+            unique=True,
+            postgresql_where=text("is_cover AND is_active"),
+        ),
+    )
+    property_id: Mapped[UUID] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), index=True
+    )
+    cloudinary_public_id: Mapped[str] = mapped_column(Text)
+    url: Mapped[str] = mapped_column(Text)
+    alt_text: Mapped[str] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
+    is_cover: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    property: Mapped[Property] = relationship(back_populates="images", lazy="raise")
+
+
+class PropertyAmenity(Base):
+    __tablename__ = "property_amenities"
+    __table_args__ = (
+        UniqueConstraint(
+            "property_id",
+            "amenity_id",
+            name="uq_property_amenities_property_id_amenity_id",
+        ),
+    )
+    property_id: Mapped[UUID] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), index=True
+    )
+    amenity_id: Mapped[UUID] = mapped_column(
+        ForeignKey("amenities.id", ondelete="RESTRICT"), index=True
+    )
+    property: Mapped[Property] = relationship(back_populates="amenities", lazy="raise")
