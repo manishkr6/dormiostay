@@ -81,3 +81,16 @@ Under DB-06 and OPS-06, verify the restricted runtime role can read active catal
 DB-02, DB-06 and DB-07 cover the authorized migration from `0004_admin_mfa` to `0005_host_applications`, its recovery plan and restricted runtime grants. Verify forced RLS and the review trigger on the target. The runtime needs SELECT, INSERT and UPDATE on applications, and SELECT and INSERT on documents.
 
 Before enabling Owner writes, verify the private R2 bucket has public development URLs and public custom-domain access disabled. Configure the server-side R2 account, bucket and scoped credentials. Allow browser PUT from the exact Web origin with Content-Type and If-None-Match. Verify that the browser sends the signed byte length, conditional replay preserves the first object, and the server receives a signed GET range response. Retain confirmed keys through the lifetime of all issued upload credentials. Agree a private retention and deletion procedure for unconfirmed and confirmed objects, including response to accidentally uploaded unmasked ID. OPS-04 and OPS-06 cover redacted evidence and release review. EMAIL-05 and AUTH-02 retain delivery and activation approval. The DPDP review of notice, purpose, minimisation and retention precedes public release.
+
+## T-16M native Owner application
+
+Under OPS-06, configure the exact public HTTPS R2 account origin in `EXPO_PUBLIC_R2_UPLOAD_ORIGIN` at build time for each hosted Mobile environment. Verify it matches that environment’s T-16 presigner before enabling uploads. Hosted configuration and verification are pending.
+
+Two additional spoken observations on `/owner/application` are pending. By explicit owner authorization on December 11, 2026 (recorded in `docs/T-16M Verification Report.md` Section 6), Manish Kumar Baitha authorized moving both observations to the mandatory pre-production-release accessibility checkpoint; this is a verification timing change, not a waiver, and both records remain **PENDING**, **UNVERIFIED**, and **RELEASE-BLOCKING**. The responsible verifier is Manish Kumar Baitha, and all six screen-reader records (the four preserved T-14P records and these two T-16M records) must pass—with any confirmed defects corrected and retested—before public production release.
+
+| Observation | Status |
+| --- | --- |
+| Android TalkBack — Owner host application | Pending spoken verification (release-blocking; deferred Dec 11, 2026) |
+| iOS VoiceOver — Owner host application | Pending spoken verification (release-blocking; deferred Dec 11, 2026) |
+
+On each platform, record spoken form labels, roles, values, selected and disabled states, forward and reverse focus traversal, document selection, upload progress, completion and error announcements, validation feedback and focus recovery, submitted and approved locked-state announcements, and enlarged-text usability. Record the build, device, OS, date, verifier, observations and any defect and retest evidence in the T-16M verification report.

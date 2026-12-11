@@ -44,7 +44,9 @@ export default function OwnerLayout() {
 
   // /auth/me has no owner approval field. Only identity/account screens
   // can be reached until a server-backed approval contract is available.
-  if (!['/owner', '/owner/account'].includes(pathname)) return <Redirect href="/owner/account" />;
+  if (!['/owner', '/owner/account', '/owner/application'].includes(pathname)) {
+    return <Redirect href="/owner/account" />;
+  }
   return (
     <View style={{ flex: 1 }}>
       <View
@@ -127,6 +129,7 @@ export default function OwnerLayout() {
               ),
             }}
           />
+          <Tabs.Screen name="application" options={{ href: null, headerShown: false }} />
           <Tabs.Screen
             name="account"
             options={{
