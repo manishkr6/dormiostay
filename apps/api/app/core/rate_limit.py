@@ -220,6 +220,15 @@ RULE_GEO_AUTOCOMPLETE_USER = RateLimitRule(
     fallback_window_seconds=60,
 )
 
+# Property image upload signing (T-20): 60 per minute per authenticated Owner; fallback 20/min.
+RULE_PROPERTY_IMAGE_SIGN_USER = RateLimitRule(
+    name="property_image_sign_user",
+    max_requests=60,
+    window_seconds=60,
+    fallback_max_requests=20,
+    fallback_window_seconds=60,
+)
+
 
 # =============================================================================
 # Trusted Proxy and Client IP Extraction
@@ -1025,5 +1034,22 @@ async def check_geo_autocomplete_rate_limit(
         )
     key = make_rate_limit_key("geo_autocomplete", "user", str(user_id))
     result = await evaluate_rate_limit(key, RULE_GEO_AUTOCOMPLETE_USER, settings)
+    enforce_rate_limit(result)
+    set_rate_limit_headers(response, result)
+
+
+async def check_property_image_sign_rate_limit(
+    response: Response,
+    *,
+    user_id: object,
+    settings: Settings,
+) -> None:
+    """Enforce authenticated per-owner rate limit for Cloudinary upload signing (T-20)."""
+    if not settings.rate_limit_enabled:
+        raise AppError(
+            "CLOUDINARY_UNAVAILABLE", "Photo operations are temporarily unavailable.", 503
+        )
+    key = make_rate_limit_key("property_image_sign", "user", str(user_id))
+    result = await evaluate_rate_limit(key, RULE_PROPERTY_IMAGE_SIGN_USER, settings)
     enforce_rate_limit(result)
     set_rate_limit_headers(response, result)

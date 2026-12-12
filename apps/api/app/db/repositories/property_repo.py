@@ -230,3 +230,61 @@ async def touch_property_availability_timestamp(
 ) -> None:
     prop.last_availability_update_at = now
     await session.flush()
+
+
+async def list_active_images_for_update(
+    session: AsyncSession, property_id: UUID
+) -> list[PropertyImage]:
+    stmt = (
+        select(PropertyImage)
+        .where(
+            PropertyImage.property_id == property_id,
+            PropertyImage.is_active.is_(True),
+        )
+        .order_by(PropertyImage.sort_order.asc(), PropertyImage.created_at.asc())
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def get_active_image_for_update(
+    session: AsyncSession, property_id: UUID, image_id: UUID
+) -> PropertyImage | None:
+    stmt = (
+        select(PropertyImage)
+        .where(
+            PropertyImage.id == image_id,
+            PropertyImage.property_id == property_id,
+            PropertyImage.is_active.is_(True),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return cast(PropertyImage | None, await session.scalar(stmt))
+
+
+async def get_image_by_public_id(
+    session: AsyncSession, property_id: UUID, public_id: str
+) -> PropertyImage | None:
+    stmt = select(PropertyImage).where(
+        PropertyImage.property_id == property_id,
+        PropertyImage.cloudinary_public_id == public_id,
+    )
+    return cast(PropertyImage | None, await session.scalar(stmt))
+
+
+async def clear_property_cover_image(session: AsyncSession, property_id: UUID) -> None:
+    stmt = (
+        select(PropertyImage)
+        .where(
+            PropertyImage.property_id == property_id,
+            PropertyImage.is_active.is_(True),
+            PropertyImage.is_cover.is_(True),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    for img in (await session.scalars(stmt)).all():
+        img.is_cover = False
+    await session.flush()

@@ -286,6 +286,38 @@ class Settings(BaseSettings):
         description="Redis cache TTL in seconds for validated Geoapify results (24h)",
     )
 
+    # T-20 Cloudinary Property Photos Configuration
+    cloudinary_cloud_name: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("cloudinary_cloud_name", "CLOUDINARY_CLOUD_NAME"),
+        description="Cloudinary cloud name for property photos",
+    )
+    cloudinary_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("cloudinary_api_key", "CLOUDINARY_API_KEY"),
+        description="Cloudinary API key for signed uploads",
+    )
+    cloudinary_api_secret: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("cloudinary_api_secret", "CLOUDINARY_API_SECRET"),
+        description="Server-only Cloudinary API secret (never exposed to clients)",
+    )
+    cloudinary_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        le=30.0,
+        validation_alias=AliasChoices("cloudinary_timeout_seconds", "CLOUDINARY_TIMEOUT_SECONDS"),
+        description="Bounded timeout in seconds for Cloudinary provider requests",
+    )
+    cloudinary_sign_ttl_seconds: int = Field(
+        default=300,
+        gt=0,
+        le=600,
+        validation_alias=AliasChoices("cloudinary_sign_ttl_seconds", "CLOUDINARY_SIGN_TTL_SECONDS"),
+        description="Validity window in seconds for signed Cloudinary upload tokens",
+    )
+
     @property
     def is_email_dev_mode(self) -> bool:
         """Dev mode is active if explicitly enabled or if no sender/key is set."""
@@ -299,6 +331,7 @@ class Settings(BaseSettings):
         "brevo_api_key",
         "brevo_webhook_secret",
         "geoapify_api_key",
+        "cloudinary_api_secret",
     )
     def _redact_secret_fields(self, value: str | None) -> str | None:
         if value is None or value == "":
