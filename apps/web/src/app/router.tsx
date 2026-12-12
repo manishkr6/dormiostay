@@ -25,6 +25,9 @@ const AdminMasterDataPage = lazy(() =>
 const AdminHostsPage = lazy(() =>
   import('../pages/admin/AdminHostsPage').then((m) => ({ default: m.AdminHostsPage })),
 );
+const AdminPropertiesPage = lazy(() =>
+  import('../pages/admin/AdminPropertiesPage').then((m) => ({ default: m.AdminPropertiesPage })),
+);
 const PrototypeShowcase = lazy(() =>
   import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
 );
@@ -168,6 +171,7 @@ export function AppRoutes() {
         >
           <Route index element={<LayoutPreview name="Admin" />} />
           <Route path="hosts" element={<AdminHostsPage />} />
+          <Route path="properties" element={<AdminPropertiesPage />} />
           <Route path="locations" element={<AdminMasterDataPage />} />
         </Route>
       </Routes>

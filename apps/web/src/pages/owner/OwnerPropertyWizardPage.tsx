@@ -57,6 +57,7 @@ import {
   setOwnerPropertyAmenities,
   setOwnerPropertyHouseRules,
   setOwnerPropertyLocation,
+  submitOwnerProperty,
   updateOwnerPropertyBasicStep,
   updateOwnerPropertyRoom,
   writeWizardStepHint,
@@ -147,6 +148,9 @@ function WizardWorkspace({
   const createInFlightRef = useRef<Promise<OwnerPropertyDetail> | null>(null);
   const leavingAfterSave = useRef(false);
   const [createUncertain, setCreateUncertain] = useState(false);
+  const [isSubmittingProperty, setIsSubmittingProperty] = useState(false);
+  const submitInFlight = useRef(false);
+  const [submitPropertyError, setSubmitPropertyError] = useState<string | null>(null);
   const [roomUncertain, setRoomUncertain] = useState(false);
   const [roomPending, setRoomPending] = useState(false);
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -215,12 +219,12 @@ function WizardWorkspace({
   const amenityIds = amenityIdsDraft ?? property?.amenity_ids ?? [];
   const step5 = step5Draft ?? emptyStep5(property);
   const step: WizardStepNumber =
-    stepOverride ??
-    (property
-      ? !isPropertyEditable(property.status)
-        ? 7
-        : (readWizardStepHint(ownerId, property.id) ?? resolveDeterministicResumeStep(property))
-      : 1);
+    property && !isPropertyEditable(property.status)
+      ? 7
+      : (stepOverride ??
+        (property
+          ? (readWizardStepHint(ownerId, property.id) ?? resolveDeterministicResumeStep(property))
+          : 1));
 
   useEffect(() => {
     if (activePropertyId && property && isPropertyEditable(property.status)) {
@@ -655,6 +659,52 @@ function WizardWorkspace({
     );
   }
 
+  const handleSubmitForReview = async () => {
+    if (!property || submitInFlight.current) return;
+    const signal = lifetimeRef.current.signal;
+    submitInFlight.current = true;
+    setSubmitPropertyError(null);
+    setIsSubmittingProperty(true);
+    try {
+      let updated: OwnerPropertyDetail;
+      try {
+        updated = await submitOwnerProperty(property.id, signal);
+        if (
+          updated?.id !== property.id ||
+          updated.owner_id !== ownerId ||
+          updated.status !== 'pending_review'
+        ) {
+          throw new Error('Submission could not be confirmed.');
+        }
+      } catch (error) {
+        if (
+          signal.aborted ||
+          (!createMayHaveSucceeded(error) && !(error instanceof ApiError && error.status === 409))
+        )
+          throw error;
+        updated = await getOwnerProperty(property.id, signal);
+        if (updated.id !== property.id || updated.owner_id !== ownerId) throw error;
+        if (!signal.aborted) updateCachedProperty(updated);
+        if (updated.status !== 'pending_review') throw error;
+      }
+      if (signal.aborted) return;
+      updateCachedProperty(updated);
+      await queryClient.invalidateQueries({ queryKey: ownerPropertiesQueryKey(ownerId) });
+      if (!signal.aborted)
+        showToast({ message: 'Listing submitted for moderation review.', tone: 'success' });
+    } catch (err) {
+      if (!signal.aborted)
+        setSubmitPropertyError(
+          err instanceof Error
+            ? err.message
+            : 'Could not confirm submission. Reopen the listing to check its status.',
+        );
+    } finally {
+      submitInFlight.current = false;
+      if (!signal.aborted) setIsSubmittingProperty(false);
+    }
+  };
+
   const progressPct = Math.round((step / WIZARD_STEPS.length) * 100);
 
   return (
@@ -971,6 +1021,9 @@ function WizardWorkspace({
                 onGoToStep={(target) => {
                   setStepOverride(target);
                 }}
+                onSubmitForReview={() => void handleSubmitForReview()}
+                isSubmitting={isSubmittingProperty}
+                submitError={submitPropertyError}
               />
             ) : null}
           </Card>
@@ -983,7 +1036,7 @@ function WizardWorkspace({
           <Button
             type="button"
             variant="secondary"
-            disabled={step <= 1 || saveState === 'saving'}
+            disabled={!editable || step <= 1 || saveState === 'saving'}
             onClick={() => void changeStep((step - 1) as WizardStepNumber)}
             className="min-h-[44px] min-w-[96px]"
           >

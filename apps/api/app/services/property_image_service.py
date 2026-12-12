@@ -24,7 +24,7 @@ from app.schemas.property_image import (
 )
 from app.services import property_service
 
-_EDITABLE_STATUSES = frozenset({"draft", "changes_requested", "rejected"})
+_EDITABLE_STATUSES = frozenset({"draft", "changes_requested"})
 
 
 def _to_image_response(img: PropertyImage) -> PropertyImageResponse:

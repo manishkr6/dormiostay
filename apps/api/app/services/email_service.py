@@ -553,3 +553,73 @@ def build_owner_account_status_email(
         "<p>DormioStay Trust &amp; Safety</p>"
     )
     return subject, html_content, text_content
+
+
+def build_property_moderation_email(
+    *,
+    recipient_name: str | None,
+    property_name: str,
+    decision: str,
+    notes: str | None,
+) -> tuple[str, str, str]:
+    """Build subject, HTML, and plaintext bodies for property moderation outcomes (T-22)."""
+    display_name = recipient_name.strip() if recipient_name and recipient_name.strip() else "Owner"
+    escaped_name = html.escape(display_name)
+    clean_prop = property_name.strip() or "your property"
+    escaped_prop = html.escape(clean_prop)
+    clean_notes = notes.strip() if notes and notes.strip() else ""
+    escaped_notes = html.escape(clean_notes)
+
+    if decision == "approved":
+        subject = f"Your DormioStay listing '{clean_prop}' is approved"
+        headline = "Listing approved and published"
+        summary = (
+            f"Your property listing '{clean_prop}' has been approved by our moderation team "
+            "and is now visible to students on DormioStay."
+        )
+    elif decision == "changes_requested":
+        subject = f"Changes requested for your DormioStay listing '{clean_prop}'"
+        headline = "Listing changes requested"
+        summary = (
+            f"Our moderation team requested updates to '{clean_prop}' before it can be approved."
+        )
+    elif decision == "rejected":
+        subject = f"Update on your DormioStay listing '{clean_prop}'"
+        headline = "Listing not approved"
+        summary = (
+            f"Your property listing '{clean_prop}' was not approved. "
+            "This decision closes the listing to further edits and submission."
+        )
+    elif decision in {"verification_award", "verification_remove"}:
+        change = "awarded" if decision == "verification_award" else "removed"
+        headline = f"Verified badge {change}"
+        subject = f"{headline} for your DormioStay listing"
+        summary = f"The Verified badge for '{clean_prop}' has been {change}."
+    else:
+        subject = f"Your DormioStay listing '{clean_prop}' has been suspended"
+        headline = "Listing suspended"
+        summary = (
+            f"Your property listing '{clean_prop}' has been suspended "
+            "and removed from public search."
+        )
+
+    notes_text = f"\nModerator feedback: {clean_notes}\n" if clean_notes else ""
+    notes_html = (
+        f"<p><strong>Moderator feedback:</strong> {escaped_notes}</p>" if clean_notes else ""
+    )
+
+    text_content = (
+        f"Hello {display_name},\n\n{summary}\n{notes_text}\n"
+        "Sign in to DormioStay Owner Studio to view your listing.\n\n"
+        "DormioStay Trust & Safety"
+    )
+    html_content = (
+        f"<p>Hello {escaped_name},</p>"
+        f"<h2>{html.escape(headline)}</h2>"
+        f"<p>{html.escape(summary)}</p>"
+        f"{notes_html}"
+        f"<p>Listing: <strong>{escaped_prop}</strong></p>"
+        "<p>Sign in to DormioStay Owner Studio to view your listing.</p>"
+        "<p>DormioStay Trust &amp; Safety</p>"
+    )
+    return subject, html_content, text_content

@@ -161,3 +161,14 @@ Hosted location coordinates and radius, restricted map key and tiles, T-15 hoste
 | Modified | `package-lock.json` | `fee6ba87fffbccb8619b5e2d70fde6c12b518ecd164ca81c242676467d4c9040` |
 
 The Git index is empty. The unrelated untracked Finder file `Icon\r` is excluded and preserved. No prior T-21 preview process was identified. The local acceptance browser and fixture server were closed. Publication awaits owner authorization.
+
+## 10. Historical Publication and Closure Appendix (Recorded During T-22 Reconciliation)
+
+- **Note on historical SHA-256 fingerprint:** The earlier report SHA-256 (`59ede27c1cd1f217077e2243298be591f0e1b210021155279905b22cbda90b25`) applies to the pre-appendix bytes of this document prior to adding Section 10. All historical independent acceptance text and candidate manifest entries above remain preserved verbatim.
+- **T-21 Implementation Commit:** `738066d4271f2e1b3a8620c7654d0dfe30f0cd73`
+- **Pull Request:** `#41` (`feat/t21-owner-property-wizard` -> `main`)
+- **Push CI Run:** `48933071976` (passed)
+- **PR CI Run:** `48933110678` (passed)
+- **Merged `main` Commit:** `a543609e7115411f171b573d683be98b168f6f8c`
+- **Post-Merge CI Run:** `48933507357` (passed — `web` 23 files / 209 passed; `api` mandatory PostgreSQL/Redis gates `T18_PG_CI_ENFORCEMENT_PASSED`, `T20_PG_CI_ENFORCEMENT_PASSED`, `T08_REDIS_CI_ENFORCEMENT_PASSED`, `T19_REDIS_CI_ENFORCEMENT_PASSED`; `mobile` passed)
+- **Closure Status:** T-21 formally CLOSED on `main` (`a543609e7115411f171b573d683be98b168f6f8c`).

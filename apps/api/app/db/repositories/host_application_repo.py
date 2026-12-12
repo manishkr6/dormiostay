@@ -74,6 +74,7 @@ async def insert_audit_as_system(
     after: dict[str, Any] | None,
     reason: str | None = None,
     ip: str | None = None,
+    event_id: UUID | None = None,
     restore_role: Literal["owner", "admin"] = "owner",
 ) -> None:
     """Write an audit_logs row under system RLS context inside the enclosing transaction."""
@@ -82,7 +83,7 @@ async def insert_audit_as_system(
         await session.execute(
             insert(AuditLog)
             .values(
-                id=uuid4(),
+                id=event_id or uuid4(),
                 actor_id=actor_id,
                 action=action,
                 target_type=target_type,
