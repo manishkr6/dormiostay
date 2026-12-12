@@ -32,6 +32,10 @@ def _clean_optional_text(value: str | None) -> str | None:
     return stripped if stripped else None
 
 
+class PropertySubmitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
 class PropertyCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -303,6 +307,12 @@ class OwnerPropertyDetailResponse(BaseModel):
     smoking_policy: SmokingPolicy | None
     status: PropertyStatus
     verification_status: PropertyVerificationStatus
+    review_version: int = 1
+    submitted_at: datetime | None = None
+    reviewed_at: datetime | None = None
+    review_notes: str | None = None
+    rejection_reason: str | None = None
+    suspension_reason: str | None = None
     published_at: datetime | None
     last_availability_update_at: datetime | None
     view_count: int
@@ -344,3 +354,107 @@ class PublicPropertyDetailResponse(BaseModel):
     rooms: list[RoomConfigurationResponse]
     images: list[PropertyImageResponse]
     amenity_ids: list[UUID]
+
+
+AdminPropertyModerationAction = Literal["approve", "request_changes", "reject", "suspend"]
+AdminPropertyVerificationAction = Literal["award", "remove"]
+
+
+class AdminPropertyQueueSummary(BaseModel):
+    id: UUID
+    owner_id: UUID
+    owner_email: str
+    owner_account_status: str
+    owner_application_status: str | None
+    name: str
+    slug: str
+    category_id: UUID
+    status: PropertyStatus
+    verification_status: PropertyVerificationStatus
+    review_version: int
+    submitted_at: datetime | None
+    reviewed_at: datetime | None
+    updated_at: datetime
+    room_count: int
+    image_count: int
+
+
+class AdminPropertyQueueResponse(BaseModel):
+    items: list[AdminPropertyQueueSummary]
+    total: int
+    page: int
+    page_size: int
+
+
+class AdminPropertyDetailResponse(BaseModel):
+    id: UUID
+    owner_id: UUID
+    owner_email: str
+    owner_account_status: str
+    owner_application_status: str | None
+    name: str
+    slug: str
+    category_id: UUID
+    description: str | None
+    gender_policy: GenderPolicy | None
+    food_policy: FoodPolicy | None
+    visitor_policy: VisitorPolicy | None
+    curfew_time: str | None
+    smoking_policy: SmokingPolicy | None
+    status: PropertyStatus
+    verification_status: PropertyVerificationStatus
+    review_version: int
+    submitted_at: datetime | None
+    reviewed_at: datetime | None
+    reviewed_by: UUID | None
+    review_notes: str | None
+    rejection_reason: str | None
+    suspension_reason: str | None
+    verified_by: UUID | None
+    verified_at: datetime | None
+    published_at: datetime | None
+    last_availability_update_at: datetime | None
+    view_count: int
+    created_at: datetime
+    updated_at: datetime
+    location: OwnerPropertyLocationResponse | None
+    rooms: list[RoomConfigurationResponse]
+    images: list[PropertyImageResponse]
+    amenity_ids: list[UUID]
+
+
+class AdminPropertyModerationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: AdminPropertyModerationAction
+    notes: str = Field(min_length=5, max_length=2000)
+    expected_review_version: int = Field(ge=1)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Record a decision reason of at least 5 characters.")
+        return value
+
+
+class AdminPropertyVerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: AdminPropertyVerificationAction
+    reason: str | None = Field(default=None, max_length=1000)
+    expected_review_version: int = Field(ge=1)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value)
+
+    @model_validator(mode="after")
+    def validate_reason(self) -> AdminPropertyVerificationRequest:
+        if self.action == "remove" and (not self.reason or len(self.reason) < 5):
+            raise ValueError(
+                "Removing the Verified badge requires a reason (at least 5 characters)."
+            )
+        return self

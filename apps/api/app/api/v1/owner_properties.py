@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import reject_ambiguous_credentials
@@ -20,6 +20,7 @@ from app.schemas.property import (
     PropertyHouseRulesRequest,
     PropertyLocationRequest,
     PropertyStepUpdateRequest,
+    PropertySubmitRequest,
     RoomConfigurationCreateRequest,
     RoomConfigurationResponse,
     RoomConfigurationUpdateRequest,
@@ -191,3 +192,26 @@ async def remove_owner_property_room(
 ) -> RoomConfigurationResponse:
     _no_store(response)
     return await property_service.remove_room_configuration(db_session, user, property_id, room_id)
+
+
+@owner_properties_router.post(
+    "/{property_id}/submit",
+    response_model=OwnerPropertyDetailResponse,
+    dependencies=[Depends(verify_csrf), Depends(require_verified)],
+)
+async def submit_owner_property(
+    property_id: UUID,
+    request: Request,
+    response: Response,
+    user: Annotated[User, Depends(require_approved_owner)],
+    db_session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+    payload: PropertySubmitRequest | None = None,
+) -> OwnerPropertyDetailResponse:
+    """Validate and submit a complete Owner listing for Admin moderation (T-22)."""
+    _no_store(response)
+    return await property_service.submit_owner_property(
+        db_session,
+        user,
+        property_id,
+        client_ip=getattr(request.state, "client_ip", None),
+    )

@@ -275,6 +275,17 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t20_property_images_postgres.py -v --junitxml=/tmp/t20-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t20 /tmp/t20-pg-junit.xml
+      - name: Upgrade to T-22 property moderation schema and verify mandatory PostgreSQL gate
+        timeout-minutes: 3
+        env:
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync alembic upgrade 0007_property_moderation
+          uv run --no-sync pytest tests/integration/test_t22_property_moderation_postgres.py -v --junitxml=/tmp/t22-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t22 /tmp/t22-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

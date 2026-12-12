@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, and_, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import (
     Amenity,
+    HostApplication,
     Location,
     Property,
     PropertyAmenity,
@@ -20,8 +21,13 @@ from app.db.models import (
     PropertyImage,
     PropertyLocation,
     RoomConfiguration,
+    User,
 )
-from app.schemas.property import PublicPropertyLocationResponse
+from app.db.repositories.host_application_repo import (
+    acquire_owner_application_lock,
+    insert_audit_as_system,
+)
+from app.schemas.property import PropertyStatus, PublicPropertyLocationResponse
 
 
 def public_visibility_clause() -> ColumnElement[bool]:
@@ -183,7 +189,7 @@ async def get_public_visible_property_by_slug(
     if prop is None:
         return None
 
-    loc_stmt = text("SELECT * FROM public.dormiostay_public_location(:pid)")
+    loc_stmt = text("SELECT * FROM public.dormiostay_public_location(CAST(:pid AS uuid))")
     loc_row = (await session.execute(loc_stmt, {"pid": prop.id})).first()
     public_loc = (
         PublicPropertyLocationResponse(
@@ -288,3 +294,146 @@ async def clear_property_cover_image(session: AsyncSession, property_id: UUID) -
     for img in (await session.scalars(stmt)).all():
         img.is_cover = False
     await session.flush()
+
+
+async def record_listing_submission(
+    session: AsyncSession, prop: Property, *, client_ip: str | None
+) -> None:
+    """Bind exactly one audit insert before leaving the authenticated Owner context."""
+    event_id = uuid4()
+    bound = await session.scalar(
+        text("""
+            SELECT set_config('app.listing_submission',
+                concat_ws('/', p.owner_id, p.id, CAST(:event AS uuid)), true)
+            FROM public.properties p
+            WHERE current_setting('app.role', true) = 'owner'
+              AND p.owner_id = public.dormiostay_current_user_id()
+              AND p.id = :property_id AND p.owner_id = :owner_id
+              AND public.dormiostay_is_eligible_owner(p.owner_id)
+        """),
+        {"event": event_id, "property_id": prop.id, "owner_id": prop.owner_id},
+    )
+    if bound is None:
+        raise RuntimeError("Listing submission requires the locked Owner context")
+    await insert_audit_as_system(
+        session,
+        event_id=event_id,
+        actor_id=prop.owner_id,
+        action="property.submitted",
+        target_type="property",
+        target_id=prop.id,
+        before={"status": prop.status, "review_version": prop.review_version},
+        after={"status": "pending_review", "review_version": prop.review_version + 1},
+        ip=client_ip,
+    )
+
+
+async def acquire_property_moderation_lock(session: AsyncSession, property_id: UUID) -> None:
+    """Serialize concurrent submit/moderation/verification operations on one property."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext('property-mod:' || :property_id))"),
+        {"property_id": str(property_id)},
+    )
+
+
+async def list_admin_properties(
+    session: AsyncSession,
+    *,
+    status_filter: PropertyStatus | None,
+    page: int,
+    page_size: int,
+) -> tuple[list[tuple[Property, User, HostApplication | None, int, int]], int]:
+    """List properties for Admin moderation queue with owner & counts."""
+    count_stmt = select(func.count(Property.id))
+    if status_filter is not None:
+        count_stmt = count_stmt.where(Property.status == status_filter)
+    total = int((await session.scalar(count_stmt)) or 0)
+
+    room_count_sq = (
+        select(
+            RoomConfiguration.property_id.label("property_id"),
+            func.count(RoomConfiguration.id).label("room_count"),
+        )
+        .where(RoomConfiguration.is_active.is_(True))
+        .group_by(RoomConfiguration.property_id)
+        .subquery()
+    )
+    image_count_sq = (
+        select(
+            PropertyImage.property_id.label("property_id"),
+            func.count(PropertyImage.id).label("image_count"),
+        )
+        .where(PropertyImage.is_active.is_(True))
+        .group_by(PropertyImage.property_id)
+        .subquery()
+    )
+
+    stmt = (
+        select(
+            Property,
+            User,
+            HostApplication,
+            func.coalesce(room_count_sq.c.room_count, 0),
+            func.coalesce(image_count_sq.c.image_count, 0),
+        )
+        .join(User, User.id == Property.owner_id)
+        .outerjoin(HostApplication, HostApplication.owner_id == User.id)
+        .outerjoin(room_count_sq, room_count_sq.c.property_id == Property.id)
+        .outerjoin(image_count_sq, image_count_sq.c.property_id == Property.id)
+        .order_by(
+            Property.submitted_at.desc().nulls_last(),
+            Property.updated_at.desc(),
+            Property.id.desc(),
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    if status_filter is not None:
+        stmt = stmt.where(Property.status == status_filter)
+
+    rows = (await session.execute(stmt)).all()
+    items = [
+        (
+            cast(Property, row[0]),
+            cast(User, row[1]),
+            cast(HostApplication | None, row[2]),
+            int(row[3] or 0),
+            int(row[4] or 0),
+        )
+        for row in rows
+    ]
+    return items, total
+
+
+async def get_admin_property_detail(
+    session: AsyncSession,
+    property_id: UUID,
+    *,
+    for_update: bool = False,
+) -> tuple[Property, User, HostApplication | None] | None:
+    stmt = (
+        select(Property, User, HostApplication)
+        .join(User, User.id == Property.owner_id)
+        .outerjoin(HostApplication, HostApplication.owner_id == User.id)
+        .options(
+            selectinload(Property.location),
+            selectinload(Property.rooms),
+            selectinload(Property.images),
+            selectinload(Property.amenities),
+        )
+        .where(Property.id == property_id)
+    )
+    if for_update:
+        owner_id = await session.scalar(select(Property.owner_id).where(Property.id == property_id))
+        if owner_id is None:
+            return None
+        await acquire_owner_application_lock(session, owner_id)
+        stmt = stmt.with_for_update(of=Property).execution_options(populate_existing=True)
+    row = (await session.execute(stmt)).first()
+    if row is None:
+        return None
+    return (
+        cast(Property, row[0]),
+        cast(User, row[1]),
+        cast(HostApplication | None, row[2]),
+    )

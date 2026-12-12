@@ -212,7 +212,7 @@ Native Tenant v1 includes public browsing, homepage/discovery, search and filter
 2. Complete owner profile and **submit a host application** with verification documents. Status becomes _Pending_.
 3. Admin reviews and **approves or rejects with a reason**. Owner is notified; if rejected they can correct and resubmit.
 4. Approved owner opens the **property wizard**: basic info, address and map pin, room configurations and pricing, amenities, house rules, photos, review.
-5. **Submit for moderation.** Listing status becomes _Pending Review_.
+5. **Submit for moderation.** Listing status becomes _Pending Review_. An approved Owner may submit a complete draft or resubmit a listing marked `changes_requested`. Rejected, suspended and archived listings are locked against Owner editing and submission. (Owner clarification, December 12, 2026.)
 6. Admin approves, rejects or requests changes. Owner is notified.
 7. Listing goes **live** and appears in search.
 8. Owner keeps **availability** up to date and receives **visit requests** by email and the Web dashboard or native inbox. Native photo selection and uploads use backend-issued signed URLs.

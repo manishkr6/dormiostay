@@ -63,6 +63,12 @@ export interface OwnerPropertyDetail {
   smoking_policy: SmokingPolicy | null;
   status: PropertyStatus;
   verification_status: PropertyVerificationStatus;
+  review_version?: number;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  review_notes?: string | null;
+  rejection_reason?: string | null;
+  suspension_reason?: string | null;
   published_at: string | null;
   last_availability_update_at: string | null;
   view_count: number;
@@ -306,6 +312,16 @@ export async function setOwnerPropertyHouseRules(
   });
 }
 
+export async function submitOwnerProperty(
+  propertyId: string,
+  signal?: AbortSignal,
+): Promise<OwnerPropertyDetail> {
+  return apiClient<OwnerPropertyDetail>(`/owner/properties/${propertyId}/submit`, {
+    method: 'POST',
+    ...(signal ? { signal } : {}),
+  });
+}
+
 export async function addOwnerPropertyRoom(
   propertyId: string,
   payload: RoomConfigurationCreatePayload,
@@ -377,7 +393,7 @@ export function sharingLabel(sharing: SharingType): string {
 }
 
 export function isPropertyEditable(status: PropertyStatus): boolean {
-  return status === 'draft' || status === 'changes_requested' || status === 'rejected';
+  return status === 'draft' || status === 'changes_requested';
 }
 
 export function resolveDeterministicResumeStep(property: OwnerPropertyDetail): WizardStepNumber {

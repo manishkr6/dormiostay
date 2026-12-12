@@ -177,12 +177,28 @@ function OwnerPropertiesContent({ ownerId, userStatus }: { ownerId: string; user
                       {prop.name}
                     </h2>
                     <Badge tone={statusTone(prop.status)}>{prop.status.replace(/_/g, ' ')}</Badge>
+                    {prop.verification_status === 'verified' ? (
+                      <Badge tone="success">Verified</Badge>
+                    ) : null}
                   </div>
                   <p className="text-xs text-[#64748B]">
                     {prop.location ? prop.location.public_address_text : 'Location not set'} ·{' '}
                     {activeRooms} {activeRooms === 1 ? 'room type' : 'room types'} · {activeImages}{' '}
                     {activeImages === 1 ? 'photo' : 'photos'}
                   </p>
+                  {prop.status === 'changes_requested' && prop.review_notes ? (
+                    <p className="text-xs text-amber-800">
+                      <strong>Requested changes:</strong> {prop.review_notes}
+                    </p>
+                  ) : prop.status === 'rejected' && prop.rejection_reason ? (
+                    <p className="text-xs text-red-700">
+                      <strong>Rejection reason:</strong> {prop.rejection_reason}
+                    </p>
+                  ) : prop.status === 'suspended' && prop.suspension_reason ? (
+                    <p className="text-xs text-red-700">
+                      <strong>Suspension reason:</strong> {prop.suspension_reason}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="flex items-center gap-2">

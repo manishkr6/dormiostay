@@ -518,7 +518,8 @@ Do not add:
 
 **Priority:** Must-have | **Depends on:** T-21, T-17
 
-**Prompt:** Add `POST /owner/properties/{id}/submit` (only approved owners, only complete listings, status becomes pending review). Build the admin queue and detail view: approve, reject with reason, request changes with notes, suspend, and award or remove the Verified badge (separate action with its own audit entry). Owners are notified by email and in-app on each decision. Listings never become public automatically.
+
+**Prompt:** Add `POST /owner/properties/{id}/submit` (only approved owners, only complete listings, status becomes pending review). Build the admin queue and detail view: approve, reject with reason, request changes with notes, suspend, and award or remove the Verified badge (separate action with its own audit entry). Owners are notified by email and in-app on each decision. Listings never become public automatically. An approved Owner may submit a complete draft or resubmit a listing marked `changes_requested`. Rejected, suspended and archived listings are locked against Owner editing and submission.
 
 **Acceptance criteria:**
 

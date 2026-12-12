@@ -555,10 +555,17 @@ describe('T-21 Owner Property Wizard', () => {
       ],
     });
 
+    let submissions = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
+        if (url.endsWith('/auth/csrf')) return jsonResponse({ token: 'fixture' });
+        if (url.endsWith('/submit')) {
+          submissions++;
+          completeDraft.status = 'pending_review';
+          return jsonResponse({}, 503);
+        }
         if (url.endsWith('/api/v1/users/me/profile')) {
           return jsonResponse({
             account: {
@@ -624,16 +631,19 @@ describe('T-21 Owner Property Wizard', () => {
     expect(screen.getAllByText(/₹8,500/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Wi-Fi')).toBeInTheDocument();
 
-    // Honest T-22 submission boundary
-    const submitBtn = screen.getByRole('button', { name: /Submit for review \(coming soon\)/i });
-    expect(submitBtn).toBeDisabled();
+    // T-22 submission button is enabled for a complete draft
+    const submitBtn = screen.getByRole('button', { name: /Submit for review/i });
+    expect(submitBtn).toBeEnabled();
 
-    // Can jump back to Step 3 rooms and verify saved room renders
-    await user.click(screen.getByRole('button', { name: /Edit rooms/i }));
+    await user.dblClick(submitBtn);
     expect(
-      await screen.findByRole('heading', { name: /Tell us about your rooms\./i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Double room/i)).toBeInTheDocument();
+      await screen.findByRole('heading', { name: /Submitted for Admin review/i }),
+    ).toBeVisible();
+    expect(submissions).toBe(1);
+    expect(screen.queryByRole('button', { name: /Submit for review/i })).toBeNull();
+
+    expect(screen.getByRole('button', { name: /Edit rooms/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Back$/i })).toBeDisabled();
   });
 
   it('handles Geoapify failure gracefully with manual-pin fallback and preserves saved amenities on catalog failure', async () => {

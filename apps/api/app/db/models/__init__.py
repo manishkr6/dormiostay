@@ -251,7 +251,9 @@ class Property(Base):
             name="smoking_policy",
         ),
         CheckConstraint("view_count >= 0", name="view_count"),
+        CheckConstraint("review_version >= 1", name="review_version"),
         Index("ix_properties_status_published_at", "status", "published_at"),
+        Index("ix_properties_status_submitted_at", "status", "submitted_at"),
     )
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(Text)
@@ -266,6 +268,13 @@ class Property(Base):
     curfew_time: Mapped[str | None] = mapped_column(Text)
     smoking_policy: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default=text("'draft'"))
+    review_version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    review_notes: Mapped[str | None] = mapped_column(Text)
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    suspension_reason: Mapped[str | None] = mapped_column(Text)
     verification_status: Mapped[str] = mapped_column(Text, server_default=text("'unverified'"))
     verified_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

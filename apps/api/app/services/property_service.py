@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.permissions import is_owner_approved
 from app.db.models import (
+    HostApplication,
     Property,
     PropertyImage,
     PropertyLocation,
@@ -24,6 +25,11 @@ from app.db.models import (
 )
 from app.db.repositories import host_application_repo, property_repo
 from app.schemas.property import (
+    AdminPropertyDetailResponse,
+    AdminPropertyModerationRequest,
+    AdminPropertyQueueResponse,
+    AdminPropertyQueueSummary,
+    AdminPropertyVerificationRequest,
     FoodPolicy,
     GenderPolicy,
     OwnerPropertyDetailResponse,
@@ -45,8 +51,9 @@ from app.schemas.property import (
     SmokingPolicy,
     VisitorPolicy,
 )
+from app.services import email_service
 
-_EDITABLE_STATUSES = frozenset({"draft", "changes_requested", "rejected"})
+_EDITABLE_STATUSES = frozenset({"draft", "changes_requested"})
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _MAX_SLUG_ATTEMPTS = 6
 
@@ -163,6 +170,12 @@ def _to_owner_detail_response(prop: Property) -> OwnerPropertyDetailResponse:
         smoking_policy=cast(SmokingPolicy | None, prop.smoking_policy),
         status=cast(PropertyStatus, prop.status),
         verification_status=cast(PropertyVerificationStatus, prop.verification_status),
+        review_version=prop.review_version,
+        submitted_at=prop.submitted_at,
+        reviewed_at=prop.reviewed_at,
+        review_notes=prop.review_notes,
+        rejection_reason=prop.rejection_reason,
+        suspension_reason=prop.suspension_reason,
         published_at=prop.published_at,
         last_availability_update_at=prop.last_availability_update_at,
         view_count=prop.view_count,
@@ -585,4 +598,466 @@ async def get_public_property_by_slug(
         rooms=[_to_room_response(room) for room in rooms],
         images=[_to_image_response(img) for img in images],
         amenity_ids=amenity_ids,
+    )
+
+
+async def _validate_property_ready_for_submission(session: AsyncSession, prop: Property) -> None:
+    """Validate all authoritative persisted listing sections before moderation submission."""
+    missing: list[str] = []
+    if not prop.name or len(prop.name.strip()) < 3:
+        missing.append("property name")
+    if await property_repo.get_active_category(session, prop.category_id) is None:
+        missing.append("active category")
+    if prop.location is None:
+        missing.append("location and address")
+    else:
+        if await property_repo.get_active_location(session, prop.location.location_id) is None:
+            missing.append("active city/area location")
+        if not prop.location.private_full_address.strip():
+            missing.append("private full address")
+        if not prop.location.public_address_text.strip():
+            missing.append("public address summary")
+    active_rooms = [r for r in prop.rooms if r.is_active]
+    if not active_rooms:
+        missing.append("at least one active room configuration")
+    if (
+        prop.gender_policy is None
+        or prop.food_policy is None
+        or prop.visitor_policy is None
+        or prop.smoking_policy is None
+    ):
+        missing.append("house rules (gender, food, visitor, and smoking policies)")
+    active_images = [img for img in prop.images if img.is_active]
+    if not active_images:
+        missing.append("at least one active photo")
+    elif not any(img.is_cover for img in active_images):
+        missing.append("a cover photo")
+    if any(not img.alt_text.strip() for img in active_images):
+        missing.append("alt text for each active photo")
+
+    if missing:
+        raise AppError(
+            code="LISTING_INCOMPLETE",
+            message="Complete all required listing sections before submitting: "
+            + ", ".join(missing)
+            + ".",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+
+def _to_admin_detail_response(
+    prop: Property,
+    owner: User,
+    host_app: HostApplication | None,
+) -> AdminPropertyDetailResponse:
+    rooms = sorted(prop.rooms, key=lambda r: (not r.is_active, r.monthly_rent, r.created_at))
+    images = sorted(
+        [img for img in prop.images if img.is_active],
+        key=lambda img: (img.sort_order, img.created_at),
+    )
+    amenity_ids = [item.amenity_id for item in prop.amenities]
+    return AdminPropertyDetailResponse(
+        id=prop.id,
+        owner_id=prop.owner_id,
+        owner_email=owner.email,
+        owner_account_status=owner.status,
+        owner_application_status=host_app.status if host_app else None,
+        name=prop.name,
+        slug=prop.slug,
+        category_id=prop.category_id,
+        description=prop.description,
+        gender_policy=cast(GenderPolicy | None, prop.gender_policy),
+        food_policy=cast(FoodPolicy | None, prop.food_policy),
+        visitor_policy=cast(VisitorPolicy | None, prop.visitor_policy),
+        curfew_time=prop.curfew_time,
+        smoking_policy=cast(SmokingPolicy | None, prop.smoking_policy),
+        status=cast(PropertyStatus, prop.status),
+        verification_status=cast(PropertyVerificationStatus, prop.verification_status),
+        review_version=prop.review_version,
+        submitted_at=prop.submitted_at,
+        reviewed_at=prop.reviewed_at,
+        reviewed_by=prop.reviewed_by,
+        review_notes=prop.review_notes,
+        rejection_reason=prop.rejection_reason,
+        suspension_reason=prop.suspension_reason,
+        verified_by=prop.verified_by,
+        verified_at=prop.verified_at,
+        published_at=prop.published_at,
+        last_availability_update_at=prop.last_availability_update_at,
+        view_count=prop.view_count,
+        created_at=prop.created_at,
+        updated_at=prop.updated_at,
+        location=_to_owner_location_response(prop.location),
+        rooms=[_to_room_response(room) for room in rooms],
+        images=[_to_image_response(img) for img in images],
+        amenity_ids=amenity_ids,
+    )
+
+
+async def submit_owner_property(
+    session: AsyncSession,
+    owner: User,
+    property_id: UUID,
+    *,
+    client_ip: str | None = None,
+) -> OwnerPropertyDetailResponse:
+    """Validate and submit a complete Owner property draft for Admin moderation (T-22)."""
+    await property_repo.acquire_property_moderation_lock(session, property_id)
+    await _require_live_approved_owner(session, owner)
+    locked = await property_repo.get_owner_property(session, property_id, owner.id, for_update=True)
+    if locked is None:
+        raise AppError(
+            code="PROPERTY_NOT_FOUND",
+            message="Property not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    if locked.status not in _EDITABLE_STATUSES:
+        raise AppError(
+            code="INVALID_PROPERTY_STATUS_TRANSITION",
+            message=(f"Property in '{locked.status}' status cannot be submitted for review."),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    prop = await property_repo.load_owner_property_full(session, property_id, owner.id)
+    if prop is None:
+        raise AppError(
+            code="PROPERTY_NOT_FOUND",
+            message="Property not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    await _validate_property_ready_for_submission(session, prop)
+
+    await property_repo.record_listing_submission(session, prop, client_ip=client_ip)
+
+    loaded = await property_repo.load_owner_property_full(session, prop.id, owner.id)
+    assert loaded is not None
+    return _to_owner_detail_response(loaded)
+
+
+async def list_admin_properties(
+    session: AsyncSession,
+    *,
+    status_filter: PropertyStatus | None,
+    page: int,
+    page_size: int,
+) -> AdminPropertyQueueResponse:
+    rows, total = await property_repo.list_admin_properties(
+        session, status_filter=status_filter, page=page, page_size=page_size
+    )
+    items = [
+        AdminPropertyQueueSummary(
+            id=prop.id,
+            owner_id=prop.owner_id,
+            owner_email=owner.email,
+            owner_account_status=owner.status,
+            owner_application_status=host_app.status if host_app else None,
+            name=prop.name,
+            slug=prop.slug,
+            category_id=prop.category_id,
+            status=cast(PropertyStatus, prop.status),
+            verification_status=cast(PropertyVerificationStatus, prop.verification_status),
+            review_version=prop.review_version,
+            submitted_at=prop.submitted_at,
+            reviewed_at=prop.reviewed_at,
+            updated_at=prop.updated_at,
+            room_count=room_count,
+            image_count=image_count,
+        )
+        for prop, owner, host_app, room_count, image_count in rows
+    ]
+    return AdminPropertyQueueResponse(items=items, total=total, page=page, page_size=page_size)
+
+
+async def get_admin_property_detail(
+    session: AsyncSession,
+    *,
+    property_id: UUID,
+) -> AdminPropertyDetailResponse:
+    loaded = await property_repo.get_admin_property_detail(session, property_id)
+    if loaded is None:
+        raise AppError(
+            code="PROPERTY_NOT_FOUND",
+            message="Property not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    prop, owner, host_app = loaded
+    return _to_admin_detail_response(prop, owner, host_app)
+
+
+def _eligible_listing_owner(owner: User, application: HostApplication | None) -> bool:
+    return (
+        owner.role == "owner"
+        and owner.status == "active"
+        and application is not None
+        and application.status == "approved"
+    )
+
+
+async def moderate_admin_property(
+    session: AsyncSession,
+    *,
+    admin_user: User,
+    property_id: UUID,
+    payload: AdminPropertyModerationRequest,
+    client_ip: str | None = None,
+) -> AdminPropertyDetailResponse:
+    """Apply an Admin moderation decision with concurrency version guard, audit, and email."""
+    await property_repo.acquire_property_moderation_lock(session, property_id)
+    loaded = await property_repo.get_admin_property_detail(session, property_id, for_update=True)
+    if loaded is None:
+        raise AppError(
+            code="PROPERTY_NOT_FOUND",
+            message="Property not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    prop, owner, host_app = loaded
+
+    if prop.owner_id == admin_user.id:
+        raise AppError(
+            code="SELF_REVIEW_FORBIDDEN",
+            message="Administrators cannot moderate their own property listing.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    if prop.review_version != payload.expected_review_version:
+        raise AppError(
+            code="STALE_PROPERTY_STATE",
+            message=(
+                "Listing was updated since you opened it. Refresh and review the latest state."
+            ),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    prev_status = prop.status
+    prev_version = prop.review_version
+    prev_notes = prop.review_notes
+    prev_rejection = prop.rejection_reason
+    prev_suspension = prop.suspension_reason
+    now = datetime.now(UTC)
+
+    if payload.action == "approve":
+        if prop.status != "pending_review":
+            raise AppError(
+                code="INVALID_PROPERTY_STATUS_TRANSITION",
+                message="Only pending_review listings can be approved.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if not _eligible_listing_owner(owner, host_app):
+            raise AppError(
+                code="OWNER_NOT_APPROVED",
+                message="Cannot approve a listing whose owner is not active and host-approved.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        await _validate_property_ready_for_submission(session, prop)
+        prop.status = "approved"
+        prop.published_at = prop.published_at or now
+        prop.review_notes = payload.notes
+        prop.rejection_reason = None
+        prop.suspension_reason = None
+    elif payload.action == "request_changes":
+        if prop.status not in {"pending_review", "approved"}:
+            raise AppError(
+                code="INVALID_PROPERTY_STATUS_TRANSITION",
+                message="Changes can only be requested for pending_review or approved listings.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        prop.status = "changes_requested"
+        prop.review_notes = payload.notes
+        prop.rejection_reason = None
+        prop.suspension_reason = None
+    elif payload.action == "reject":
+        if prop.status not in {"pending_review", "changes_requested"}:
+            raise AppError(
+                code="INVALID_PROPERTY_STATUS_TRANSITION",
+                message="Only pending_review or changes_requested listings can be rejected.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        prop.status = "rejected"
+        prop.rejection_reason = payload.notes
+        prop.review_notes = payload.notes
+        prop.suspension_reason = None
+    else:
+        if prop.status != "approved":
+            raise AppError(
+                code="INVALID_PROPERTY_STATUS_TRANSITION",
+                message="Only approved listings can be suspended.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        prop.status = "suspended"
+        prop.suspension_reason = payload.notes
+
+    prop.reviewed_by = admin_user.id
+    prop.reviewed_at = now
+    prop.review_version = prop.review_version + 1
+    await session.flush()
+    await session.refresh(prop)
+
+    await host_application_repo.insert_audit_as_system(
+        session,
+        actor_id=admin_user.id,
+        action=f"property.{payload.action}",
+        target_type="property",
+        target_id=prop.id,
+        before={
+            "status": prev_status,
+            "review_version": prev_version,
+            "review_notes": prev_notes,
+            "rejection_reason": prev_rejection,
+            "suspension_reason": prev_suspension,
+        },
+        after={
+            "status": prop.status,
+            "review_version": prop.review_version,
+            "review_notes": prop.review_notes,
+            "rejection_reason": prop.rejection_reason,
+            "suspension_reason": prop.suspension_reason,
+        },
+        reason=payload.notes,
+        ip=client_ip,
+        restore_role="admin",
+    )
+
+    await _queue_listing_decision(
+        session, prop, owner, host_app, admin_user, prop.status, payload.notes
+    )
+    return _to_admin_detail_response(prop, owner, host_app)
+
+
+async def update_admin_property_verification(
+    session: AsyncSession,
+    *,
+    admin_user: User,
+    property_id: UUID,
+    payload: AdminPropertyVerificationRequest,
+    client_ip: str | None = None,
+) -> AdminPropertyDetailResponse:
+    """Award or remove the DormioStay Verified badge with a separate audit entry."""
+    await property_repo.acquire_property_moderation_lock(session, property_id)
+    loaded = await property_repo.get_admin_property_detail(session, property_id, for_update=True)
+    if loaded is None:
+        raise AppError(
+            code="PROPERTY_NOT_FOUND",
+            message="Property not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    prop, owner, host_app = loaded
+
+    if prop.owner_id == admin_user.id:
+        raise AppError(
+            code="SELF_REVIEW_FORBIDDEN",
+            message="Administrators cannot verify their own property listing.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    if prop.review_version != payload.expected_review_version:
+        raise AppError(
+            code="STALE_PROPERTY_STATE",
+            message=(
+                "Listing was updated since you opened it. Refresh and review the latest state."
+            ),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    prev_ver = prop.verification_status
+    prev_ver_by = str(prop.verified_by) if prop.verified_by else None
+    prev_version = prop.review_version
+    now = datetime.now(UTC)
+
+    if payload.action == "award":
+        if prop.status != "approved":
+            raise AppError(
+                code="INVALID_PROPERTY_STATUS_TRANSITION",
+                message="Only approved listings can receive the Verified badge.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if not _eligible_listing_owner(owner, host_app):
+            raise AppError(
+                code="OWNER_NOT_APPROVED",
+                message="The listing Owner must be active and host-approved to award Verified.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if prop.verification_status == "verified":
+            raise AppError(
+                code="ALREADY_VERIFIED",
+                message="This listing already has the Verified badge.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        prop.verification_status = "verified"
+        prop.verified_by = admin_user.id
+        prop.verified_at = now
+    else:
+        if prop.verification_status != "verified":
+            raise AppError(
+                code="NOT_VERIFIED",
+                message="This listing does not currently have the Verified badge.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        prop.verification_status = "unverified"
+        prop.verified_by = None
+        prop.verified_at = None
+
+    prop.review_version = prop.review_version + 1
+    await session.flush()
+    await session.refresh(prop)
+
+    await host_application_repo.insert_audit_as_system(
+        session,
+        actor_id=admin_user.id,
+        action=f"property.verification_{payload.action}",
+        target_type="property",
+        target_id=prop.id,
+        before={
+            "verification_status": prev_ver,
+            "verified_by": prev_ver_by,
+            "review_version": prev_version,
+        },
+        after={
+            "verification_status": prop.verification_status,
+            "verified_by": str(prop.verified_by) if prop.verified_by else None,
+            "review_version": prop.review_version,
+        },
+        reason=payload.reason,
+        ip=client_ip,
+        restore_role="admin",
+    )
+
+    await _queue_listing_decision(
+        session, prop, owner, host_app, admin_user, f"verification_{payload.action}", payload.reason
+    )
+    return _to_admin_detail_response(prop, owner, host_app)
+
+
+async def _queue_listing_decision(
+    session: AsyncSession,
+    prop: Property,
+    owner: User,
+    host_app: HostApplication | None,
+    admin_user: User,
+    decision: str,
+    notes: str | None,
+) -> None:
+    recipient_name = host_app.legal_name if host_app else None
+    subject, html_body, text_body = email_service.build_property_moderation_email(
+        recipient_name=recipient_name,
+        property_name=prop.name,
+        decision=decision,
+        notes=notes,
+    )
+    await host_application_repo.queue_email_as_system(
+        session,
+        actor_id=admin_user.id,
+        recipient=owner.email,
+        recipient_name=recipient_name,
+        subject=subject,
+        html_content=html_body,
+        text_content=text_body,
+        tags=["property_moderation", f"property_{decision}"],
+        metadata={
+            "property_id": str(prop.id),
+            "decision": decision,
+            "review_version": prop.review_version,
+            "owner_id": str(owner.id),
+        },
+        restore_role="admin",
     )
