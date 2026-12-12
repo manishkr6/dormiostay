@@ -12,15 +12,18 @@ from uuid import uuid4
 
 import pytest
 import redis.asyncio as aioredis
+from fastapi import Response
 from pydantic import AnyHttpUrl
 
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.rate_limit import (
     RULE_ADMIN_LOGIN_EMAIL,
     RULE_ADMIN_LOGIN_IP,
     RULE_ADMIN_MFA_CHALLENGE,
     RULE_ADMIN_MFA_IP,
     RateLimitRule,
+    check_property_image_sign_rate_limit,
     close_redis_client,
     evaluate_rate_limit,
     make_rate_limit_key,
@@ -122,6 +125,27 @@ async def test_redis_01_atomic_thresholds_and_retry_after(real_redis_url: str) -
                 assert 1 <= denied.retry_after <= 900
             finally:
                 await _cleanup_key(real_redis_url, admin_key)
+
+        owner, other = uuid4(), uuid4()
+        keys = [
+            make_rate_limit_key("property_image_sign", "user", str(uid)) for uid in (owner, other)
+        ]
+        try:
+            for _ in range(60):
+                await check_property_image_sign_rate_limit(
+                    Response(), user_id=owner, settings=settings
+                )
+            with pytest.raises(AppError) as denied_photo:
+                await check_property_image_sign_rate_limit(
+                    Response(), user_id=owner, settings=settings
+                )
+            assert denied_photo.value.status_code == 429
+            await check_property_image_sign_rate_limit(Response(), user_id=other, settings=settings)
+            assert await observer.mget(keys) == ["61", "1"]
+            assert 0 < await observer.ttl(keys[0]) <= 60
+        finally:
+            for photo_key in keys:
+                await _cleanup_key(real_redis_url, photo_key)
 
         # Sub-second PTTL ceiling check: 1400ms remaining must return Retry-After=2 (not 1)
         await asyncio.wait_for(observer.set(ceil_key, "3", px=1450), timeout=1.0)

@@ -28,6 +28,7 @@ EXPECTED_T15_POSTGRES_MODULE = "tests.integration.test_t15_master_data_postgres"
 EXPECTED_T16_POSTGRES_MODULE = "tests.integration.test_t16_host_applications_postgres"
 EXPECTED_T17_POSTGRES_MODULE = "tests.integration.test_t17_admin_hosts_postgres"
 EXPECTED_T18_POSTGRES_MODULE = "tests.integration.test_t18_properties_postgres"
+EXPECTED_T20_POSTGRES_MODULE = "tests.integration.test_t20_property_images_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -98,6 +99,10 @@ EXPECTED_T18_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t18_property_lifecycle_rls_privacy_and_suspension[asyncio]",
 )
 
+EXPECTED_T20_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t20_property_images_rls_concurrency_and_lifecycle[asyncio]",
+)
+
 
 def _parse_non_negative_int(raw: str | None, attr_name: str, *, required: bool = True) -> int:
     if raw is None:
@@ -142,7 +147,7 @@ def _validate_pg_junit(
     if not suites or any(s.tag != "testsuite" for s in suites):
         raise ValueError("No valid testsuite found in JUnit XML.")
 
-    if suite_label in {"T-10", "T-12", "T-13", "T-14P", "T-15", "T-16", "T-17", "T-18"}:
+    if suite_label in {"T-10", "T-12", "T-13", "T-14P", "T-15", "T-16", "T-17", "T-18", "T-20"}:
         if root.tag == "testsuites" and list(root) != suites:
             raise ValueError("Unexpected child in JUnit testsuites.")
         if len(list(root.iter("testsuite"))) != len(suites):
@@ -155,6 +160,11 @@ def _validate_pg_junit(
                     _parse_non_negative_int(s.get(attr), attr) for s in suites
                 ):
                     raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
+
+    if suite_label == "T-20" and any(
+        node.tag in ("skipped", "error", "failure") for node in root.iter()
+    ):
+        raise ValueError("Non-passing T-20 JUnit evidence.")
 
     expected_pairs = {(expected_module, name) for name in expected_tests}
     expected_names = set(expected_tests)
@@ -524,6 +534,31 @@ def validate_t18_pg_junit(
     )
 
 
+def validate_t20_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-20 PostgreSQL JUnit XML, opt-in, and restricted runtime user."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-20 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T20_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T20_POSTGRES_TESTS,
+        suite_label="T-20",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
@@ -542,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
             "t16",
             "t17",
             "t18",
+            "t20",
         ),
         default="t06",
         help="Suite to validate (default: t06)",
@@ -576,8 +612,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t16_pg_junit, "T16"
     elif parsed.suite == "t17":
         validator, prefix = validate_t17_pg_junit, "T17"
-    else:
+    elif parsed.suite == "t18":
         validator, prefix = validate_t18_pg_junit, "T18"
+    else:
+        validator, prefix = validate_t20_pg_junit, "T20"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

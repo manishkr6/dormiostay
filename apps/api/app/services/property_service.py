@@ -185,6 +185,12 @@ async def _require_live_approved_owner(session: AsyncSession, owner: User) -> No
         )
 
 
+async def lock_editable_owner_property(
+    session: AsyncSession, owner: User, property_id: UUID
+) -> Property:
+    return await _lock_editable_owner_property(session, owner, property_id)
+
+
 async def _lock_editable_owner_property(
     session: AsyncSession, owner: User, property_id: UUID
 ) -> Property:

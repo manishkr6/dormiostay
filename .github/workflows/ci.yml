@@ -247,6 +247,34 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t18_properties_postgres.py -v --junitxml=/tmp/t18-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t18 /tmp/t18-pg-junit.xml
+      - name: Grant T-20 photo operations on the disposable CI database
+        env:
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync python - <<'PYTHON'
+          import asyncio, os, asyncpg
+          async def grant():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
+              try:
+                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
+                  await conn.execute("""
+                      GRANT INSERT (id, property_id, cloudinary_public_id, url, alt_text, sort_order, is_cover, is_active),
+                            UPDATE (alt_text, sort_order, is_cover, is_active, updated_at)
+                      ON public.property_images TO dormiostay_app
+                  """)
+              finally:
+                  await conn.close()
+          asyncio.run(grant())
+          PYTHON
+      - name: Verify mandatory T-20 property image operations against PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t20_property_images_postgres.py -v --junitxml=/tmp/t20-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t20 /tmp/t20-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
