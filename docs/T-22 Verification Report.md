@@ -162,3 +162,17 @@ The sections below preserve the prior review record, including observations supe
 | Modified | `docs/Operational Readiness Checklist.md` | `f62428957beaaf34fbd3f353f3576480da28ed043f1d275211e6e7471f636047` |
 | Modified | `docs/Product Requirements Document (v1 MVP).md` | `dc2da50fd5b7d78b5eb3e648e85c64e2b86373771826144d046facac94222042` |
 | Modified | `docs/T-21 Verification Report.md` | `3ad3804bc30e53574929137ce4bf422c302599403119587cfc92161fc1c0589d` |
+
+## Authorized CI migration-ordering correction appendix
+
+- **Note on original fingerprints:** The payload SHA-256 (`3dbecc43ff8d465201be74a64b54d253e8598a5d2fd3b29bd6c19bfdb381c1e9`) and report SHA-256 (`d03c7b82b1b9689396e2b7b8afefabb019e02d4848e76d18652097a3003d6366`) identify the original independently accepted 31-file implementation commit `b04e10e3f282a3fdeca23768e481af772012bc0b` (`feat/t22-listing-moderation`, PR `#42`) prior to this authorized CI-only correction. Every application source, migration, RLS/trigger, and test file outside this two-file correction remains byte-identical to `b04e10e3f282a3fdeca23768e481af772012bc0b`.
+- **Original failed CI runs on `b04e10e3f282a3fdeca23768e481af772012bc0b`:**
+  - Push CI (`48966576007`): `web` and `mobile` passed; `api` (`150607601012`) failed at Step 9 (`Test baseline suite`) on `tests/unit/test_provision_neon_staging_role.py::test_astra_sigint_blocker_single_sigint_blocked_worker_reports_critical_uncertainty` (`subprocess.TimeoutExpired` at `timeout=3.0`). Locally, that single test passed in `0.70s` and passed in PR CI `48966728807`; no test assertions or timeouts were altered.
+  - PR CI (`48966728807`): `web` and `mobile` passed; `api` (`150608077149`) passed Step 9 and T-06..T-17, then failed at Step 19 (`Verify mandatory T-18 property operations against PostgreSQL`) with `column "submitted_at" of relation "properties" does not exist` because `.github/workflows/ci.yml` Step 18 upgraded only to `0006_properties` before running `test_t18_properties_postgres.py`, whereas `Property` ORM mappings already include `0007_property_moderation` columns (`submitted_at`, `review_version`, etc.).
+- **Exact authorized CI correction (authorized by Manish Kumar Baitha):**
+  - Updated `.github/workflows/ci.yml` Step 18 (`Upgrade to T-22 property moderation schema and apply T-18 runtime grants`) to run `uv run --no-sync alembic upgrade 0007_property_moderation` before Step 19 (`T-18`), Step 20–21 (`T-20`), and Step 22 (`Verify mandatory T-22 property moderation operations against PostgreSQL`), removing the redundant upgrade in Step 22.
+  - Preserved all `17` mandatory CI enforcement gates and all `39` distinct mandatory integration identities (`34` PostgreSQL including `3/3` T-22 identities + `5` Redis).
+- **Pre-commit verification:** Validated `.github/workflows/ci.yml` YAML (`api`, `mobile`, `web` jobs), `npm run format:check`, and `git diff --check` (no local database mutations performed; `dormiostay_t03_test_t18` and `Icon\r` preserved).
+- **Correction allowlist & updated hashes:**
+  - `.github/workflows/ci.yml`: `d8cb2fd0588ceaa57993b5c21be0e371fccd49a44e24ddc03d944f46b8f5a82d`
+  - `docs/T-22 Verification Report.md`: appended this appendix.
