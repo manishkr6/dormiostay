@@ -38,6 +38,14 @@ const OwnerAccountPage = lazy(() =>
 const HostApplicationPage = lazy(() =>
   import('../pages/owner/HostApplicationPage').then((m) => ({ default: m.HostApplicationPage })),
 );
+const OwnerPropertiesPage = lazy(() =>
+  import('../pages/owner/OwnerPropertiesPage').then((m) => ({ default: m.OwnerPropertiesPage })),
+);
+const OwnerPropertyWizardPage = lazy(() =>
+  import('../pages/owner/OwnerPropertyWizardPage').then((m) => ({
+    default: m.OwnerPropertyWizardPage,
+  })),
+);
 
 function RouteFallback() {
   return (
@@ -132,7 +140,24 @@ export function AppRoutes() {
           <Route index element={<LayoutPreview name="Owner" />} />
           <Route path="account" element={<OwnerAccountPage />} />
           <Route path="application" element={<HostApplicationPage />} />
+          <Route path="properties" element={<OwnerPropertiesPage />} />
         </Route>
+        <Route
+          path="owner/properties/new"
+          element={
+            <RequireAuth allowedRoles={['owner']} requireVerified>
+              <OwnerPropertyWizardPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="owner/properties/:propertyId/edit"
+          element={
+            <RequireAuth allowedRoles={['owner']} requireVerified>
+              <OwnerPropertyWizardPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="admin"
           element={

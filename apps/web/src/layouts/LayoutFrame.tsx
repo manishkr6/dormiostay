@@ -59,13 +59,14 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
           </Link>
           <div className="desktop-nav">{navigation}</div>
           {auth?.user ? (
-            <div>
+            <div className="flex flex-wrap items-center gap-3">
               <Link to={roleHomePath(auth.user.role, auth.adminMfaVerified)}>My workspace</Link>
               {auth.user.role === 'tenant' && <Link to="/tenant/profile">Profile</Link>}
               {auth.user.role === 'owner' && (
                 <>
                   <Link to="/owner/account">Account</Link>
                   <Link to="/owner/application">Host application</Link>
+                  <Link to="/owner/properties">Properties</Link>
                 </>
               )}
               <Button onClick={() => void auth.logout()}>Sign out</Button>

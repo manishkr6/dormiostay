@@ -27,6 +27,7 @@ export interface PropertyPhotoUploaderProps {
   onImagesChange: (nextImages: PropertyImageRecord[]) => void;
   accountKey: string;
   disabled?: boolean;
+  onPendingWorkChange?: (pending: boolean) => void;
 }
 
 type QueueStatus =
@@ -61,6 +62,7 @@ export function PropertyPhotoUploader({
   onImagesChange,
   accountKey,
   disabled = false,
+  onPendingWorkChange,
 }: PropertyPhotoUploaderProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -105,6 +107,14 @@ export function PropertyPhotoUploader({
     (item) => item.status === 'uploading' || item.status === 'confirming',
   ).length;
   const galleryBusy = busyImageId !== null || activeUploads > 0;
+  const hasUnsavedAltText = images.some(
+    (img) => (altDrafts[img.id] ?? img.alt_text) !== img.alt_text,
+  );
+
+  useEffect(() => {
+    onPendingWorkChange?.(galleryBusy || hasUnsavedAltText || queue.length > 0);
+    return () => onPendingWorkChange?.(false);
+  }, [galleryBusy, hasUnsavedAltText, onPendingWorkChange, queue.length]);
   const remainingSlots = Math.max(0, MAX_PROPERTY_IMAGES - images.length - activeUploads);
 
   const removeQueueItem = (localId: string) => {
@@ -540,6 +550,7 @@ export function PropertyPhotoUploader({
             ref={fileInputRef}
             id={inputId}
             type="file"
+            tabIndex={-1}
             accept="image/jpeg,image/png,image/webp"
             multiple
             disabled={disabled || remainingSlots === 0}
