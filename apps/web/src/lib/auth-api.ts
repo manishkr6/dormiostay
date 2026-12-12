@@ -159,6 +159,12 @@ export type AdminRecoveryRegenerateFormValues = z.infer<typeof adminRecoveryRege
 export function getSafeReturnTo(raw: string | null | undefined, fallback = '/'): string {
   if (typeof raw !== 'string') return fallback;
   const path = raw.split(/[?#]/, 1)[0] ?? '';
+  if (
+    /^\/owner\/properties(?:\/new|\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/edit)?$/i.test(
+      path,
+    )
+  )
+    return path;
   // Only accept concrete application destinations. Encoded separators, dot
   // segments and auth routes have no place in a post-login destination.
   if (
