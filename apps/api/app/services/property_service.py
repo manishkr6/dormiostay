@@ -44,6 +44,12 @@ from app.schemas.property import (
     PropertyStepUpdateRequest,
     PropertyVerificationStatus,
     PublicPropertyDetailResponse,
+    PublicPropertySearchAmenity,
+    PublicPropertySearchCoverImage,
+    PublicPropertySearchItem,
+    PublicPropertySearchLocation,
+    PublicPropertySearchQuery,
+    PublicPropertySearchResponse,
     RoomConfigurationCreateRequest,
     RoomConfigurationResponse,
     RoomConfigurationUpdateRequest,
@@ -598,6 +604,180 @@ async def get_public_property_by_slug(
         rooms=[_to_room_response(room) for room in rooms],
         images=[_to_image_response(img) for img in images],
         amenity_ids=amenity_ids,
+    )
+
+
+async def search_public_properties(
+    session: AsyncSession,
+    query: PublicPropertySearchQuery,
+) -> PublicPropertySearchResponse:
+    """Search approved, owner-eligible properties with public-safe projections."""
+    subtree_ids: set[UUID] | None = None
+    if query.location_id is not None:
+        subtree_ids = await property_repo.resolve_active_location_subtree_ids(
+            session, query.location_id
+        )
+        if subtree_ids is None:
+            raise AppError(
+                code="INVALID_LOCATION",
+                message="Selected location is invalid or inactive.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                fields={"location_id": "Selected location is invalid or inactive."},
+            )
+
+    inst = None
+    institution_coords: tuple[float, float] | None = None
+    if query.institution_id is not None:
+        inst = await property_repo.get_active_institution(session, query.institution_id)
+        if inst is None:
+            raise AppError(
+                code="INVALID_INSTITUTION",
+                message="Selected institution is invalid or inactive.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                fields={"institution_id": "Selected institution is invalid or inactive."},
+            )
+        if inst.latitude is None or inst.longitude is None:
+            if query.sort == "distance":
+                raise AppError(
+                    code="INSTITUTION_COORDINATES_MISSING",
+                    message=(
+                        "Distance sorting is unavailable because the selected "
+                        "institution has no coordinates configured."
+                    ),
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    fields={
+                        "institution_id": (
+                            "Selected institution does not have coordinates configured."
+                        )
+                    },
+                )
+        else:
+            institution_coords = (float(inst.latitude), float(inst.longitude))
+
+    if query.amenities:
+        active_count = await property_repo.count_active_amenities_by_ids(session, query.amenities)
+        if active_count != len(query.amenities):
+            raise AppError(
+                code="INVALID_AMENITY",
+                message="One or more selected amenities are invalid or inactive.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                fields={"amenities": "One or more selected amenities are invalid or inactive."},
+            )
+
+    query_scores: dict[UUID, float] | None = None
+    if query.location_query is not None:
+        query_scores = await property_repo.resolve_location_query_subtree_scores(
+            session, query.location_query
+        )
+
+    target_location_ids: list[UUID] | None = None
+    location_scores: dict[UUID, float] | None = None
+    if subtree_ids is not None and query_scores is not None:
+        # Combined location_id + location_query intersects the active subtree with text matches.
+        matched_ids = subtree_ids & set(query_scores.keys())
+        if not matched_ids:
+            return PublicPropertySearchResponse(
+                items=[], total=0, page=query.page, page_size=query.page_size
+            )
+        target_location_ids = list(matched_ids)
+        location_scores = {lid: query_scores[lid] for lid in matched_ids}
+    elif subtree_ids is not None:
+        target_location_ids = list(subtree_ids)
+    elif query_scores is not None:
+        if not query_scores:
+            return PublicPropertySearchResponse(
+                items=[], total=0, page=query.page, page_size=query.page_size
+            )
+        target_location_ids = list(query_scores.keys())
+        location_scores = query_scores
+
+    rows, total = await property_repo.search_public_properties(
+        session,
+        target_location_ids=target_location_ids,
+        location_scores=location_scores,
+        institution_coords=institution_coords,
+        min_rent=query.min_rent,
+        max_rent=query.max_rent,
+        sharing_type=query.sharing_type,
+        gender_policy=query.gender_policy,
+        amenity_ids=query.amenities,
+        available_only=query.available_only,
+        verified_only=query.verified_only,
+        sort=query.sort,
+        page=query.page,
+        page_size=query.page_size,
+    )
+
+    items: list[PublicPropertySearchItem] = []
+    for row in rows:
+        prop = row.prop
+        loc_model: PublicPropertySearchLocation | None = None
+        if (
+            row.location_id is not None
+            and row.public_address_text is not None
+            and row.public_latitude is not None
+            and row.public_longitude is not None
+            and row.show_exact_location is not None
+        ):
+            loc_model = PublicPropertySearchLocation(
+                location_id=row.location_id,
+                location_name=row.location_name or "",
+                public_address_text=row.public_address_text,
+                public_latitude=row.public_latitude,
+                public_longitude=row.public_longitude,
+                landmark=row.landmark,
+                is_exact_location=row.show_exact_location,
+            )
+
+        cover_model: PublicPropertySearchCoverImage | None = (
+            PublicPropertySearchCoverImage(url=row.cover_image[0], alt_text=row.cover_image[1])
+            if row.cover_image is not None
+            else None
+        )
+
+        dist_km: float | None = None
+        dist_approx: bool | None = None
+        dist_label: str | None = None
+        if row.distance_km is not None and inst is not None:
+            dist_km = round(row.distance_km, 4)
+            is_exact = bool(row.show_exact_location)
+            dist_approx = not is_exact
+            suffix = "straight-line" if is_exact else "straight-line, approximate"
+            dist_label = f"{dist_km:.1f} km from {inst.name} ({suffix})"
+
+        items.append(
+            PublicPropertySearchItem(
+                id=prop.id,
+                name=prop.name,
+                slug=prop.slug,
+                category_id=prop.category_id,
+                category_name=row.category_name,
+                gender_policy=cast(GenderPolicy | None, prop.gender_policy),
+                verification_status=cast(PropertyVerificationStatus, prop.verification_status),
+                published_at=prop.published_at,
+                updated_at=prop.updated_at,
+                last_availability_update_at=prop.last_availability_update_at,
+                starting_monthly_rent=row.starting_monthly_rent,
+                matching_available_beds=row.room_stats.matching_available_beds,
+                total_available_beds=row.room_stats.total_available_beds,
+                sharing_types=[cast(SharingType, st) for st in row.room_stats.sharing_types],
+                location=loc_model,
+                cover_image=cover_model,
+                amenities=[
+                    PublicPropertySearchAmenity(id=aid, name=aname, icon=aicon)
+                    for aid, aname, aicon in row.amenities
+                ],
+                distance_km=dist_km,
+                distance_is_approximate=dist_approx,
+                distance_label=dist_label,
+            )
+        )
+
+    return PublicPropertySearchResponse(
+        items=items,
+        total=total,
+        page=query.page,
+        page_size=query.page_size,
     )
 
 

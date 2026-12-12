@@ -3,17 +3,37 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, and_, delete, func, select, text
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    Float,
+    Text,
+    and_,
+    bindparam,
+    case,
+    column,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    table,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 
 from app.db.models import (
     Amenity,
     HostApplication,
+    Institution,
     Location,
     Property,
     PropertyAmenity,
@@ -27,7 +47,55 @@ from app.db.repositories.host_application_repo import (
     acquire_owner_application_lock,
     insert_audit_as_system,
 )
-from app.schemas.property import PropertyStatus, PublicPropertyLocationResponse
+from app.schemas.property import (
+    GenderPolicy,
+    PropertySearchSort,
+    PropertyStatus,
+    PublicPropertyLocationResponse,
+    SharingType,
+)
+
+EARTH_RADIUS_KM = 6371.0088
+
+PUBLIC_PROPERTY_LOCATIONS_VIEW = table(
+    "public_property_locations",
+    column("property_id", PGUUID(as_uuid=True)),
+    column("location_id", PGUUID(as_uuid=True)),
+    column("public_address_text", Text),
+    column("public_latitude", Float),
+    column("public_longitude", Float),
+    column("show_exact_location", Boolean),
+    column("landmark", Text),
+)
+
+
+@dataclass(frozen=True)
+class PublicSearchRoomStats:
+    """Per-property room pricing and availability aggregate for search cards."""
+
+    total_available_beds: int
+    matching_available_beds: int
+    sharing_types: list[str]
+
+
+@dataclass(frozen=True)
+class PublicSearchRow:
+    """Single paginated public search hit assembled by the repository."""
+
+    prop: Property
+    category_name: str
+    location_id: UUID | None
+    location_name: str | None
+    public_address_text: str | None
+    public_latitude: float | None
+    public_longitude: float | None
+    show_exact_location: bool | None
+    landmark: str | None
+    starting_monthly_rent: int | None
+    distance_km: float | None
+    room_stats: PublicSearchRoomStats
+    cover_image: tuple[str, str] | None
+    amenities: list[tuple[UUID, str, str | None]]
 
 
 def public_visibility_clause() -> ColumnElement[bool]:
@@ -437,3 +505,607 @@ async def get_admin_property_detail(
         cast(User, row[1]),
         cast(HostApplication | None, row[2]),
     )
+
+
+def _escape_like_pattern(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def get_active_institution(
+    session: AsyncSession,
+    institution_id: UUID,
+) -> Institution | None:
+    """Return an active institution from the authoritative catalog."""
+    stmt = select(Institution).where(
+        Institution.id == institution_id,
+        Institution.is_active.is_(True),
+    )
+    return cast(Institution | None, await session.scalar(stmt))
+
+
+async def count_active_amenities_by_ids(
+    session: AsyncSession,
+    amenity_ids: Sequence[UUID],
+) -> int:
+    """Count how many supplied amenity UUIDs exist and are active."""
+    if not amenity_ids:
+        return 0
+    stmt = select(func.count(Amenity.id)).where(
+        Amenity.id.in_(list(amenity_ids)),
+        Amenity.is_active.is_(True),
+    )
+    return int((await session.scalar(stmt)) or 0)
+
+
+async def resolve_active_location_subtree_ids(
+    session: AsyncSession,
+    location_id: UUID,
+) -> set[UUID] | None:
+    """Resolve an active location and all active descendant locations, or None if invalid."""
+    rows = (
+        await session.execute(
+            text("""
+                WITH RECURSIVE loc_tree AS (
+                    SELECT id
+                    FROM public.locations
+                    WHERE id = CAST(:root_id AS uuid)
+                      AND is_active IS TRUE
+                    UNION
+                    SELECT child.id
+                    FROM public.locations child
+                    JOIN loc_tree lt ON child.parent_id = lt.id
+                    WHERE child.is_active IS TRUE
+                )
+                SELECT id FROM loc_tree
+            """),
+            {"root_id": location_id},
+        )
+    ).scalars()
+    ids = set(rows.all())
+    return ids if ids else None
+
+
+async def resolve_location_query_subtree_scores(
+    session: AsyncSession,
+    query_text: str,
+) -> dict[UUID, float]:
+    """Match active locations via case-insensitive/pg_trgm name+alias search and expand children."""
+    # Lower word_similarity_threshold from PG default 0.6 to 0.35 so small typos in
+    # multi-word aliases (e.g. 'tadng' vs 'Upper Tadong') still use ix_locations_aliases_trgm.
+    await session.execute(
+        text("SELECT set_config('pg_trgm.word_similarity_threshold', '0.35', true)")
+    )
+    like_pat = f"%{_escape_like_pattern(query_text)}%"
+    rows = (
+        await session.execute(
+            text("""
+                WITH RECURSIVE matched_roots AS (
+                    SELECT
+                        l.id,
+                        CAST(
+                            GREATEST(
+                                CASE WHEN lower(l.name) = lower(:q) THEN 2.0 ELSE 0.0 END,
+                                CASE WHEN EXISTS (
+                                    SELECT 1 FROM unnest(l.aliases) AS a
+                                    WHERE lower(a) = lower(:q)
+                                ) THEN 1.9 ELSE 0.0 END,
+                                CASE WHEN l.name ILIKE :like_pat ESCAPE '\\' THEN 1.5 ELSE 0.0 END,
+                                CASE WHEN public.dormiostay_alias_text(l.aliases)
+                                    ILIKE :like_pat ESCAPE '\\' THEN 1.4 ELSE 0.0 END,
+                                similarity(l.name, :q),
+                                word_similarity(:q, public.dormiostay_alias_text(l.aliases))
+                            ) AS double precision
+                        ) AS match_score
+                    FROM public.locations l
+                    WHERE l.is_active IS TRUE
+                      AND (
+                          l.name ILIKE :like_pat ESCAPE '\\'
+                          OR public.dormiostay_alias_text(l.aliases) ILIKE :like_pat ESCAPE '\\'
+                          OR l.name % :q
+                          OR :q <% public.dormiostay_alias_text(l.aliases)
+                      )
+                ),
+                expanded AS (
+                    SELECT id AS location_id, match_score, ARRAY[id] AS path
+                    FROM matched_roots
+                    UNION ALL
+                    SELECT
+                        child.id AS location_id,
+                        CAST(e.match_score * 0.9 AS double precision) AS match_score,
+                        e.path || child.id
+                    FROM public.locations child
+                    JOIN expanded e ON child.parent_id = e.location_id
+                    WHERE child.is_active IS TRUE
+                      AND NOT child.id = ANY(e.path)
+                )
+                SELECT location_id, max(match_score) AS best_score
+                FROM expanded
+                GROUP BY location_id
+            """),
+            {"q": query_text, "like_pat": like_pat},
+        )
+    ).all()
+    return {cast(UUID, row[0]): float(row[1]) for row in rows}
+
+
+def _matching_room_conditions(
+    *,
+    min_rent: int | None,
+    max_rent: int | None,
+    sharing_type: SharingType | None,
+    available_only: bool,
+) -> list[ColumnElement[bool]]:
+    conds: list[ColumnElement[bool]] = [RoomConfiguration.is_active.is_(True)]
+    if min_rent is not None:
+        conds.append(RoomConfiguration.monthly_rent >= min_rent)
+    if max_rent is not None:
+        conds.append(RoomConfiguration.monthly_rent <= max_rent)
+    if sharing_type is not None:
+        conds.append(RoomConfiguration.sharing_type == sharing_type)
+    if available_only:
+        conds.append(RoomConfiguration.available_beds > 0)
+    return conds
+
+
+async def search_public_properties(
+    session: AsyncSession,
+    *,
+    target_location_ids: Sequence[UUID] | None,
+    location_scores: dict[UUID, float] | None,
+    institution_coords: tuple[float, float] | None,
+    min_rent: int | None,
+    max_rent: int | None,
+    sharing_type: SharingType | None,
+    gender_policy: GenderPolicy | None,
+    amenity_ids: Sequence[UUID] | None,
+    available_only: bool,
+    verified_only: bool,
+    sort: PropertySearchSort,
+    page: int,
+    page_size: int,
+) -> tuple[list[PublicSearchRow], int]:
+    """Execute public property search enforcing approved-only visibility and public projections."""
+    ppl = PUBLIC_PROPERTY_LOCATIONS_VIEW.alias("ppl")
+    room_conds = _matching_room_conditions(
+        min_rent=min_rent,
+        max_rent=max_rent,
+        sharing_type=sharing_type,
+        available_only=available_only,
+    )
+    has_room_filters = (
+        min_rent is not None or max_rent is not None or sharing_type is not None or available_only
+    )
+    offset = (page - 1) * page_size
+    need_ppl_in_main = (
+        target_location_ids is not None
+        or location_scores is not None
+        or sort == "distance"
+        or (sort == "relevance" and institution_coords is not None)
+    )
+    need_rent_in_main = has_room_filters or sort in ("price_asc", "price_desc")
+
+    cand_select = (
+        select(
+            Property.id.label("prop_id"),
+            Property.verification_status.label("verification_status"),
+            Property.published_at.label("published_at"),
+            Property.updated_at.label("updated_at"),
+            PropertyCategory.name.label("category_name"),
+            (ppl.c.location_id if need_ppl_in_main else literal(None, PGUUID(as_uuid=True))).label(
+                "location_id"
+            ),
+            (Location.name if need_ppl_in_main else literal(None, Text)).label("location_name"),
+            (ppl.c.public_address_text if need_ppl_in_main else literal(None, Text)).label(
+                "public_address_text"
+            ),
+            (ppl.c.public_latitude if need_ppl_in_main else literal(None, Float)).label(
+                "public_latitude"
+            ),
+            (ppl.c.public_longitude if need_ppl_in_main else literal(None, Float)).label(
+                "public_longitude"
+            ),
+            (ppl.c.show_exact_location if need_ppl_in_main else literal(None, Boolean)).label(
+                "show_exact_location"
+            ),
+            (ppl.c.landmark if need_ppl_in_main else literal(None, Text)).label("landmark"),
+        )
+        .select_from(Property)
+        .join(PropertyCategory, PropertyCategory.id == Property.category_id)
+        .where(
+            Property.status == "approved",
+            or_(
+                func.current_setting("app.role", True) == "guest",
+                func.dormiostay_is_eligible_owner(Property.owner_id).is_(True),
+            ),
+            *([Property.gender_policy == gender_policy] if gender_policy is not None else []),
+            *([Property.verification_status == "verified"] if verified_only else []),
+        )
+    )
+
+    if target_location_ids is not None:
+        cand_select = (
+            cand_select.join(ppl, ppl.c.property_id == Property.id)
+            .outerjoin(Location, Location.id == ppl.c.location_id)
+            .where(ppl.c.location_id == func.any(list(target_location_ids)))
+        )
+    elif need_ppl_in_main:
+        cand_select = cand_select.outerjoin(ppl, ppl.c.property_id == Property.id).outerjoin(
+            Location, Location.id == ppl.c.location_id
+        )
+
+    candidates = cand_select.cte("candidates").prefix_with("MATERIALIZED")
+
+    room_rent_lat = (
+        select(
+            func.min(RoomConfiguration.monthly_rent).label("starting_monthly_rent"),
+        )
+        .where(RoomConfiguration.property_id == candidates.c.prop_id, *room_conds)
+        .lateral("room_rent_lat")
+    )
+
+    dist_expr: ColumnElement[float | None]
+    if need_ppl_in_main and institution_coords is not None:
+        inst_lat, inst_lon = institution_coords
+        dlat = func.radians(candidates.c.public_latitude - inst_lat) / 2.0
+        dlon = func.radians(candidates.c.public_longitude - inst_lon) / 2.0
+        a_raw = func.pow(func.sin(dlat), 2) + (
+            func.cos(func.radians(inst_lat))
+            * func.cos(func.radians(candidates.c.public_latitude))
+            * func.pow(func.sin(dlon), 2)
+        )
+        a_clamped = func.least(1.0, func.greatest(0.0, a_raw))
+        haversine_sql = (
+            EARTH_RADIUS_KM
+            * 2.0
+            * func.atan2(
+                func.sqrt(a_clamped),
+                func.sqrt(func.greatest(0.0, 1.0 - a_clamped)),
+            )
+        )
+        dist_expr = case(
+            (
+                candidates.c.public_latitude.is_(None) | candidates.c.public_longitude.is_(None),
+                None,
+            ),
+            else_=haversine_sql,
+        )
+    else:
+        dist_expr = literal(None, Float)
+
+    outer_conds: list[ColumnElement[bool]] = []
+    if amenity_ids:
+        unique_aids = list(dict.fromkeys(amenity_ids))
+        outer_conds.append(
+            cast(
+                ColumnElement[bool],
+                text(
+                    "NOT EXISTS ("
+                    "SELECT 1 FROM unnest(CAST(:req_amenity_ids AS uuid[])) AS req(aid) "
+                    "WHERE NOT EXISTS ("
+                    "SELECT 1 FROM public.property_amenities pa "
+                    "WHERE pa.property_id = candidates.prop_id AND pa.amenity_id = req.aid"
+                    ")"
+                    ")"
+                ).bindparams(
+                    bindparam(
+                        "req_amenity_ids", value=unique_aids, type_=ARRAY(PGUUID(as_uuid=True))
+                    )
+                ),
+            )
+        )
+
+    stmt = (
+        select(
+            candidates.c.prop_id,
+            candidates.c.category_name,
+            candidates.c.location_id,
+            candidates.c.location_name,
+            candidates.c.public_address_text,
+            candidates.c.public_latitude,
+            candidates.c.public_longitude,
+            candidates.c.show_exact_location,
+            candidates.c.landmark,
+            (
+                room_rent_lat.c.starting_monthly_rent if need_rent_in_main else literal(None, Float)
+            ).label("starting_monthly_rent"),
+            dist_expr.label("distance_km"),
+            func.count().over().label("total_count"),
+        )
+        .select_from(candidates)
+        .where(*outer_conds)
+    )
+
+    if need_rent_in_main:
+        stmt = stmt.outerjoin(room_rent_lat, text("true"))
+        if has_room_filters:
+            stmt = stmt.where(room_rent_lat.c.starting_monthly_rent.is_not(None))
+
+    loc_score_col: ColumnElement[float] | None = None
+    if location_scores:
+        score_tv = (
+            func.unnest(
+                bindparam(
+                    "loc_score_ids",
+                    value=list(location_scores.keys()),
+                    type_=ARRAY(PGUUID(as_uuid=True)),
+                ),
+                bindparam(
+                    "loc_score_vals",
+                    value=list(location_scores.values()),
+                    type_=ARRAY(Float),
+                ),
+            )
+            .table_valued("loc_id", "score", name="lscore")
+            .render_derived()
+        )
+        stmt = stmt.outerjoin(score_tv, score_tv.c.loc_id == candidates.c.location_id)
+        loc_score_col = score_tv.c.score
+
+    verified_rank = case((candidates.c.verification_status == "verified", 0), else_=1)
+    order_clauses: list[ColumnElement[Any]] = []
+    if sort == "price_asc":
+        order_clauses.extend(
+            [
+                room_rent_lat.c.starting_monthly_rent.asc().nulls_last(),
+                candidates.c.published_at.desc().nulls_last(),
+                candidates.c.updated_at.desc(),
+                candidates.c.prop_id.asc(),
+            ]
+        )
+    elif sort == "price_desc":
+        order_clauses.extend(
+            [
+                room_rent_lat.c.starting_monthly_rent.desc().nulls_last(),
+                candidates.c.published_at.desc().nulls_last(),
+                candidates.c.updated_at.desc(),
+                candidates.c.prop_id.asc(),
+            ]
+        )
+    elif sort == "recent":
+        order_clauses.extend(
+            [
+                candidates.c.updated_at.desc(),
+                candidates.c.published_at.desc().nulls_last(),
+                candidates.c.prop_id.asc(),
+            ]
+        )
+    elif sort == "distance":
+        order_clauses.extend(
+            [
+                dist_expr.asc().nulls_last(),
+                verified_rank.asc(),
+                candidates.c.published_at.desc().nulls_last(),
+                candidates.c.prop_id.asc(),
+            ]
+        )
+    else:
+        if loc_score_col is not None:
+            order_clauses.append(loc_score_col.desc().nulls_last())
+        order_clauses.append(verified_rank.asc())
+        if institution_coords is not None:
+            order_clauses.append(dist_expr.asc().nulls_last())
+        order_clauses.extend(
+            [
+                candidates.c.published_at.desc().nulls_last(),
+                candidates.c.updated_at.desc(),
+                candidates.c.prop_id.asc(),
+            ]
+        )
+
+    stmt = stmt.order_by(*order_clauses).offset(offset).limit(page_size)
+    page_rows = (await session.execute(stmt)).all()
+    if not page_rows:
+        if offset == 0:
+            return [], 0
+        count_stmt = (
+            select(func.count(candidates.c.prop_id)).select_from(candidates).where(*outer_conds)
+        )
+        if has_room_filters:
+            count_stmt = count_stmt.where(
+                select(1)
+                .where(RoomConfiguration.property_id == candidates.c.prop_id, *room_conds)
+                .exists()
+            )
+        total = int((await session.scalar(count_stmt)) or 0)
+        return [], total
+
+    total = int(page_rows[0][11] or 0)
+    page_pids = [cast(UUID, row[0]) for row in page_rows]
+    props_by_id: dict[UUID, Property] = {
+        p.id: p
+        for p in (
+            await session.scalars(
+                select(Property)
+                .options(
+                    load_only(
+                        Property.id,
+                        Property.name,
+                        Property.slug,
+                        Property.category_id,
+                        Property.gender_policy,
+                        Property.verification_status,
+                        Property.published_at,
+                        Property.updated_at,
+                        Property.last_availability_update_at,
+                        raiseload=True,
+                    )
+                )
+                .where(Property.id == func.any(page_pids))
+            )
+        ).all()
+    }
+
+    page_locs_by_pid: dict[
+        UUID, tuple[UUID, str | None, str, float, float, bool, str | None, float | None]
+    ] = {}
+    if not need_ppl_in_main:
+        inst_dist_expr: ColumnElement[float | None]
+        if institution_coords is not None:
+            inst_lat, inst_lon = institution_coords
+            dlat = func.radians(ppl.c.public_latitude - inst_lat) / 2.0
+            dlon = func.radians(ppl.c.public_longitude - inst_lon) / 2.0
+            a_raw = func.pow(func.sin(dlat), 2) + (
+                func.cos(func.radians(inst_lat))
+                * func.cos(func.radians(ppl.c.public_latitude))
+                * func.pow(func.sin(dlon), 2)
+            )
+            a_clamped = func.least(1.0, func.greatest(0.0, a_raw))
+            inst_dist_expr = case(
+                (ppl.c.public_latitude.is_(None) | ppl.c.public_longitude.is_(None), None),
+                else_=(
+                    EARTH_RADIUS_KM
+                    * 2.0
+                    * func.atan2(
+                        func.sqrt(a_clamped),
+                        func.sqrt(func.greatest(0.0, 1.0 - a_clamped)),
+                    )
+                ),
+            )
+        else:
+            inst_dist_expr = literal(None, Float)
+        loc_page_stmt = (
+            select(
+                ppl.c.property_id,
+                ppl.c.location_id,
+                Location.name,
+                ppl.c.public_address_text,
+                ppl.c.public_latitude,
+                ppl.c.public_longitude,
+                ppl.c.show_exact_location,
+                ppl.c.landmark,
+                inst_dist_expr,
+            )
+            .select_from(ppl)
+            .outerjoin(Location, Location.id == ppl.c.location_id)
+            .where(ppl.c.property_id == func.any(page_pids))
+        )
+        for l_row in (await session.execute(loc_page_stmt)).all():
+            page_locs_by_pid[cast(UUID, l_row[0])] = (
+                cast(UUID, l_row[1]),
+                cast(str | None, l_row[2]),
+                cast(str, l_row[3]),
+                float(l_row[4]),
+                float(l_row[5]),
+                bool(l_row[6]),
+                cast(str | None, l_row[7]),
+                float(l_row[8]) if l_row[8] is not None else None,
+            )
+
+    match_case = and_(*room_conds) if has_room_filters else RoomConfiguration.is_active.is_(True)
+    room_stats_stmt = (
+        select(
+            RoomConfiguration.property_id,
+            func.coalesce(func.sum(RoomConfiguration.available_beds), 0).label("total_beds"),
+            func.coalesce(func.sum(RoomConfiguration.available_beds).filter(match_case), 0).label(
+                "matching_beds"
+            ),
+            func.array_agg(func.distinct(RoomConfiguration.sharing_type)).label("sharing_types"),
+            func.min(RoomConfiguration.monthly_rent).filter(match_case).label("min_match_rent"),
+        )
+        .where(
+            RoomConfiguration.property_id == func.any(page_pids),
+            RoomConfiguration.is_active.is_(True),
+        )
+        .group_by(RoomConfiguration.property_id)
+    )
+    sharing_order = {"single": 0, "double": 1, "triple": 2, "four": 3}
+    stats_by_pid: dict[UUID, PublicSearchRoomStats] = {}
+    min_rent_by_pid: dict[UUID, int | None] = {}
+    for r_row in (await session.execute(room_stats_stmt)).all():
+        pid = cast(UUID, r_row[0])
+        sorted_sharing = sorted(
+            [str(s) for s in (r_row[3] or [])],
+            key=lambda s: sharing_order.get(s, 99),
+        )
+        stats_by_pid[pid] = PublicSearchRoomStats(
+            total_available_beds=int(r_row[1] or 0),
+            matching_available_beds=int(r_row[2] or 0),
+            sharing_types=sorted_sharing,
+        )
+        min_rent_by_pid[pid] = int(r_row[4]) if r_row[4] is not None else None
+
+    cover_stmt = (
+        select(PropertyImage.property_id, PropertyImage.url, PropertyImage.alt_text)
+        .distinct(PropertyImage.property_id)
+        .where(
+            PropertyImage.property_id == func.any(page_pids),
+            PropertyImage.is_active.is_(True),
+        )
+        .order_by(
+            PropertyImage.property_id.asc(),
+            PropertyImage.is_cover.desc(),
+            PropertyImage.sort_order.asc(),
+            PropertyImage.created_at.asc(),
+        )
+    )
+    covers_by_pid: dict[UUID, tuple[str, str]] = {
+        cast(UUID, c_row[0]): (cast(str, c_row[1]), cast(str, c_row[2]))
+        for c_row in (await session.execute(cover_stmt)).all()
+    }
+
+    amenities_stmt = (
+        select(PropertyAmenity.property_id, Amenity.id, Amenity.name, Amenity.icon)
+        .join(Amenity, Amenity.id == PropertyAmenity.amenity_id)
+        .where(
+            PropertyAmenity.property_id == func.any(page_pids),
+            Amenity.is_active.is_(True),
+        )
+        .order_by(PropertyAmenity.property_id.asc(), Amenity.name.asc(), Amenity.id.asc())
+    )
+    amenities_by_pid: dict[UUID, list[tuple[UUID, str, str | None]]] = {
+        pid: [] for pid in page_pids
+    }
+    for a_row in (await session.execute(amenities_stmt)).all():
+        amenities_by_pid[cast(UUID, a_row[0])].append(
+            (cast(UUID, a_row[1]), cast(str, a_row[2]), cast(str | None, a_row[3]))
+        )
+
+    empty_stats = PublicSearchRoomStats(
+        total_available_beds=0, matching_available_beds=0, sharing_types=[]
+    )
+    results: list[PublicSearchRow] = []
+    for row in page_rows:
+        prop = props_by_id[cast(UUID, row[0])]
+        if need_ppl_in_main:
+            loc_id = cast(UUID | None, row[2])
+            loc_name = cast(str | None, row[3])
+            pub_addr = cast(str | None, row[4])
+            pub_lat = cast(float | None, row[5])
+            pub_lon = cast(float | None, row[6])
+            show_exact = cast(bool | None, row[7])
+            landmark = cast(str | None, row[8])
+            dist_km = float(row[10]) if row[10] is not None else None
+        else:
+            page_loc = page_locs_by_pid.get(prop.id)
+            if page_loc is not None:
+                loc_id, loc_name, pub_addr, pub_lat, pub_lon, show_exact, landmark, dist_km = (
+                    page_loc
+                )
+            else:
+                loc_id = loc_name = pub_addr = pub_lat = pub_lon = show_exact = landmark = None
+                dist_km = None
+
+        starting_rent = (
+            int(row[9])
+            if need_rent_in_main and row[9] is not None
+            else min_rent_by_pid.get(prop.id)
+        )
+        results.append(
+            PublicSearchRow(
+                prop=prop,
+                category_name=cast(str, row[1]),
+                location_id=loc_id,
+                location_name=loc_name,
+                public_address_text=pub_addr,
+                public_latitude=pub_lat,
+                public_longitude=pub_lon,
+                show_exact_location=show_exact,
+                landmark=landmark,
+                starting_monthly_rent=starting_rent,
+                distance_km=dist_km,
+                room_stats=stats_by_pid.get(prop.id, empty_stats),
+                cover_image=covers_by_pid.get(prop.id),
+                amenities=amenities_by_pid.get(prop.id, []),
+            )
+        )
+    return results, total
