@@ -186,6 +186,21 @@ export function roleHomePath(
   return '/';
 }
 
+/**
+ * Destination for public owner entry points ("For owners", "List Your Property"): Owners go
+ * to their properties and guests to sign in. Other signed-in roles get `null`, because the
+ * owner routes are Owner-only and v1 keeps one role per account; show
+ * `OWNER_ACCOUNT_NOTICE` to tenants instead.
+ */
+export function ownerEntryPath(role: UserRole | string | null | undefined): string | null {
+  if (role === 'owner') return '/owner/properties';
+  if (!role) return '/login';
+  return null;
+}
+
+export const OWNER_ACCOUNT_NOTICE =
+  'Listing a property needs a separate owner account. Sign out, then register as a property owner with a different email address.';
+
 export function extractAndScrubFragmentToken(): string | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
