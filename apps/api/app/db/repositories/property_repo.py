@@ -24,6 +24,7 @@ from sqlalchemy import (
     select,
     table,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
@@ -684,6 +685,26 @@ async def search_public_properties(
     )
     need_rent_in_main = has_room_filters or sort in ("price_asc", "price_desc")
 
+    # Fetch each candidate's public location row through a per-property LATERAL lookup.
+    # OFFSET 0 keeps the security-barrier view from being flattened into a free join: with
+    # stale planner statistics (e.g. right after a bulk load) the planner otherwise re-ran the
+    # view's Owner-eligibility scan once per candidate (an N x N nested loop). The view's
+    # approved-only and eligible-Owner predicates are unchanged; at most one row matches
+    # because property_locations.property_id is unique.
+    ppl_lat = (
+        select(
+            ppl.c.location_id,
+            ppl.c.public_address_text,
+            ppl.c.public_latitude,
+            ppl.c.public_longitude,
+            ppl.c.show_exact_location,
+            ppl.c.landmark,
+        )
+        .where(ppl.c.property_id == Property.id)
+        .offset(0)
+        .lateral("ppl_lat")
+    )
+
     cand_select = (
         select(
             Property.id.label("prop_id"),
@@ -691,23 +712,23 @@ async def search_public_properties(
             Property.published_at.label("published_at"),
             Property.updated_at.label("updated_at"),
             PropertyCategory.name.label("category_name"),
-            (ppl.c.location_id if need_ppl_in_main else literal(None, PGUUID(as_uuid=True))).label(
-                "location_id"
-            ),
+            (
+                ppl_lat.c.location_id if need_ppl_in_main else literal(None, PGUUID(as_uuid=True))
+            ).label("location_id"),
             (Location.name if need_ppl_in_main else literal(None, Text)).label("location_name"),
-            (ppl.c.public_address_text if need_ppl_in_main else literal(None, Text)).label(
+            (ppl_lat.c.public_address_text if need_ppl_in_main else literal(None, Text)).label(
                 "public_address_text"
             ),
-            (ppl.c.public_latitude if need_ppl_in_main else literal(None, Float)).label(
+            (ppl_lat.c.public_latitude if need_ppl_in_main else literal(None, Float)).label(
                 "public_latitude"
             ),
-            (ppl.c.public_longitude if need_ppl_in_main else literal(None, Float)).label(
+            (ppl_lat.c.public_longitude if need_ppl_in_main else literal(None, Float)).label(
                 "public_longitude"
             ),
-            (ppl.c.show_exact_location if need_ppl_in_main else literal(None, Boolean)).label(
+            (ppl_lat.c.show_exact_location if need_ppl_in_main else literal(None, Boolean)).label(
                 "show_exact_location"
             ),
-            (ppl.c.landmark if need_ppl_in_main else literal(None, Text)).label("landmark"),
+            (ppl_lat.c.landmark if need_ppl_in_main else literal(None, Text)).label("landmark"),
         )
         .select_from(Property)
         .join(PropertyCategory, PropertyCategory.id == Property.category_id)
@@ -724,13 +745,13 @@ async def search_public_properties(
 
     if target_location_ids is not None:
         cand_select = (
-            cand_select.join(ppl, ppl.c.property_id == Property.id)
-            .outerjoin(Location, Location.id == ppl.c.location_id)
-            .where(ppl.c.location_id == func.any(list(target_location_ids)))
+            cand_select.join(ppl_lat, true())
+            .outerjoin(Location, Location.id == ppl_lat.c.location_id)
+            .where(ppl_lat.c.location_id == func.any(list(target_location_ids)))
         )
     elif need_ppl_in_main:
-        cand_select = cand_select.outerjoin(ppl, ppl.c.property_id == Property.id).outerjoin(
-            Location, Location.id == ppl.c.location_id
+        cand_select = cand_select.outerjoin(ppl_lat, true()).outerjoin(
+            Location, Location.id == ppl_lat.c.location_id
         )
 
     candidates = cand_select.cte("candidates").prefix_with("MATERIALIZED")
@@ -939,19 +960,47 @@ async def search_public_properties(
         UUID, tuple[UUID, str | None, str, float, float, bool, str | None, float | None]
     ] = {}
     if not need_ppl_in_main:
+        # Load the 12 page locations one property at a time (unnest + LATERAL ... OFFSET 0).
+        # With stale planner statistics, `property_id = ANY(...)` against the security-barrier
+        # view scanned and Owner-eligibility-checked every approved property; the per-ID lookup
+        # evaluates the unchanged view predicates only for the selected page rows.
+        page_ids = (
+            func.unnest(
+                bindparam("page_location_pids", value=page_pids, type_=ARRAY(PGUUID(as_uuid=True)))
+            )
+            .table_valued("pid", name="page_ids")
+            .render_derived()
+        )
+        page_ppl = (
+            select(
+                ppl.c.property_id,
+                ppl.c.location_id,
+                ppl.c.public_address_text,
+                ppl.c.public_latitude,
+                ppl.c.public_longitude,
+                ppl.c.show_exact_location,
+                ppl.c.landmark,
+            )
+            .where(ppl.c.property_id == page_ids.c.pid)
+            .offset(0)
+            .lateral("page_ppl")
+        )
         inst_dist_expr: ColumnElement[float | None]
         if institution_coords is not None:
             inst_lat, inst_lon = institution_coords
-            dlat = func.radians(ppl.c.public_latitude - inst_lat) / 2.0
-            dlon = func.radians(ppl.c.public_longitude - inst_lon) / 2.0
+            dlat = func.radians(page_ppl.c.public_latitude - inst_lat) / 2.0
+            dlon = func.radians(page_ppl.c.public_longitude - inst_lon) / 2.0
             a_raw = func.pow(func.sin(dlat), 2) + (
                 func.cos(func.radians(inst_lat))
-                * func.cos(func.radians(ppl.c.public_latitude))
+                * func.cos(func.radians(page_ppl.c.public_latitude))
                 * func.pow(func.sin(dlon), 2)
             )
             a_clamped = func.least(1.0, func.greatest(0.0, a_raw))
             inst_dist_expr = case(
-                (ppl.c.public_latitude.is_(None) | ppl.c.public_longitude.is_(None), None),
+                (
+                    page_ppl.c.public_latitude.is_(None) | page_ppl.c.public_longitude.is_(None),
+                    None,
+                ),
                 else_=(
                     EARTH_RADIUS_KM
                     * 2.0
@@ -965,19 +1014,19 @@ async def search_public_properties(
             inst_dist_expr = literal(None, Float)
         loc_page_stmt = (
             select(
-                ppl.c.property_id,
-                ppl.c.location_id,
+                page_ppl.c.property_id,
+                page_ppl.c.location_id,
                 Location.name,
-                ppl.c.public_address_text,
-                ppl.c.public_latitude,
-                ppl.c.public_longitude,
-                ppl.c.show_exact_location,
-                ppl.c.landmark,
+                page_ppl.c.public_address_text,
+                page_ppl.c.public_latitude,
+                page_ppl.c.public_longitude,
+                page_ppl.c.show_exact_location,
+                page_ppl.c.landmark,
                 inst_dist_expr,
             )
-            .select_from(ppl)
-            .outerjoin(Location, Location.id == ppl.c.location_id)
-            .where(ppl.c.property_id == func.any(page_pids))
+            .select_from(page_ids)
+            .join(page_ppl, true())
+            .outerjoin(Location, Location.id == page_ppl.c.location_id)
         )
         for l_row in (await session.execute(loc_page_stmt)).all():
             page_locs_by_pid[cast(UUID, l_row[0])] = (

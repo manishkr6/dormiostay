@@ -258,3 +258,205 @@ Payload fingerprint algorithm: list the 12 paths sorted by UTF-8 bytes. Write on
 | Added | `docs/T-24 Verification Report.md` | Report fingerprint below (computed separately) |
 
 The report's own SHA-256 is recorded outside this file, in the handoff, because a file cannot contain its own hash.
+
+## 10. CI Performance Correction (Option A, owner-approved)
+
+### 10.1 Baseline and CI failure
+
+- Original independently accepted implementation: `c093ed518a547d4e8ab875f6450494c0f4b21a08` (PR #43, open and unmerged; main `073b4881d71d04a199dd84df2c08b9a55c038e46`). Its historical fingerprints (payload `864a8f12…1449`, report `cecc5134…6691`) still reproduce from the commit's blobs. Section 9 is unchanged.
+- Failed runs on that SHA: Push `48984678523` (API job `150665310649`) and PR `48984727564` (API job `150665467542`). Both failed only at step 24 (`Verify mandatory T-24 property search operations against PostgreSQL`), each in about 4 s. Web and Mobile passed.
+- Reported failure: `T24 default: 856.45 ms, 9 statements, 1001 matches` (`default took 856.4 ms (>= 500 ms)`). `test_t24_01` passed.
+- **Raw CI log access limitation:** `gh` is not installed locally and the GitHub API returns `403` for job logs without authentication. Run, job, step and annotation metadata were read from the public API. The failure text comes from the owner's report. Because the default scenario runs first and the test stops at the first failed assertion, the CI logs cannot show the later scenarios.
+
+### 10.2 Confirmed root cause (local query plans, restricted role)
+
+Measured on `dormiostay_t03_test_t24` (`postgres:16-alpine`, the same image as CI) with the test's exact 1,050-listing seed (1,000 approved, 50 drafts). Plans were captured as `dormiostay_app` in the guest `REPEATABLE READ, READ ONLY` search transaction. **Stale statistics** means planner statistics that still describe the 11-property baseline. That is CI's condition: the test bulk-seeds and searches about a second later, and nothing refreshes statistics in between. Before each stale run, a bounded scratch-only gate waited until autovacuum had re-analyzed the post-cleanup baseline. The earlier local acceptance benchmark (section 5) ran `ANALYZE` first, and other local runs reused statistics left from preceding runs. That is why local runs passed and CI failed.
+
+- Every public RLS path calls `public.dormiostay_is_eligible_owner`, a `SECURITY DEFINER` SQL function with `SET` clauses, so PostgreSQL cannot inline it. It costs about 45 µs per call locally: about 45 ms per 1,001 approved rows.
+- With stale statistics the planner estimates about 1 approved property (`rows=1`):
+  - **Child-table enrichment:** the forced-RLS `EXISTS (… dormiostay_is_eligible_owner(p.owner_id))` on `room_configurations`, `property_images` and `property_amenities` was planned as a hashed SubPlan over every approved property (`Bitmap Heap Scan on properties p_1 … rows=1001 loops=1`). Each statement cost 73–91 ms even though it fetches only 12 IDs. The page lookup in `public_property_locations` (`property_id = ANY(...)`) scanned all approved properties the same way (74–86 ms).
+  - **Location filter:** the security-barrier view was flattened into a nested loop that re-ran the view's eligibility scan for every candidate (`rows=1001 loops=1001`, 1,002,001 inner rows, 5,047,077 shared-buffer hits). Execution time was 36,461.965 ms.
+- No plan contained `JIT:`. All buffers were shared hits (no reads), so cold disk buffers were not a factor.
+- Original code, stale statistics, per statement (default request, 417.27 ms in total): main query 47.13 ms, location page 85.76 ms, rooms 76.12 ms, images 72.96 ms, amenities 76.87 ms.
+- With refreshed statistics the same child statements choose a plain per-row SubPlan (`Index Scan using pk_properties … loops=12`) and take about 1–2 ms each.
+- The child-table hashed SubPlan choice cannot be changed from query text alone: while the planner believes about one property is approved, the hashed plan is always cheapest in its cost model. That finding led to the owner's decision.
+
+### 10.3 Owner decision
+
+Manish Kumar Baitha authorized **Option A**:
+- implement the experimentally verified query corrections;
+- refresh planner statistics after the benchmark fixtures are seeded and committed, using the existing migration-owner connection solely for `ANALYZE`;
+- update the T-24 performance test and its CI preparation.
+
+Option B (new views, RLS policies or migrations) was not authorized, and none was introduced. No grant, role, policy, function, view or migration changed.
+
+### 10.4 Exact query corrections (`apps/api/app/db/repositories/property_repo.py`, `search_public_properties` only)
+
+1. **Location filter and in-query location columns:** the candidate CTE no longer joins `public_property_locations` directly. Each candidate's public location row now comes from a per-property lateral lookup, `JOIN LATERAL (SELECT … FROM public_property_locations AS ppl WHERE ppl.property_id = properties.id LIMIT ALL OFFSET $n) AS ppl_lat ON true`. It is a `LEFT OUTER JOIN LATERAL` when locations are only needed for distance or relevance. The `OFFSET` fence stops PostgreSQL from flattening the subquery into a free join. At most one row can match (`uq_property_locations_property_id`), so join semantics are unchanged. The location-ID filter (`ppl_lat.location_id = any(...)`) and the `locations` join are unchanged.
+2. **Page location enrichment (when locations are not in the main query):** `SELECT … FROM unnest($page_location_pids::uuid[]) AS page_ids(pid) JOIN LATERAL (SELECT … FROM public_property_locations AS ppl WHERE ppl.property_id = page_ids.pid LIMIT ALL OFFSET $n) AS page_ppl ON true LEFT OUTER JOIN locations …`. The Haversine expression (`EARTH_RADIUS_KM = 6371.0088`, public coordinates only) now reads `page_ppl` columns.
+
+What did not change: the view and its `security_barrier`, approved-only and eligible-Owner predicates; RLS; the explicit eligibility guard (`current_setting('app.role') = 'guest' OR dormiostay_is_eligible_owner(...)`); the room/image/amenity statements; ordering, tie-breakers, pagination, totals and out-of-range counting; the response schema; and `get_public_search_session` (one `REPEATABLE READ, READ ONLY` guest transaction per request, so page selection and card loading still share one snapshot). The transaction-local `pg_trgm.word_similarity_threshold` is unchanged. Statement counts are unchanged (9–10 per request).
+
+### 10.5 Benchmark preparation method (`apps/api/tests/integration/test_t24_property_search_postgres.py`, `.github/workflows/ci.yml`)
+
+- New helper `_refresh_search_planner_statistics`. After `test_t24_02` seeds and commits its fixtures as `dormiostay_app` (system identity, unchanged), the helper:
+  - reads `DATABASE_URL_DIRECT` and fails, rather than skips, if it is missing;
+  - validates it with `validate_test_url` against `TEST_DATABASE_NAME`;
+  - checks `current_database()` with `verify_test_connection` and asserts `current_user <> 'dormiostay_app'`;
+  - runs exactly `ANALYZE public.properties, public.property_locations, public.room_configurations, public.property_images, public.property_amenities`. These are the five bulk-seeded tables named in the observed plans. Other touched tables gain only a few rows;
+  - commits, then disposes the engine (`hide_parameters=True`; no credential is printed).
+- A non-owner `ANALYZE` only warns and skips, so the helper asserts that `pg_class.reltuples` for every table is at least the number of rows just seeded.
+- The connection is closed before the app is created. The app receives only the restricted engine (`app.state.database_engine = engine`), and the app's `Settings` never read `DATABASE_URL_DIRECT`.
+- `ANALYZE` is not an API request and is not timed. No warm-up request was added, so the first measured request is still the first API request. The nine scenarios, 1,050 seeded listings (1,000 approved), nonempty and 12-item assertions, `len(queries) <= 15` and the strict `elapsed_ms < 500.0` limit are unchanged.
+- New per-request assertion: every measured request's statements include the application's runtime-role guard (`current_user <> 'dormiostay_app' … OR r.rolsuper OR r.rolbypassrls`).
+- After the measured loop (so the first request keeps its original pool and cache conditions), the test asserts on the restricted connection:
+  - `current_user = session_user = dormiostay_app`, with `rolsuper=false` and `rolbypassrls=false`;
+  - `relrowsecurity` and `relforcerowsecurity` are true on all five tables;
+  - `dormiostay_app` holds only `SELECT` on `public.public_property_locations`;
+  - `PUBLIC` has zero grants on that view.
+- CI: step 24 gains only `DATABASE_URL_DIRECT`. It is the same disposable-CI migration-owner URL that step 23 already uses for `alembic upgrade 0008_public_property_locations` and the exact `GRANT SELECT … TO dormiostay_app` (`neondb_owner@localhost:5432/dormiostay_t03_test_ci`), so no new secret or credential is added. Migration ordering (T-22 gate at `0007`, then `0008` plus its grant, then the T-24 gate) is unchanged. `TEST_DATABASE_URL` (`dormiostay_app`) still drives every measured search.
+- No autovacuum waiting was added to the mandatory test; the wait gate exists only in the scratch diagnostic harness.
+
+### 10.6 Measurements
+
+All figures are full HTTP/ASGI request times (`httpx.ASGITransport`, restricted role) unless labelled SQL. The dataset is identical in every run: 1,050 seeded properties, 1,000 approved plus 1,001 visible in total. Matches per scenario: default and price/distance 1,001; location scenarios 1,000; combined rooms 100; amenities 167. Every page holds 12 items. Local machine: Apple Silicon, Docker Desktop, PostgreSQL 16.15. Each scenario's first request is listed first; warm figures follow.
+
+**Stale-statistics diagnostics (no statistics refresh; not the acceptance method):**
+
+| Scenario | Original first request | Corrected first request | Corrected warm (n=5) median / max |
+| --- | --- | --- | --- |
+| default | 412.38 ms | 345.71 ms | 310.94 / 334.03 ms |
+| exact_location | **37,561.04 ms** | 349.77 ms | 336.91 / 349.36 ms |
+| alias_match | **37,557.29 ms** | 346.84 ms | 335.84 / 337.17 ms |
+| fuzzy_match | 204.77 ms¹ | 344.44 ms | 339.88 / 343.27 ms |
+| combined_rooms | 221.84 ms¹ | 431.52 ms | 417.49 / 438.58 ms |
+| amenities_all_of | 257.95 ms¹ | 461.01 ms | 455.39 / 459.40 ms |
+| price_asc | 141.91 ms¹ | 403.34 ms | 137.05 / 300.50 ms² |
+| price_desc | 145.62 ms¹ | 369.84 ms | 133.80 / 135.96 ms² |
+| distance | 202.34 ms¹ | 386.66 ms | 99.58 / 102.98 ms² |
+
+¹ Autovacuum re-analyzed the tables during the original run's two ~37 s requests, so the original's later rows reflect refreshed statistics; they are not comparable stale-statistics figures. ² Autovacuum re-analyzed mid-run.
+
+- Corrected stale-statistics per-statement SQL, default request (333.38 ms in total): main 49.52 ms, page properties 6.80 ms, `page_ppl` **1.87 ms** (was 85.76 ms), rooms 77.39 ms, images 79.32 ms, amenities 72.25 ms.
+- Exact location (338.49 ms in total): main query **102.33 ms** (was about 36,460 ms), with the child statements at 72–74 ms each.
+- An earlier run of the unchanged test with stale statistics measured `default` 417.27 ms and `exact_location` 36,359.63 ms.
+
+**Refreshed-statistics benchmark (acceptance method; test helper `ANALYZE`):**
+
+| Scenario | Original first request | Corrected first request | Corrected SQL | Corrected warm (n=20) median / max | Original warm (n=20) median / max |
+| --- | --- | --- | --- | --- | --- |
+| default | 107.25 | 101.76 | 63.94 | 60.34 / 63.67 | 60.16 / 65.51 |
+| exact_location | 207.56 | 110.54 | 103.86 | 100.91 / 104.35 | 203.02 / 217.67 |
+| alias_match | 202.20 | 108.03 | 98.69 | 100.46 / 104.32 | 201.89 / 214.78 |
+| fuzzy_match | 208.76 | 110.79 | 100.12 | 100.95 / 104.79 | 203.93 / 220.15 |
+| combined_rooms | 236.27 | 122.38 | 106.28 | 106.04 / 108.98 | 206.89 / 216.81 |
+| amenities_all_of | 253.41 | 157.33 | 142.03 | 150.95 / 154.84 | 252.81 / 256.48 |
+| price_asc | 130.23 | 137.51 | 123.93 | 132.80 / 134.32 | 130.16 / 149.24 |
+| price_desc | 137.39 | 168.67 | 155.25 | 130.98 / 135.21 | 128.90 / 133.40 |
+| distance | 201.07 | 121.59 | 104.80 | 99.43 / 103.04 | 184.71 / 188.92 |
+
+(All times in ms.) Highest corrected first request: **168.67 ms**, against 253.41 ms for the original. With refreshed statistics, the lateral location lookup also replaces the original hash join over the view's full eligibility scan, roughly halving the location and distance scenarios.
+
+**Mandatory gate (final candidate, `pytest tests/integration/test_t24_property_search_postgres.py -v`, `dormiostay_app`, `T06_POSTGRES_TEST=1`, started from stale baseline statistics):** `2 passed in 2.70s`.
+
+| Scenario | First request | Statements | Matches |
+| --- | --- | --- | --- |
+| default | 131.09 ms | 9 | 1,001 |
+| exact_location | 114.24 ms | 10 | 1,000 |
+| alias_match | 112.68 ms | 10 | 1,000 |
+| fuzzy_match | 114.27 ms | 10 | 1,000 |
+| combined_rooms | 124.08 ms | 9 | 100 |
+| amenities_all_of | 159.87 ms | 10 | 167 |
+| price_asc | 140.03 ms | 9 | 1,001 |
+| price_desc | 169.80 ms | 9 | 1,001 |
+| distance | 122.01 ms | 9 | 1,001 |
+
+`check_t06_pg_junit.py --suite t24` printed `T24_PG_CI_ENFORCEMENT_PASSED: total=2, mandatory=2`.
+
+### 10.7 Plan evidence after the correction
+
+- **Stale statistics, exact location:** `Subquery Scan on ppl_lat … (actual time=0.056..0.056 rows=1 loops=1001)` → `Index Scan using uq_property_locations_property_id` plus a per-candidate `properties p` lookup. The 1,002,001-row nested loop is gone. Main query execution time is 101.861–104.794 ms.
+- **Stale statistics, remaining cost:** the room, image and amenity statements still show `SubPlan 4 → Bitmap Heap Scan on properties p_1 … rows=1001 loops=1`, at 71.6–92.9 ms each. This is the documented residual.
+- **Refreshed statistics:** room, image and amenity statements take 1.02–1.54 ms (`Index Scan using pk_properties on properties p … loops=16` for amenities). The default main query takes 47.24 ms, which is the single eligibility pass over all approved rows that RLS requires.
+
+### 10.8 Security, semantics and snapshot regressions
+
+- `test_t24_01_search_filters_sorting_privacy_and_rls` passed against the corrected queries. It covers approved-only visibility; suspended- and rejected-Owner exclusion; the private-location projection and hidden exact coordinates; direct restricted-role view behavior, including SQL `DELETE` denial; same-room filters; all-of amenities; all five sort modes with tie-breakers; pagination metadata and out-of-range totals; and the deterministic concurrent moderation/availability snapshot regression. The page-selection and card-loading race stays closed because both statements still run in the same `REPEATABLE READ, READ ONLY` request transaction.
+- **Original-vs-corrected equivalence:** on one seeded, analyzed dataset, each request ran through both the original `c093ed5` `search_public_properties` and the corrected one inside the same app. That covered 13 scenarios (the nine above plus `recent`, gender + verified-only, location + institution relevance, and location ID + text + distance) at pages 1, 2, 9, 84 and 500: **65 requests, 48 nonempty pages, 0 JSON mismatches**, including totals on empty pages.
+- **Restricted role:** every measured request executed the app's runtime-role guard. The post-measurement assertions in 10.5 passed: no superuser, no `BYPASSRLS`, forced RLS, `SELECT`-only view access and no `PUBLIC` grant.
+- **No N+1 pattern:** statement counts are fixed per request (9–10).
+
+### 10.9 Final API verification (final candidate)
+
+- `uv run --no-sync ruff check .` → `All checks passed!`. `ruff format --check .` → `138 files already formatted`. Full `uv run --no-sync mypy` → `Success: no issues found in 138 source files`.
+- Offline `uv run --no-sync pytest -q` (no PostgreSQL opt-in) → `814 passed, 46 skipped, 83 warnings`. Collection: 860 node IDs, 860 distinct, and no duplicate test definitions within any file.
+- `alembic heads` → `0008_public_property_locations (head)`. Dependency parity: 12/12 pins. CI: 18 mandatory enforcement gates (16 PostgreSQL plus 2 Redis) and 41 distinct registered identities (36 plus 5), all present in collection. Both checker scripts are unchanged.
+- `npx prettier --check` on `ci.yml`, the Operational Readiness Checklist and this report → passed. `git diff --check` → clean. Git index empty.
+- Web, Mobile, Redis and browser suites were not rerun because nothing in their scope changed. The historical evidence in sections 6 and 9 still applies: Web 210/24 files, Mobile 228/25 suites.
+
+### 10.10 Correction manifest and fingerprints
+
+Correction candidate: 5 paths. They are the 4 payload paths below plus this report. Every other path is byte-identical to `c093ed518a547d4e8ab875f6450494c0f4b21a08`. `Icon\r`, scratch scripts and credentials are excluded.
+
+The payload fingerprint uses the algorithm from section 9.8: the 4 paths sorted by UTF-8 bytes, one `<sha256>  <path>\n` line each, then the SHA-256 of the concatenated lines. This report is excluded, and its own hash is recorded in the handoff.
+
+**Correction payload SHA-256:** `daa891c26e1fe4a57436cef5bb3dde8f01946ac2fc84673ab29e9be4596167dc`
+
+| Change vs `c093ed5` | Path | SHA-256 |
+| --- | --- | --- |
+| Modified | `.github/workflows/ci.yml` | `2716af3747f478c17ab3aa42fa8b16eb4b2c63c91bc32ae53aca6201e50f703d` |
+| Modified | `apps/api/app/db/repositories/property_repo.py` | `81a2663e9c694f48dc18fc98a3fcfe914fe87b1646c81ceafc879541039469b8` |
+| Modified | `apps/api/tests/integration/test_t24_property_search_postgres.py` | `c68b5bc4935601f3613e01557fe72c015a409ab8a9eb8c183453af9dc0d227e6` |
+| Modified | `docs/Operational Readiness Checklist.md` | `7a780ea154bd3b955500ade25d46f9efbdd3949dcbd17f5b0abd6c3a12bfcac0` |
+| Modified | `docs/T-24 Verification Report.md` | Report fingerprint recorded in the handoff |
+
+### 10.11 Remaining limitations
+
+- **GitHub CI is not yet verified.** Locally the corrected first requests stay under 170 ms with refreshed statistics. At the CI/local ratio seen in the failure (about 2×), that projects to roughly 350 ms or less, but only a CI run on the final revision can confirm it.
+- **Stale statistics still cost too much:** immediately after a bulk load, first requests measured 344–461 ms locally. That would probably exceed 500 ms on CI-class hardware. The remaining cost is the three child-table hashed RLS SubPlans (about 72–93 ms each), which cannot be fixed in query text without the unauthorized Option B. The mandatory test therefore measures a database with refreshed statistics, as the owner approved. The readiness checklist now requires an authorized `ANALYZE` after significant hosted bulk imports, plus hosted latency verification.
+- Local measurements come from one Apple Silicon machine under Docker Desktop; no resource-limited reproduction of the CI runner was made, because the existing container may not be modified.
+- Hosted performance verification, the hosted `0008` migration and grant, public activation (`AUTH-02`) and the T-17/T-22 notification deferrals to T-31 all remain pending, as before.
+- **Local fixture cleanup:** neither `test_t24_01` nor `test_t24_02` removes its fixtures. After the local gate, both batches (`9b77cc29`, `b8588ae3`) and every diagnostic batch were removed with batch-scoped, guarded transactions that left original records and the 71 immutable audit rows untouched. The database was verified at 11 properties, 71 audit rows, 27 users, 19 locations, 10 categories and 0 T-24 users.
+
+## 11. Focused independent Option A acceptance
+
+Local and live main resolved to `073b4881d71d04a199dd84df2c08b9a55c038e46`. Local HEAD on `feat/t24-property-search`, the live feature ref and open, unmerged PR #43 resolved to `c093ed518a547d4e8ab875f6450494c0f4b21a08`. The published payload and report fingerprints reproduced from Git blobs. All five incoming hashes and the combined payload matched section 10.10. The incoming report SHA-256 was `c75741f3040fe0723ff78fbc10f6b33bd40b4ded0ac19eff998c7dcef1756732`.
+
+**Query decision.** Read-only capture of emitted asyncpg SQL confirmed inner and left lateral joins on `ppl.property_id = properties.id`. The page statement used `FROM unnest($2::UUID[]) AS anon_2(pid)` and `ppl.property_id = anon_2.pid`. Each lateral subquery had a bound zero offset. The generated page alias differs from the descriptive alias in section 10.4. A location filter requires a matching public row. Distance and relevance retain candidates with missing locations, and a missing page lookup yields nullable card fields. The unique property key preserves cardinality. The view supplies the public coordinates for Haversine distance. Hierarchy expansion, text scoring, tie-breakers, count and page selection retain their approved implementations. Section 10.7 records the elimination of the repeated eligibility scan and the residual stale child-table cost. Section 10.8 supplies prior equivalence evidence across 13 scenarios and five pages each, with 48 nonempty responses and zero JSON mismatches in 65 comparisons.
+
+**Test correction.** The incoming non-runtime-role assertion admitted other privileged logins, and old row estimates alone could satisfy the statistics check. The T-24 test now pairs the local and CI database names with their loopback ports (5433 and 5432), runtime login and respective migration logins (`dormiostay_local_admin` and `neondb_owner`). It applies the shared URL and effective database guards and verifies both session and current user for the owner. Committed fixtures precede one manual ANALYZE restricted to the five tables in section 10.5. Verification requires a fresh manual-analysis timestamp on every table and the seeded row estimates. Only catalog reads are polled. The helper disposes the privileged engine before app construction. The app receives the restricted URL and engine.
+
+**Mandatory results.** Both PostgreSQL tests passed in 2.80 s. The performance fixture committed 1,000 approved and 50 draft listings, with locations, rooms, images and amenity assignments. The following are all first observations through the database-backed ASGI endpoint, including response serialization. Each scenario returned 12 items. The test timed one request per scenario with a strict 500 ms upper bound.
+
+| Scenario | Elapsed (ms) | Statements | Matches |
+| --- | ---: | ---: | ---: |
+| default | 129.86 | 9 | 1,001 |
+| exact_location | 121.70 | 10 | 1,000 |
+| alias_match | 109.22 | 10 | 1,000 |
+| fuzzy_match | 111.25 | 10 | 1,000 |
+| combined_rooms | 127.09 | 9 | 100 |
+| amenities_all_of | 158.48 | 10 | 167 |
+| price_asc | 144.72 | 9 | 1,001 |
+| price_desc | 173.50 | 9 | 1,001 |
+| distance | 122.72 | 9 | 1,001 |
+
+Every measured request executed the application role guard on its own guest session. It checks current and session user, elevated privileges, memberships, ownership and schema CREATE. The gate confirmed forced RLS on all five tables, runtime SELECT-only access to the public location view and zero PUBLIC grants. Privacy, public-coordinate distance ordering, hierarchy, matching, sorting and pagination assertions passed. The deterministic writer committed owner suspension and zero availability between page selection and enrichment. The in-flight response matched the earlier snapshot, the next request saw zero results and an independent transaction confirmed both writes. The guest transaction remains `REPEATABLE READ, READ ONLY`.
+
+`T24_PG_CI_ENFORCEMENT_PASSED: total=2, mandatory=2`. An auxiliary SQL check initially expected a literal page alias. A separate read-only capture verified the generated alias and correlation on the restored baseline. The benchmark ran once.
+
+**Preservation and CI.** Before writes, the review verified the effective database, both roles, revision 0008 and original row identities and contents across 13 fixture-related and audit tables. Cleanup checked new IDs against UUIDs allocated by these tests and deleted only those IDs. An independent post-commit snapshot matched the original, including 11 properties, 71 audit rows, 27 users, 19 locations and zero T-24 users. The remaining tracked files match the published feature commit. The index is empty, the original worktree registrations and Finder icon are preserved, and PR #43 awaits publication authorization.
+
+The workflow diff exposes only the pre-existing synthetic owner DSN to this gate. Migration order, view grant, runtime DSN, selectors and checker scripts match the published commit. The workflow retains 16 PostgreSQL and two Redis gates with 36 and five distinct mandatory identities respectively. Fresh focused unit tests passed (5), full API Ruff and formatting passed (138 files formatted), full mypy passed (138 files), and Alembic reported the single 0008 head. Section 10.9 supplies the prior full API, dependency and client evidence. Raw historical CI logs were not independently inspected. Fresh GitHub CI on the published correction, hosted OPS-05 statistics maintenance and latency verification, hosted migration/grant and release activation remain pending. T-17/T-22 notification delivery stays deferred to T-31.
+
+**Final manifest.** Five modified tracked paths relative to `c093ed5`. For the four payload paths below in UTF-8 byte order, hash each complete file with SHA-256, concatenate one lowercase `<hex>  <path>\n` line per path (two ASCII spaces and LF), and SHA-256 those bytes. The fifth path, `docs/T-24 Verification Report.md`, is hashed separately over its complete bytes in the handoff to avoid self-reference. Sections 1–10 retain the exact incoming bytes.
+
+| Payload path | SHA-256 |
+| --- | --- |
+| `.github/workflows/ci.yml` | `2716af3747f478c17ab3aa42fa8b16eb4b2c63c91bc32ae53aca6201e50f703d` |
+| `apps/api/app/db/repositories/property_repo.py` | `81a2663e9c694f48dc18fc98a3fcfe914fe87b1646c81ceafc879541039469b8` |
+| `apps/api/tests/integration/test_t24_property_search_postgres.py` | `2c1d2cd27d4a47adf2e44aeb22e49a822cb9c1f190f7a9aa3f75845395207ef8` |
+| `docs/Operational Readiness Checklist.md` | `7a780ea154bd3b955500ade25d46f9efbdd3949dcbd17f5b0abd6c3a12bfcac0` |
+
+Final payload SHA-256 `f0b511820aa24ed2132925281da045d6e026eb8d96b15d653927a8aed6c99bf7`.
+
+**T-24 PERFORMANCE CORRECTION INDEPENDENTLY APPROVED — READY FOR PUBLICATION AUTHORIZATION**

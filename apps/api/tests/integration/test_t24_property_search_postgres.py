@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -47,6 +48,13 @@ from app.services.geo_service import haversine_distance_km
 pytestmark = pytest.mark.anyio
 
 
+# Authorized loopback endpoints for the local and CI T-24 gates.
+_T24_TARGETS = {
+    "dormiostay_t03_test_t24": (5433, "dormiostay_local_admin"),
+    "dormiostay_t03_test_ci": (5432, "neondb_owner"),
+}
+
+
 def _postgres_env_or_skip() -> tuple[str, str]:
     enabled = os.environ.get("T06_POSTGRES_TEST") == "1"
     raw_url = os.environ.get("TEST_DATABASE_URL", "").strip()
@@ -56,6 +64,12 @@ def _postgres_env_or_skip() -> tuple[str, str]:
     if not raw_url or not db_name:
         pytest.fail("T06_POSTGRES_TEST=1 requires TEST_DATABASE_URL and TEST_DATABASE_NAME.")
     validated = validate_test_url(raw_url, db_name)
+    if db_name not in _T24_TARGETS or (
+        validated.host,
+        validated.port or 5432,
+        validated.username,
+    ) != ("127.0.0.1", _T24_TARGETS[db_name][0], "dormiostay_app"):
+        pytest.fail("Unexpected T-24 runtime endpoint or login.")
     return str(validated.render_as_string(hide_password=False)), db_name
 
 
@@ -69,6 +83,79 @@ def _test_settings(db_url: str) -> Settings:
         csrf_secret_key="t24-pg-integration-csrf-secret-key-32chars",
         rate_limit_enabled=False,
     )
+
+
+# Bulk-seeded tables whose stale planner statistics produced the T-24 CI plans (see the
+# T-24 Verification Report performance correction). Other touched tables gain only a few rows.
+_T24_PLANNER_STATISTICS_TABLES = (
+    "properties",
+    "property_locations",
+    "room_configurations",
+    "property_images",
+    "property_amenities",
+)
+
+
+async def _refresh_search_planner_statistics(db_name: str, minimum_rows: dict[str, int]) -> None:
+    """Owner-approved benchmark preparation: ANALYZE the bulk-seeded search tables.
+
+    The restricted runtime role cannot ANALYZE tables it does not own, so the existing
+    migration-owner connection (`DATABASE_URL_DIRECT`) is used for this single purpose. It is
+    validated against the approved disposable database, runs only ANALYZE, and is disposed
+    before any measured request; the application under test never receives it.
+    """
+    raw_url = os.environ.get("DATABASE_URL_DIRECT", "").strip()
+    if not raw_url:
+        pytest.fail("T-24 performance preparation requires DATABASE_URL_DIRECT for ANALYZE.")
+    url = validate_test_url(raw_url, db_name)
+    port, owner = _T24_TARGETS[db_name]
+    if (url.host, url.port or 5432, url.username) != ("127.0.0.1", port, owner):
+        pytest.fail("Unexpected T-24 statistics endpoint or migration login.")
+    stats_engine = create_engine(url.render_as_string(hide_password=False))
+    try:
+        async with stats_engine.connect() as conn:
+            await verify_test_connection(conn, db_name)
+            identity = (await conn.execute(text("SELECT current_user, session_user"))).one()
+            assert tuple(identity) == (owner, owner)
+            started = await conn.scalar(text("SELECT clock_timestamp()"))
+            await conn.execute(
+                text("ANALYZE " + ", ".join(f"public.{t}" for t in _T24_PLANNER_STATISTICS_TABLES))
+            )
+            await conn.commit()
+            # PostgreSQL publishes manual ANALYZE counters asynchronously. Require fresh
+            # evidence for each table even if a previous run already populated reltuples.
+            deadline = time.monotonic() + 5
+            while True:
+                analyzed = await conn.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_stat_all_tables WHERE schemaname = 'public' "
+                        "AND relname = ANY(:tables) AND last_analyze >= :started"
+                    ),
+                    {"tables": list(_T24_PLANNER_STATISTICS_TABLES), "started": started},
+                )
+                await conn.commit()  # Release the statistics snapshot before checking again.
+                if analyzed == len(_T24_PLANNER_STATISTICS_TABLES):
+                    break
+                if time.monotonic() >= deadline:
+                    pytest.fail("Missing fresh manual ANALYZE evidence for T-24 search tables.")
+                await asyncio.sleep(0.1)
+            reltuples = {
+                str(row[0]): float(row[1])
+                for row in (
+                    await conn.execute(
+                        text(
+                            "SELECT c.relname, c.reltuples FROM pg_class c "
+                            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            "WHERE n.nspname = 'public' AND c.relname = ANY(:tables)"
+                        ),
+                        {"tables": list(_T24_PLANNER_STATISTICS_TABLES)},
+                    )
+                ).all()
+            }
+    finally:
+        await stats_engine.dispose()
+    for table_name, minimum in minimum_rows.items():
+        assert reltuples[table_name] >= minimum, (table_name, reltuples.get(table_name), minimum)
 
 
 async def _seed_user(
@@ -1050,6 +1137,18 @@ async def test_t24_02_thousand_listing_search_performance() -> None:
             await s.execute(insert(PropertyImage), img_rows)
             await s.execute(insert(PropertyAmenity), amen_rows)
 
+        # Fixture preparation is committed; refresh planner statistics before any measured
+        # request (owner-approved methodology). This is not an API request and is not timed.
+        await _refresh_search_planner_statistics(
+            db_name,
+            {
+                "properties": len(prop_rows),
+                "property_locations": len(loc_rows),
+                "room_configurations": len(room_rows),
+                "property_images": len(img_rows),
+                "property_amenities": len(amen_rows),
+            },
+        )
         app = create_app(_test_settings(db_url))
         scenarios = [
             ("default", "/api/v1/properties"),
@@ -1093,6 +1192,49 @@ async def test_t24_02_thousand_listing_search_performance() -> None:
                     f"{body['total']} matches"
                 )
                 assert len(queries) <= 15
+                # The app's per-request runtime-role guard ran inside the measured session.
+                assert any("rolbypassrls" in q for q in queries), label
                 assert elapsed_ms < 500.0, f"{label} took {elapsed_ms:.1f} ms (>= 500 ms)"
+
+        # Security state of the measured restricted connection (checked after measurement so the
+        # first measured request keeps its original pool/cache conditions).
+        async with engine.connect() as conn:
+            runtime = (
+                await conn.execute(
+                    text(
+                        "SELECT current_user, session_user, r.rolsuper, r.rolbypassrls "
+                        "FROM pg_roles r WHERE r.rolname = current_user"
+                    )
+                )
+            ).one()
+            assert tuple(runtime) == ("dormiostay_app", "dormiostay_app", False, False)
+            forced = (
+                await conn.execute(
+                    text(
+                        "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c "
+                        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        "WHERE n.nspname = 'public' AND c.relname = ANY(:tables)"
+                    ),
+                    {"tables": list(_T24_PLANNER_STATISTICS_TABLES)},
+                )
+            ).all()
+            assert sorted(forced) == sorted((t, True, True) for t in _T24_PLANNER_STATISTICS_TABLES)
+            view_privileges = await conn.scalar(
+                text(
+                    "SELECT array_agg(p ORDER BY p) FROM unnest(ARRAY['SELECT','INSERT','UPDATE',"
+                    "'DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p "
+                    "WHERE has_table_privilege('dormiostay_app', "
+                    "'public.public_property_locations', p)"
+                )
+            )
+            assert view_privileges == ["SELECT"]
+            public_view_grants = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM pg_class c, aclexplode(c.relacl) a "
+                    "WHERE c.oid = 'public.public_property_locations'::regclass "
+                    "AND a.grantee = 0"
+                )
+            )
+            assert public_view_grants == 0
     finally:
         await engine.dispose()
