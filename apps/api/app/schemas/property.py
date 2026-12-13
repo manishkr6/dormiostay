@@ -458,3 +458,132 @@ class AdminPropertyVerificationRequest(BaseModel):
                 "Removing the Verified badge requires a reason (at least 5 characters)."
             )
         return self
+
+
+PropertySearchSort = Literal["relevance", "price_asc", "price_desc", "recent", "distance"]
+FIXED_PUBLIC_SEARCH_PAGE_SIZE = 12
+
+
+class PublicPropertySearchLocation(BaseModel):
+    """Public-safe location summary for T-24 property search results."""
+
+    location_id: UUID
+    location_name: str
+    public_address_text: str
+    public_latitude: float
+    public_longitude: float
+    landmark: str | None
+    is_exact_location: bool
+
+
+class PublicPropertySearchCoverImage(BaseModel):
+    """Public-safe cover photo projection for T-24 property search cards."""
+
+    url: str
+    alt_text: str
+
+
+class PublicPropertySearchAmenity(BaseModel):
+    """Public-safe amenity tag projection for T-24 property search cards."""
+
+    id: UUID
+    name: str
+    icon: str | None
+
+
+class PublicPropertySearchItem(BaseModel):
+    """Public-safe property summary excluding owner PII, private address, and hidden exact coords.
+
+    Notes:
+    - `starting_monthly_rent`: minimum monthly rent (integer rupees) across active rooms
+      satisfying all active room filters (`min_rent`, `max_rent`, `sharing_type`, `available_only`),
+      or across all active rooms when no room-related filters are supplied.
+    - `matching_available_beds`: total available beds summed across the active rooms that match
+      all active room filters.
+    - `total_available_beds`: total available beds summed across all active rooms on the listing.
+    - `distance_km`: straight-line Haversine distance in km (Earth radius 6371.0088 km) from the
+      selected institution to the listing's permitted public coordinates (`public_latitude`,
+      `public_longitude`). Institution selection never applies an automatic distance exclusion.
+    - `distance_is_approximate`: `True` when exact property coordinates are hidden
+      (`show_exact_location = false`), `False` when exact coordinates are permitted, and `None`
+      when no institution distance applies.
+    """
+
+    id: UUID
+    name: str
+    slug: str
+    category_id: UUID
+    category_name: str
+    gender_policy: GenderPolicy | None
+    verification_status: PropertyVerificationStatus
+    published_at: datetime | None
+    updated_at: datetime
+    last_availability_update_at: datetime | None
+    starting_monthly_rent: int | None
+    matching_available_beds: int
+    total_available_beds: int
+    sharing_types: list[SharingType]
+    location: PublicPropertySearchLocation | None
+    cover_image: PublicPropertySearchCoverImage | None
+    amenities: list[PublicPropertySearchAmenity]
+    distance_km: float | None = None
+    distance_is_approximate: bool | None = None
+    distance_label: str | None = None
+
+
+class PublicPropertySearchResponse(BaseModel):
+    """Paginated public property search response (`page_size` fixed at 12)."""
+
+    items: list[PublicPropertySearchItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class PublicPropertySearchQuery(BaseModel):
+    """Validated query parameters for GET /api/v1/properties."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: UUID | None = None
+    location_query: str | None = Field(default=None, max_length=120)
+    institution_id: UUID | None = None
+    min_rent: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    max_rent: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    sharing_type: SharingType | None = None
+    gender_policy: GenderPolicy | None = None
+    amenities: list[UUID] | None = Field(default=None, max_length=20)
+    available_only: bool = False
+    verified_only: bool = False
+    sort: PropertySearchSort = "relevance"
+    page: int = Field(default=1, ge=1, le=500)
+    page_size: int = Field(default=FIXED_PUBLIC_SEARCH_PAGE_SIZE, ge=12, le=12)
+
+    @field_validator("location_query")
+    @classmethod
+    def clean_location_query(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split())
+        return cleaned if cleaned else None
+
+    @field_validator("amenities")
+    @classmethod
+    def dedupe_amenities(cls, value: list[UUID] | None) -> list[UUID] | None:
+        if not value:
+            return None
+        if len(value) > 20:
+            raise ValueError("At most 20 amenities may be filtered at once.")
+        return list(dict.fromkeys(value))
+
+    @model_validator(mode="after")
+    def validate_combinations(self) -> PublicPropertySearchQuery:
+        if (
+            self.min_rent is not None
+            and self.max_rent is not None
+            and self.max_rent < self.min_rent
+        ):
+            raise ValueError("max_rent must be greater than or equal to min_rent.")
+        if self.sort == "distance" and self.institution_id is None:
+            raise ValueError("Distance sorting requires institution_id.")
+        return self

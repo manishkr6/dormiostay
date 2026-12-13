@@ -176,3 +176,11 @@ The sections below preserve the prior review record, including observations supe
 - **Correction allowlist & updated hashes:**
   - `.github/workflows/ci.yml`: `d8cb2fd0588ceaa57993b5c21be0e371fccd49a44e24ddc03d944f46b8f5a82d`
   - `docs/T-22 Verification Report.md`: appended this appendix.
+
+## Historical closure record
+
+- **Status:** Formally CLOSED.
+- **PR:** `#42` (`feat/t22-listing-moderation`, corrected commit `84c02c073e02f12448fe881863cbcacab804c642`, original implementation commit `b04e10e3f282a3fdeca23768e481af772012bc0b`).
+- **Merged to `main`:** `073b4881d71d04a199dd84df2c08b9a55c038e46` (December 12, 2026).
+- **Post-merge CI run:** `48968002220` (passed `17` mandatory CI gates / `39` distinct mandatory integration identities: `34` PostgreSQL + `5` Redis; API `809 passed, 44 skipped, 83 warnings`; Web `210 passed` across `24` files; Mobile `228 passed` across `25` suites; runtime dependency parity `12/12`; Alembic head `0007_property_moderation`).
+- **Preserved deferrals & release gates:** T-17 and T-22 recipient-scoped in-app Owner notifications remain deferred to **T-31** (`PENDING / NOT IMPLEMENTED`, release-blocking), along with all recorded hosted Neon migrations/grants (`DB-02`/`DB-06`/`DB-07`), T-15 hosted catalog reconciliation, six deferred spoken accessibility records (`T-14P` + `T-16M`), R2/Cloudinary/Geoapify/Brevo activation gates, DPDP review, and `AUTH_ENDPOINTS_ENABLED=false`.

@@ -269,6 +269,16 @@ async def verified_transaction(
         yield session
 
 
+async def get_public_search_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """Count, paginate and enrich public cards against one guest visibility snapshot."""
+    factory = get_session_factory(request)
+    async with factory() as session, session.begin():
+        await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        await set_session_identity(session, role="guest", user_id=None)
+        await verify_runtime_role(session)
+        yield session
+
+
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """Guest by default; authenticated requests supply trusted request.state identity."""
     factory = get_session_factory(request)
