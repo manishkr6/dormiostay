@@ -331,6 +331,7 @@ users *--* properties (via saved_properties)
 - Add unique constraints: user email, saved\_properties(user, property), reviews(visit\_id), property slug.
 - Add CHECK constraints: rent greater than 0, available\_beds between 0 and total\_beds, latitude between -90 and 90, longitude between -180 and 180.
 - Search only returns properties with status `approved`. This rule lives in one repository function and in the row-level security policy.
+- Each owner-set plan instance in the measured public searches executes at most once. A statement can contain several instances and a request can issue several statements. Migration `0009_public_listing_owner_set` makes the public SELECT branches of `properties`, `room_configurations`, `property_images` and `property_amenities`, and the `public_property_locations` view, test membership in `dormiostay_public_listing_owner_ids()`. That set-returning function is planned as a hashed SubPlan, so search cost no longer grows with per-row eligibility calls. It evaluates within the caller's statement snapshot, so no eligibility is cached across statements or requests. The scalar `dormiostay_is_eligible_owner()` remains for write policies and other callers. After significant bulk imports, refresh planner statistics with `ANALYZE` (`OPS-05`).
 
 ### 5.10 How AI search flows through the system
 

@@ -460,3 +460,336 @@ The workflow diff exposes only the pre-existing synthetic owner DSN to this gate
 Final payload SHA-256 `f0b511820aa24ed2132925281da045d6e026eb8d96b15d653927a8aed6c99bf7`.
 
 **T-24 PERFORMANCE CORRECTION INDEPENDENTLY APPROVED — READY FOR PUBLICATION AUTHORIZATION**
+
+## 12. Final CI Performance Diagnosis (after published correction `7303edb`): blocked on owner authorization
+
+### 12.1 Checkpoint and CI evidence
+
+- Local and live `main` resolve to `073b4881d71d04a199dd84df2c08b9a55c038e46`. Local and live `feat/t24-property-search` and open, unmerged PR #43 resolve to `7303edba2c8b672f283a8ee54cbbe8059c5bf72d`. The approved payload `f0b51182…bf7` and report `ceef68e5…6ade` reproduce from that commit's blobs.
+- Push CI `49060459052` (API job `150910567196`) passed: `T24_PG_CI_ENFORCEMENT_PASSED: total=2, mandatory=2`. PR CI `49060462437` (API job `150910578144`) failed at step 24. `amenities_all_of took 672.0 ms (>= 500 ms)`. Reported first requests: default 309.71, exact_location 378.20, alias_match 379.12, fuzzy_match 371.55, combined_rooms 408.60, amenities_all_of 672.01 ms (10 statements, 167 matches). The remaining three scenarios did not run. Web and Mobile passed in both runs.
+- **Log access limitation:** `gh` is not installed, the GitHub connector failed to connect, and the public API returns `403` for job logs. Run, job and step metadata were read from the public API. Failure text and timings come from the owner's report.
+- **Runner variability (public metadata):** both runs tested the same SHA and started within 2 s of each other on `ubuntu-latest`. The PR API job was slower on every comparable step: mypy 16 s vs 10 s, baseline suite 98 s vs 78 s, T-06–T-10 gate 26 s vs 19 s, T-24 gate 7 s vs 5 s (×1.3–1.6). The PR CI timings run at about 4.3–5.1× the local main-statement times measured below. The push CI passed all nine, so its factor was below ~3.2×. The failure is not classified as a flaky test: the margin was systematically thin, and runner speed decided the outcome.
+
+### 12.2 Confirmed root cause (restricted-role plans, `dormiostay_t03_test_t24`, exact 1,050-listing fixture, owner `ANALYZE`)
+
+Baseline `7303edb`, 3 fresh app/engine rounds × (first request + 10 warm), full ASGI request ms (first median / warm median / max observed), all 12-item pages:
+
+| Scenario | First | Warm median | Max | Main SQL median | Statements | Matches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| default | 162.16 | 61.14 | 167.89 | 45.59 | 9 | 1,001 |
+| exact_location | 108.00 | 100.90 | 112.72 | 81.27 | 10 | 1,000 |
+| alias_match | 101.27 | 100.52 | 104.08 | 80.97 | 10 | 1,000 |
+| fuzzy_match | 102.08 | 100.96 | 103.60 | 80.95 | 10 | 1,000 |
+| combined_rooms | 111.57 | 113.95 | 138.77 | 95.40 | 9 | 100 |
+| amenities_all_of | 155.57 | 151.60 | 167.60 | 132.34 | 10 | 167 |
+| price_asc | 135.22 | 133.30 | 155.84 | 113.71 | 9 | 1,001 |
+| price_desc | 157.09 | 153.07 | 158.46 | 135.20 | 9 | 1,001 |
+| distance | 119.76 | 112.94 | 120.80 | 94.47 | 9 | 1,001 |
+
+- The main statement is 75–90% of every request. All enrichment statements together take about 6 ms, and setup plus the role guard take about 1 ms. Enrichment, connection and request overhead are not the bottleneck.
+- `EXPLAIN (ANALYZE, BUFFERS)` as `dormiostay_app` in the guest `REPEATABLE READ, READ ONLY` transaction shows that owner eligibility is evaluated per row in up to three places per listing:
+  - `properties` forced RLS: 1,001 rows, about 37 ms;
+  - the security-barrier view's internal `properties p` lookup for each candidate (`loops=1001`, 0.037 ms each);
+  - each child row read under `room_configurations` or `property_amenities` RLS, whose `EXISTS (properties p …)` calls eligibility twice: once in the policy and once through `properties` RLS on `p` (`loops=667` for amenities, `loops=1001` for price; 0.074 ms each).
+- Measured directly as guest: one `dormiostay_is_eligible_owner` call costs **44.6 µs**. It nests two non-inlinable functions with four `SET` clauses and a `users ⋈ host_applications` probe. 1,001 calls take 44.6 ms and 3,003 calls take 128.6 ms, which matches the amenity and price main statements. Only 6 distinct owners are visible.
+- Approximate eligibility calls per request: default 1,001; location and distance 2,002; price 3,003; amenities 3,336. Request time is linear in this count. All buffers are shared hits, no plan uses JIT, and the indexes used by the eligibility lookup exist (`uq_host_applications_owner_id`, `pk_users`).
+
+### 12.3 Query-only options evaluated
+
+- **Amenity match before the location lookup** (a correlated, fenced `LATERAL` that the public-location lookup depends on). The view probes fell from 1,001 to 167, but the anti-join was re-planned to 1,501 RLS-checked probes. Main statement 133.59 → 120.26 ms (−10%). A first draft compiled an uncorrelated `FROM properties` inside the lateral (a 1,000 × 1,000 join); it was caught from the compiled SQL and fixed with `correlate(Property)` before any measurement. The change was reverted because it cannot provide the required headroom.
+- **Price sorting:** every candidate's minimum active rent must be read through `room_configurations` RLS (2 calls per row). Early termination would need a rent-leading index, which is a new index. Hashed-subplan variants evaluate the same number of calls.
+- **Location scenarios:** properties RLS plus the view's own check sets a floor of 2 calls per candidate.
+- **Conclusion:** with query-only changes, the best achievable local main statements remain about 80–120 ms for six of the nine scenarios. At the observed PR-runner factor of 4.3–5.1×, that projects to about 400–690 ms. Reliable headroom below 500 ms is not achievable without changing how RLS evaluates owner eligibility.
+
+### 12.4 Evidence for the database-level alternative (read-only emulation)
+
+In a migration-owner `REPEATABLE READ, READ ONLY` transaction with `app.role=system`, the price workload was run as a count of approved properties with their minimum active rent. The same eligibility rule, the same rows and the same snapshot were used in both variants:
+
+- per-row `dormiostay_is_eligible_owner` (today's call pattern): **139.02 ms**;
+- eligibility evaluated once per statement as a hashed owner set: **2.02 ms**.
+
+That is about a 70× reduction in the dominant cost. Nothing was created or altered. The proposal awaiting authorization is recorded in the handoff.
+
+### 12.5 State, preservation and pending gates
+
+- No repository source change is proposed in this cycle. All tracked files except this report are byte-identical to `7303edb`. The workflow, test, checker scripts, migrations, grants and readiness checklist are unchanged. The configuration still has 18 mandatory enforcement gates (16 PostgreSQL, 2 Redis) with 41 identities (36 + 5). `alembic heads` → `0008_public_property_locations (head)`. Full API verification was not rerun because no API file changed; §10.9 still applies.
+- Diagnostic batch `90a5d2ec` (1,050 properties, 6 users, 5 host applications, 4 locations, 2 amenities, 1 institution and 1 category) was removed by ID with the guarded method from §9.4: a dry run first, then one transaction with a 3 s lock timeout, the audit ID set asserted unchanged and triggers left enabled. Post-cleanup content hashes of `properties`, `audit_logs` and `users` match the pre-work snapshot: 11 properties, 71 audit rows, 27 users, 19 locations, 10 categories, 11 amenities, 2 institutions, 0 T-24 users. `dormiostay` and `dormiostay_t03_test_t18` were not touched.
+- Still pending: GitHub CI acceptance for T-24, hosted OPS-05 statistics maintenance and latency verification, the hosted `0008` migration and grant, public activation (`AUTH-02`), and the T-17/T-22 notification deferrals to T-31.
+
+**T-24 FINAL PERFORMANCE CORRECTION BLOCKED** pending owner authorization for the database-level eligibility change described in the handoff.
+
+## 13. Database-Level Eligibility Correction (migration `0009`, owner-authorized)
+
+### 13.1 Authorization and checkpoint
+
+Manish Kumar Baitha authorized:
+
+- migration `0009`, with the necessary SELECT-policy and public-view adjustments;
+- one helper function and its minimum `EXECUTE` grant to `dormiostay_app`;
+- focused tests, CI sequencing, verification on `dormiostay_t03_test_t24`, and documentation;
+- separately, the Node.js 24 GitHub Actions upgrades.
+
+Staging, commits, pushes and merging were not authorized. The verified start state was main `073b488`, branch and open PR #43 at `7303edb`, the §12 report at `49a0676c…8cc`, and the database matching the §12.5 baseline.
+
+### 13.2 Design (`apps/api/alembic/versions/0009_public_listing_owner_set.py`, `down_revision = "0008_public_property_locations"`)
+
+- **New function `public.dormiostay_public_listing_owner_ids()`:** `RETURNS SETOF uuid`, `LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog`, fully qualified references and no dynamic SQL. It returns active `owner` users with an approved host application who own at least one approved listing. That is the same rule as `dormiostay_lookup_owner_eligibility` under the same context gate as `dormiostay_is_eligible_owner` (`_PUBLIC_READER OR _SYSTEM`), evaluated as one join. `EXECUTE` is revoked from `PUBLIC`; the CI step and readiness checklist grant only `EXECUTE … TO dormiostay_app`.
+- **Read-path edits:** `ALTER POLICY … USING` replaces only the public-branch term `dormiostay_is_eligible_owner(<owner>)` with `((<owner> IN (SELECT public.dormiostay_public_listing_owner_ids())) IS TRUE)`. This covers `properties_select`, `room_configurations_select`, `property_images_select`, `property_amenities_select`, and `public_property_locations` via `CREATE OR REPLACE VIEW … WITH (security_barrier=true)`. The view keeps the same seven columns, its owner and its ACL.
+  - `IS TRUE` keeps the membership test a hashed SubPlan. Inside the view, a bare `IN` was flattened into a per-candidate semi-join (measured at about 65 ms SQL).
+  - `owner_id` is `NOT NULL` and the set contains only `properties.owner_id` values, so `IN` never yields NULL.
+  - Owner, admin and system branches, write policies (`properties_update`, child insert/update/delete), triggers, both scalar functions and all grants are unchanged.
+- **Owner-only reader policies:** `listing_owner_set_reader … FOR SELECT TO CURRENT_USER USING (true)` on `properties`, `users` and `host_applications`, following the 0006 `location_projection_reader` precedent. On a host whose migration owner is subject to FORCE RLS, these keep the function's reads independent of the caller's context and prevent `properties_select` from recursing into the function. They apply only to the migration owner. The runtime role is not a member, and this is verified.
+- **Downgrade:** restores the exact 0006/0008 predicates through the same helper builders, then drops the reader policies, then the function.
+- **Design iteration (all measured):**
+  - A first per-Owner version, which called the scalar function once per distinct Owner, cut calls on the benchmark (5 Owners) but grew to 5,094–6,226 calls (250–350 ms SQL) with about 566 listing Owners.
+  - Replacing those calls with the single join removed the dependence on Owner count.
+  - The query-only amenity change evaluated in §12.3 remains reverted; `property_repo.py` is byte-identical to `7303edb`.
+
+### 13.3 Owner-ID enumeration decision
+
+`dormiostay_app` already holds `SELECT` on every `properties` column, including `owner_id`. Per context:
+
+- **guest, tenant, account, owner, admin with a valid identity:** the context can already read `owner_id` for every approved listing of an eligible Owner. The function returns exactly that set.
+- **system context:** the context already reads all properties and users.
+- **missing, malformed, unknown-role, guest-with-identity and system-with-identity contexts:** the context sees no properties, and the function returns no rows.
+- **Owners without an approved listing (including eligible Owners with only drafts):** excluded.
+
+`test_t24_03` asserts both properties in every context: the set never exceeds the Owner IDs that context can read, and listing-less eligible Owners are excluded. **No additional enumeration capability was introduced**, so no exposure approval was needed.
+
+### 13.4 Execution-count evidence (actual installed migration)
+
+Each request's exact captured SQL was replayed as `SET LOCAL ROLE dormiostay_app` (guest context) with `SET LOCAL track_functions='all'`, using in-transaction deltas of `pg_stat_xact_user_functions`. The fixture was the exact 1,050-listing benchmark seed with owner `ANALYZE`.
+
+| Scenario | 0008 `is_eligible_owner` calls | 0009 scalar calls | 0009 owner-set builds |
+| --- | ---: | ---: | ---: |
+| default | 1,105 | 0 | 9 |
+| exact / alias / fuzzy location | 2,110 | 0 | 9 |
+| combined_rooms | 2,270 | 0 | 11 |
+| amenities_all_of | 3,444 | 0 | 11 |
+| price_asc / price_desc | 3,105 / 3,081 | 0 | 11 |
+| distance | 2,090 | 0 | 9 |
+
+The trivial context helper `dormiostay_current_user_id` showed identical counts at 0008 and 0009 (1–30). The rejected intermediate per-Owner design made 54–66 scalar calls on the same seed. `test_t24_03` asserts that every owner-set plan node has `loops ≤ 1`.
+
+Main statements, `EXPLAIN (ANALYZE, BUFFERS)` as `dormiostay_app` in the guest `REPEATABLE READ, READ ONLY` transaction (0008 captured this cycle before the upgrade; 0009 re-captured on the final design):
+
+| Scenario | 0008 | 0009 |
+| --- | ---: | ---: |
+| amenities_all_of | 132.24 ms | 11.10 ms |
+| price_desc | 112.99 ms | 3.80 ms |
+| exact_location | 82.22 ms | 12.23 ms |
+
+### 13.5 Performance
+
+Mandatory gate (`test_t24_02`, clean fixture, first measured request through the database-backed ASGI app, strict `< 500 ms`):
+
+| Scenario | §11 baseline | 0009 first request | Statements | Matches |
+| --- | ---: | ---: | ---: | ---: |
+| default | 129.86 | 83.83 | 9 | 1,001 |
+| exact_location | 121.70 | 26.65 | 10 | 1,000 |
+| alias_match | 109.22 | 19.23 | 10 | 1,000 |
+| fuzzy_match | 111.25 | 18.39 | 10 | 1,000 |
+| combined_rooms | 127.09 | 20.84 | 9 | 100 |
+| amenities_all_of | 158.48 | 20.69 | 10 | 167 |
+| price_asc | 144.72 | 14.02 | 9 | 1,001 |
+| price_desc | 173.50 | 13.27 | 9 | 1,001 |
+| distance | 122.72 | 19.90 | 9 | 1,001 |
+
+(All times in ms.) Every page held 12 items.
+
+- **Diagnostic harness, final design, same seed:** 3 fresh-process rounds of a first request plus 5 warm requests. First request is the median over the 3 rounds.
+
+  | Scenario | First | Warm median | Max | SQL median | Statements |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | default (cold process) | 92.37 | 11.13 | 97.56 | 7.76 | 9 |
+  | exact_location | 21.87 | 16.18 | 29.49 | 12.77 | 10 |
+  | alias_match | 15.81 | 17.25 | 18.94 | 12.04 | 10 |
+  | fuzzy_match | 18.24 | 20.04 | 25.11 | 12.14 | 10 |
+  | combined_rooms | 29.02 | 22.57 | 74.40 | 13.70 | 9 |
+  | amenities_all_of | 28.60 | 23.26 | 28.95 | 14.79 | 10 |
+  | price_asc | 19.07 | 17.24 | 20.39 | 8.76 | 9 |
+  | price_desc | 18.31 | 17.94 | 19.91 | 9.04 | 9 |
+  | distance | 26.45 | 21.13 | 56.78 | 12.82 | 9 |
+
+  All times are in ms. Totals and page sizes matched the gate. SQL medians are 7.8–14.8 ms, against 45.6–135.2 ms in §12.2.
+- **Higher Owner diversity:** an extra 1,160 listings over 600 Owners: 400 with one listing, 100 with five, 30 suspended and 30 rejected Owners with approved listings, and 40 eligible Owners with drafts only. Together with the benchmark seed, that is about 1,900 public listings across about 566 listing Owners. Results: 0 scalar calls; SQL medians 15.6–21.7 ms; first requests 17.7–38.7 ms, plus 107.9 ms for the cold-process `default`. That is about 2,210 listings in total; owner-set builds stayed at 9 or 11 per request. `default` returned 1,901 = 1,001 + 900 eligible diverse listings, so ineligible and draft-only Owners were excluded.
+- **Limits:** this is one Apple Silicon machine under Docker Desktop. No resource-limited runner was reproduced. At the §12.1 PR-runner factor of 4.3–5.1×, the largest non-cold first request would project to about 150 ms; this is a projection, not a guarantee. Fresh GitHub CI on the published revision is still required.
+
+### 13.6 Security, equivalence and snapshot regressions
+
+New mandatory identity `test_t24_03_public_listing_owner_set_security_and_equivalence` checks the following:
+
+- **Catalog, read as `dormiostay_app`:**
+  - the function's owner, `SECURITY DEFINER`, `STABLE`, `search_path`, `SETOF` and empty argument list;
+  - `EXECUTE` held exactly by the owner and `dormiostay_app`, with no `PUBLIC` grant;
+  - the three reader policies scoped `TO` the owner with `true`, and the runtime role not a member;
+  - all four public SELECT policies and the view using the set and not the scalar function;
+  - `security_barrier=true` and the seven view columns.
+- **Old/new equivalence:** the preserved scalar function, evaluated in system context, is the oracle. Visibility through `properties`, `room_configurations`, `property_images`, `property_amenities` and the view matched the 0008 semantics for:
+  - guest, tenant, owning Owner, unrelated Owner, rejected Owner, suspended Owner, admin and system (the view stays empty in system context, as in 0008);
+  - missing, malformed, unknown-role, guest-with-identity and system-with-identity contexts, which all returned nothing.
+- **Direct SQL:** the view exposes no `private_full_address`, `latitude` or `longitude`, and `property_locations` stays hidden from guests.
+- **Snapshot:** an open `REPEATABLE READ, READ ONLY` guest transaction kept its snapshot across a committed Owner suspension, and the next transaction excluded the suspended Owner.
+- **Lifecycle:** each transition matched the oracle and the guest view: reactivation, host-application rejection and re-approval, listing approval (which adds a previously listing-less Owner), listing suspension, and an availability change.
+- **Plan:** owner-set nodes at `loops ≤ 1`, and no `dormiostay_is_eligible_owner` in the public read plan.
+
+`test_t24_01`, covering privacy, sorting, pagination and the moderation/enrichment race, passed unchanged.
+
+### 13.7 Migration round trip and preservation
+
+- Downgrade to 0008 reproduced the full 0008 security catalog snapshot exactly: 67 policies, view definition and options, function definitions and ACLs, RLS/FORCE flags, indexes, trigger definitions and column grants. Re-upgrade reproduced the 0009 snapshot exactly.
+- The final round trip ran with test fixtures present. It showed zero added or removed IDs in any table and byte-identical `properties` content.
+- `alembic heads` → `0009_public_listing_owner_set (head)`. The database is retained at 0009 for review.
+
+### 13.8 Inherited gates and CI registration (`.github/workflows/ci.yml`)
+
+- **Migration-related edits:**
+  - After the 0008 view grant, a new step runs `alembic upgrade 0009_public_listing_owner_set` and grants only `EXECUTE` on the new function, after asserting the CI owner identity.
+  - A new step re-runs the T-17, T-18, T-20 and T-22 suites against 0009, each with its own fail-closed checker. Their staged 0007 runs are preserved.
+  - The T-24 gate then runs at 0009.
+- **Registration:** 22 mandatory enforcement gates (20 PostgreSQL, 2 Redis) and 42 distinct identities (37 + 5), all present in the 861-test collection. `T24_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`.
+- **Locally against 0009:** `T18_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1` and `T20_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1`.
+- **T-17 and T-22 were not run locally.** They append immutable audit rows, and their 0009 evidence is pending CI.
+
+### 13.9 Final API verification
+
+- `ruff check .` → All checks passed. `ruff format --check .` → 139 files formatted. `mypy` → no issues in 139 files.
+- `pytest -q` (offline) → `814 passed, 47 skipped, 83 warnings`. The extra skip is `test_t24_03` without PostgreSQL opt-in. 861 collected and 861 distinct.
+- Runtime dependency parity 12/12; dependency files unchanged. Prettier passes on the workflow and the four edited documents. `git diff --check` is clean and the index is empty.
+- Web and Mobile code is unchanged and was not rerun (retained: Web 210/24, Mobile 228/25).
+
+### 13.10 Database residue (transparency)
+
+Running T-18/T-20 locally invoked their admin Owner suspend/reactivate flows. That appended **3 immutable audit rows** (`owner.suspended` ×2, `owner.reactivated` ×1). The pre-run check had searched only for direct audit and submission usage, so it missed these flows. Under audit immutability those rows cannot be removed. Their 2 synthetic admin actors (FK-pinned) and the 2 synthetic target Owners were retained.
+
+Every other row the test runs created (2,340 parent rows plus 8,341 cascaded child rows), and every diagnostic batch including the final re-measurement batch `2e1f6b9b`, was deleted by exact ID diff against a pre-run snapshot, in guarded transactions after dry runs. Final state:
+
+- 11 properties, content hash `11d05dec…`, identical;
+- all original 71 audit rows and 27 users byte-identical;
+- 19 locations, 10 categories, 11 amenities, 2 institutions and 0 T-24 users;
+- 74 audit rows and 31 users in total.
+
+`dormiostay` and `dormiostay_t03_test_t18` were never connected to.
+
+### 13.11 GitHub Actions compatibility (separate change in the same file)
+
+Exactly six `uses:` lines changed: `actions/checkout@v4 → @v5` (api, web, mobile), `actions/setup-python@v5 → @v6` (api) and `actions/setup-node@v4 → @v5` (web, mobile). `astral-sh/setup-uv@v7` and all inputs, versions, cache settings, permissions, triggers and concurrency are unchanged. This is runtime compatibility only, not a performance fix.
+
+### 13.12 Manifest and fingerprints (relative to `7303edb`)
+
+8 paths: 7 payload paths below plus this report. `apps/api/app/` is byte-identical to `7303edb`. The fingerprint algorithm is the §9.8 one, with the report excluded.
+
+| Change | Path | SHA-256 |
+| --- | --- | --- |
+| Modified | `.github/workflows/ci.yml` | `c7818a0582c8bbecf4da56fdbea134f03b3e5601530635b396ae629e7d5faafa` |
+| Added | `apps/api/alembic/versions/0009_public_listing_owner_set.py` | `6c6b3a305c69d155ecd671e239751cbb7f91b20e0e8d3970366dced14a638ed4` |
+| Modified | `apps/api/scripts/check_t06_pg_junit.py` | `b45d368c1824967260cd7a9131fddc56f36b9947424e0ce3475b2939069837da` |
+| Modified | `apps/api/tests/integration/test_t24_property_search_postgres.py` | `4b4fb94b0cfab77494157c923d3fd4de2f47a4afc84be2236d03afb96cade3a7` |
+| Modified | `docs/Operational Readiness Checklist.md` | `cc7de6007733a464f3af3e8097f59e7913ce34f7a1043cb114d5c402ef9ff72b` |
+| Modified | `docs/Security and Access Document.md` | `f81314e88dc32b3dedaf02d2fc90e67360e0183225b00fd89f93dc68c15285c7` |
+| Modified | `docs/Technical Architecture Document.md` | `ff1aa01f253bfc4c9c7f374f80063840a325f5f50bf7f9b25027cb7e02a9532c` |
+
+**Correction payload SHA-256:** `271506f395537cd6765024dc33d35eb05a9c69674a6f2a17b09c46691fbf6e8b`
+
+### 13.13 Remaining limitations and gates
+
+- **FORCE RLS owner path:** the owner-only reader policies have not yet been exercised on a migration owner subject to FORCE RLS. Local and CI owners are superusers. Hosted verification under `DB-02`/`DB-06`/`DB-07` is mandatory.
+- **GitHub CI:** fresh CI is required for all platforms on the published revision, including the new 0009 re-verification step and T-17/T-22 at 0009.
+- **Hosted readiness:** the hosted `0008` and `0009` migrations and grants, OPS-05 (`ANALYZE` after bulk imports and hosted latency verification), and `AUTH-02` activation remain pending.
+- **Notifications:** T-17/T-22 recipient notifications remain PENDING / NOT IMPLEMENTED, deferred to T-31 as release-blocking.
+
+**T-24 DATABASE PERFORMANCE CORRECTION COMPLETE — READY FOR INDEPENDENT SECURITY REVIEW**
+
+## 14. Independent migration review — acceptance blocked
+
+### Checkpoint and decision
+
+Live main was `073b4881d71d04a199dd84df2c08b9a55c038e46`. Local HEAD, the live feature branch and open, unmerged PR #43 were at `7303edba2c8b672f283a8ee54cbbe8059c5bf72d`. Migration 0009 is in the local candidate. All seven incoming payload hashes and the two supplied fingerprints reproduced.
+
+The installed helper is a static, read-only SQL join with a fixed catalog search path. Its context check precedes disclosure logically. Active Owner, approved application and existence of an approved property are all required. The property Owner FK is non-null, the user PK is non-null and host applications are unique per Owner. Membership on this path is two-valued. The helper changes no identity settings and stores no results. Only the public eligibility expressions in the four existing SELECT policies and the seven-column barrier view changed. Owner management, admin and system branches, write policies, moderation triggers, audit protections and both scalar functions remain in place. The view uses the public coordinate columns governed by the existing opt-in constraint.
+
+**Effective local access.** The helper and view belong to `dormiostay_local_admin`. The function ACL gives only its owner and `dormiostay_app` EXECUTE on the zero-argument signature. The runtime has only SELECT on the view. Neither ACL includes PUBLIC. The reader policies name only the migration owner. A catalog check over every role found no runtime membership in any other role. The runtime login has neither SUPERUSER nor BYPASSRLS. All seven affected base tables have FORCE RLS. Migration 0009 adds no table or schema grants.
+
+**Owner enumeration.** In a fresh read-only transaction logged in directly as the runtime, the retained data supplied one distinct approved, scalar-eligible listing Owner. The helper matched that independent system-context scalar oracle for guest, tenant, account, owner, admin and system. Missing context, empty owner/account identity, malformed tenant identity, guest/system with identity, unknown role and worker returned the empty set. Every returned ID was also visible on a property in that caller context. Section 13.6 supplies the broader seeded listing and moderation cases. The SQL excludes a listing-less Owner through EXISTS. Section 13's test fixture B owns a draft, so its result alone does not demonstrate the zero-listing case. No private enumeration was found in the local owner model.
+
+**Blocking owner rehearsal.** The only application-specific roles in the actual cluster are the superuser/BYPASSRLS migration owner and the restricted runtime. Neither can represent a distinct non-bypass migration owner under the current authorization. For SELECT, PostgreSQL combines the owner reader and the existing PUBLIC permissive policy with OR. There are no restrictive policies on the three sources. Under a forced owner the properties policy is still applicable and references the same helper that reads properties. A true reader predicate permits rows, but its presence alone does not demonstrate the nested plan and view complete successfully. The view checks base permissions as view owner and includes an explicit caller-context/eligibility filter. The existing scalar lookup uses function-local system context. Its evidence cannot establish the new join's behavior. Hosted owner attributes and memberships remain unverified.
+
+**Minimum approval requested.** One rollback-only rehearsal on the existing T-24 database with a temporary NOLOGIN, NOSUPERUSER, NOBYPASSRLS role, temporary ownership of the affected relations, view and routines, corresponding owner-reader policy targets, and only schema rights needed for ownership. Exercise the helper, scalar, properties, children and view as runtime under bounded execution and confirm restoration after rollback. No new database or runtime membership is required.
+
+### Performance, CI and preservation
+
+- Fresh restricted-role EXPLAIN ANALYZE on the retained fixture exercised a combined properties, rooms, images, amenities and public-location read. Of ten owner-set ProjectSet nodes, four ran once and six ran zero times. The plan contained no scalar eligibility call. Section 13.4 records nine or eleven builds across the statements of the captured API requests. The higher-diversity diagnostic and the snapshot/lifecycle runs in sections 13.5–13.6 remain applicable. Search retains one REPEATABLE READ, READ ONLY transaction per request.
+- The once-only final mandatory gate is pending the owner rehearsal and final candidate selection. There is no new benchmark or three-test PostgreSQL JUnit result in this review. The prior actual first-request timings, in ms, were default 83.83, exact location 26.65, alias 19.23, fuzzy 18.39, rooms 20.84, amenities 20.69, ascending price 14.02, descending price 13.27 and distance 19.90. All returned 12 items from the 1,050-listing benchmark. Section 13 records the earlier three-identity JUnit pass.
+- Fresh collection had 861 distinct identities. The focused JUnit checker unit test passed, including missing/duplicate identity, skip, failure, error and invalid configuration cases. CI has 20 PostgreSQL and two Redis checker invocations for the previously recorded 37 + 5 distinct mandatory identities. T-17 historically runs at 0005. T-18, T-20 and T-22 run at 0007. CI then applies 0008 and the view SELECT grant, applies 0009 and the exact helper EXECUTE grant, and runs all four inherited suites with restricted credentials and separate checkers before T-24. The grant steps verify the disposable database, migration owner and session identity. T-17/T-22 at 0009 still require actual CI. Previous failed PR API job 150910578144 took 226 seconds, including 16 seconds for the four inherited suites. The 600-second API timeout has reasonable measured headroom.
+- GitHub's release notes for [checkout v5](https://github.com/actions/checkout/releases/tag/v5.0.0), [setup-python v6](https://github.com/actions/setup-python/releases/tag/v6.0.0) and [setup-node v5](https://github.com/actions/setup-node/releases/tag/v5.0.0) require runner 2.327.1+ for Node 24. The workflow uses GitHub-hosted Ubuntu. Three checkout, one Python and two Node action references changed. Python 3.12, Node 24.21.0, explicit npm caching, setup-uv v7, workflow controls and dependency files are preserved. Actual candidate CI and warning resolution remain pending.
+- Alembic reports a single 0009 head. Downgrade restores dependent policies and the view before dropping the reader policies and helper. Section 13.7 records the exact 67-policy round trip, catalog and data comparisons. No migration was replayed during review.
+- The authorized container was healthy on 127.0.0.1:5433 after starting Docker Desktop. Read-only catalog and content checks covered every public table at 0009, including 11 properties, 74 audit rows, 31 users and 19 locations. Review database transactions were read-only and rolled back. No review fixtures were created. The retained immutable records and both worktree registrations were preserved. The frontend worktree registration was already marked prunable.
+- Focused corrections qualify the migration commentary and security documentation about owner policies and describe execution per plan instance in Architecture §5.9. Executable migration SQL is unchanged. Hosted 0008/0009, DB-02/06/07, OPS-05, AUTH-02, and the T-31 notification deferrals remain pending as recorded in §13.13.
+
+### Working manifest
+
+Eight paths relative to the published feature head, comprising this report and the following seven payload paths. Section 9.8 defines the fingerprint format. The incoming report fingerprint was `2068112ab5b3ba38e94d0e6942984636464049be1d929e5110e502df988caa96`. The outgoing report fingerprint is computed separately in the handoff.
+
+```text
+c7818a0582c8bbecf4da56fdbea134f03b3e5601530635b396ae629e7d5faafa  .github/workflows/ci.yml
+7ce74c2cc55f1e3249dff0624307bf40777c8fbb66ce2dc6d5a0e387608a890a  apps/api/alembic/versions/0009_public_listing_owner_set.py
+b45d368c1824967260cd7a9131fddc56f36b9947424e0ce3475b2939069837da  apps/api/scripts/check_t06_pg_junit.py
+4b4fb94b0cfab77494157c923d3fd4de2f47a4afc84be2236d03afb96cade3a7  apps/api/tests/integration/test_t24_property_search_postgres.py
+cc7de6007733a464f3af3e8097f59e7913ce34f7a1043cb114d5c402ef9ff72b  docs/Operational Readiness Checklist.md
+f85c5a4fbf4a70e37674a5c4689fc4ab44493fcc2a3d9023a01daf30f7030e8c  docs/Security and Access Document.md
+25b3ace717e29f3138ef37f570ec7e7a464c0dab232fc77b65f258ef033642ac  docs/Technical Architecture Document.md
+```
+
+**Reviewed payload SHA-256** `7dfe63e6359c1438e97b721279854cc00d51eba9a449bb57d6934ff94a9d5dc9`
+
+## 15. Final independent acceptance
+
+**T-24 DATABASE PERFORMANCE CORRECTION INDEPENDENTLY APPROVED — READY FOR PUBLICATION AUTHORIZATION**
+
+### Rollback-only rehearsal
+
+Verified the eight incoming paths and the §14 payload and report hashes. The rehearsal used one connection to `127.0.0.1:5433/dormiostay_t03_test_t24` at revision `0009_public_listing_owner_set`. A read-only preflight assumption about a guest-visible room failed before temporary DDL. Inspection established that the guest sees zero rooms on the retained fixture. The subsequent ownership rehearsal used that baseline and exercised the positive system-visible rooms as well.
+
+One transaction created `t24_review_2e078a9729fd` with NOLOGIN, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE and NOREPLICATION. Existing public schema USAGE sufficed. Ownership was transferred for four base tables (`properties`, `users`, `host_applications`, `property_locations`), the `public_property_locations` view and three functions (`dormiostay_public_listing_owner_ids()`, `dormiostay_is_eligible_owner(uuid)`, `dormiostay_lookup_owner_eligibility(uuid)`). The three `listing_owner_set_reader` policies and `location_projection_reader` were retargeted to the temporary owner. The runtime retained its original memberships and grants. All write-policy definitions matched the baseline during the rehearsal.
+
+- Both owner and runtime reads used transaction-local session authorization, with `current_user = session_user` verified for each identity. The temporary owner had all six requested attributes and `row_security_active` returned true for each of the four tables. Under guest application context, the reader policies let the owner see 11 properties, 31 users and 10 host applications. The runtime saw zero base users and host applications in that context. It could execute the installed SECURITY DEFINER helper owned by the temporary role, had no membership in that role, and lacked schema CREATE.
+- The runtime helper returned the one independently identified active, approved listing Owner. Six active, approved applicants had no approved listing and were excluded. The helper, properties, rooms, images, amenities, projected location rows and direct location rows matched all seven pre-transfer result sets in twelve contexts. Those covered guest, tenant, owning Owner, Admin, account and system, plus malformed tenant, guest/system with identity, worker, unknown role and Owner without identity. All invalid or unsupported listing contexts returned empty results. The scalar eligibility call also succeeded. The guest saw the public projection and zero private location rows. The view omitted private address and exact base-coordinate columns. Nested calls completed without recursion errors.
+- The transaction ended with explicit ROLLBACK. The temporary role disappeared. Role attributes and memberships, schema and object privileges, relation owners, column grants, function definitions, policies, RLS/FORCE flags, view definitions and triggers matched the pre-run snapshot. All 23 public table identity/content maps also matched. Catalog snapshot SHA-256 was `4295ab6638817787dd56633e6427ff2d00528d1a5fa9a0dae7fee9577ca60c97`. The baseline row-map SHA-256 was `8f126a30ec9057a90000ab57ab9885dfa85496634d78ea70f302d5f07218a376`. Each map keys the SHA-256 of a row's JSONB representation by its primary key.
+
+### Final mandatory gate
+
+One independent run passed all three registered PostgreSQL identities for search/privacy/RLS, thousand-listing performance and owner-set security/equivalence. The actual JUnit checker returned `T24_PG_CI_ENFORCEMENT_PASSED: total=3, mandatory=3`. Pytest reported 3 passed in 2.22 s. The JUnit file SHA-256 was `78179e9a29d7c368b3b4c4a8fd811c1499a8ba05b0e1193c6ad0974fbd3cde27`.
+
+The gate used the restricted runtime login, the separate guarded ANALYZE preparation, 1,050 benchmark listings and database-backed ASGI responses. Each scenario measured its first request and returned 12 items. All nine passed the strict 500 ms limit. There was no API warm-up or retry.
+
+| Scenario | First request (ms) | SQL statements | Matches |
+| --- | ---: | ---: | ---: |
+| default | 56.07 | 9 | 1,001 |
+| exact_location | 24.99 | 10 | 1,000 |
+| alias_match | 18.97 | 10 | 1,000 |
+| fuzzy_match | 19.02 | 10 | 1,000 |
+| combined_rooms | 21.34 | 9 | 100 |
+| amenities_all_of | 22.10 | 10 | 167 |
+| price_asc | 14.63 | 9 | 1,001 |
+| price_desc | 14.55 | 9 | 1,001 |
+| distance | 19.79 | 9 | 1,001 |
+
+Cleanup verified unchanged original rows and matched the new primary keys to test-specific names or parent identities before removing 5,286 test-owned rows. A fresh connection confirmed the identical catalog and complete original row maps, including all 74 audit rows, 31 users, 11 properties and 19 locations. The database remains at 0009.
+
+Only Security §4.2 and Operational Readiness required updated rehearsal status. The §14 architecture and plan-instance evidence remain applicable. The 22 mandatory enforcement invocations and 42 distinct identities are preserved. Publication requires owner authorization. Fresh GitHub CI, including final-schema T-17 and T-22, remains outstanding. Hosted 0008/0009 migrations, exact grants and owner/role checks, OPS-05, AUTH-02 and the T-31 notification deferrals remain open.
+
+### Final manifest
+
+Relative to `7303edba2c8b672f283a8ee54cbbe8059c5bf72d`, seven payload files and this report comprise the eight-path candidate. The §9.8 algorithm excludes the report. Its separate SHA-256 is recorded in the handoff.
+
+```text
+c7818a0582c8bbecf4da56fdbea134f03b3e5601530635b396ae629e7d5faafa  .github/workflows/ci.yml
+7ce74c2cc55f1e3249dff0624307bf40777c8fbb66ce2dc6d5a0e387608a890a  apps/api/alembic/versions/0009_public_listing_owner_set.py
+b45d368c1824967260cd7a9131fddc56f36b9947424e0ce3475b2939069837da  apps/api/scripts/check_t06_pg_junit.py
+4b4fb94b0cfab77494157c923d3fd4de2f47a4afc84be2236d03afb96cade3a7  apps/api/tests/integration/test_t24_property_search_postgres.py
+9bc52ed72746215d687cca3d619a22505c51b44f3767b5dd447b3143afc67e97  docs/Operational Readiness Checklist.md
+52dc2857057cdea6df7d1f9935da5674f4852e9a9f8422a77b9eea7b14749271  docs/Security and Access Document.md
+25b3ace717e29f3138ef37f570ec7e7a464c0dab232fc77b65f258ef033642ac  docs/Technical Architecture Document.md
+```
+
+**Final payload SHA-256** `83b687379f1df60101e3b88625547b53eb815fa6b24b81ed01f82de0a5286fc9`

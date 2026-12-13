@@ -1238,3 +1238,427 @@ async def test_t24_02_thousand_listing_search_performance() -> None:
             assert public_view_grants == 0
     finally:
         await engine.dispose()
+
+
+# Migration 0009: public Owner eligibility is evaluated as one statement-local set.
+_OWNER_SET_FN = "dormiostay_public_listing_owner_ids"
+_OWNER_SET_SIG = f"'public.{_OWNER_SET_FN}()'::regprocedure"
+_PUBLIC_SELECT_POLICIES = {
+    ("properties", "properties_select"),
+    ("room_configurations", "room_configurations_select"),
+    ("property_images", "property_images_select"),
+    ("property_amenities", "property_amenities_select"),
+}
+_PUBLIC_VIEW_COLUMNS = [
+    "property_id",
+    "location_id",
+    "public_address_text",
+    "public_latitude",
+    "public_longitude",
+    "show_exact_location",
+    "landmark",
+]
+_ZERO_BEDS = "UPDATE public.room_configurations SET available_beds = 0 WHERE property_id = :id"
+_BEDS = "SELECT sum(available_beds) FROM public.room_configurations WHERE property_id = :id"
+_GUEST_CONTEXT = "SELECT set_config('app.user_id', '', true), set_config('app.role', 'guest', true)"
+_ELIGIBLE_LISTINGS = (
+    "SELECT id, owner_id FROM public.properties WHERE id = ANY(:ids) "
+    "AND status = 'approved' AND public.dormiostay_is_eligible_owner(owner_id)"
+)
+_OBSERVED_PATHS = {
+    "properties": "SELECT id FROM public.properties WHERE id = ANY(:ids)",
+    "rooms": "SELECT property_id FROM public.room_configurations WHERE property_id = ANY(:ids)",
+    "images": "SELECT property_id FROM public.property_images WHERE property_id = ANY(:ids)",
+    "amenities": "SELECT property_id FROM public.property_amenities WHERE property_id = ANY(:ids)",
+    "view": (
+        "SELECT property_id FROM public.public_property_locations WHERE property_id = ANY(:ids)"
+    ),
+    "visible_owner_ids": "SELECT DISTINCT owner_id FROM public.properties WHERE id = ANY(:ids)",
+}
+_PUBLIC_READ_PLAN = (
+    "EXPLAIN (ANALYZE, VERBOSE, FORMAT JSON) SELECT p.id, v.location_id, "
+    "(SELECT min(r.monthly_rent) FROM public.room_configurations r "
+    "WHERE r.property_id = p.id), "
+    "(SELECT count(*) FROM public.property_amenities pa WHERE pa.property_id = p.id), "
+    "(SELECT count(*) FROM public.property_images pi WHERE pi.property_id = p.id) "
+    "FROM public.properties p "
+    "LEFT JOIN public.public_property_locations v ON v.property_id = p.id "
+    "WHERE p.id = ANY(:ids)"
+)
+
+
+def _plan_nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
+    nodes = [node]
+    for child in node.get("Plans", []):
+        nodes.extend(_plan_nodes(child))
+    return nodes
+
+
+def _raw_context(role: str, user_id: str) -> str:
+    return (
+        f"SELECT set_config('app.role', '{role}', true), "
+        f"set_config('app.user_id', '{user_id}', true)"
+    )
+
+
+async def _assert_owner_set_objects(guard: AsyncSession) -> None:
+    """Installed 0009 objects, read from the catalog as the restricted runtime role."""
+    owner = await guard.scalar(
+        text(
+            "SELECT relowner::regrole::text FROM pg_class WHERE oid = 'public.properties'::regclass"
+        )
+    )
+    assert owner and owner != "dormiostay_app"
+    fn = (
+        await guard.execute(
+            text(
+                "SELECT proowner::regrole::text, prosecdef, provolatile::text, proconfig, "
+                "proretset, pg_get_function_arguments(oid) FROM pg_proc "
+                f"WHERE oid = {_OWNER_SET_SIG}"
+            )
+        )
+    ).one()
+    assert tuple(fn) == (owner, True, "s", ["search_path=pg_catalog"], True, "")
+    grants = (
+        await guard.execute(
+            text(
+                "SELECT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END, "
+                "a.privilege_type FROM pg_proc p, aclexplode(p.proacl) a "
+                f"WHERE p.oid = {_OWNER_SET_SIG}"
+            )
+        )
+    ).all()
+    assert sorted(tuple(g) for g in grants) == sorted(
+        [(owner, "EXECUTE"), ("dormiostay_app", "EXECUTE")]
+    )
+    readers = (
+        await guard.execute(
+            text(
+                "SELECT tablename, roles::text[], cmd, qual FROM pg_policies "
+                "WHERE schemaname = 'public' AND policyname = 'listing_owner_set_reader'"
+            )
+        )
+    ).all()
+    assert sorted(tuple(r) for r in readers) == [
+        (t, [owner], "SELECT", "true") for t in ("host_applications", "properties", "users")
+    ]
+    member = await guard.scalar(
+        text("SELECT pg_has_role('dormiostay_app', :r, 'MEMBER')"), {"r": owner}
+    )
+    assert member is False
+    quals = {
+        (str(t), str(n)): str(q)
+        for t, n, q in (
+            await guard.execute(
+                text(
+                    "SELECT tablename, policyname, qual FROM pg_policies "
+                    "WHERE schemaname = 'public' AND cmd = 'SELECT'"
+                )
+            )
+        ).all()
+    }
+    for key in _PUBLIC_SELECT_POLICIES:
+        assert _OWNER_SET_FN in quals[key], key
+        assert "dormiostay_is_eligible_owner" not in quals[key], key
+    view_def, view_opts = (
+        await guard.execute(
+            text(
+                "SELECT pg_get_viewdef(oid), reloptions FROM pg_class "
+                "WHERE oid = 'public.public_property_locations'::regclass"
+            )
+        )
+    ).one()
+    assert _OWNER_SET_FN in view_def and "dormiostay_is_eligible_owner" not in view_def
+    assert view_opts == ["security_barrier=true"]
+    view_cols = (
+        await guard.scalars(
+            text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = 'public_property_locations' "
+                "ORDER BY ordinal_position"
+            )
+        )
+    ).all()
+    assert view_cols == _PUBLIC_VIEW_COLUMNS
+
+
+async def test_t24_03_public_listing_owner_set_security_and_equivalence() -> None:
+    """Migration 0009 keeps the 0008 eligibility semantics without per-row evaluation."""
+    db_url, db_name = _postgres_env_or_skip()
+    engine = create_engine(db_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    uid = uuid4().hex[:8]
+    try:
+        async with engine.connect() as conn:
+            await verify_test_connection(conn, db_name)
+            assert await conn.scalar(text("SELECT current_user")) == "dormiostay_app"
+        async with factory() as guard:
+            await verify_runtime_role(guard)
+            await _assert_owner_set_objects(guard)
+
+        # Owners: A, E, F eligible with approved listings; B eligible without an approved
+        # listing; C suspended and D rejected, both with approved listings.
+        admin = await _seed_user(factory, email=f"t24-set-admin-{uid}@example.com", role="admin")
+        tenant = await _seed_user(factory, email=f"t24-set-tenant-{uid}@example.com", role="tenant")
+        owners = {
+            key: await _seed_user(
+                factory,
+                email=f"t24-set-owner-{key.lower()}-{uid}@example.com",
+                role="owner",
+                status="suspended" if key == "C" else "active",
+            )
+            for key in "ABCDEF"
+        }
+        host_apps = {key: uuid4() for key in owners}
+        async with system_transaction(factory) as s:
+            s.add_all(
+                [
+                    HostApplication(
+                        id=host_apps[key],
+                        owner_id=user.id,
+                        status="rejected" if key == "D" else "approved",
+                        legal_name=f"Set Host {key}",
+                        contact_phone="9876500009",
+                        property_address="Gangtok",
+                    )
+                    for key, user in owners.items()
+                ]
+            )
+        async with verified_transaction(factory, role="admin", user_id=admin.id) as s:
+            cat = PropertyCategory(id=uuid4(), name=f"SetCat-{uid}", is_active=True)
+            loc = Location(
+                id=uuid4(), name=f"SetLoc-{uid}", type="city", aliases=[], is_active=True
+            )
+            amen = Amenity(id=uuid4(), name=f"SetAmen-{uid}", icon="wifi", is_active=True)
+            s.add_all([cat, loc, amen])
+        layout = {
+            "A1": ("A", "approved"),
+            "A2": ("A", "approved"),
+            "A3": ("A", "draft"),
+            "B1": ("B", "draft"),
+            "C1": ("C", "approved"),
+            "D1": ("D", "approved"),
+            "E1": ("E", "approved"),
+            "F1": ("F", "approved"),
+        }
+        props = {key: uuid4() for key in layout}
+        now = datetime.now(UTC)
+        async with system_transaction(factory) as s:
+            for key, (owner_key, status_val) in layout.items():
+                s.add(
+                    Property(
+                        id=props[key],
+                        owner_id=owners[owner_key].id,
+                        name=f"Set Stay {key}",
+                        slug=f"set-stay-{key.lower()}-{uid}",
+                        category_id=cat.id,
+                        gender_policy="coed",
+                        food_policy="optional",
+                        visitor_policy="allowed_daytime",
+                        smoking_policy="not_allowed",
+                        status=status_val,
+                        verification_status="unverified",
+                        published_at=now if status_val == "approved" else None,
+                        last_availability_update_at=now,
+                    )
+                )
+            await s.flush()
+            for key, pid in props.items():
+                s.add_all(
+                    [
+                        PropertyLocation(
+                            id=uuid4(),
+                            property_id=pid,
+                            location_id=loc.id,
+                            private_full_address=f"Private Door {key}",
+                            public_address_text="Public area",
+                            latitude=27.31,
+                            longitude=88.59,
+                            public_latitude=27.32,
+                            public_longitude=88.60,
+                            show_exact_location=False,
+                            landmark="Junction",
+                        ),
+                        RoomConfiguration(
+                            id=uuid4(),
+                            property_id=pid,
+                            sharing_type="double",
+                            monthly_rent=6000,
+                            security_deposit=6000,
+                            total_beds=4,
+                            available_beds=2,
+                            is_active=True,
+                        ),
+                        PropertyImage(
+                            id=uuid4(),
+                            property_id=pid,
+                            cloudinary_public_id=f"t24set/{pid}",
+                            url=f"https://res.cloudinary.com/demo/image/upload/{pid}.jpg",
+                            alt_text="cover",
+                            sort_order=0,
+                            is_cover=True,
+                            is_active=True,
+                        ),
+                        PropertyAmenity(id=uuid4(), property_id=pid, amenity_id=amen.id),
+                    ]
+                )
+        pids = list(props.values())
+        owner_ids = [user.id for user in owners.values()]
+        all_pids = set(pids)
+        by_owner = {k: {props[p] for p, (o, _) in layout.items() if o == k} for k in owners}
+
+        async def oracle() -> tuple[set[UUID], set[UUID]]:
+            """The preserved scalar rule (0008 semantics), evaluated in system context."""
+            async with system_transaction(factory) as s:
+                rows = (await s.execute(text(_ELIGIBLE_LISTINGS), {"ids": pids})).all()
+            return {r[0] for r in rows}, {r[1] for r in rows}
+
+        async def observe(session: AsyncSession) -> dict[str, set[UUID]]:
+            seen = {
+                name: set((await session.scalars(text(sql), {"ids": pids})).all())
+                for name, sql in _OBSERVED_PATHS.items()
+            }
+            owner_set_sql = f"SELECT o FROM public.{_OWNER_SET_FN}() o WHERE o = ANY(:owners)"
+            seen["owner_set"] = set(
+                (await session.scalars(text(owner_set_sql), {"owners": owner_ids})).all()
+            )
+            return seen
+
+        public, owner_set = await oracle()
+        assert public == {props["A1"], props["A2"], props["E1"], props["F1"]}
+        assert owner_set == {owners[k].id for k in "AEF"}
+
+        # Old/new equivalence per supported context; the owner set never exceeds the Owner
+        # IDs that context can already read, and excludes Owners without an approved listing.
+        contexts: list[tuple[str, Role, UUID | None, set[UUID], set[UUID]]] = [
+            ("guest", "guest", None, public, public),
+            ("tenant", "tenant", tenant.id, public, public),
+            ("owning owner", "owner", owners["A"].id, public | by_owner["A"], public),
+            ("unrelated owner", "owner", owners["F"].id, public | by_owner["F"], public),
+            ("rejected owner", "owner", owners["D"].id, public | by_owner["D"], public),
+            ("suspended owner", "owner", owners["C"].id, public | by_owner["C"], public),
+            ("admin", "admin", admin.id, all_pids, public),
+            ("system", "system", None, all_pids, set()),
+        ]
+        for label, role, user_id, rows_expected, view_expected in contexts:
+            async with verified_transaction(factory, user_id, role) as s:
+                seen = await observe(s)
+            for path in ("properties", "rooms", "images", "amenities"):
+                assert seen[path] == rows_expected, (label, path)
+            assert seen["view"] == view_expected, label
+            assert seen["owner_set"] == owner_set, label
+            assert seen["owner_set"] <= seen["visible_owner_ids"], label
+        invalid_contexts = {
+            "missing": None,
+            "malformed identity": _raw_context("tenant", "not-a-uuid"),
+            "guest with identity": _raw_context("guest", str(tenant.id)),
+            "unknown role": _raw_context("superuser", ""),
+            "system with identity": _raw_context("system", str(admin.id)),
+        }
+        for label, context_sql in invalid_contexts.items():
+            async with factory() as s, s.begin():
+                await verify_runtime_role(s)
+                if context_sql:
+                    await s.execute(text(context_sql))
+                seen = await observe(s)
+            assert all(not v for v in seen.values()), (label, seen)
+
+        # Direct restricted-role SQL: hidden coordinates and private addresses stay unavailable.
+        async with verified_transaction(factory, role="guest") as s:
+            for private_cols in ("private_full_address", "latitude, longitude"):
+                with pytest.raises(DBAPIError):
+                    async with s.begin_nested():
+                        await s.execute(
+                            text(f"SELECT {private_cols} FROM public.public_property_locations")
+                        )
+            hidden = await s.scalar(
+                text(
+                    "SELECT count(*) FROM public.property_locations WHERE property_id = ANY(:ids)"
+                ),
+                {"ids": pids},
+            )
+            assert hidden == 0
+
+        async def guest_visible() -> tuple[set[UUID], set[UUID]]:
+            async with verified_transaction(factory, role="guest") as s:
+                seen = await observe(s)
+            assert seen["rooms"] == seen["properties"] == seen["view"]
+            return seen["properties"], seen["owner_set"]
+
+        # One REPEATABLE READ, READ ONLY guest snapshot keeps its view of a committed Owner
+        # suspension; the next transaction observes it.
+        async with factory() as snap, snap.begin():
+            await snap.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            await snap.execute(text(_GUEST_CONTEXT))
+            await verify_runtime_role(snap)
+            assert (await observe(snap))["properties"] == public
+            async with system_transaction(factory) as w:
+                row = await w.get(User, owners["E"].id)
+                assert row is not None
+                row.status = "suspended"
+            in_flight = await observe(snap)
+            assert in_flight["properties"] == public
+            assert owners["E"].id in in_flight["owner_set"]
+        without_e = (public - {props["E1"]}, owner_set - {owners["E"].id})
+        assert await guest_visible() == without_e
+
+        with_b = public | {props["B1"]}
+        owners_with_b = owner_set | {owners["B"].id}
+        users_sql = "UPDATE public.users SET status = :v WHERE id = :id"
+        host_sql = "UPDATE public.host_applications SET status = :v WHERE id = :id"
+        listing_sql = (
+            "UPDATE public.properties SET status = :v, published_at = now() WHERE id = :id"
+        )
+        transitions = [
+            ("owner reactivation", users_sql, "active", owners["E"].id, (public, owner_set)),
+            ("host application rejection", host_sql, "rejected", host_apps["E"], without_e),
+            (
+                "host application approval",
+                host_sql,
+                "approved",
+                host_apps["E"],
+                (public, owner_set),
+            ),
+            ("listing approval", listing_sql, "approved", props["B1"], (with_b, owners_with_b)),
+            (
+                "listing suspension",
+                listing_sql,
+                "suspended",
+                props["A1"],
+                (with_b - {props["A1"]}, owners_with_b),
+            ),
+        ]
+        for label, sql, value, target, expected in transitions:
+            async with system_transaction(factory) as w:
+                changed = await w.execute(text(sql), {"v": value, "id": target})
+                assert cast(Any, changed).rowcount == 1, label
+            assert await oracle() == expected, label
+            assert await guest_visible() == expected, label
+        async with system_transaction(factory) as w:
+            await w.execute(
+                text(_ZERO_BEDS),
+                {"id": props["A2"]},
+            )
+        async with verified_transaction(factory, role="guest") as s:
+            beds = await s.scalar(
+                text(_BEDS),
+                {"id": props["A2"]},
+            )
+        assert beds == 0
+
+        # Execution evidence: each policy/view instance builds the owner set once, and the
+        # per-row scalar eligibility function is absent from the public read path.
+        async with factory() as s, s.begin():
+            await s.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            await s.execute(text(_GUEST_CONTEXT))
+            await verify_runtime_role(s)
+            raw_plan = await s.scalar(text(_PUBLIC_READ_PLAN), {"ids": pids})
+        plan_doc = raw_plan if isinstance(raw_plan, list) else json.loads(raw_plan)
+        nodes = _plan_nodes(plan_doc[0]["Plan"])
+        set_nodes = [n for n in nodes if any(_OWNER_SET_FN in o for o in n.get("Output", []))]
+        loops = [n["Actual Loops"] for n in set_nodes]
+        # Each instance is built at most once (0 when PostgreSQL short-circuits its branch).
+        assert max(loops) == 1 and loops.count(1) >= 4, loops
+        assert "dormiostay_is_eligible_owner" not in json.dumps(plan_doc)
+    finally:
+        await engine.dispose()

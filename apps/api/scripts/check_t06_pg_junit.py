@@ -114,6 +114,7 @@ EXPECTED_T22_POSTGRES_TESTS: tuple[str, ...] = (
 EXPECTED_T24_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t24_01_search_filters_sorting_privacy_and_rls[asyncio]",
     "test_t24_02_thousand_listing_search_performance[asyncio]",
+    "test_t24_03_public_listing_owner_set_security_and_equivalence[asyncio]",
 )
 
 
