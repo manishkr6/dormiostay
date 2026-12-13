@@ -44,6 +44,27 @@ function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
         ),
       );
     }
+    if (
+      url.includes('/api/v1/locations') ||
+      url.includes('/api/v1/institutions') ||
+      url.includes('/api/v1/amenities') ||
+      url.includes('/api/v1/property-categories')
+    ) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
+    if (url.includes('/api/v1/properties')) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 12 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
     return Promise.resolve(
       new Response(JSON.stringify({ status: 'ok' }), {
         status: 200,
@@ -61,8 +82,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('renders the component showcase with all button variants and states', () => {
+it('renders the public homepage at /', async () => {
   render(<App />);
+  expect(
+    await screen.findByRole('heading', { name: /Find a place that feels like home/i }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Skip to content')).toHaveAttribute('href', '#main-content');
+});
+
+it('renders the component showcase with all button variants and states', () => {
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={['/showcase']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  );
   expect(screen.getByRole('main')).toHaveTextContent('Thoughtful details.');
   expect(screen.getByRole('navigation', { name: 'Component sections' })).toBeInTheDocument();
   expect(document.querySelectorAll('.button-matrix-row')).toHaveLength(6);
@@ -100,7 +135,7 @@ it('unknown routes offer a working link back to the showcase', async () => {
 });
 it('showcase opens overlay and toast examples', async () => {
   const user = userEvent.setup();
-  render(<App />);
+  renderRoutes('/showcase');
   await user.click(screen.getByRole('tab', { name: 'Overlays' }));
   await user.click(screen.getByRole('button', { name: 'Open modal' }));
   expect(screen.getByRole('dialog', { name: 'A moment to confirm' })).toBeVisible();
@@ -149,7 +184,7 @@ it.each(['Auth', 'Tenant', 'Owner', 'Admin', 'UI kit'])(
       vi.restoreAllMocks();
       mockAuthenticatedFetch(name === 'Owner' ? 'owner' : 'admin');
     }
-    renderRoutes('/');
+    renderRoutes(name === 'UI kit' ? '/does-not-exist' : '/showcase');
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
     const dialog = screen.getByRole('dialog', { name: 'Layout previews' });
     within(dialog).getByRole('link', { name }).focus();
@@ -164,7 +199,7 @@ it.each(['Auth', 'Tenant', 'Owner', 'Admin', 'UI kit'])(
 
 it('navigation drawer Escape and same-page links restore trigger focus', async () => {
   const user = userEvent.setup();
-  renderRoutes('/');
+  renderRoutes('/showcase');
   await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'UI kit' }));
   const trigger = screen.getByRole('button', { name: 'Open navigation' });
   await user.click(trigger);

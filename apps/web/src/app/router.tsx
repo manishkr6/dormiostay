@@ -5,18 +5,29 @@ import { AuthLayout } from '../layouts/AuthLayout';
 import { TenantLayout } from '../layouts/TenantLayout';
 import { OwnerLayout } from '../layouts/OwnerLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
+import { PublicDiscoveryLayout } from '../layouts/PublicDiscoveryLayout';
 import { Showcase } from '../pages/public/Showcase';
 import { LayoutPreview } from '../pages/LayoutPreview';
 import { NotFound } from '../pages/NotFound';
 import { AuthContext } from '../lib/auth-store';
 import { GuestOnly, RequireAuth } from '../components/auth/RouteGuards';
-import {
-  ForgotPasswordPage,
-  LoginPage,
-  ResetPasswordPage,
-  SignupPage,
-  VerifyEmailPage,
-} from '../pages/auth/AuthPages';
+import { Button } from '../components/ui/button';
+import { initialRoutes } from './route-preload';
+const LoginPage = lazy(() =>
+  import('../pages/auth/AuthPages').then((m) => ({ default: m.LoginPage })),
+);
+const SignupPage = lazy(() =>
+  import('../pages/auth/AuthPages').then((m) => ({ default: m.SignupPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('../pages/auth/AuthPages').then((m) => ({ default: m.VerifyEmailPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('../pages/auth/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('../pages/auth/AuthPages').then((m) => ({ default: m.ResetPasswordPage })),
+);
 
 const AdminMfaPage = lazy(() => import('../pages/auth/AdminMfaPage'));
 const AdminMasterDataPage = lazy(() =>
@@ -32,6 +43,12 @@ const PrototypeShowcase = lazy(() =>
   import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
 );
 const Welcome = lazy(() => import('../pages/public/Welcome').then((m) => ({ default: m.Welcome })));
+const { HomePage, SearchResultsPage } = initialRoutes;
+const PropertyDetailPlaceholderPage = lazy(() =>
+  import('../pages/public/PropertyDetailPlaceholderPage').then((m) => ({
+    default: m.PropertyDetailPlaceholderPage,
+  })),
+);
 const TenantProfilePage = lazy(() =>
   import('../pages/profile/ProfilePages').then((m) => ({ default: m.TenantProfilePage })),
 );
@@ -58,6 +75,28 @@ function RouteFallback() {
       className="min-h-screen bg-canvas flex items-center justify-center px-4 text-sm text-muted"
     >
       Loading DormioStay…
+    </div>
+  );
+}
+
+/** Route error screen, e.g. when a route chunk cannot be fetched after a deploy or outage. */
+export function RouteLoadError({
+  reload = () => window.location.reload(),
+}: {
+  reload?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="min-h-screen bg-canvas flex flex-col items-center justify-center gap-4 px-4 text-center"
+    >
+      <h1 className="text-lg font-semibold text-ink">This page couldn’t load</h1>
+      <p className="max-w-md text-sm text-muted">
+        Check your connection, then reload to fetch the latest version of DormioStay.
+      </p>
+      <Button type="button" onClick={reload}>
+        Reload page
+      </Button>
     </div>
   );
 }
@@ -113,8 +152,12 @@ export function AppRoutes() {
         <Route path="reset-password" element={<ResetPasswordPage key={key} />} />
         <Route path="admin/mfa" element={<AdminMfaPage />} />
 
+        <Route element={<PublicDiscoveryLayout />}>
+          <Route index element={<HomePage />} />
+          <Route path="search" element={<SearchResultsPage />} />
+          <Route path="properties/:slug" element={<PropertyDetailPlaceholderPage />} />
+        </Route>
         <Route element={<PublicLayout />}>
-          <Route index element={<Showcase />} />
           <Route path="showcase" element={<Showcase />} />
           <Route path="*" element={<NotFound />} />
         </Route>

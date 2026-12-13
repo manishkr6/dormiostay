@@ -12,6 +12,7 @@ from app.api.v1.admin_properties import admin_properties_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.geo import geo_router
 from app.api.v1.health import router as health_router
+from app.api.v1.homepage import public_homepage_router
 from app.api.v1.master_data import admin_router as admin_master_data_router
 from app.api.v1.owner import owner_router
 from app.api.v1.owner_properties import owner_properties_router
@@ -82,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(owner_properties_router, prefix="/api/v1/owner")
         application.include_router(owner_property_images_router, prefix="/api/v1/owner")
         application.include_router(public_properties_router, prefix="/api/v1")
+        application.include_router(public_homepage_router, prefix="/api/v1")
         application.include_router(geo_router, prefix="/api/v1")
     return application
 

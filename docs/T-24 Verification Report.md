@@ -793,3 +793,12 @@ b45d368c1824967260cd7a9131fddc56f36b9947424e0ce3475b2939069837da  apps/api/scrip
 ```
 
 **Final payload SHA-256** `83b687379f1df60101e3b88625547b53eb815fa6b24b81ed01f82de0a5286fc9`
+
+
+## 16. Historical post-publication closure
+
+- **PR & merge:** T-24 merged via PR #43. Final correction commit `fae894f679737ceee19a0bb822114ed72acd37d5`, merge commit `756dff04d6b8919247596563423526ebfccd1617`.
+- **GitHub Actions CI:** Push CI `49075136456`, PR CI `49075140652`, and Post-merge CI `49079057249` all passed across API, Web, and Mobile.
+- **Mandatory gates:** All 22 mandatory enforcement gates and 42 distinct integration identities passed, including final-schema T-17, T-18, T-20, T-22, and T-24 PostgreSQL `3/3`. All nine strict performance assertions passed; zero Node.js 20 deprecation warnings were observed.
+- **Historical published candidate fingerprints:** Payload SHA-256 `83b687379f1df60101e3b88625547b53eb815fa6b24b81ed01f82de0a5286fc9`; report SHA-256 `1fc27b1ec1826791505d19a96e90c518198752725bf03dae2eecea71f815623d` (belonging to the published `fae894f` candidate).
+- **Hosted Render & readiness:** Health and readiness passed; public discovery remained correctly disabled (`404` / absent from OpenAPI); exact deployed SHA was unverified from read-only HTTP checks; static response CSP was absent. All hosted readiness blockers and T-31 notification deferrals remain preserved.

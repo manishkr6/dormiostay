@@ -1,7 +1,9 @@
 import { RouterProvider, createBrowserRouter } from 'react-router';
 import { Providers } from './providers';
-import { AppRoutes } from './router';
-const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
+import { AppRoutes, RouteLoadError } from './router';
+const router = createBrowserRouter([
+  { path: '*', element: <AppRoutes />, errorElement: <RouteLoadError /> },
+]);
 
 export function App() {
   return (
