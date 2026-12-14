@@ -20,6 +20,10 @@ type Props = {
   onClose: () => void;
   children: ReactNode;
   returnFocus?: RefObject<View | null>;
+  /** Actions pinned below the scrollable content, above the Close button. */
+  footer?: ReactNode;
+  /** Label of the always-present close button; defaults to `Close <title>`. */
+  closeLabel?: string;
 };
 export function Modal({
   visible,
@@ -27,6 +31,8 @@ export function Modal({
   onClose,
   children,
   returnFocus,
+  footer,
+  closeLabel,
   sheet = false,
 }: Props & { sheet?: boolean }) {
   const insets = useSafeAreaInsets();
@@ -84,7 +90,8 @@ export function Modal({
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16 }}>
             {children}
           </ScrollView>
-          <Button label={`Close ${title}`} variant="secondary" onPress={onClose} />
+          {footer}
+          <Button label={closeLabel ?? `Close ${title}`} variant="secondary" onPress={onClose} />
         </View>
       </KeyboardAvoidingView>
     </NativeModal>

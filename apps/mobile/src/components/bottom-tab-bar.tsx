@@ -25,7 +25,6 @@ export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: Bott
     label: string;
     icon: (color: string) => React.ReactNode;
     route: string;
-    hasBadge?: boolean;
   }[] = [
     {
       key: 'explore',
@@ -55,13 +54,12 @@ export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: Bott
       key: 'notifications',
       label: 'Notifications',
       icon: (color) => (
+        // No unread dot until real notification counts exist (T-31M); none is invented.
         <View style={styles.badgeWrapper}>
           <Bell size={22} color={color} strokeWidth={activeTab === 'notifications' ? 2.4 : 2} />
-          <View style={styles.notificationDot} />
         </View>
       ),
       route: '/tenant/notifications',
-      hasBadge: true,
     },
     {
       key: 'profile',
@@ -106,6 +104,7 @@ export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: Bott
             style={styles.tabButton}
           >
             <View style={styles.iconWrapper}>{tab.icon(color)}</View>
+            {/* Labels scale with system text; the horizontal scroller keeps all five tabs reachable. */}
             <Text style={[styles.tabLabel, { color }, isActive && styles.tabLabelActive]}>
               {tab.label}
             </Text>
@@ -153,17 +152,6 @@ const styles = StyleSheet.create({
   },
   badgeWrapper: {
     position: 'relative',
-  },
-  notificationDot: {
-    position: 'absolute',
-    top: -1,
-    right: -1,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
   },
   tabLabel: {
     fontSize: 11,

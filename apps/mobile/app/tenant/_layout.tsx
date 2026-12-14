@@ -81,6 +81,7 @@ export default function TenantLayout() {
             name="index"
             options={{
               title: 'Explore',
+              headerShown: false,
               tabBarLabel: 'Explore',
               tabBarAccessibilityLabel: 'Tenant Explore Tab',
               tabBarIcon: ({ color, size }) => (

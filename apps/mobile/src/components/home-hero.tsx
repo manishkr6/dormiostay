@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type RefObject } from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -9,20 +9,31 @@ import { BrandWordmark } from './brand-wordmark';
 import heroMountainImage from '../../assets/hero-mountain-blended.png';
 import dormioStayLogo from '../../assets/dormiostay-logo.png';
 
+export const DEFAULT_HERO_TITLE = 'Find a place that feels like home.';
+
 export interface HomeHeroProps {
   onOpenSearch: () => void;
   onOpenFilters?: () => void;
-  onClearLocality?: () => void;
+  /** Ref for the filter trigger so the filter sheet can return focus to it on close. */
+  filterButtonRef?: RefObject<View | null>;
+  /** Opens the area/campus selector. */
+  onOpenLocation?: () => void;
   activeFilterCount?: number;
-  onSelectLocality?: (locality: string) => void;
-  selectedLocality?: string;
+  /** Published homepage hero copy (GET /api/v1/homepage); the default keeps the styled headline. */
+  heroTitle?: string;
+  heroSubtitle?: string;
+  locationLabel?: string;
 }
 
 export function HomeHero({
   onOpenSearch,
   onOpenFilters,
+  filterButtonRef,
+  onOpenLocation,
   activeFilterCount = 0,
-  selectedLocality = 'Gangtok, Sikkim',
+  heroTitle = DEFAULT_HERO_TITLE,
+  heroSubtitle = 'Discover verified PGs, hostels and student stays near your campus.',
+  locationLabel = 'Sikkim · Choose area or campus',
 }: HomeHeroProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -57,7 +68,6 @@ export function HomeHero({
           >
             <View style={styles.actionButton}>
               <Bell size={19} color="#0F172A" strokeWidth={2} />
-              <View style={styles.notificationDot} />
             </View>
           </Pressable>
 
@@ -79,13 +89,15 @@ export function HomeHero({
       <View style={styles.locationRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Select location"
-          onPress={onOpenFilters}
+          accessibilityLabel={`Choose area or campus. Current: ${locationLabel}`}
+          hitSlop={{ top: 9, bottom: 9 }} // 31 dp pill → 49 dp touch target without changing the V6 look
+          style={styles.locationPressable}
+          onPress={onOpenLocation ?? onOpenSearch}
         >
           <View style={styles.locationPill}>
             <MapPin size={13} color="#7C3AED" strokeWidth={2.4} style={styles.locationPinIcon} />
             <Text style={styles.locationText} numberOfLines={1}>
-              {selectedLocality === 'All Areas' ? 'Gangtok, Sikkim' : selectedLocality}
+              {locationLabel}
             </Text>
             <ChevronDown
               size={13}
@@ -111,11 +123,17 @@ export function HomeHero({
 
         {/* Left-Aligned Headline & Subtitle */}
         <View style={styles.heroTextWrapper}>
-          <Text style={styles.heroHeadline}>
-            Find a place that{'\n'}feels like <Text style={styles.purpleWord}>home.</Text>
-          </Text>
+          {heroTitle === DEFAULT_HERO_TITLE ? (
+            <Text accessibilityRole="header" style={styles.heroHeadline}>
+              Find a place that{'\n'}feels like <Text style={styles.purpleWord}>home.</Text>
+            </Text>
+          ) : (
+            <Text accessibilityRole="header" style={styles.heroHeadline}>
+              {heroTitle}
+            </Text>
+          )}
           {/* Curved Purple Smile Underline directly below "home." */}
-          <View style={styles.smileCurveContainer}>
+          <View style={styles.smileCurveContainer} accessible={false}>
             <Svg width={64} height={8} viewBox="0 0 64 8" fill="none">
               <Path
                 d="M2 6 C 22 1, 42 1, 62 6"
@@ -126,43 +144,36 @@ export function HomeHero({
             </Svg>
           </View>
 
-          <Text style={styles.heroSubtitle}>
-            Discover verified PGs, hostels and student stays near your campus.
-          </Text>
+          <Text style={styles.heroSubtitle}>{heroSubtitle}</Text>
         </View>
       </View>
 
       {/* 4. Rounded White Floating Search Bar (Single horizontal row) */}
+      {/* Search and Filter are sibling controls so each is reachable by screen readers. */}
       <View style={styles.searchBarWrapper}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Search stays: Where do you want to stay?"
+          accessibilityHint="Choose an area or campus"
           onPress={onOpenSearch}
         >
           <View style={styles.searchBar}>
-            {/* Left: Search Magnifying Glass Icon */}
             <Search size={18} color="#64748B" strokeWidth={2.2} style={styles.searchIcon} />
-
-            {/* Center: Flexible Placeholder Text */}
             <Text style={styles.searchPlaceholder} numberOfLines={1}>
               Where do you want to stay?
             </Text>
-
-            {/* Right: Filter Sliders Button */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Filter stays${activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}`}
-              hitSlop={10}
-              onPress={(e) => {
-                e.stopPropagation();
-                onOpenFilters?.();
-              }}
-            >
-              <View style={styles.filterButton}>
-                <SlidersHorizontal size={18} color="#0F172A" strokeWidth={2.2} />
-                {activeFilterCount > 0 && <View style={styles.activeFilterDot} />}
-              </View>
-            </Pressable>
+          </View>
+        </Pressable>
+        <Pressable
+          ref={filterButtonRef}
+          accessibilityRole="button"
+          accessibilityLabel={`Filter stays${activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}`}
+          onPress={() => onOpenFilters?.()}
+          style={styles.filterButtonPressable}
+        >
+          <View style={styles.filterButton}>
+            <SlidersHorizontal size={18} color="#0F172A" strokeWidth={2.2} />
+            {activeFilterCount > 0 && <View style={styles.activeFilterDot} />}
           </View>
         </Pressable>
       </View>
@@ -215,9 +226,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   actionButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
@@ -228,23 +239,14 @@ const styles = StyleSheet.create({
   actionButtonPressed: {
     opacity: 0.7,
   },
-  notificationDot: {
-    position: 'absolute',
-    top: 7,
-    right: 8,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 10,
   },
+  locationPressable: { flexShrink: 1 }, // large text: truncate inside the screen, never overflow
   locationPill: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
@@ -267,10 +269,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   locationText: {
+    flexShrink: 1,
     fontSize: 13,
     fontFamily: t.fonts.bold,
     color: '#1E293B',
-    flexShrink: 0,
   },
   heroContentSection: {
     position: 'relative',
@@ -321,13 +323,24 @@ const styles = StyleSheet.create({
   },
   searchBarWrapper: {
     width: '100%',
+    position: 'relative',
+  },
+  filterButtonPressable: {
+    position: 'absolute',
+    right: 4,
+    top: 2,
+    width: t.target,
+    height: t.target,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 9999,
-    paddingHorizontal: 16,
+    paddingLeft: 16,
+    paddingRight: 56,
     height: 52,
     borderWidth: 1,
     borderColor: '#E2E8F0',

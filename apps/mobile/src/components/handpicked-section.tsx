@@ -1,289 +1,308 @@
-import React from 'react';
-import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
-import { Heart, MapPin, ArrowRight, Check, Wifi, Bed, UtensilsCrossed } from 'lucide-react-native';
+import { useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { ArrowRight, Check, Heart, Home, MapPin } from 'lucide-react-native';
+import {
+  describeAvailability,
+  formatGenderLabel,
+  type PublicPropertySearchItem,
+} from '../../../discovery-search';
+import { discoveryErrorKind, discoveryErrorMessage } from '../lib/public-discovery-api';
+import { useReducedMotion } from '../hooks/use-reduced-motion';
 import { tokens as t } from '../theme';
-import { HANDPICKED_PROPERTIES, type PropertyListing } from '../fixtures/mock-listings';
-import handpickedAlpineImage from '../../assets/handpicked-alpine.jpg';
+import { publicAreaLabel, publicImageUri } from './public-property-card';
+import { Badge, Button } from './ui';
 
-export interface HandpickedSectionProps {
-  onSelectProperty?: (property: PropertyListing) => void;
-  onToggleSave?: (propertyId: string) => void;
-  savedIds?: Set<string>;
-  onSeeAll?: () => void;
-}
+const CARD_WIDTH = 296;
+const THUMB = 104;
 
-export function HandpickedSection({
-  onSelectProperty,
-  onToggleSave,
-  savedIds = new Set(),
-  onSeeAll,
-}: HandpickedSectionProps) {
-  // Take the flagship Alpine Nest PG for fidelity matching target
-  const property = HANDPICKED_PROPERTIES[0]!;
-  const isSaved = savedIds.has(property.id);
+function RailCard({
+  item,
+  roomFiltersActive,
+  onSelect,
+  onSaveAttempt,
+}: {
+  item: PublicPropertySearchItem;
+  roomFiltersActive: boolean;
+  onSelect: (item: PublicPropertySearchItem) => void;
+  onSaveAttempt: (item: PublicPropertySearchItem) => void;
+}) {
+  const reduced = useReducedMotion();
+  const [failed, setFailed] = useState(false);
+  const uri = publicImageUri(item.cover_image?.url, THUMB * 3);
+  const area = publicAreaLabel(item);
+  const gender = formatGenderLabel(item.gender_policy);
+  const verified = item.verification_status === 'verified';
+  const availability = describeAvailability(item, roomFiltersActive);
+  const rent = item.starting_monthly_rent;
+  const label = [
+    item.name,
+    area,
+    verified ? 'Verified' : null,
+    gender ? `${gender} stay` : null,
+    rent !== null ? `From ${rent} rupees per month` : 'Rent on request',
+    availability?.label ?? null,
+  ]
+    .filter(Boolean)
+    .join('. ');
 
   return (
-    <View style={styles.sectionContainer}>
-      {/* Section Header */}
-      <View style={styles.headerRow}>
-        <Text style={styles.sectionTitle}>Handpicked for you</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="See all handpicked properties"
-          hitSlop={8}
-          onPress={onSeeAll}
-        >
-          {({ pressed }) => (
-            <View style={[styles.seeAllButton, pressed && styles.pressed]}>
-              <Text style={styles.seeAllText}>See all</Text>
-              <ArrowRight size={14} color="#7C3AED" strokeWidth={2.4} />
-            </View>
-          )}
-        </Pressable>
-      </View>
-
-      {/* Handpicked Horizontal Property Card */}
+    <View style={styles.card}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${property.name}, ${property.area}. Rent ${property.monthlyRent} rupees per month.`}
-        onPress={() => onSelectProperty?.(property)}
+        accessibilityLabel={label}
+        accessibilityHint="Opens the property details page"
+        onPress={() => onSelect(item)}
+        android_ripple={{ color: t.colors.lavender }}
+        style={[styles.cardPressable]}
       >
-        <View style={styles.card}>
-          {/* Left Column: Property Thumbnail Image + Floating Heart Button */}
-          <View style={styles.imageContainer}>
+        <View style={styles.thumb}>
+          {uri && !failed ? (
             <Image
-              source={handpickedAlpineImage}
-              style={styles.thumbnail}
-              resizeMode="cover"
-              accessibilityLabel={property.coverImageAlt}
+              source={{ uri }}
+              recyclingKey={item.id}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={reduced ? 0 : 150}
+              accessible={false}
+              onError={() => setFailed(true)}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                isSaved ? `Remove ${property.name} from saved` : `Save ${property.name}`
-              }
-              hitSlop={8}
-              onPress={(e) => {
-                e?.stopPropagation?.();
-                onToggleSave?.(property.id);
-              }}
-            >
-              <View style={styles.heartButton}>
-                <Heart
-                  size={14}
-                  color={isSaved ? '#EF4444' : '#0F172A'}
-                  fill={isSaved ? '#EF4444' : 'transparent'}
-                  strokeWidth={2.2}
-                />
-              </View>
-            </Pressable>
-          </View>
-
-          {/* Right Column: Information, Pricing, Amenities */}
-          <View style={styles.infoContainer}>
-            {/* Top Row: Property Title & Verified Badge */}
-            <View style={styles.titleRow}>
-              <Text style={styles.propertyName} numberOfLines={1}>
-                {property.name}
-              </Text>
-              {property.isVerified && (
-                <View style={styles.verifiedBadge}>
-                  <Check size={10} color="#059669" strokeWidth={3} />
-                  <Text style={styles.verifiedText}>Verified</Text>
-                </View>
-              )}
+          ) : (
+            <View style={styles.thumbFallback} accessible={false}>
+              <Home size={22} color={t.colors.violet} />
             </View>
-
-            {/* Location */}
-            <View style={styles.locationRow}>
-              <MapPin size={11} color="#64748B" strokeWidth={2} />
-              <Text style={styles.locationText} numberOfLines={1}>
-                {property.area}, Gangtok
-              </Text>
-            </View>
-
-            {/* Monthly Rent */}
-            <View style={styles.priceRow}>
-              <Text style={styles.priceAmount}>
-                ₹{property.monthlyRent.toLocaleString('en-IN')}
-              </Text>
-              <Text style={styles.pricePeriod}> / month</Text>
-            </View>
-
-            {/* Amenities Row */}
-            <View style={styles.amenitiesRow}>
-              <View style={styles.amenityItem}>
-                <Wifi size={11} color="#64748B" strokeWidth={2} />
-                <Text style={styles.amenityText}>Wi-Fi</Text>
-              </View>
-              <View style={styles.amenityItem}>
-                <Bed size={11} color="#64748B" strokeWidth={2} />
-                <Text style={styles.amenityText}>Furnished</Text>
-              </View>
-              <View style={styles.amenityItem}>
-                <UtensilsCrossed size={11} color="#64748B" strokeWidth={2} />
-                <Text style={styles.amenityText}>Meals</Text>
-              </View>
-            </View>
-          </View>
+          )}
         </View>
+        <View style={styles.info}>
+          <Text style={styles.name} numberOfLines={2}>
+            {item.name}
+          </Text>
+          <View style={styles.metaRow}>
+            <MapPin size={11} color={t.colors.slate} accessible={false} />
+            <Text style={styles.meta} numberOfLines={1}>
+              {area}
+            </Text>
+          </View>
+          <Text style={styles.price}>
+            {rent !== null ? `₹${rent.toLocaleString('en-IN')}` : 'Rent on request'}
+            {rent !== null && <Text style={styles.period}> / month</Text>}
+          </Text>
+          <View style={styles.tags}>
+            {verified && (
+              <View style={styles.verified}>
+                <Check size={10} color={t.colors.successText} strokeWidth={3} accessible={false} />
+                <Text style={styles.verifiedText}>Verified</Text>
+              </View>
+            )}
+            {gender && <Text style={styles.gender}>{gender}</Text>}
+          </View>
+          {availability && <Badge label={availability.label} tone={availability.tone} />}
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Save ${item.name}`}
+        onPress={() => onSaveAttempt(item)}
+        style={[styles.save]}
+      >
+        <Heart size={16} color={t.colors.charcoal} accessible={false} />
       </Pressable>
     </View>
   );
 }
 
+export interface PropertyRailSectionProps {
+  title: string;
+  /** Short description of the actual query, shown under the title. */
+  subtitle: string;
+  seeAllLabel: string;
+  items: PublicPropertySearchItem[] | undefined;
+  isLoading: boolean;
+  error: unknown;
+  roomFiltersActive?: boolean;
+  onRetry: () => void;
+  onSeeAll: () => void;
+  onSelectProperty: (item: PublicPropertySearchItem) => void;
+  onSaveAttempt: (item: PublicPropertySearchItem) => void;
+}
+
+/**
+ * Horizontal homepage rail backed by one real GET /api/v1/properties query. Organic results
+ * only: no sponsorship, editorial or personalised claims (T-48 owns featured placement).
+ */
+export function PropertyRailSection({
+  title,
+  subtitle,
+  seeAllLabel,
+  items,
+  isLoading,
+  error,
+  roomFiltersActive = false,
+  onRetry,
+  onSeeAll,
+  onSelectProperty,
+  onSaveAttempt,
+}: PropertyRailSectionProps) {
+  const errorKind = error ? discoveryErrorKind(error) : null;
+  const message = errorKind ? discoveryErrorMessage(errorKind) : null;
+
+  return (
+    <View style={styles.section}>
+      <View style={styles.headerRow}>
+        <View style={styles.headerText}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {title}
+          </Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </View>
+        {errorKind !== 'disabled' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={seeAllLabel}
+            onPress={onSeeAll}
+            style={[styles.seeAll]}
+          >
+            <Text style={styles.seeAllText}>See all</Text>
+            <ArrowRight size={14} color={t.colors.purple} strokeWidth={2.4} accessible={false} />
+          </Pressable>
+        )}
+      </View>
+
+      {isLoading ? (
+        // Distinct keys: Android keeps a reused view's old content description otherwise.
+        <View
+          key="loading"
+          style={styles.skeletonRow}
+          accessible
+          accessibilityLabel={`Loading ${title}`}
+          accessibilityLiveRegion="polite"
+        >
+          <View style={styles.skeletonCard} />
+          <View style={styles.skeletonCard} />
+        </View>
+      ) : message ? (
+        <View key="notice" style={styles.notice} accessibilityLiveRegion="polite">
+          <Text style={styles.noticeTitle}>{message.title}</Text>
+          <Text style={styles.noticeText}>{message.message}</Text>
+          {errorKind !== 'disabled' && (
+            <Button label={`Retry ${title}`} variant="secondary" onPress={onRetry} />
+          )}
+        </View>
+      ) : items && items.length > 0 ? (
+        <FlatList
+          horizontal
+          data={items}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <RailCard
+              item={item}
+              roomFiltersActive={roomFiltersActive}
+              onSelect={onSelectProperty}
+              onSaveAttempt={onSaveAttempt}
+            />
+          )}
+          ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.listContent}
+          initialNumToRender={3}
+          windowSize={3}
+        />
+      ) : (
+        <View style={styles.notice}>
+          <Text style={styles.noticeTitle}>No stays here yet</Text>
+          <Text style={styles.noticeText}>New listings appear as owners publish them.</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  sectionContainer: {
-    marginVertical: 14,
-    paddingHorizontal: 20,
-  },
+  section: { marginVertical: 14, gap: 12 },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    gap: 12,
+    paddingHorizontal: 20,
   },
-  sectionTitle: {
-    fontSize: 21,
-    fontFamily: t.fonts.bold,
-    color: '#0F172A',
-    letterSpacing: -0.3,
-  },
-  seeAllButton: {
+  headerText: { flex: 1, gap: 2 },
+  title: { fontFamily: t.fonts.bold, fontSize: 20, color: t.colors.textHeading },
+  subtitle: { fontFamily: t.fonts.body, fontSize: 13, color: t.colors.textMuted },
+  seeAll: {
+    minHeight: t.target,
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'nowrap',
     gap: 4,
-    paddingVertical: 4,
     paddingHorizontal: 4,
   },
-  seeAllText: {
-    fontSize: 13.5,
-    fontFamily: t.fonts.bold,
-    color: '#7C3AED',
-    lineHeight: 18,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
+  seeAllText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.purple },
+  pressed: { opacity: 0.7 },
+  listContent: { paddingHorizontal: 20, paddingBottom: 4 },
   card: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    width: CARD_WIDTH,
     borderRadius: 18,
-    padding: 10,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-    alignItems: 'center',
-  },
-  cardPressed: {
-    opacity: 0.95,
-    transform: [{ scale: 0.99 }],
-  },
-  imageContainer: {
-    width: 114,
-    height: 88,
-    borderRadius: 14,
+    borderColor: t.colors.cardBorder,
+    backgroundColor: t.colors.surface,
     overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: '#F1F5F9',
   },
-  thumbnail: {
-    width: '100%',
-    height: '100%',
+  cardPressable: { flexDirection: 'row', gap: 12, padding: 10 },
+  thumb: {
+    width: THUMB,
+    height: THUMB,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: t.colors.surfaceMuted,
   },
-  heartButton: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+  thumbFallback: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.12,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: t.colors.lavender,
   },
-  infoContainer: {
-    flex: 1,
-    marginLeft: 12,
-    justifyContent: 'space-between',
-    paddingVertical: 2,
-  },
-  titleRow: {
+  info: { flex: 1, gap: 4, paddingRight: 36 },
+  name: { fontFamily: t.fonts.bold, fontSize: 15, lineHeight: 19, color: t.colors.textHeading },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  meta: { flex: 1, fontFamily: t.fonts.body, fontSize: 12, color: t.colors.slate },
+  price: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.indigo },
+  period: { fontFamily: t.fonts.body, fontSize: 12, color: t.colors.slate },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  verified: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: t.colors.verifiedBg,
+  },
+  verifiedText: { fontFamily: t.fonts.bold, fontSize: 11, color: t.colors.successText },
+  gender: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.indigo },
+  save: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: t.target,
+    height: t.target,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skeletonRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 20 },
+  skeletonCard: {
+    width: CARD_WIDTH,
+    height: THUMB + 20,
+    borderRadius: 18,
+    backgroundColor: t.colors.surfaceMuted,
+  },
+  notice: {
+    marginHorizontal: 20,
     gap: 6,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: t.colors.surfaceMuted,
   },
-  propertyName: {
-    fontSize: 15.5,
-    fontFamily: t.fonts.bold,
-    color: '#0F172A',
-    flex: 1,
-  },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  verifiedText: {
-    fontSize: 10,
-    fontFamily: t.fonts.bold,
-    color: '#059669',
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
-    marginBottom: 4,
-  },
-  locationText: {
-    fontSize: 12,
-    fontFamily: t.fonts.body,
-    color: '#64748B',
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginBottom: 6,
-  },
-  priceAmount: {
-    fontSize: 15.5,
-    fontFamily: t.fonts.bold,
-    color: '#7C3AED',
-  },
-  pricePeriod: {
-    fontSize: 11,
-    fontFamily: t.fonts.body,
-    color: '#64748B',
-  },
-  amenitiesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  amenityItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  amenityText: {
-    fontSize: 11,
-    fontFamily: t.fonts.body,
-    color: '#64748B',
-  },
+  noticeTitle: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.textHeading },
+  noticeText: { fontFamily: t.fonts.body, fontSize: 13, color: t.colors.slate },
 });
