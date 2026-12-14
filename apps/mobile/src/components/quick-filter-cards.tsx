@@ -1,16 +1,24 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { GraduationCap, Wallet, User } from 'lucide-react-native';
 import { tokens as t } from '../theme';
 
-export type QuickFilterType = 'nearCampus' | 'under8k' | 'girls' | 'boys';
+export type QuickFilterType = 'nearCampus' | 'budget' | 'girls' | 'boys';
 
 export interface QuickFilterCardsProps {
   activeFilter?: QuickFilterType | null;
   onSelectFilter: (filter: QuickFilterType) => void;
+  /** Inclusive maximum monthly rent from the homepage configuration. */
+  budgetThreshold?: number;
 }
 
-export function QuickFilterCards({ activeFilter, onSelectFilter }: QuickFilterCardsProps) {
+export function QuickFilterCards({
+  activeFilter,
+  onSelectFilter,
+  budgetThreshold = 8000,
+}: QuickFilterCardsProps) {
+  // Large system text: two cards per row so labels wrap at word boundaries instead of shrinking.
+  const largeText = useWindowDimensions().fontScale >= 1.3;
   const cards: {
     key: QuickFilterType;
     label: string;
@@ -28,8 +36,8 @@ export function QuickFilterCards({ activeFilter, onSelectFilter }: QuickFilterCa
       icon: (color) => <GraduationCap size={22} color={color} strokeWidth={2.2} />,
     },
     {
-      key: 'under8k',
-      label: 'Under\n₹8,000',
+      key: 'budget',
+      label: `Up to\n₹${budgetThreshold.toLocaleString('en-IN')}`,
       bgColor: '#FFF7ED',
       borderColor: '#FED7AA',
       iconColor: '#EA580C',
@@ -54,7 +62,7 @@ export function QuickFilterCards({ activeFilter, onSelectFilter }: QuickFilterCa
   ];
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, largeText && styles.containerLarge]}>
       {cards.map((card) => {
         const isActive = activeFilter === card.key;
         return (
@@ -64,7 +72,7 @@ export function QuickFilterCards({ activeFilter, onSelectFilter }: QuickFilterCa
             accessibilityLabel={`Filter: ${card.label.replace('\n', ' ')}`}
             accessibilityState={{ selected: isActive }}
             onPress={() => onSelectFilter(card.key)}
-            style={styles.cardPressable}
+            style={[styles.cardPressable, largeText && styles.cardPressableLarge]}
           >
             <View
               style={[
@@ -92,12 +100,15 @@ const styles = StyleSheet.create({
     marginVertical: 10,
     paddingHorizontal: 20,
   },
+  containerLarge: { flexWrap: 'wrap', alignItems: 'stretch' },
   cardPressable: {
     flex: 1,
   },
+  cardPressableLarge: { flexBasis: '45%' },
   card: {
+    flexGrow: 1,
     width: '100%',
-    height: 84,
+    minHeight: 84,
     borderRadius: 18,
     paddingVertical: 10,
     paddingHorizontal: 4,

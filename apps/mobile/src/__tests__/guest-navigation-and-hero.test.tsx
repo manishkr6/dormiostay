@@ -1,10 +1,15 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
 import { SessionProvider } from '../providers/session-context';
 
 const mockCatalog = { southName: 'College Town' };
+const mockApiClient = jest.fn();
+jest.mock('../lib/client', () => ({
+  apiClient: (...args: unknown[]) => mockApiClient(...args),
+}));
 
 jest.mock('../fixtures/mock-listings', () => {
   const data = jest.requireActual<typeof import('../fixtures/mock-listings')>(
@@ -39,7 +44,26 @@ jest.mock('../lib/master-data-api', () => ({
         },
       ],
     },
-    institutions: { data: [] },
+    institutions: {
+      data: [
+        {
+          id: '0d7f3a52-0f5e-4c1b-9a43-5a1c2d3e4f50',
+          name: 'Sikkim University',
+          location_id: '6b34e2c7-ea08-4b8b-9c09-8086cfea4edd',
+          aliases: [],
+          latitude: 27.3,
+          longitude: 88.6,
+        },
+        {
+          id: '1e8f4b63-1f6f-4d2c-8b54-6b2d3e4f5a61',
+          name: 'Hill College',
+          location_id: '6b34e2c7-ea08-4b8b-9c09-8086cfea4edd',
+          aliases: [],
+          latitude: null,
+          longitude: null,
+        },
+      ],
+    },
     amenities: { data: [] },
     categories: {
       data: [
@@ -76,6 +100,7 @@ jest.mock('../hooks/use-reduced-motion', () => ({
 }));
 
 import { BottomTabBar } from '../components/bottom-tab-bar';
+import { QuickFilterCards } from '../components/quick-filter-cards';
 import { AuthGateModal } from '../components/auth-gate-modal';
 import ExploreScreen from '../../app/index';
 import TenantSavedScreen from '../../app/tenant/saved';
@@ -83,6 +108,7 @@ import TenantVisitsScreen from '../../app/tenant/visits';
 import TenantProfileScreen from '../../app/tenant/profile';
 import PropertyPreviewScreen from '../../app/property-preview';
 import { MOCK_LISTINGS } from '../fixtures/mock-listings';
+import { ApiError } from '../lib/api-client';
 
 const safeAreaMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -90,12 +116,18 @@ const safeAreaMetrics = {
 };
 
 const renderWithProviders = async (ui: React.ReactElement) => {
+  // A fresh QueryClient per render keeps cached discovery responses from leaking between tests.
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
   return await render(
-    <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-      <SessionProvider>
-        <FeedbackProvider>{ui}</FeedbackProvider>
-      </SessionProvider>
-    </SafeAreaProvider>,
+    <QueryClientProvider client={client}>
+      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+        <SessionProvider>
+          <FeedbackProvider>{ui}</FeedbackProvider>
+        </SessionProvider>
+      </SafeAreaProvider>
+    </QueryClientProvider>,
   );
 };
 
@@ -132,88 +164,218 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
     });
   });
 
-  describe('Guest Explore Screen', () => {
-    it('renders hero, approved quick filter cards, and accommodations without login', async () => {
-      const { getByText, getByLabelText, getAllByText } = await render(
-        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <ExploreScreen />
-        </SafeAreaProvider>,
+  describe('Enlarged system text (Astra T-25M)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const RN = require('react-native') as typeof import('react-native');
+    const scaled = (fontScale: number) =>
+      jest
+        .spyOn(RN, 'useWindowDimensions')
+        .mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+    afterEach(() => jest.restoreAllMocks());
+
+    const shrinkingProps = (texts: { props: Record<string, unknown> }[]) =>
+      texts.filter(
+        (node) =>
+          node.props.adjustsFontSizeToFit !== undefined ||
+          node.props.minimumFontScale !== undefined ||
+          node.props.numberOfLines !== undefined,
       );
 
-      // Hero headline & subtitle
-      expect(getByText(/Find a place that/)).toBeTruthy();
-      expect(getByText('home.')).toBeTruthy();
-      expect(
-        getByText('Discover verified PGs, hostels and student stays near your campus.'),
-      ).toBeTruthy();
+    it.each([1, 2])(
+      'tab labels and quick-filter labels never shrink text (fontScale %s)',
+      async (fs) => {
+        scaled(fs);
+        const view = await render(
+          <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+            <QuickFilterCards onSelectFilter={jest.fn()} />
+            <BottomTabBar activeTab="explore" />
+          </SafeAreaProvider>,
+        );
+        const labels = ['Near Campus', 'Girls PG', 'Boys PG', 'Explore', 'Saved', 'Profile'].map(
+          (label) => view.getByText(label),
+        );
+        expect(shrinkingProps(labels)).toEqual([]);
+        for (const name of ['Explore', 'Saved', 'Visits', 'Notifications', 'Profile'])
+          expect(view.getByRole('tab', { name: `${name} tab` })).toBeTruthy();
+      },
+    );
 
-      // Quick discovery pastel cards
-      expect(getByLabelText('Filter: Near Campus')).toBeTruthy();
-      expect(getByLabelText('Filter: Under ₹8,000')).toBeTruthy();
-      expect(getByLabelText('Filter: Girls PG')).toBeTruthy();
-      expect(getByLabelText('Filter: Boys PG')).toBeTruthy();
-
-      // Featured stay & categories
-      expect(getByText('Featured Stay')).toBeTruthy();
-      expect(getByText('Mountain View Residency')).toBeTruthy();
-      expect(getByText('Explore your kind of stay')).toBeTruthy();
-      expect(getByText('Handpicked for you')).toBeTruthy();
-
-      // Standard listing cards are visible
-      expect(getAllByText('Pine Ridge Student Residency').length).toBeGreaterThan(0);
+    it('lets quick-filter cards wrap into two columns and grow at large text sizes', async () => {
+      scaled(2);
+      const view = await render(<QuickFilterCards onSelectFilter={jest.fn()} />);
+      const card = view.getByRole('button', { name: 'Filter: Near Campus' });
+      expect(card).toHaveStyle({ flexBasis: '45%' });
+      expect(card.parent?.props.style).toEqual(
+        expect.arrayContaining([expect.objectContaining({ flexWrap: 'wrap' })]),
+      );
+      const inner = view.getByText('Near Campus').parent!;
+      expect(inner).not.toHaveStyle({ height: 84 });
+      expect(inner).toHaveStyle({ minHeight: 84 });
     });
 
-    it('filters the result list by location and category IDs across rename, empty results and reset', async () => {
-      const page = await renderWithProviders(<ExploreScreen />);
-      const press = async (name: string) => {
-        await fireEvent.press(page.getByRole('button', { name }));
-      };
-      const pine = () => page.queryByLabelText(/^Pine Ridge Student Residency, Tadong\./);
-      const hostel = () => page.queryByLabelText(/^Majhitar Riverside Student Hostel, Majhitar\./);
-      await press('Filter: Near Campus');
-      await press('Filter by College Town · North District');
-      expect(pine()).toBeTruthy();
-      expect(hostel()).toBeNull();
-      await press('Filter: Near Campus');
-      await press('Filter by College Town · South District');
-      expect(hostel()).toBeTruthy();
-      expect(pine()).toBeNull();
-      try {
-        mockCatalog.southName = 'Renamed campus';
-        await press('Select location');
-        expect(page.getByRole('button', { name: 'Renamed campus', selected: true })).toBeTruthy();
-        await fireEvent.press(page.getByRole('button', { name: /Show .* Stays/ }));
-        expect(page.getByText('Renamed campus')).toBeTruthy();
-        expect(hostel()).toBeTruthy();
-        expect(pine()).toBeNull();
-      } finally {
-        mockCatalog.southName = 'College Town';
-      }
-      await press('Clear all active filters');
-      await press('Category: Boys PG');
-      expect(page.getByLabelText(/^Kanchenjunga Heights Boys PG, Tadong\./)).toBeTruthy();
-      await press('Category: Student Studios');
-      expect(hostel()).toBeTruthy();
-      expect(pine()).toBeNull();
-      await press('Category: New Dorms');
-      expect(page.getByText('No accommodations found matching filters')).toBeTruthy();
-      await press('Clear all active filters');
-      expect(pine()).toBeTruthy();
-      expect(hostel()).toBeTruthy();
-    });
-    it('opens AuthGateModal when a guest taps save on a property card', async () => {
-      const { getAllByLabelText, getByText } = await renderWithProviders(<ExploreScreen />);
-
-      const saveButtons = getAllByLabelText(/Save .* to favorites|Save Mountain View Residency/i);
-      expect(saveButtons.length).toBeGreaterThan(0);
-      fireEvent.press(saveButtons[0]!);
-
-      // Auth gate modal appears with explanation
-      await waitFor(() => {
-        expect(getByText(/Sign in to save this stay/i)).toBeTruthy();
+    it('keeps the default single-row V6 layout at normal text size', async () => {
+      scaled(1);
+      const view = await render(<QuickFilterCards onSelectFilter={jest.fn()} />);
+      expect(view.getByRole('button', { name: 'Filter: Near Campus' })).not.toHaveStyle({
+        flexBasis: '45%',
       });
-      expect(getByText('Sign in')).toBeTruthy();
-      expect(getByText('Create student account')).toBeTruthy();
+    });
+  });
+
+  describe('Guest Explore Screen', () => {
+    const LOC = '6b34e2c7-ea08-4b8b-9c09-8086cfea4edd';
+    const INST = '0d7f3a52-0f5e-4c1b-9a43-5a1c2d3e4f50';
+    const railItem = (n: number) => ({
+      id: `p${n}`,
+      name: `Stay ${n}`,
+      slug: `stay-${n}`,
+      category_id: 'c1',
+      category_name: 'PG',
+      gender_policy: 'girls',
+      verification_status: 'verified',
+      published_at: null,
+      updated_at: '2026-12-01T00:00:00Z',
+      last_availability_update_at: null,
+      starting_monthly_rent: 6000,
+      matching_available_beds: null,
+      total_available_beds: 3,
+      sharing_types: ['double'],
+      location: null,
+      cover_image: null,
+      amenities: [],
+      distance_km: null,
+      distance_is_approximate: null,
+      distance_label: null,
+    });
+    const respond = (
+      homepage: unknown = {
+        hero_title: 'Find a place that feels like home.',
+        hero_subtitle: 'Discover verified PGs, hostels and student stays near your campus.',
+        budget_threshold: 9000,
+        sections: [],
+      },
+    ) =>
+      mockApiClient.mockImplementation(async (path: string) => {
+        if (path === '/homepage') return homepage;
+        if (path.includes('verified_only=true'))
+          return { items: [railItem(1)], total: 1, page: 1, page_size: 12 };
+        return { items: [railItem(2)], total: 1, page: 1, page_size: 12 };
+      });
+
+    beforeEach(() => mockApiClient.mockReset());
+
+    it('renders the hero, quick filters and API-backed rails without login or sample data', async () => {
+      respond();
+      const page = await renderWithProviders(<ExploreScreen />);
+      expect(page.getByText(/Find a place that/)).toBeTruthy();
+      expect(page.getByText('home.')).toBeTruthy();
+      expect(
+        page.getByText('Discover verified PGs, hostels and student stays near your campus.'),
+      ).toBeTruthy();
+      expect(page.getByLabelText('Filter: Near Campus')).toBeTruthy();
+      expect(await page.findByLabelText('Filter: Up to ₹9,000')).toBeTruthy();
+      expect(page.getByLabelText('Filter: Girls PG')).toBeTruthy();
+      expect(page.getByLabelText('Filter: Boys PG')).toBeTruthy();
+      expect(page.getByText('Verified stays')).toBeTruthy();
+      expect(page.getByText('Budget-friendly stays')).toBeTruthy();
+      expect(await page.findByText('Stay 1')).toBeTruthy();
+      expect(await page.findByText('Stay 2')).toBeTruthy();
+      // No sponsorship, editorial or sample listings on the production home.
+      expect(page.queryByText('Featured Stay')).toBeNull();
+      expect(page.queryByText(/Editor/)).toBeNull();
+      expect(page.queryByText('Handpicked for you')).toBeNull();
+      expect(page.queryByText('Pine Ridge Student Residency')).toBeNull();
+      const paths = mockApiClient.mock.calls.map(([path]) => path as string);
+      expect(paths).toEqual(
+        expect.arrayContaining([
+          '/homepage',
+          '/properties?verified_only=true&sort=recent&page=1',
+          '/properties?max_rent=9000&sort=price_asc&page=1',
+        ]),
+      );
+      for (const call of mockApiClient.mock.calls)
+        expect(call[1]).toMatchObject({ skipAuth: true });
+    });
+
+    it('routes every discovery entry point to supported search filters', async () => {
+      respond();
+      const page = await renderWithProviders(<ExploreScreen />);
+      const press = async (name: string | RegExp) => {
+        await fireEvent.press(await page.findByRole('button', { name }));
+      };
+      const lastPush = () => mockPush.mock.calls[mockPush.mock.calls.length - 1]?.[0];
+      await press('Filter: Up to ₹9,000');
+      expect(lastPush()).toEqual({ pathname: '/search', params: { max_rent: '9000' } });
+      await press('Filter: Girls PG');
+      expect(lastPush()).toEqual({ pathname: '/search', params: { gender_policy: 'girls' } });
+      await press('Browse Co-ed stays');
+      expect(lastPush()).toEqual({ pathname: '/search', params: { gender_policy: 'coed' } });
+      await press('Browse Beds available');
+      expect(lastPush()).toEqual({ pathname: '/search', params: { available_only: 'true' } });
+      expect(page.queryByRole('button', { name: /co-living/i })).toBeNull();
+      await press('Stays in College Town · South District');
+      expect(lastPush()).toEqual({ pathname: '/search', params: { location_id: LOC } });
+      await press('See all verified stays');
+      expect(lastPush()).toEqual({ pathname: '/search', params: { verified_only: 'true' } });
+      await press('Explore all stays');
+      expect(lastPush()).toEqual({ pathname: '/search', params: {} });
+      await press(/^Stay 1\./);
+      expect(lastPush()).toEqual({ pathname: '/properties/[slug]', params: { slug: 'stay-1' } });
+    });
+
+    it('selects a campus or free-text area from the selector, never a property name', async () => {
+      respond();
+      const page = await renderWithProviders(<ExploreScreen />);
+      await fireEvent.press(page.getByRole('button', { name: 'Filter: Near Campus' }));
+      await fireEvent.press(
+        await page.findByRole('button', { name: /^Stays near Sikkim University/ }),
+      );
+      expect(mockPush).toHaveBeenLastCalledWith({
+        pathname: '/search',
+        params: { institution_id: INST, sort: 'distance' },
+      });
+      // A campus without public coordinates is searched without the distance sort the API refuses.
+      await fireEvent.press(page.getByRole('button', { name: 'Filter: Near Campus' }));
+      await fireEvent.press(await page.findByRole('button', { name: /^Stays near Hill College/ }));
+      expect(mockPush).toHaveBeenLastCalledWith({
+        pathname: '/search',
+        params: { institution_id: '1e8f4b63-1f6f-4d2c-8b54-6b2d3e4f5a61' },
+      });
+      await fireEvent.press(page.getByRole('button', { name: /^Search stays/ }));
+      await fireEvent.changeText(page.getByLabelText('Search areas and campuses'), '  Deorali  ');
+      await fireEvent.press(
+        page.getByRole('button', { name: 'Search stays matching the area “Deorali”' }),
+      );
+      expect(mockPush).toHaveBeenLastCalledWith({
+        pathname: '/search',
+        params: { location_query: 'Deorali' },
+      });
+    });
+
+    it('shows rail failures and disabled discovery instead of empty or sample results', async () => {
+      mockApiClient.mockImplementation(async (path: string) => {
+        if (path === '/homepage') throw new ApiError('NOT_FOUND', 'x', 404);
+        if (path.includes('verified_only')) throw new ApiError('NOT_FOUND', 'x', 404);
+        throw new ApiError('SERVER', 'x', 503);
+      });
+      const page = await renderWithProviders(<ExploreScreen />);
+      expect(await page.findByText('Public search is not enabled yet')).toBeTruthy();
+      expect(await page.findByText('Could not load properties')).toBeTruthy();
+      expect(page.getByRole('button', { name: 'Retry Budget-friendly stays' })).toBeTruthy();
+      expect(page.queryByText('No stays here yet')).toBeNull();
+      // Homepage fallback keeps the default budget.
+      expect(page.getByLabelText('Filter: Up to ₹8,000')).toBeTruthy();
+    });
+
+    it('opens AuthGateModal when a guest taps save, without simulating a save', async () => {
+      respond();
+      const page = await renderWithProviders(<ExploreScreen />);
+      await fireEvent.press(await page.findByRole('button', { name: 'Save Stay 1' }));
+      await waitFor(() => {
+        expect(page.getByText(/Sign in to save Stay 1/i)).toBeTruthy();
+      });
+      expect(page.getByText('Create student account')).toBeTruthy();
+      expect(page.queryByText('Saved to your favorites')).toBeNull();
     });
   });
 

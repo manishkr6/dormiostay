@@ -1,285 +1,370 @@
-import { type CatalogFilters, locationLabels } from '../../../catalog-filters';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View, StyleSheet } from 'react-native';
-import { Modal } from './overlay';
-import { Button, Checkbox, Switch } from './ui';
+import { locationLabels } from '../../../catalog-filters';
+import {
+  formatSharingLabel,
+  GENDER_POLICIES,
+  formatGenderLabel,
+  MAX_SEARCH_AMENITIES,
+  normalizeSearchParams,
+  SHARING_TYPES,
+  validateRentInputs,
+  type GenderPolicy,
+  type NormalizedSearchParams,
+  type SharingType,
+} from '../../../discovery-search';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { BottomSheet } from './overlay';
+import { Button, Checkbox, Input, Switch } from './ui';
 import { tokens as t } from '../theme';
-import { SHARING_TYPES } from '../fixtures/mock-listings';
 import { usePublicMasterData } from '../lib/master-data-api';
-
-export interface MobileFilterState extends CatalogFilters {
-  sharing: string;
-  maxBudget: number;
-  gender: string;
-  verifiedOnly: boolean;
-  amenities: string[];
-  sortBy: 'recommended' | 'price-asc' | 'price-desc' | 'distance';
-}
-
-export const INITIAL_MOBILE_FILTERS: MobileFilterState = {
-  locationId: null,
-  categoryId: null,
-  sharing: 'All',
-  maxBudget: 0,
-  gender: 'All',
-  verifiedOnly: false,
-  amenities: [],
-  sortBy: 'recommended',
-};
 
 export interface SearchFilterSheetProps {
   visible: boolean;
+  /** The committed filters. The sheet edits a draft copy until Apply. */
+  filters: NormalizedSearchParams;
+  onApply: (filters: NormalizedSearchParams) => void;
   onClose: () => void;
-  filters: MobileFilterState;
-  onApply: (filters: MobileFilterState) => void;
-  totalCount?: number;
+  /** Trigger that receives accessibility focus again when the sheet closes. */
+  returnFocus?: RefObject<View | null>;
 }
 
+interface Draft {
+  location_id: string | null;
+  institution_id: string | null;
+  location_query: string | null;
+  minText: string;
+  maxText: string;
+  sharing_type: SharingType | null;
+  gender_policy: GenderPolicy | null;
+  amenities: string[];
+  available_only: boolean;
+  verified_only: boolean;
+}
+
+function toDraft(filters: NormalizedSearchParams): Draft {
+  return {
+    location_id: filters.location_id,
+    institution_id: filters.institution_id,
+    location_query: filters.location_query,
+    minText: filters.min_rent === null ? '' : String(filters.min_rent),
+    maxText: filters.max_rent === null ? '' : String(filters.max_rent),
+    sharing_type: filters.sharing_type,
+    gender_policy: filters.gender_policy,
+    amenities: filters.amenities,
+    available_only: filters.available_only,
+    verified_only: filters.verified_only,
+  };
+}
+
+const EMPTY_DRAFT: Draft = toDraft(normalizeSearchParams({}));
+
+function Chip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={[styles.chip, selected && styles.chipSelected]}
+    >
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section} accessibilityRole="radiogroup" accessibilityLabel={title}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      <View style={styles.chipRow}>{children}</View>
+    </View>
+  );
+}
+
+/**
+ * Filter sheet for GET /api/v1/properties. Editing happens on a draft; Close/Back discards it, so
+ * committed filters only change through Apply. Catalog options use real public UUIDs.
+ */
 export function SearchFilterSheet({
   visible,
-  onClose,
   filters,
   onApply,
-  totalCount = 6,
+  onClose,
+  returnFocus,
 }: SearchFilterSheetProps) {
-  const [prevFilters, setPrevFilters] = useState<MobileFilterState>(filters);
-  const [draft, setDraft] = useState<MobileFilterState>(filters);
-
-  if (filters !== prevFilters) {
-    setPrevFilters(filters);
-    setDraft(filters);
+  const [draft, setDraft] = useState<Draft>(() => toDraft(filters));
+  const [wasVisible, setWasVisible] = useState(visible);
+  // Every opening starts from the committed filters.
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setDraft(toDraft(filters));
   }
 
-  const toggleAmenity = (amenity: string) => {
+  const { locations, institutions, amenities } = usePublicMasterData(
+    visible ? ['locations', 'institutions', 'amenities'] : [],
+  );
+  const locationRows = locations.data ?? [];
+  const labels = locationLabels(locationRows);
+  const areas = locationRows.filter((row) => row.type === 'city' || row.type === 'neighbourhood');
+  const campusRows = institutions.data ?? [];
+  const amenityRows = amenities.data ?? [];
+  const catalogFailed = locations.isError || institutions.isError || amenities.isError;
+
+  const rent = validateRentInputs(draft.minText, draft.maxText);
+  const invalid = Boolean(rent.minError || rent.maxError);
+
+  const update = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  // The API accepts at most 20 amenities; further choices are blocked here, never dropped later.
+  const amenityLimitReached = draft.amenities.length >= MAX_SEARCH_AMENITIES;
+  const toggleAmenity = (id: string) =>
     setDraft((prev) => {
-      const exists = prev.amenities.includes(amenity);
-      return {
-        ...prev,
-        amenities: exists
-          ? prev.amenities.filter((a) => a !== amenity)
-          : [...prev.amenities, amenity],
-      };
+      if (prev.amenities.includes(id))
+        return { ...prev, amenities: prev.amenities.filter((a) => a !== id) };
+      if (prev.amenities.length >= MAX_SEARCH_AMENITIES) return prev;
+      return { ...prev, amenities: [...prev.amenities, id] };
     });
+
+  const apply = () => {
+    if (invalid) return;
+    onApply(
+      normalizeSearchParams({
+        location_id: draft.location_id,
+        location_query: draft.location_query,
+        institution_id: draft.institution_id,
+        min_rent: rent.minRent,
+        max_rent: rent.maxRent,
+        sharing_type: draft.sharing_type,
+        gender_policy: draft.gender_policy,
+        amenities: draft.amenities,
+        available_only: draft.available_only,
+        verified_only: draft.verified_only,
+        // Distance sort only survives with a campus; normalisation falls back to relevance.
+        sort: filters.sort,
+      }),
+    );
   };
 
-  const { locations, amenities } = usePublicMasterData(visible ? ['locations', 'amenities'] : []);
-  const rows = locations.isError ? [] : (locations.data ?? []);
-  const labels = locationLabels(rows);
-  const dynamicAreas = [
-    { id: null, label: 'All Areas' },
-    ...rows
-      .filter((row) => row.type === 'city' || row.type === 'neighbourhood')
-      .map((row) => ({ id: row.id, label: labels.get(row.id) })),
-  ];
-  const amenityNames = (amenities.isError ? [] : (amenities.data ?? [])).map((a) => a.name);
-
   return (
-    <Modal visible={visible} title="Filter Stays" onClose={onClose} sheet>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {(locations.isError || amenities.isError) && (
-          <Text accessibilityRole="alert">Unable to load some filter options.</Text>
-        )}
-        <View style={styles.verifiedBox}>
-          <Switch
-            label="Verified stays only (physically checked)"
-            value={draft.verifiedOnly}
-            onChange={(val) => setDraft((p) => ({ ...p, verifiedOnly: val }))}
-          />
-        </View>
-
-        {/* Location Selection */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Sikkim Location / Campus</Text>
-          <View style={styles.chipRow}>
-            {dynamicAreas.map((a) => (
-              <Pressable
-                key={a.id ?? 'all'}
-                accessibilityRole="button"
-                accessibilityLabel={a.label}
-                accessibilityState={{ selected: draft.locationId === a.id }}
-                onPress={() => setDraft((p) => ({ ...p, locationId: a.id }))}
-                style={[styles.chip, draft.locationId === a.id && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, draft.locationId === a.id && styles.chipTextActive]}>
-                  {a.label}
-                </Text>
-              </Pressable>
-            ))}
+    <BottomSheet
+      visible={visible}
+      title="Filter stays"
+      onClose={onClose}
+      {...(returnFocus ? { returnFocus } : {})}
+      closeLabel="Cancel"
+      footer={
+        <View style={styles.footer}>
+          <View style={styles.footerAction}>
+            <Button label="Clear all" variant="ghost" onPress={() => setDraft(EMPTY_DRAFT)} />
+          </View>
+          <View style={styles.footerAction}>
+            <Button label="Apply filters" onPress={apply} disabled={invalid} />
           </View>
         </View>
-
-        {/* Room Sharing */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Room Sharing</Text>
-          <View style={styles.chipRow}>
-            {SHARING_TYPES.map((s) => (
-              <Pressable
-                key={s}
-                accessibilityRole="button"
-                accessibilityLabel={s}
-                accessibilityState={{ selected: draft.sharing === s }}
-                onPress={() => setDraft((p) => ({ ...p, sharing: s }))}
-                style={[styles.chip, draft.sharing === s && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, draft.sharing === s && styles.chipTextActive]}>
-                  {s}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* Max Budget */}
-        <View style={styles.section}>
-          <View style={styles.budgetHeader}>
-            <Text style={styles.sectionTitle}>Max Monthly Rent</Text>
-            <Text style={styles.budgetValue}>
-              {draft.maxBudget > 0 ? `≤ ₹${draft.maxBudget.toLocaleString('en-IN')}` : 'Any budget'}
-            </Text>
-          </View>
-          <View style={styles.chipRow}>
-            {[0, 6000, 8000, 10000, 12000].map((b) => (
-              <Pressable
-                key={b}
-                accessibilityRole="button"
-                accessibilityState={{ selected: draft.maxBudget === b }}
-                onPress={() => setDraft((p) => ({ ...p, maxBudget: b }))}
-                style={[styles.chip, draft.maxBudget === b && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, draft.maxBudget === b && styles.chipTextActive]}>
-                  {b === 0 ? 'Any' : `≤ ₹${b / 1000}k`}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* PG / Hostel Gender */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Hostel Type</Text>
-          <View style={styles.chipRow}>
-            {['All', 'Boys', 'Girls', 'Co-ed'].map((g) => (
-              <Pressable
-                key={g}
-                accessibilityRole="button"
-                accessibilityState={{ selected: draft.gender === g }}
-                onPress={() => setDraft((p) => ({ ...p, gender: g }))}
-                style={[styles.chip, draft.gender === g && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, draft.gender === g && styles.chipTextActive]}>
-                  {g}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* Amenities */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Essential Amenities</Text>
-          <View style={{ gap: 8 }}>
-            {amenityNames.map((am) => (
-              <Checkbox
-                key={am}
-                label={am}
-                value={draft.amenities.includes(am)}
-                onChange={() => toggleAmenity(am)}
-              />
-            ))}
-          </View>
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.footerRow}>
+      }
+    >
+      {catalogFailed && (
+        <View style={styles.catalogError} accessibilityLiveRegion="polite">
+          <Text accessibilityRole="alert" style={styles.catalogErrorText}>
+            Some filter options could not load.
+          </Text>
           <Button
-            label="Clear All"
-            variant="ghost"
+            label="Retry loading options"
+            variant="secondary"
             onPress={() => {
-              setDraft(INITIAL_MOBILE_FILTERS);
-              onApply(INITIAL_MOBILE_FILTERS);
-              onClose();
+              void locations.refetch();
+              void institutions.refetch();
+              void amenities.refetch();
             }}
           />
-          <View style={{ flex: 1 }}>
-            <Button
-              label={`Show ${totalCount} Stays`}
-              variant="primary"
-              onPress={() => {
-                onApply(draft);
-                onClose();
-              }}
+        </View>
+      )}
+
+      {draft.location_query && (
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Area search
+          </Text>
+          <Chip
+            label={`“${draft.location_query}” (remove)`}
+            selected
+            onPress={() => update({ location_query: null })}
+          />
+        </View>
+      )}
+
+      <Section title="Area">
+        <Chip
+          label="Any area"
+          selected={draft.location_id === null}
+          onPress={() => update({ location_id: null })}
+        />
+        {areas.map((row) => (
+          <Chip
+            key={row.id}
+            label={labels.get(row.id) ?? row.name}
+            selected={draft.location_id === row.id}
+            onPress={() => update({ location_id: row.id })}
+          />
+        ))}
+      </Section>
+
+      <Section title="Campus">
+        <Chip
+          label="Any campus"
+          selected={draft.institution_id === null}
+          onPress={() => update({ institution_id: null })}
+        />
+        {campusRows.map((row) => (
+          <Chip
+            key={row.id}
+            label={row.name}
+            selected={draft.institution_id === row.id}
+            onPress={() => update({ institution_id: row.id })}
+          />
+        ))}
+      </Section>
+
+      <View style={styles.section}>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Monthly rent (₹, inclusive)
+        </Text>
+        <View style={styles.rentRow}>
+          <View style={styles.rentField}>
+            <Input
+              label="Minimum rent"
+              value={draft.minText}
+              onChangeText={(text) => update({ minText: text })}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              returnKeyType="done"
+              placeholder="Any"
+              error={rent.minError ?? undefined}
+            />
+          </View>
+          <View style={styles.rentField}>
+            <Input
+              label="Maximum rent"
+              value={draft.maxText}
+              onChangeText={(text) => update({ maxText: text })}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              returnKeyType="done"
+              placeholder="Any"
+              error={rent.maxError ?? undefined}
             />
           </View>
         </View>
-      </ScrollView>
-    </Modal>
+      </View>
+
+      <Section title="Room sharing">
+        <Chip
+          label="Any sharing"
+          selected={draft.sharing_type === null}
+          onPress={() => update({ sharing_type: null })}
+        />
+        {SHARING_TYPES.map((sharing) => (
+          <Chip
+            key={sharing}
+            label={formatSharingLabel(sharing)}
+            selected={draft.sharing_type === sharing}
+            onPress={() => update({ sharing_type: sharing })}
+          />
+        ))}
+      </Section>
+
+      <Section title="Stay for">
+        <Chip
+          label="Anyone"
+          selected={draft.gender_policy === null}
+          onPress={() => update({ gender_policy: null })}
+        />
+        {GENDER_POLICIES.map((policy) => (
+          <Chip
+            key={policy}
+            label={formatGenderLabel(policy) ?? policy}
+            selected={draft.gender_policy === policy}
+            onPress={() => update({ gender_policy: policy })}
+          />
+        ))}
+      </Section>
+
+      <View style={styles.section}>
+        <Switch
+          label="Verified stays only"
+          value={draft.verified_only}
+          onChange={(value) => update({ verified_only: value })}
+        />
+        <Switch
+          label="Only stays with available beds"
+          value={draft.available_only}
+          onChange={(value) => update({ available_only: value })}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Amenities (must have all)
+        </Text>
+        <Text
+          testID="amenity-limit-note"
+          accessibilityLiveRegion="polite"
+          style={amenityLimitReached ? styles.limitReached : styles.muted}
+        >
+          {amenityLimitReached
+            ? `Limit reached: ${MAX_SEARCH_AMENITIES} of ${MAX_SEARCH_AMENITIES} amenities selected. Remove one to choose another.`
+            : `Choose up to ${MAX_SEARCH_AMENITIES} amenities (${draft.amenities.length} selected).`}
+        </Text>
+        {amenityRows.length === 0 && !amenities.isError ? (
+          <Text style={styles.muted}>No amenities to choose from yet.</Text>
+        ) : (
+          amenityRows.map((row) => (
+            <Checkbox
+              key={row.id}
+              label={row.name}
+              value={draft.amenities.includes(row.id)}
+              disabled={amenityLimitReached && !draft.amenities.includes(row.id)}
+              onChange={() => toggleAmenity(row.id)}
+            />
+          ))
+        )}
+      </View>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingBottom: 24,
-    gap: 16,
-  },
-  verifiedBox: {
-    backgroundColor: t.colors.lavender,
-    padding: 12,
-    borderRadius: t.radius.control,
-    borderWidth: 1,
-    borderColor: 'rgba(109, 74, 255, 0.2)',
-  },
-  section: {
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontFamily: t.fonts.bold,
-    color: t.colors.slate,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  budgetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  budgetValue: {
-    fontSize: 13,
-    fontFamily: t.fonts.bold,
-    color: t.colors.indigo,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  section: { gap: 10 },
+  sectionTitle: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.textHeading },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: t.radius.control,
-    backgroundColor: t.colors.surface,
+    minHeight: t.target,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: t.colors.border,
+    backgroundColor: t.colors.surface,
   },
-  chipActive: {
-    backgroundColor: t.colors.violet,
-    borderColor: t.colors.violet,
-  },
-  chipText: {
-    fontSize: 12,
-    fontFamily: t.fonts.medium,
-    color: t.colors.charcoal,
-  },
-  chipTextActive: {
-    color: t.colors.surface,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: t.colors.border,
-  },
+  chipSelected: { borderColor: t.colors.violet, backgroundColor: t.colors.lavender },
+  chipPressed: { opacity: 0.8 },
+  chipText: { fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.charcoal },
+  chipTextSelected: { fontFamily: t.fonts.bold, color: t.colors.indigo },
+  rentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  rentField: { flexGrow: 1, flexBasis: 140 },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  footerAction: { flexGrow: 1, flexBasis: 140 },
+  catalogError: { gap: 8, padding: 12, borderRadius: 12, backgroundColor: t.colors.warningBg },
+  catalogErrorText: { fontFamily: t.fonts.medium, color: t.colors.warningText },
+  muted: { fontFamily: t.fonts.body, color: t.colors.slate },
+  limitReached: { fontFamily: t.fonts.medium, color: t.colors.warningText },
 });

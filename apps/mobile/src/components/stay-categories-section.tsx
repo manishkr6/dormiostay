@@ -1,126 +1,103 @@
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet, type ImageSourcePropType } from 'react-native';
-import { Bed, User, Users, Building } from 'lucide-react-native';
-import { usePublicMasterData } from '../lib/master-data-api';
+import { Bed, User, Users, BedDouble } from 'lucide-react-native';
+import type { PublicPropertySearchParams } from '../../../discovery-search';
 import { tokens as t } from '../theme';
-import { type StayCategory } from '../fixtures/mock-listings';
 import catBoysImage from '../../assets/cat-boys.jpg';
 import catGirlsImage from '../../assets/cat-girls.jpg';
 import catColivingImage from '../../assets/cat-coliving.jpg';
 import catHostelsImage from '../../assets/cat-hostels.jpg';
 
-export interface StayCategoriesSectionProps {
-  onSelectCategory?: (category: StayCategory) => void;
+export interface StayKind {
+  key: 'boys' | 'girls' | 'coed' | 'available';
+  name: string;
+  /** The real search filter this card opens. */
+  params: PublicPropertySearchParams;
 }
 
-export function StayCategoriesSection({ onSelectCategory }: StayCategoriesSectionProps) {
-  const { categories: catalog } = usePublicMasterData(['categories']);
-  const presentation: {
-    id: string;
-    name: string;
-    subtitle: string;
-    imageSource: ImageSourcePropType;
-    bgColor: string;
-    textColor: string;
-    icon: (color: string) => React.ReactNode;
-  }[] = [
-    {
-      id: 'cat-boys',
-      name: 'Boys PG',
-      subtitle: 'Verified male student stays',
-      imageSource: catBoysImage,
-      bgColor: '#F3F0FF',
-      textColor: '#6D4AFF',
-      icon: (color) => <Bed size={13} color={color} strokeWidth={2.4} />,
-    },
-    {
-      id: 'cat-girls',
-      name: 'Girls PG',
-      subtitle: 'Secure gated female stays',
-      imageSource: catGirlsImage,
-      bgColor: '#FDF2F8',
-      textColor: '#DB2777',
-      icon: (color) => <User size={13} color={color} strokeWidth={2.4} />,
-    },
-    {
-      id: 'cat-coliving',
-      name: 'Co-living',
-      subtitle: 'Shared spaces & community',
-      imageSource: catColivingImage,
-      bgColor: '#FFF7ED',
-      textColor: '#D97706',
-      icon: (color) => <Users size={13} color={color} strokeWidth={2.4} />,
-    },
-    {
-      id: 'cat-hostels',
-      name: 'Hostels',
-      subtitle: 'Budget dorms & student hubs',
-      imageSource: catHostelsImage,
-      bgColor: '#EFF6FF',
-      textColor: '#2563EB',
-      icon: (color) => <Building size={13} color={color} strokeWidth={2.4} />,
-    },
-  ];
+export interface StayCategoriesSectionProps {
+  onSelectKind: (kind: StayKind) => void;
+}
 
-  const categories = (catalog.data ?? []).map((item) => {
-    const matched = presentation.find(
-      (entry) => entry.name.toLowerCase() === item.name.toLowerCase(),
-    );
-    return matched
-      ? { ...matched, id: item.id, name: item.name }
-      : { ...presentation[3]!, id: item.id, name: item.name, subtitle: '' };
-  });
+// Each card maps to a filter GET /api/v1/properties supports. The public search has no
+// category filter, so there are no Co-living or Hostel cards; Co-ed is a gender policy.
+const KINDS: (StayKind & {
+  imageSource: ImageSourcePropType;
+  bgColor: string;
+  textColor: string;
+  icon: (color: string) => React.ReactNode;
+})[] = [
+  {
+    key: 'boys',
+    name: 'Boys PG',
+    params: { gender_policy: 'boys' },
+    imageSource: catBoysImage,
+    bgColor: '#F3F0FF',
+    textColor: '#6D4AFF',
+    icon: (color) => <Bed size={13} color={color} strokeWidth={2.4} />,
+  },
+  {
+    key: 'girls',
+    name: 'Girls PG',
+    params: { gender_policy: 'girls' },
+    imageSource: catGirlsImage,
+    bgColor: '#FDF2F8',
+    textColor: '#BE185D',
+    icon: (color) => <User size={13} color={color} strokeWidth={2.4} />,
+  },
+  {
+    key: 'coed',
+    name: 'Co-ed stays',
+    params: { gender_policy: 'coed' },
+    imageSource: catColivingImage,
+    bgColor: '#FFF7ED',
+    textColor: '#B45309',
+    icon: (color) => <Users size={13} color={color} strokeWidth={2.4} />,
+  },
+  {
+    key: 'available',
+    name: 'Beds available',
+    params: { available_only: true },
+    imageSource: catHostelsImage,
+    bgColor: '#EFF6FF',
+    textColor: '#1D4ED8',
+    icon: (color) => <BedDouble size={13} color={color} strokeWidth={2.4} />,
+  },
+];
 
+export function StayCategoriesSection({ onSelectKind }: StayCategoriesSectionProps) {
   return (
     <View style={styles.sectionContainer}>
-      {/* Section Header */}
       <View style={styles.headerRow}>
-        <Text style={styles.sectionTitle}>Explore your kind of stay</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Explore your kind of stay
+        </Text>
       </View>
-
-      {catalog.isError && <Text accessibilityRole="alert">Unable to load stay categories.</Text>}
-      {catalog.isSuccess && !categories.length && <Text>No active stay categories.</Text>}
       <View style={styles.cardsRow}>
-        {!catalog.isError &&
-          categories.map((category) => (
-            <Pressable
-              key={category.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Category: ${category.name}`}
-              onPress={() =>
-                onSelectCategory?.({
-                  id: category.id,
-                  name: category.name,
-                  subtitle: category.subtitle,
-                  image: '',
-                  bgColor: category.bgColor,
-                  textColor: category.textColor,
-                  iconName: 'Bed',
-                })
-              }
-              style={styles.cardPressable}
-            >
-              <View style={styles.categoryCard}>
-                {/* Category Photo */}
-                <View style={styles.imageWrapper}>
-                  <Image
-                    source={category.imageSource}
-                    style={styles.categoryImage}
-                    resizeMode="cover"
-                    accessibilityLabel={`${category.name} room photo`}
-                  />
-                </View>
-
-                {/* Pastel Footer with Icon and Title */}
-                <View style={[styles.cardFooter, { backgroundColor: category.bgColor }]}>
-                  {category.icon(category.textColor)}
-                  <Text style={[styles.categoryName, { color: category.textColor }]}>
-                    {category.name}
-                  </Text>
-                </View>
+        {KINDS.map((kind) => (
+          <Pressable
+            key={kind.key}
+            accessibilityRole="button"
+            accessibilityLabel={`Browse ${kind.name}`}
+            onPress={() => onSelectKind({ key: kind.key, name: kind.name, params: kind.params })}
+            style={[styles.cardPressable]}
+          >
+            <View style={styles.categoryCard}>
+              <View style={styles.imageWrapper}>
+                <Image
+                  source={kind.imageSource}
+                  style={styles.categoryImage}
+                  resizeMode="cover"
+                  accessible={false}
+                />
               </View>
-            </Pressable>
-          ))}
+              <View style={[styles.cardFooter, { backgroundColor: kind.bgColor }]}>
+                {kind.icon(kind.textColor)}
+                <Text style={[styles.categoryName, { color: kind.textColor }]}>{kind.name}</Text>
+              </View>
+            </View>
+          </Pressable>
+        ))}
       </View>
     </View>
   );

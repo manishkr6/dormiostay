@@ -75,6 +75,14 @@ export default function RootLayout() {
             headerShown: false,
           }}
         />
+        <Stack.Screen
+          name="search"
+          options={{ title: 'Explore stays', headerBackTitle: 'Explore' }}
+        />
+        <Stack.Screen
+          name="properties/[slug]"
+          options={{ title: 'Property details', headerBackTitle: 'Back' }}
+        />
         <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
         <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
