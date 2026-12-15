@@ -18,6 +18,8 @@
     "test": "npm run test --workspace @dormiostay/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "env:check": "node scripts/env-check.mjs",
+    "test:env": "node --test scripts/env-check.test.mjs",
     "dev:mobile": "npm run start --workspace @dormiostay/mobile",
     "lint:mobile": "npm run lint --workspace @dormiostay/mobile",
     "typecheck:mobile": "npm run typecheck --workspace @dormiostay/mobile",

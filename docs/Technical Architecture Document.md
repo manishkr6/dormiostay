@@ -341,6 +341,8 @@ users *--* properties (via saved_properties)
 
 Never commit real values. Keep a `.env.example` with names only. Use separate values for development, staging and production, and never reuse production secrets locally.
 
+Local file placement, precedence, validation (`npm run env:check`) and the full implemented inventory are maintained in [Environment Configuration](Environment%20Configuration.md). Each application owns its local file: `apps/api/.env`, `apps/web/.env.local` or `apps/mobile/.env.local`. The root `.env` serves Docker Compose only.
+
 ### 6.1 Backend (apps/api)
 
 | Variable                                                                                                      | Purpose                               | Notes                                                        |

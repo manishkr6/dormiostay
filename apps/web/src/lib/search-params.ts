@@ -1,4 +1,5 @@
 import type { GenderPolicy, SharingType } from './properties-api';
+import { parseBbox, serializeBbox, type MapBounds } from './map/map-bounds';
 import {
   normalizeSearchParams,
   type PropertySearchSort,
@@ -118,7 +119,43 @@ export function parseSearchUrlParams(sp: URLSearchParams): ParsedSearchParamsRes
   return { params, invalidParamsRemoved };
 }
 
-export function serializeSearchUrlParams(params: PublicPropertySearchParams): URLSearchParams {
+/**
+ * T-26 committed map area (`bbox=west,south,east,north`), kept separate from the shared T-24
+ * filter contract and represented explicitly:
+ * - `absent`: no area constraint;
+ * - `valid`: a validated area, written back in canonical form;
+ * - `rejected`: a URL area that failed validation. It is preserved verbatim through every
+ *   unrelated URL change and blocks searching, so malformed bounds never read as "no bounds".
+ *   Only "Remove map area" (or "Clear all") or a valid user-selected viewport replaces it;
+ * - `ignored`: area search is switched off client-side (kill switch); reported, never applied.
+ */
+export type SearchAreaState =
+  | { kind: 'absent' }
+  | { kind: 'valid'; bounds: MapBounds }
+  | { kind: 'rejected'; raw: string }
+  | { kind: 'ignored' };
+
+export const NO_SEARCH_AREA: SearchAreaState = { kind: 'absent' };
+
+export function searchAreaFromBounds(bounds: MapBounds | null): SearchAreaState {
+  return bounds ? { kind: 'valid', bounds } : NO_SEARCH_AREA;
+}
+
+export function parseSearchAreaParam(
+  sp: URLSearchParams,
+  viewportSearchSupported: boolean,
+): SearchAreaState {
+  const raw = sp.get('bbox');
+  if (raw === null) return NO_SEARCH_AREA;
+  if (!viewportSearchSupported) return { kind: 'ignored' };
+  const bounds = parseBbox(raw);
+  return bounds ? { kind: 'valid', bounds } : { kind: 'rejected', raw };
+}
+
+export function serializeSearchUrlParams(
+  params: PublicPropertySearchParams,
+  area: SearchAreaState = NO_SEARCH_AREA,
+): URLSearchParams {
   const n = normalizeSearchParams(params);
   const sp = new URLSearchParams();
   if (n.location_id) sp.set('location_id', n.location_id);
@@ -134,11 +171,16 @@ export function serializeSearchUrlParams(params: PublicPropertySearchParams): UR
   if (n.available_only) sp.set('available_only', 'true');
   if (n.verified_only) sp.set('verified_only', 'true');
   if (n.sort !== 'relevance') sp.set('sort', n.sort);
+  if (area.kind === 'valid') sp.set('bbox', serializeBbox(area.bounds));
+  else if (area.kind === 'rejected') sp.set('bbox', area.raw);
   if (n.page > 1) sp.set('page', String(n.page));
   return sp;
 }
 
-export function buildSearchPath(params: PublicPropertySearchParams): string {
-  const qs = serializeSearchUrlParams(params).toString();
+export function buildSearchPath(
+  params: PublicPropertySearchParams,
+  area: SearchAreaState = NO_SEARCH_AREA,
+): string {
+  const qs = serializeSearchUrlParams(params, area).toString();
   return qs ? `/search?${qs}` : '/search';
 }

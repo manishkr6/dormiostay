@@ -1,6 +1,14 @@
-import { useCallback, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowLeft, ArrowRight, Compass, MapPin, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Compass, List, Map as MapIcon, MapPin, X } from 'lucide-react';
 import { PageHead } from '../../components/seo/PageHead';
 import { PublicPropertyCard } from '../../components/property/PublicPropertyCard';
 import { PropertyCardSkeleton } from '../../components/property/PropertyCardSkeleton';
@@ -16,17 +24,34 @@ import { useOptionalAuth } from '../../lib/auth-store';
 import { usePublicMasterData, type PublicLocation } from '../../lib/master-data-api';
 import {
   FIXED_PUBLIC_SEARCH_PAGE_SIZE,
-  isDiscoveryUnavailableError,
-  usePublicPropertySearch,
   type PropertySearchSort,
   type PublicPropertySearchItem,
   type PublicPropertySearchParams,
 } from '../../lib/public-discovery-api';
 import {
   buildSearchPath,
+  NO_SEARCH_AREA,
+  parseSearchAreaParam,
   parseSearchUrlParams,
+  searchAreaFromBounds,
   serializeSearchUrlParams,
+  type SearchAreaState,
 } from '../../lib/search-params';
+import { SearchMapPanel, type SearchMapPanelProps } from '../../components/map/SearchMapPanel';
+import {
+  VIEWPORT_SEARCH_API_SUPPORTED,
+  serializeBbox,
+  type MapBounds,
+} from '../../lib/map/map-bounds';
+import { deriveSearchRequest, useGuardedPropertySearch } from '../../lib/map/guarded-search';
+import { describeMapCoverage, projectPublicMapPoints } from '../../lib/map/map-features';
+import {
+  highlightedId as computeHighlightedId,
+  INITIAL_MAP_SELECTION,
+  mapSelectionReducer,
+} from '../../lib/map/map-selection';
+import { prefersReducedMotion } from '../../lib/map/map-config';
+import { useMediaQuery } from '../../lib/use-media-query';
 import { formatRupees, sharingLabel } from '../../lib/properties-api';
 import { useToast } from '../../lib/toast-context';
 
@@ -53,16 +78,35 @@ function getNearbyLocationSuggestions(
   return selectable.filter((loc) => loc.id !== currentLocationId).slice(0, 4);
 }
 
-export function SearchResultsPage() {
+export interface SearchResultsPageProps {
+  /** Defaults to the API capability; injectable so area-search behaviour can be tested. */
+  viewportSearchSupported?: boolean;
+  /** Test-only map dependency injection (configuration, WebGL, MapLibre loader). */
+  mapTestOverrides?: Pick<SearchMapPanelProps, 'configuration' | 'webglAvailable' | 'loadMapLibre'>;
+}
+
+export function SearchResultsPage({
+  viewportSearchSupported = VIEWPORT_SEARCH_API_SUPPORTED,
+  mapTestOverrides,
+}: SearchResultsPageProps = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const auth = useOptionalAuth();
   const toast = useToast();
   const [authGateProperty, setAuthGateProperty] = useState<string | null>(null);
 
-  const { params: committedFilters, invalidParamsRemoved } = useMemo(
+  const { params: committedFilters, invalidParamsRemoved: invalidFilterParams } = useMemo(
     () => parseSearchUrlParams(searchParams),
     [searchParams],
   );
+  // Explicit area state: absent, valid, rejected (malformed URL area, preserved verbatim and
+  // blocking every request) or ignored (kill switch off; reported like other invalid params).
+  const committedArea = useMemo(
+    () => parseSearchAreaParam(searchParams, viewportSearchSupported),
+    [searchParams, viewportSearchSupported],
+  );
+  const committedBounds = committedArea.kind === 'valid' ? committedArea.bounds : null;
+  const areaRejected = committedArea.kind === 'rejected';
+  const invalidParamsRemoved = invalidFilterParams || committedArea.kind === 'ignored';
 
   const { locations, institutions, amenities } = usePublicMasterData([
     'locations',
@@ -83,18 +127,62 @@ export function SearchResultsPage() {
     [amenities.data, amenities.isError],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
-    usePublicPropertySearch(committedFilters);
+  // One authoritative boundary decides whether any request may be issued (T-26 section 10).
+  const decision = useMemo(
+    () =>
+      deriveSearchRequest({
+        params: committedFilters,
+        bounds: committedBounds,
+        boundsRejected: areaRejected,
+        campuses: institutions.isError ? undefined : institutions.data,
+        campusCatalogFailed: institutions.isError,
+        viewportSearchSupported,
+      }),
+    [
+      committedFilters,
+      committedBounds,
+      areaRejected,
+      institutions.data,
+      institutions.isError,
+      viewportSearchSupported,
+    ],
+  );
+  const view = useGuardedPropertySearch(decision);
 
-  const discoveryDisabled = isError && isDiscoveryUnavailableError(error);
+  const data = view.kind === 'ready' ? view.data : undefined;
+  const isFetching = view.kind === 'ready' && view.isFetching;
+  const campusCatalogBlocked = view.kind === 'pending-campus' && view.catalogFailed;
+  const isLoading =
+    view.kind === 'loading' || (view.kind === 'pending-campus' && !view.catalogFailed);
+  const discoveryDisabled = view.kind === 'disabled';
+  const isError =
+    view.kind === 'error' ||
+    view.kind === 'invalid-bounds' ||
+    view.kind === 'area-unconfirmed' ||
+    campusCatalogBlocked;
 
   const commitFilters = useCallback(
-    (next: PublicPropertySearchParams) => {
-      const serialized = serializeSearchUrlParams(next);
-      setSearchParams(serialized, { replace: false });
+    (next: PublicPropertySearchParams, area: SearchAreaState = committedArea) => {
+      // Every URL writer keeps the committed map area, valid or rejected; only its own chip,
+      // "Remove map area", "Clear all" or a new valid "Search this area" replaces it.
+      setSearchParams(serializeSearchUrlParams(next, area), { replace: false });
     },
-    [setSearchParams],
+    [setSearchParams, committedArea],
   );
+  const removeMapArea = useCallback(
+    () => commitFilters({ ...committedFilters, page: 1 }, NO_SEARCH_AREA),
+    [commitFilters, committedFilters],
+  );
+
+  // A known-unsupported campus cannot be distance-sorted (the API would refuse it): reflect the
+  // reconciled sort in the URL instead of sending a request that must fail.
+  useEffect(() => {
+    if (decision.status === 'eligible' && decision.params.sort !== committedFilters.sort) {
+      setSearchParams(serializeSearchUrlParams(decision.params, committedArea), {
+        replace: true,
+      });
+    }
+  }, [decision, committedFilters.sort, committedArea, setSearchParams]);
 
   const clearAllFilters = () => {
     setSearchParams(new URLSearchParams(), { replace: false });
@@ -209,13 +297,137 @@ export function SearchResultsPage() {
           }),
       });
     }
+    if (committedArea.kind === 'valid' || committedArea.kind === 'rejected') {
+      chips.push({
+        key: 'bbox',
+        label: committedArea.kind === 'valid' ? 'Map area' : 'Map area (invalid)',
+        onRemove: removeMapArea,
+      });
+    }
     return chips;
-  }, [committedFilters, locationById, institutionById, amenityById, commitFilters]);
+  }, [
+    committedFilters,
+    committedArea,
+    removeMapArea,
+    locationById,
+    institutionById,
+    amenityById,
+    commitFilters,
+  ]);
 
   const totalResults = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalResults / FIXED_PUBLIC_SEARCH_PAGE_SIZE));
   const currentPage = committedFilters.page;
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data]);
+
+  // ---- T-26 map/list state ----
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const [desktopView, setDesktopView] = useState<'split' | 'list'>('split');
+  const [mobileView, setMobileView] = useState<'list' | 'map'>('list');
+  const splitLayout = isDesktop && desktopView === 'split' && !discoveryDisabled;
+  const mobileMapMode =
+    !isDesktop && mobileView === 'map' && (view.kind === 'ready' || view.kind === 'loading');
+  const mapShown = splitLayout || mobileMapMode;
+  // A failed or unconfigured map hides the list's map controls; the list itself is unaffected.
+  const [mapAvailable, setMapAvailable] = useState(true);
+  const mapToggleRef = useRef<HTMLButtonElement | null>(null);
+  const listToggleRef = useRef<HTMLButtonElement | null>(null);
+  const mobileMapRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocus = useRef<'map' | 'list' | null>(null);
+
+  const projection = useMemo(() => projectPublicMapPoints(items), [items]);
+  const mappedIds = useMemo(() => new Set(projection.points.map((p) => p.id)), [projection]);
+  const [selection, dispatchSelection] = useReducer(mapSelectionReducer, INITIAL_MAP_SELECTION);
+  // Reconcile the selection whenever an authoritative result set (or its absence) arrives;
+  // loading keeps it until the new results decide.
+  const resultIdentity =
+    view.kind === 'ready'
+      ? `ready:${[...mappedIds].join('|')}`
+      : view.kind === 'loading'
+        ? null
+        : view.kind;
+  const [reconciledIdentity, setReconciledIdentity] = useState<string | null>(resultIdentity);
+  if (resultIdentity !== null && resultIdentity !== reconciledIdentity) {
+    setReconciledIdentity(resultIdentity);
+    dispatchSelection({ type: 'reconcile', eligibleIds: mappedIds });
+  }
+  const selectedItem =
+    selection.selectedId !== null && mappedIds.has(selection.selectedId)
+      ? (items.find((i) => i.id === selection.selectedId) ?? null)
+      : null;
+  const highlighted = computeHighlightedId(selection);
+  const fitKey =
+    view.kind === 'ready'
+      ? `${JSON.stringify(committedFilters)}|${committedBounds ? serializeBbox(committedBounds) : ''}`
+      : null;
+
+  const selectFromMap = useCallback(
+    (id: string) => {
+      dispatchSelection({ type: 'select', id });
+      if (splitLayout) {
+        document.getElementById(`property-card-${id}`)?.scrollIntoView({
+          block: 'nearest',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
+      }
+    },
+    [splitLayout],
+  );
+  const hoverFromMap = useCallback(
+    (id: string) => dispatchSelection({ type: 'hover', id, source: 'map' }),
+    [],
+  );
+  const unhoverFromMap = useCallback(
+    (id: string) => dispatchSelection({ type: 'unhover', id, source: 'map' }),
+    [],
+  );
+  const clearSelection = useCallback(() => dispatchSelection({ type: 'clear-selection' }), []);
+  const searchArea = useCallback(
+    (bounds: MapBounds) =>
+      commitFilters({ ...committedFilters, page: 1 }, searchAreaFromBounds(bounds)),
+    [commitFilters, committedFilters],
+  );
+
+  const openMobileMap = () => {
+    pendingFocus.current = 'list';
+    setMobileView('map');
+  };
+  const closeMobileMap = () => {
+    pendingFocus.current = 'map';
+    setMobileView('list');
+  };
+  useEffect(() => {
+    if (pendingFocus.current === 'list' && mobileMapMode) {
+      pendingFocus.current = null;
+      const mapEl = mobileMapRef.current;
+      if (mapEl) {
+        // Fill exactly the viewport below the sticky site header, so the map, its attribution and
+        // the "Show list" control are all visible without scrolling.
+        const headerBottom = Math.max(
+          0,
+          document.querySelector('header')?.getBoundingClientRect().bottom ?? 0,
+        );
+        mapEl.style.height = `calc(100svh - ${Math.round(headerBottom)}px)`;
+        window.scrollTo({
+          top: mapEl.getBoundingClientRect().top + window.scrollY - headerBottom,
+          behavior: 'instant',
+        });
+      }
+      listToggleRef.current?.focus({ preventScroll: true });
+    } else if (pendingFocus.current === 'map' && !mobileMapMode) {
+      pendingFocus.current = null;
+      mapToggleRef.current?.focus();
+    }
+  }, [mobileMapMode]);
+  useEffect(() => {
+    // A map failure can remove the focused element (for example a marker); keep keyboard focus
+    // on the always-available way back to the list.
+    if (mobileMapMode && !mapAvailable) {
+      const active = document.activeElement;
+      if (!active || active === document.body)
+        listToggleRef.current?.focus({ preventScroll: true });
+    }
+  }, [mobileMapMode, mapAvailable]);
 
   const nearbySuggestions = useMemo(
     () => getNearbyLocationSuggestions(committedFilters.location_id, locationList),
@@ -236,6 +448,42 @@ export function SearchResultsPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
+
+  const coverageText =
+    view.kind === 'ready'
+      ? describeMapCoverage({
+          mapped: projection.points.length,
+          unmapped: projection.unmappedIds.length,
+          total: totalResults,
+          page: currentPage,
+          totalPages,
+        })
+      : view.kind === 'loading'
+        ? 'Searching…'
+        : null;
+
+  const renderMap = (className: string) => (
+    <SearchMapPanel
+      className={className}
+      points={view.kind === 'ready' ? projection.points : []}
+      coverageText={coverageText}
+      fitKey={fitKey}
+      committedBounds={committedBounds}
+      viewportSearchSupported={viewportSearchSupported}
+      isSearching={isFetching || view.kind === 'loading'}
+      selectedId={selectedItem ? selection.selectedId : null}
+      highlightedId={highlighted}
+      selectedItem={selectedItem}
+      hasActiveRoomFilters={hasActiveRoomFilters}
+      onSelect={selectFromMap}
+      onHover={hoverFromMap}
+      onUnhover={unhoverFromMap}
+      onClearSelection={clearSelection}
+      onSearchArea={searchArea}
+      onAvailabilityChange={setMapAvailable}
+      {...mapTestOverrides}
+    />
+  );
 
   return (
     <>
@@ -291,7 +539,7 @@ export function SearchResultsPage() {
           />
         </div>
 
-        <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1280px] px-4 pt-8 pb-28 sm:px-6 lg:px-8 lg:pb-8">
           <div className="mb-6 flex flex-col gap-4 border-b border-[#E5DEFF] pb-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-[#18133A]" aria-live="polite">
@@ -299,11 +547,13 @@ export function SearchResultsPage() {
                   ? 'Searching approved properties…'
                   : discoveryDisabled
                     ? 'Public property discovery is currently unavailable.'
-                    : isError
-                      ? 'Unable to load properties right now.'
-                      : `${totalResults} ${totalResults === 1 ? 'property' : 'properties'} found${
-                          isFetching ? ' (updating…)' : ''
-                        }`}
+                    : view.kind === 'area-unconfirmed'
+                      ? 'Map area search could not be confirmed.'
+                      : isError
+                        ? 'Unable to load properties right now.'
+                        : `${totalResults} ${totalResults === 1 ? 'property' : 'properties'} found${
+                            isFetching ? ' (updating…)' : ''
+                          }`}
               </p>
               {invalidParamsRemoved && (
                 <p className="mt-1 text-xs text-warning-text">
@@ -313,7 +563,36 @@ export function SearchResultsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="lg:hidden">
+              <div
+                role="group"
+                aria-label="Results view"
+                className="hidden items-center rounded-full border border-[#E5DEFF] bg-white p-1 shadow-sm lg:inline-flex"
+              >
+                {(
+                  [
+                    ['list', 'List', List],
+                    ['split', 'List and map', MapIcon],
+                  ] as const
+                ).map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={desktopView === value}
+                    onClick={() => setDesktopView(value)}
+                    className={cn(
+                      'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]',
+                      desktopView === value
+                        ? 'bg-[#312E81] text-white'
+                        : 'text-[#312E81] hover:bg-[#F3EEFF]',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={splitLayout ? undefined : 'lg:hidden'}>
                 <SearchFilterBottomSheet
                   filters={committedFilters}
                   onApply={commitFilters}
@@ -389,7 +668,10 @@ export function SearchResultsPage() {
           <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
             <aside
               aria-label="Search filters"
-              className="hidden w-[280px] shrink-0 rounded-2xl border border-[#E5DEFF] bg-white p-5 shadow-[0_8px_24px_rgba(24,19,58,0.05)] lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+              className={cn(
+                splitLayout && 'lg:!hidden',
+                'hidden w-[280px] shrink-0 rounded-2xl border border-[#E5DEFF] bg-white p-5 shadow-[0_8px_24px_rgba(24,19,58,0.05)] lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto',
+              )}
             >
               <SearchFiltersPanel
                 value={committedFilters}
@@ -403,11 +685,34 @@ export function SearchResultsPage() {
               />
             </aside>
 
-            <div className="min-w-0 flex-1">
-              {isLoading ? (
+            <div className={cn('min-w-0 flex-1', splitLayout && 'lg:w-[60%] lg:flex-none')}>
+              {mobileMapMode ? (
+                <div ref={mobileMapRef} className="relative h-[calc(100svh-5rem)] min-h-[360px]">
+                  {renderMap('h-full')}
+                  {/* Outside the map's failure boundary: every map failure keeps the way back. */}
+                  <div className="absolute inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center">
+                    <button
+                      ref={listToggleRef}
+                      type="button"
+                      onClick={closeMobileMap}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#312E81] px-5 text-sm font-semibold text-white shadow-pop hover:bg-[#0F1026] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] focus-visible:ring-offset-2"
+                    >
+                      <List className="h-4 w-4" aria-hidden="true" />
+                      Show list
+                    </button>
+                  </div>
+                </div>
+              ) : isLoading ? (
                 <div
-                  className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3"
-                  aria-label="Loading search results"
+                  className={cn(
+                    'grid grid-cols-1 gap-6',
+                    splitLayout ? 'sm:grid-cols-2' : 'md:grid-cols-2 xl:grid-cols-3',
+                  )}
+                  aria-label={
+                    view.kind === 'pending-campus'
+                      ? 'Loading campus details for distance sorting'
+                      : 'Loading search results'
+                  }
                 >
                   {Array.from({ length: 6 }).map((_, idx) => (
                     <PropertyCardSkeleton key={idx} />
@@ -426,15 +731,48 @@ export function SearchResultsPage() {
                     </Link>
                   }
                 />
+              ) : campusCatalogBlocked ? (
+                <ErrorState
+                  title="Could not load campus details"
+                  description="Distance sorting needs the campus list. Retry, or choose another sort order."
+                  onRetry={() => void institutions.refetch()}
+                />
+              ) : view.kind === 'invalid-bounds' ? (
+                <EmptyState
+                  title="This map area cannot be searched"
+                  description="The selected map area is not valid. Remove it to search again."
+                  action={
+                    <Button type="button" onClick={removeMapArea}>
+                      Remove map area
+                    </Button>
+                  }
+                />
+              ) : view.kind === 'area-unconfirmed' ? (
+                <EmptyState
+                  title="Map area search is not available"
+                  description="The server did not confirm that it applied the selected map area, so no results are shown for it. Retry, or remove the map area to search without it."
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <Button type="button" onClick={view.retry}>
+                        Retry
+                      </Button>
+                      <Button type="button" variant="secondary" onClick={removeMapArea}>
+                        Remove map area
+                      </Button>
+                    </div>
+                  }
+                />
               ) : isError ? (
                 <ErrorState
                   title="Could not load properties"
                   description={
-                    error instanceof Error
-                      ? error.message
+                    view.kind === 'error' && view.error instanceof Error
+                      ? view.error.message
                       : 'Please check your connection and try again.'
                   }
-                  onRetry={() => void refetch()}
+                  onRetry={() => {
+                    if (view.kind === 'error') view.retry();
+                  }}
                 />
               ) : items.length === 0 ? (
                 <div className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
@@ -485,12 +823,15 @@ export function SearchResultsPage() {
                         {nearbySuggestions.map((loc) => (
                           <Link
                             key={loc.id}
-                            to={buildSearchPath({
-                              ...committedFilters,
-                              location_id: loc.id,
-                              location_query: null,
-                              page: 1,
-                            })}
+                            to={buildSearchPath(
+                              {
+                                ...committedFilters,
+                                location_id: loc.id,
+                                location_query: null,
+                                page: 1,
+                              },
+                              committedArea,
+                            )}
                             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-3.5 py-2 text-xs font-semibold text-ink hover:border-primary-600/50 hover:bg-primary-100/40"
                           >
                             <MapPin className="h-3.5 w-3.5 text-primary-600" aria-hidden="true" />
@@ -503,16 +844,35 @@ export function SearchResultsPage() {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+                  <div
+                    className={cn(
+                      'grid grid-cols-1 gap-6',
+                      splitLayout ? 'sm:grid-cols-2' : 'md:grid-cols-2 xl:grid-cols-3',
+                    )}
+                  >
                     {items.map((item, idx) => (
-                      <PublicPropertyCard
+                      <MapSyncCard
                         key={item.id}
-                        item={item}
-                        hasActiveRoomFilters={hasActiveRoomFilters}
-                        isLcpPriority={idx === 0}
-                        headingLevel="h2"
-                        onSaveAttempt={handleSaveAttempt}
-                      />
+                        id={item.id}
+                        name={item.name}
+                        mapShown={mapShown && mapAvailable}
+                        hasPublicLocation={mappedIds.has(item.id)}
+                        selected={selection.selectedId === item.id}
+                        highlighted={highlighted === item.id}
+                        onHover={(id) => dispatchSelection({ type: 'hover', id, source: 'list' })}
+                        onUnhover={(id) =>
+                          dispatchSelection({ type: 'unhover', id, source: 'list' })
+                        }
+                        onSelect={(id) => dispatchSelection({ type: 'select', id })}
+                      >
+                        <PublicPropertyCard
+                          item={item}
+                          hasActiveRoomFilters={hasActiveRoomFilters}
+                          isLcpPriority={idx === 0}
+                          headingLevel="h2"
+                          onSaveAttempt={handleSaveAttempt}
+                        />
+                      </MapSyncCard>
                     ))}
                   </div>
 
@@ -597,9 +957,29 @@ export function SearchResultsPage() {
                 </>
               )}
             </div>
+
+            {splitLayout && (
+              <div className="hidden min-w-0 lg:sticky lg:top-24 lg:block lg:h-[calc(100vh-7rem)] lg:w-[40%] lg:flex-none">
+                {renderMap('h-full')}
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {!isDesktop && !mobileMapMode && view.kind === 'ready' && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center">
+          <button
+            ref={mapToggleRef}
+            type="button"
+            onClick={openMobileMap}
+            className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-[#312E81] px-5 text-sm font-semibold text-white shadow-pop hover:bg-[#0F1026] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] focus-visible:ring-offset-2"
+          >
+            <MapIcon className="h-4 w-4" aria-hidden="true" />
+            Show map
+          </button>
+        </div>
+      )}
 
       <AuthGateModal
         open={authGateProperty !== null}
@@ -609,5 +989,83 @@ export function SearchResultsPage() {
         propertyName={authGateProperty}
       />
     </>
+  );
+}
+
+interface MapSyncCardProps {
+  id: string;
+  name: string;
+  mapShown: boolean;
+  hasPublicLocation: boolean;
+  selected: boolean;
+  highlighted: boolean;
+  onHover: (id: string) => void;
+  onUnhover: (id: string) => void;
+  onSelect: (id: string) => void;
+  children: ReactNode;
+}
+
+/**
+ * Wraps the accepted PublicPropertyCard (unchanged) with list-to-map synchronisation: hover or
+ * focus highlights the marker transiently; "Show on map" commits the selection. The button is
+ * the keyboard and screen-reader alternative to choosing a marker on the map.
+ */
+function MapSyncCard({
+  id,
+  name,
+  mapShown,
+  hasPublicLocation,
+  selected,
+  highlighted,
+  onHover,
+  onUnhover,
+  onSelect,
+  children,
+}: MapSyncCardProps) {
+  return (
+    <div
+      id={`property-card-${id}`}
+      data-selected={selected || undefined}
+      className={cn(
+        'flex flex-col gap-2 rounded-2xl transition-shadow',
+        mapShown && selected && 'ring-2 ring-[#6D4AFF] ring-offset-2 ring-offset-canvas',
+        mapShown &&
+          !selected &&
+          highlighted &&
+          'ring-2 ring-[#C4B5FD] ring-offset-2 ring-offset-canvas',
+      )}
+      onMouseEnter={mapShown ? () => onHover(id) : undefined}
+      onMouseLeave={mapShown ? () => onUnhover(id) : undefined}
+      onFocus={mapShown ? () => onHover(id) : undefined}
+      onBlur={
+        mapShown
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onUnhover(id);
+            }
+          : undefined
+      }
+    >
+      {children}
+      {mapShown &&
+        (hasPublicLocation ? (
+          <button
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onSelect(id)}
+            className={cn(
+              'inline-flex min-h-11 items-center justify-center gap-1.5 self-start rounded-full border px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]',
+              selected
+                ? 'border-[#312E81] bg-[#312E81] text-white'
+                : 'border-[#D9CEFF] bg-white text-[#312E81] hover:bg-[#F3EEFF]',
+            )}
+          >
+            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+            {selected ? 'Shown on map' : 'Show on map'}
+            <span className="sr-only">: {name}</span>
+          </button>
+        ) : (
+          <p className="px-1 text-xs font-medium text-muted">No public map location</p>
+        ))}
+    </div>
   );
 }

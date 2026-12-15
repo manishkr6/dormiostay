@@ -264,6 +264,8 @@ Switching environments automatically targets an independent SecureStore storage 
 
 **Zero-Secret Policy:** No real passwords, API tokens, provider secrets, or connection strings are ever committed to version control.
 
+Local files, precedence and the complete variable inventory are in [Environment Configuration](Environment%20Configuration.md). Hosted values below always come from the platform; no local `.env` file is deployed. Provider keys that are not yet configured on Render (`GEOAPIFY_API_KEY`, `BREVO_API_KEY` and the Web build's `VITE_GEOAPIFY_MAP_KEY`) are added in the dashboard when their features are activated.
+
 | Environment Variable               | Where it Lives                                                          | Exposure                                                                   |
 | ---------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `APP_ENV`                          | `render.yaml` (`staging` for Blueprint)                                 | Non-sensitive server configuration                                         |

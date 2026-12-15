@@ -36,6 +36,14 @@ All future DormioStay Web and native Mobile implementations must follow the auth
 - Native signup/login pre-auth uses resolved HTTPS, `Content-Type: application/json`, `X-Client-Type: native`, no browser Origin and no session cookie. Native login also requires `client_type: "native"` and password verification. A replacement Bearer must satisfy the same-user rotation checks. On authenticated native requests, only a validated, cookie-free HTTPS request with `Authorization: Bearer <session_token>` qualifies for the browser CSRF exemption. Reject mixed credentials and invalid Bearers without cookie fallback. Admin access is Web-only. Native credential storage and device lifecycle follow the T-14M SecureStore contract.
 - Keep public authentication disabled (`AUTH_ENDPOINTS_ENABLED=false`, auth routes return 404 and are absent from OpenAPI) until the owner explicitly authorizes activation as a separate release. Verify all applicable gates in the T-06/T-07 reports: HTTPS/trusted proxy, Web CSRF/exact Origin, native pre-auth, rate limits and degraded Redis behavior, least-privilege grants, role isolation/RLS (T-12), durable lifecycle revocation, safe telemetry, offered verification/reset flows (T-10/T-11) and their delivery dependencies, separate Web Admin MFA (T-13), and native credential/device lifecycle (T-14M).
 
+## Environment configuration
+
+- Read `docs/Environment Configuration.md` before adding or diagnosing variables, and run `npm run env:check` before diagnosing an application failure. Report missing configuration separately from implementation defects.
+- Place each variable in its owning scope: `apps/api/.env` (backend, private), `apps/web/.env.local` (`VITE_*`, public), `apps/mobile/.env.local` (`EXPO_PUBLIC_*`, public). The root `.env` is for Docker Compose only. Never put private backend credentials in client configuration.
+- Never print, log, commit or otherwise expose credential values. Inspect env files programmatically by name only.
+- A new supported variable needs, in the same change: the application `.env.example` entry, the `scripts/env-check.mjs` inventory and the reference document.
+- Platform-managed variables (Render, EAS, GitHub Actions, Vercel) take precedence over files and stay authoritative for hosted builds. Tests stay deterministic: they never read local env files or call live providers unless the owner explicitly authorizes it.
+
 ## Database and verification
 
 - Preserve applied migrations and a single Alembic head. Plan object-specific grants from the required operations. Test allowed and denied access on a disposable database. Migration planning and CI grants confer no authority to grant staging privileges.

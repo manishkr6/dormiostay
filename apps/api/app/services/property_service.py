@@ -612,6 +612,9 @@ async def search_public_properties(
     query: PublicPropertySearchQuery,
 ) -> PublicPropertySearchResponse:
     """Search approved, owner-eligible properties with public-safe projections."""
+    # T-26: every response to an area-constrained request confirms the applied area (canonical
+    # text), including the empty early returns below; ordinary requests omit the field.
+    applied_bbox = query.bbox.canonical if query.bbox is not None else None
     subtree_ids: set[UUID] | None = None
     if query.location_id is not None:
         subtree_ids = await property_repo.resolve_active_location_subtree_ids(
@@ -677,7 +680,11 @@ async def search_public_properties(
         matched_ids = subtree_ids & set(query_scores.keys())
         if not matched_ids:
             return PublicPropertySearchResponse(
-                items=[], total=0, page=query.page, page_size=query.page_size
+                items=[],
+                total=0,
+                page=query.page,
+                page_size=query.page_size,
+                applied_bbox=applied_bbox,
             )
         target_location_ids = list(matched_ids)
         location_scores = {lid: query_scores[lid] for lid in matched_ids}
@@ -686,7 +693,11 @@ async def search_public_properties(
     elif query_scores is not None:
         if not query_scores:
             return PublicPropertySearchResponse(
-                items=[], total=0, page=query.page, page_size=query.page_size
+                items=[],
+                total=0,
+                page=query.page,
+                page_size=query.page_size,
+                applied_bbox=applied_bbox,
             )
         target_location_ids = list(query_scores.keys())
         location_scores = query_scores
@@ -706,6 +717,11 @@ async def search_public_properties(
         sort=query.sort,
         page=query.page,
         page_size=query.page_size,
+        bbox=(
+            (query.bbox.west, query.bbox.south, query.bbox.east, query.bbox.north)
+            if query.bbox is not None
+            else None
+        ),
     )
 
     items: list[PublicPropertySearchItem] = []
@@ -778,6 +794,7 @@ async def search_public_properties(
         total=total,
         page=query.page,
         page_size=query.page_size,
+        applied_bbox=applied_bbox,
     )
 
 

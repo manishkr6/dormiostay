@@ -2566,10 +2566,10 @@ def test_auxiliary_verified_transaction_blocks_writes_on_unsafe_role() -> None:
 
 
 def test_env_example_t06_defaults_load_cleanly() -> None:
-    """Documented .env.example T-06 defaults load cleanly with auth disabled."""
+    """Documented apps/api/.env.example T-06 defaults load cleanly with auth disabled."""
     from pathlib import Path
 
-    env_path = Path(__file__).resolve().parents[4] / ".env.example"
+    env_path = Path(__file__).resolve().parents[2] / ".env.example"
     raw_lines = env_path.read_text(encoding="utf-8").splitlines()
     parsed: dict[str, str] = {}
     for line in raw_lines:

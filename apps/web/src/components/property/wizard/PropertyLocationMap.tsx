@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { loadMapLibre } from '../../../lib/map/load-maplibre';
 
 export interface PropertyLocationMapProps {
   latitude: number;
@@ -44,7 +45,9 @@ export function PropertyLocationMap({
 
     async function initMap() {
       try {
-        const maplibre = await import('maplibre-gl');
+        // Shared loader registers the emitted worker asset (T-26); without it production builds
+        // request an unemitted worker, MapLibre fails and the wizard drops to manual pin entry.
+        const maplibre = await loadMapLibre();
         if (cancelled || !containerRef.current) return;
 
         const { latitude: initLat, longitude: initLon } = initialCoordsRef.current;

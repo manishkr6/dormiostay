@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -463,6 +465,68 @@ class AdminPropertyVerificationRequest(BaseModel):
 PropertySearchSort = Literal["relevance", "price_asc", "price_desc", "recent", "distance"]
 FIXED_PUBLIC_SEARCH_PAGE_SIZE = 12
 
+# T-26 viewport search. Mirrors the Web client rules in apps/web/src/lib/map/map-bounds.ts.
+MAX_SEARCH_BBOX_SPAN_DEGREES = 5.0
+_MAX_SPAN = Decimal(5)
+_BBOX_NUMBER_RE = re.compile(r"^-?\d{1,3}(\.\d{1,10})?$")
+
+
+def _canonical_coordinate(value: Decimal) -> str:
+    """Plain decimal text without exponent, trailing zeros or negative zero (`88.60` -> `88.6`)."""
+    if value == 0:
+        return "0"
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
+class SearchBoundingBox(BaseModel):
+    """Validated `bbox=west,south,east,north` (WGS84 degrees, GeoJSON/OGC order).
+
+    Parsing and every range/span comparison use exact decimal arithmetic on the submitted
+    (at most ten-decimal) values, so an exactly five-degree span such as `3.05..8.05` is accepted.
+    Matching uses only the public projection (`public_latitude`/`public_longitude`), inclusive
+    of the edges. Antimeridian-crossing areas (west > east) are rejected, never split or repaired.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    west: float
+    south: float
+    east: float
+    north: float
+
+    @classmethod
+    def parse(cls, raw: str) -> SearchBoundingBox:
+        parts = [p.strip() for p in raw.split(",")]
+        if len(parts) != 4 or not all(_BBOX_NUMBER_RE.fullmatch(p) for p in parts):
+            raise ValueError("bbox must be four decimal numbers: west,south,east,north.")
+        west, south, east, north = (Decimal(p) for p in parts)
+        if not (-90 <= south < north <= 90):
+            raise ValueError("bbox latitudes must satisfy -90 <= south < north <= 90.")
+        if not (-180 <= west <= 180 and -180 <= east <= 180) or west == east:
+            raise ValueError("bbox longitudes must be within -180..180 with west != east.")
+        if west > east:
+            raise ValueError("bbox areas crossing the antimeridian are not supported.")
+        if east - west > _MAX_SPAN or north - south > _MAX_SPAN:
+            raise ValueError(
+                f"bbox may span at most {MAX_SEARCH_BBOX_SPAN_DEGREES:g} degrees on each axis."
+            )
+        return cls(west=float(west), south=float(south), east=float(east), north=float(north))
+
+    @property
+    def canonical(self) -> str:
+        """The documented canonical `west,south,east,north` text echoed as `applied_bbox`.
+
+        Each coordinate is the shortest plain decimal (at most ten fraction digits) that denotes
+        the submitted value: no exponent, no trailing zeros, no negative zero, no spaces.
+        """
+        return ",".join(
+            _canonical_coordinate(Decimal(repr(v)))
+            for v in (self.west, self.south, self.east, self.north)
+        )
+
 
 class PublicPropertySearchLocation(BaseModel):
     """Public-safe location summary for T-24 property search results."""
@@ -538,6 +602,17 @@ class PublicPropertySearchResponse(BaseModel):
     total: int
     page: int
     page_size: int
+    applied_bbox: str | None = Field(
+        default=None,
+        # Omitted (not null) when no area constraint was applied, so ordinary responses keep the
+        # exact pre-T-26 shape for older clients.
+        exclude_if=lambda value: value is None,
+        description=(
+            "Present only when the request's `bbox` was validated and applied: the canonical "
+            "`west,south,east,north` text of that area. Clients must require it to match the "
+            "area they requested before presenting area-constrained results."
+        ),
+    )
 
 
 class PublicPropertySearchQuery(BaseModel):
@@ -558,6 +633,16 @@ class PublicPropertySearchQuery(BaseModel):
     sort: PropertySearchSort = "relevance"
     page: int = Field(default=1, ge=1, le=500)
     page_size: int = Field(default=FIXED_PUBLIC_SEARCH_PAGE_SIZE, ge=12, le=12)
+    bbox: SearchBoundingBox | None = None
+
+    @field_validator("bbox", mode="before")
+    @classmethod
+    def parse_bbox(cls, value: object) -> object:
+        if value is None or isinstance(value, SearchBoundingBox):
+            return value
+        if not isinstance(value, str):
+            raise ValueError("bbox must be four decimal numbers: west,south,east,north.")
+        return SearchBoundingBox.parse(value)
 
     @field_validator("location_query")
     @classmethod

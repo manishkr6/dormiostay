@@ -9,6 +9,7 @@ const controls = vi.hoisted(() => ({
   removeMarker: vi.fn(),
   mapEvents: new Map<string, () => void>(),
   markerEvents: new Map<string, () => void>(),
+  setWorkerUrl: vi.fn(),
 }));
 vi.mock('maplibre-gl', () => ({
   Map: class {
@@ -44,6 +45,7 @@ vi.mock('maplibre-gl', () => ({
   },
   AttributionControl: class {},
   NavigationControl: class {},
+  setWorkerUrl: controls.setWorkerUrl,
 }));
 
 it('places and moves the pin in longitude/latitude order and releases the map after a tile error', async () => {
@@ -52,6 +54,14 @@ it('places and moves the pin in longitude/latitude order and releases the map af
     const changed = vi.fn();
     const view = render(
       <PropertyLocationMap latitude={27.33} longitude={88.61} onPinChange={changed} />,
+    );
+    await waitFor(() => expect(controls.mapOptions).toHaveBeenCalled());
+    // The emitted worker asset is registered before the map is constructed.
+    expect(controls.setWorkerUrl).toHaveBeenCalledWith(
+      expect.stringContaining('maplibre-gl-worker'),
+    );
+    expect(controls.setWorkerUrl.mock.invocationCallOrder[0]).toBeLessThan(
+      controls.mapOptions.mock.invocationCallOrder[0]!,
     );
     await waitFor(() =>
       expect(controls.mapOptions).toHaveBeenCalledWith(

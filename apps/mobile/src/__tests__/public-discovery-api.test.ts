@@ -74,6 +74,29 @@ describe('native public discovery API', () => {
     expect(item.matching_available_beds).toBeNull();
   });
 
+  it('accepts a T-26 response carrying the optional applied_bbox confirmation', async () => {
+    // Native never sends bbox; a newer API may still add the optional field. The response
+    // stays valid and the field is dropped from the public projection (mixed deployments).
+    mockApiClient.mockResolvedValue({
+      items: [baseItem],
+      total: 1,
+      page: 1,
+      page_size: 12,
+      applied_bbox: '88.6,27.3,88.7,27.4',
+    });
+    const result = await searchPublicProperties({});
+    expect(result).toEqual({ items: [baseItem], total: 1, page: 1, page_size: 12 });
+    expect(mockApiClient.mock.calls[0][0]).not.toContain('bbox');
+    // And an older API's response without it is unchanged.
+    mockApiClient.mockResolvedValue({ items: [baseItem], total: 1, page: 1, page_size: 12 });
+    await expect(searchPublicProperties({})).resolves.toEqual({
+      items: [baseItem],
+      total: 1,
+      page: 1,
+      page_size: 12,
+    });
+  });
+
   it('rejects malformed responses instead of reporting zero results', async () => {
     mockApiClient.mockResolvedValue({ items: 'nope', total: 0 });
     const error = await searchPublicProperties({}).catch((e: unknown) => e);
