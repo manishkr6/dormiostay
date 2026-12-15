@@ -664,8 +664,14 @@ async def search_public_properties(
     sort: PropertySearchSort,
     page: int,
     page_size: int,
+    bbox: tuple[float, float, float, float] | None = None,
 ) -> tuple[list[PublicSearchRow], int]:
-    """Execute public property search enforcing approved-only visibility and public projections."""
+    """Execute public property search enforcing approved-only visibility and public projections.
+
+    `bbox` (west, south, east, north) restricts candidates to listings whose *public* projected
+    coordinates lie inside the area, edges inclusive, before totals and pagination. Listings
+    without a public location row cannot match an area constraint.
+    """
     ppl = PUBLIC_PROPERTY_LOCATIONS_VIEW.alias("ppl")
     room_conds = _matching_room_conditions(
         min_rent=min_rent,
@@ -678,7 +684,8 @@ async def search_public_properties(
     )
     offset = (page - 1) * page_size
     need_ppl_in_main = (
-        target_location_ids is not None
+        bbox is not None
+        or target_location_ids is not None
         or location_scores is not None
         or sort == "distance"
         or (sort == "relevance" and institution_coords is not None)
@@ -743,12 +750,20 @@ async def search_public_properties(
         )
     )
 
-    if target_location_ids is not None:
-        cand_select = (
-            cand_select.join(ppl_lat, true())
-            .outerjoin(Location, Location.id == ppl_lat.c.location_id)
-            .where(ppl_lat.c.location_id == func.any(list(target_location_ids)))
+    if target_location_ids is not None or bbox is not None:
+        cand_select = cand_select.join(ppl_lat, true()).outerjoin(
+            Location, Location.id == ppl_lat.c.location_id
         )
+        if target_location_ids is not None:
+            cand_select = cand_select.where(
+                ppl_lat.c.location_id == func.any(list(target_location_ids))
+            )
+        if bbox is not None:
+            west, south, east, north = bbox
+            cand_select = cand_select.where(
+                ppl_lat.c.public_latitude.between(south, north),
+                ppl_lat.c.public_longitude.between(west, east),
+            )
     elif need_ppl_in_main:
         cand_select = cand_select.outerjoin(ppl_lat, true()).outerjoin(
             Location, Location.id == ppl_lat.c.location_id

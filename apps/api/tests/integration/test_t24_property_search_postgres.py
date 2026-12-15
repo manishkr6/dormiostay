@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -43,6 +44,7 @@ from app.db.session import (
 )
 from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
+from app.schemas.property import SearchBoundingBox
 from app.services.geo_service import haversine_distance_km
 
 pytestmark = pytest.mark.anyio
@@ -1166,6 +1168,15 @@ async def test_t24_02_thousand_listing_search_performance() -> None:
             ("price_asc", "/api/v1/properties?sort=price_asc"),
             ("price_desc", "/api/v1/properties?sort=price_desc"),
             ("distance", f"/api/v1/properties?institution_id={inst.id}&sort=distance"),
+            # T-26 viewport search over the seeded public coordinates (27.302-27.351 N,
+            # 88.592-88.631 E), alone and with room, location and distance filters.
+            ("bbox_viewport", "/api/v1/properties?bbox=88.59,27.30,88.64,27.36"),
+            (
+                "bbox_combined",
+                f"/api/v1/properties?bbox=88.59,27.30,88.64,27.36&location_id={city.id}"
+                f"&sharing_type=double&available_only=true&institution_id={inst.id}"
+                "&sort=distance",
+            ),
         ]
         app.state.database_engine = engine
         async with httpx.AsyncClient(
@@ -1660,5 +1671,315 @@ async def test_t24_03_public_listing_owner_set_security_and_equivalence() -> Non
         # Each instance is built at most once (0 when PostgreSQL short-circuits its branch).
         assert max(loops) == 1 and loops.count(1) >= 4, loops
         assert "dormiostay_is_eligible_owner" not in json.dumps(plan_doc)
+    finally:
+        await engine.dispose()
+
+
+async def test_t24_04_viewport_bbox_privacy_filters_and_pagination() -> None:
+    """T-26 `bbox`: public coordinates only, all filters intersected, totals before paging."""
+    db_url, db_name = _postgres_env_or_skip()
+    engine = create_engine(db_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    uid = uuid4().hex[:8]
+    # A per-run area far from every other fixture; two-decimal values round-trip exactly.
+    lat0 = round(-40 + int(uid[:4], 16) % 8000 / 100, 2)
+    lon0 = round(-170 + int(uid[4:8], 16) % 30000 / 100, 2)
+
+    def at(dlat: float, dlon: float) -> tuple[float, float]:
+        return round(lat0 + dlat, 3), round(lon0 + dlon, 3)
+
+    def bbox(w: float, s: float, e: float, n: float) -> str:
+        return ",".join(repr(round(v, 3)) for v in (lon0 + w, lat0 + s, lon0 + e, lat0 + n))
+
+    area = bbox(0, 0, 0.2, 0.2)
+    try:
+        async with engine.connect() as conn:
+            await verify_test_connection(conn, db_name)
+            assert await conn.scalar(text("SELECT current_user")) == "dormiostay_app"
+        async with factory() as guard:
+            await verify_runtime_role(guard)
+
+        admin = await _seed_user(factory, email=f"t26-admin-{uid}@example.com", role="admin")
+        owner_ok = await _seed_user(factory, email=f"t26-owner-{uid}@example.com", role="owner")
+        owner_susp = await _seed_user(
+            factory, email=f"t26-owner-susp-{uid}@example.com", role="owner", status="suspended"
+        )
+        async with system_transaction(factory) as s:
+            s.add_all(
+                [
+                    HostApplication(
+                        id=uuid4(),
+                        owner_id=o.id,
+                        status="approved",
+                        legal_name="T26 Host",
+                        contact_phone="9876500026",
+                        property_address="Gangtok",
+                    )
+                    for o in (owner_ok, owner_susp)
+                ]
+            )
+        async with verified_transaction(factory, role="admin", user_id=admin.id) as s:
+            cat = PropertyCategory(id=uuid4(), name=f"PG T26 {uid}", is_active=True)
+            city = Location(id=uuid4(), name=f"T26City-{uid}", type="city", is_active=True)
+            hood = Location(
+                id=uuid4(),
+                name=f"T26Hood-{uid}",
+                type="neighbourhood",
+                parent_id=city.id,
+                is_active=True,
+            )
+            inst_lat, inst_lon = at(0.1, 0.1)
+            inst = Institution(
+                id=uuid4(),
+                name=f"T26 Campus {uid}",
+                location_id=city.id,
+                latitude=inst_lat,
+                longitude=inst_lon,
+                is_active=True,
+            )
+            a1 = Amenity(id=uuid4(), name=f"T26WiFi-{uid}", icon="wifi", is_active=True)
+            a2 = Amenity(id=uuid4(), name=f"T26Meals-{uid}", icon="utensils", is_active=True)
+            a_only = Amenity(id=uuid4(), name=f"T26NoLoc-{uid}", icon="tag", is_active=True)
+            s.add_all([cat, city, hood, inst, a1, a2, a_only])
+
+        async def make(
+            name: str,
+            *,
+            public: tuple[float, float] | None,
+            private: tuple[float, float] | None = None,
+            owner: User = owner_ok,
+            loc: Location = city,
+            status_val: str = "approved",
+            verified: str = "unverified",
+            gender: str = "coed",
+            rooms: list[tuple[str, int, int, int]] | None = None,
+            amenities: list[Amenity] | None = None,
+        ) -> Property:
+            prop = Property(
+                id=uuid4(),
+                owner_id=owner.id,
+                name=name,
+                slug=f"t26-{name.lower().replace(' ', '-')}-{uid}",
+                category_id=cat.id,
+                gender_policy=gender,
+                food_policy="optional",
+                visitor_policy="allowed_daytime",
+                smoking_policy="not_allowed",
+                status=status_val,
+                verification_status=verified,
+                published_at=datetime.now(UTC) if status_val == "approved" else None,
+                last_availability_update_at=datetime.now(UTC),
+            )
+            async with system_transaction(factory) as s:
+                s.add(prop)
+                await s.flush()
+                if public is not None:
+                    exact = private is None
+                    priv = public if private is None else private
+                    s.add(
+                        PropertyLocation(
+                            id=uuid4(),
+                            property_id=prop.id,
+                            location_id=loc.id,
+                            private_full_address=f"Secret door {name}",
+                            public_address_text=f"Public area {loc.name}",
+                            latitude=priv[0],
+                            longitude=priv[1],
+                            public_latitude=public[0],
+                            public_longitude=public[1],
+                            show_exact_location=exact,
+                        )
+                    )
+                for r_type, rent, total_beds, avail in rooms or [("double", 6000, 4, 2)]:
+                    s.add(
+                        RoomConfiguration(
+                            id=uuid4(),
+                            property_id=prop.id,
+                            sharing_type=r_type,
+                            monthly_rent=rent,
+                            security_deposit=rent,
+                            total_beds=total_beds,
+                            available_beds=avail,
+                            is_active=True,
+                        )
+                    )
+                for am in amenities or []:
+                    s.add(PropertyAmenity(id=uuid4(), property_id=prop.id, amenity_id=am.id))
+            return prop
+
+        genders = ("boys", "girls", "coed")
+        inside: list[Property] = []
+        meta: dict[UUID, dict[str, Any]] = {}
+        for i in range(14):
+            sharing = "double" if i % 2 == 0 else "single"
+            prop = await make(
+                f"Inside {i:02d}",
+                public=at(0.01 + 0.01 * i, 0.01 + 0.01 * i),
+                loc=hood if i % 2 else city,
+                verified="verified" if i % 4 == 0 else "unverified",
+                gender=genders[i % 3],
+                rooms=[(sharing, 5000 + 100 * i, 4, 1 + i % 3)],
+                amenities=[a1, a2] if i % 3 == 0 else [a1],
+            )
+            inside.append(prop)
+            meta[prop.id] = {"i": i, "sharing": sharing, "gender": genders[i % 3]}
+        same_room = await make(
+            "Same Room",
+            public=at(0.15, 0.05),
+            rooms=[("single", 4000, 2, 0), ("double", 9000, 4, 2)],
+        )
+        edge_sw = await make("Edge SW", public=at(0, 0))
+        edge_ne = await make("Edge NE", public=at(0.2, 0.2))
+        # Hidden exact point inside, permitted public point outside the east edge: excluded.
+        priv_in = await make("Private Inside", public=at(0.1, 0.203), private=at(0.1, 0.199))
+        # Hidden exact point outside, permitted public point inside: included.
+        pub_in = await make("Public Inside", public=at(0.1, 0.196), private=at(0.1, 0.204))
+        outside = await make("Outside", public=at(0.3, 0.1))
+        hidden = [
+            await make(f"Hidden {st}", public=at(0.05, 0.12), status_val=st)
+            for st in ("draft", "pending_review", "changes_requested", "rejected", "suspended")
+        ]
+        hidden.append(await make("Hidden Owner", public=at(0.05, 0.13), owner=owner_susp))
+        no_location = await make("No Location", public=None, amenities=[a_only])
+
+        expected = {p.id for p in inside} | {same_room.id, edge_sw.id, edge_ne.id, pub_in.id}
+        excluded = {priv_in.id, outside.id, no_location.id, *(p.id for p in hidden)}
+        assert len(expected) == 18
+
+        app = create_app(_test_settings(db_url))
+        app.state.database_engine = engine
+        statements: list[str] = []
+
+        @event.listens_for(engine.sync_engine, "before_cursor_execute")
+        def capture(*args: Any) -> None:
+            statements.append(args[2])
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as client:
+
+            async def get(**params: Any) -> dict[str, Any]:
+                res = await client.get("/api/v1/properties", params=params)
+                assert res.status_code == 200, res.text
+                body = cast(dict[str, Any], res.json())
+                # Every area response confirms the canonical applied area; others never carry it.
+                if "bbox" in params:
+                    expected_area = SearchBoundingBox.parse(params["bbox"]).canonical
+                    assert body.get("applied_bbox") == expected_area, params
+                else:
+                    assert "applied_bbox" not in body, params
+                return body
+
+            async def all_ids(**params: Any) -> list[UUID]:
+                first = await get(**params, page=1)
+                pages = [first]
+                for page in range(2, -(-first["total"] // 12) + 1):
+                    pages.append(await get(**params, page=page))
+                ids = [UUID(item["id"]) for p in pages for item in p["items"]]
+                assert len(ids) == len(set(ids)) == first["total"], params
+                return ids
+
+            # Totals and pagination are computed after the area filter; > 12 matches, 2 pages.
+            for sort in ("relevance", "price_asc", "price_desc", "recent"):
+                p1 = await get(bbox=area, sort=sort)
+                assert (p1["total"], len(p1["items"]), p1["page_size"]) == (18, 12, 12), sort
+                p2 = await get(bbox=area, sort=sort, page=2)
+                assert len(p2["items"]) == 6
+                assert (await get(bbox=area, sort=sort))["items"] == p1["items"]  # stable
+                ids = {UUID(i["id"]) for i in p1["items"] + p2["items"]}
+                assert ids == expected and not ids & excluded, sort
+            assert (await get(bbox=area, page=3))["items"] == []
+            cheapest = (await get(bbox=area, sort="price_asc"))["items"]
+            rents = [i["starting_monthly_rent"] for i in cheapest]
+            assert rents == sorted(rents)
+
+            # Private-coordinate regression and approximate projection.
+            private_area = bbox(0.198, 0.099, 0.2, 0.101)
+            only_private = await get(bbox=private_area)
+            assert only_private == {
+                "items": [],
+                "total": 0,
+                "page": 1,
+                "page_size": 12,
+                "applied_bbox": SearchBoundingBox.parse(private_area).canonical,
+            }
+            only_public = await get(bbox=bbox(0.195, 0.099, 0.197, 0.101))
+            assert [i["id"] for i in only_public["items"]] == [str(pub_in.id)]
+            loc = only_public["items"][0]["location"]
+            assert (loc["public_latitude"], loc["public_longitude"]) == at(0.1, 0.196)
+            assert loc["is_exact_location"] is False
+            assert "latitude" not in loc and "private_full_address" not in loc
+
+            # Inclusive edges, empty viewport, and listings without a public location.
+            edges = await all_ids(bbox=bbox(-0.001, -0.001, 0.0, 0.0))
+            assert edges == [edge_sw.id]
+            assert (await get(bbox=bbox(0.5, 0.5, 0.6, 0.6)))["total"] == 0
+            no_loc_plain = await get(amenities=str(a_only.id))
+            assert [i["id"] for i in no_loc_plain["items"]] == [str(no_location.id)]
+            assert no_loc_plain["items"][0]["location"] is None
+            assert (await get(amenities=str(a_only.id), bbox=area))["total"] == 0
+
+            # Every existing filter intersects with the area.
+            in_hood = {p.id for p in inside if meta[p.id]["i"] % 2}
+            assert set(await all_ids(bbox=area, location_id=str(hood.id))) == in_hood
+            girls = {p.id for p in inside if meta[p.id]["gender"] == "girls"}
+            assert set(await all_ids(bbox=area, gender_policy="girls")) == girls
+            both = {p.id for p in inside if meta[p.id]["i"] % 3 == 0}
+            assert set(await all_ids(bbox=area, amenities=[str(a1.id), str(a2.id)])) == both
+            verified = {p.id for p in inside if meta[p.id]["i"] % 4 == 0}
+            assert set(await all_ids(bbox=area, verified_only="true")) == verified
+            # Same-room matching: the single room has no beds, so `single+available` excludes it.
+            singles = {p.id for p in inside if meta[p.id]["sharing"] == "single"}
+            assert (
+                set(await all_ids(bbox=area, sharing_type="single", available_only="true"))
+                == singles
+            )
+            dbl = await get(bbox=area, sharing_type="double", min_rent=8500, available_only="true")
+            assert [i["id"] for i in dbl["items"]] == [str(same_room.id)]
+            assert dbl["items"][0]["starting_monthly_rent"] == 9000
+            assert dbl["items"][0]["matching_available_beds"] == 2
+
+            # Distance semantics are unchanged: straight-line from the campus to public points.
+            dist_ids = await all_ids(bbox=area, institution_id=str(inst.id), sort="distance")
+            assert set(dist_ids) == expected
+            dist_items = (await get(bbox=area, institution_id=str(inst.id), sort="distance"))[
+                "items"
+            ]
+            dists = [i["distance_km"] for i in dist_items]
+            assert dists == sorted(dists)
+            for item in dist_items:
+                pl = item["location"]
+                want = haversine_distance_km(
+                    inst_lat, inst_lon, pl["public_latitude"], pl["public_longitude"]
+                )
+                assert abs(item["distance_km"] - want) <= 0.001
+
+            # Omitting bbox is unchanged, and an all-covering bbox is equivalent for this city.
+            city_ids = await all_ids(location_id=str(city.id))
+            assert set(city_ids) == expected | {priv_in.id, outside.id}
+            for page in (1, 2):
+                plain = await get(location_id=str(city.id), page=page)
+                covered_bbox = bbox(-1, -1, 1, 1)
+                covered = await get(location_id=str(city.id), bbox=covered_bbox, page=page)
+                # Only the T-26 confirmation differs; an ordinary search never carries it.
+                assert "applied_bbox" not in plain
+                applied = covered.pop("applied_bbox")
+                assert applied == SearchBoundingBox.parse(covered_bbox).canonical
+                assert plain == covered
+
+            # Invalid bounds are rejected before any search runs.
+            for bad in ("1,2,3", "10,0,9,1", "179,0,-179,1", "0,0,6,1", "nan,0,1,1"):
+                res = await client.get("/api/v1/properties", params={"bbox": bad})
+                assert res.status_code == 422 and "bbox" in res.json()["error"]["fields"]
+
+            # The area predicate reads only the restricted public projection.
+            statements.clear()
+            await get(bbox=area)
+            joined = "\n".join(statements)
+            assert "public_property_locations" in joined
+            assert "rolbypassrls" in joined
+            assert re.search(r"(?<![\w.])property_locations\b", joined) is None
+            assert "private_full_address" not in joined
+        event.remove(engine.sync_engine, "before_cursor_execute", capture)
     finally:
         await engine.dispose()

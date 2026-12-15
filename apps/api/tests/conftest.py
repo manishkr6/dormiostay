@@ -5,7 +5,12 @@ from collections.abc import Generator
 
 import pytest
 
+from app.core.config import Settings
 from app.core.rate_limit import clear_in_memory_rate_limits_sync, set_redis_client_override
+
+# Tests never read a developer's local env files (apps/api/.env or the root .env), so local
+# provider credentials cannot reach the suite. Opt-in integration tests use exported variables.
+Settings.model_config["env_file"] = None
 
 os.environ.setdefault("APP_ENV", "development")
 os.environ["DATABASE_URL"] = "not-used-by-unit-tests"

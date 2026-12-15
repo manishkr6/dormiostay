@@ -66,18 +66,34 @@ works without database, Redis, email, or AI credentials.
 
 ## Environment configuration
 
-`.env.example` lists **every variable from Technical Architecture section 6**,
-with a comment and a blank value, grouped into backend and frontend sections.
-T-02 validates `APP_ENV`, `DATABASE_URL`, and `FRONTEND_ORIGIN` at API startup;
-missing required values stop startup with a clear validation error. Copy the
-backend variables into `apps/api/.env` or export them in the API terminal, and
-copy the frontend variables into `apps/web/.env.local`. Both locations are
-ignored by Git. For local Compose, use the root `.env` as documented above.
+Each application owns a Git-ignored env file with a tracked template. The
+complete inventory, precedence and deployment guidance is in
+[Environment Configuration](docs/Environment%20Configuration.md).
 
-Never commit credentials or reuse production secrets locally. Only
-`VITE_SITE_URL`, `VITE_GEOAPIFY_MAP_KEY`, `VITE_SENTRY_DSN`, and
-`VITE_CLOUDINARY_CLOUD_NAME` may be exposed to the browser. Keep geocoding keys
-server-side and restrict the separate public map key by domain.
+| Application    | Template                   | Local file (chmod 600)   |
+| -------------- | -------------------------- | ------------------------ |
+| Docker Compose | `.env.example`             | `.env`                   |
+| Backend API    | `apps/api/.env.example`    | `apps/api/.env`          |
+| Web            | `apps/web/.env.example`    | `apps/web/.env.local`    |
+| Mobile         | `apps/mobile/.env.example` | `apps/mobile/.env.local` |
+
+```sh
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+cp apps/mobile/.env.example apps/mobile/.env.local
+npm run env:check
+```
+
+The API, Vite and Expo load these files automatically; no manual `export` is
+needed. T-02 validates `APP_ENV`, `DATABASE_URL`, and `FRONTEND_ORIGIN` at API
+startup. Keep unused optional backend settings commented out (an empty value
+overrides the default). `npm run env:check` reports readiness, misplaced or
+duplicate variables and Git protection without printing values.
+
+Never commit credentials or reuse production secrets locally. `VITE_*` and
+`EXPO_PUBLIC_*` values are public once built. Keep the server
+`GEOAPIFY_API_KEY` in `apps/api/.env` and the separate, origin-restricted
+`VITE_GEOAPIFY_MAP_KEY` in `apps/web/.env.local`.
 
 Choose either `REDIS_URL` or the Upstash REST URL/token pair consistently when
 Redis integration is implemented. Database configuration uses a pooled URL for
@@ -201,7 +217,8 @@ you separately intend to delete the local database and Redis data.
 .github/workflows/ci.yml   # API and web checks
 apps/api/                 # Python tooling, minimal ASGI entry point, tests/unit
 apps/web/                 # React/Vite entry point, strict TypeScript, component test
-.env.example              # Documented variable names only
+.env.example              # Docker Compose variables (app templates in apps/*/.env.example)
+scripts/env-check.mjs     # npm run env:check (read-only environment validation)
 docker-compose.yml       # Optional local infrastructure
 docs/                    # Source specifications
 ```

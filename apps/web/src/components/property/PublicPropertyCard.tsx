@@ -17,6 +17,7 @@ import { Badge } from '../ui/badge';
 import { cn } from '../../lib/utils';
 import { formatRupees, type GenderPolicy } from '../../lib/properties-api';
 import type { PublicPropertySearchItem } from '../../lib/public-discovery-api';
+import { formatStraightLineDistance } from '../../lib/distance-text';
 
 export interface PublicPropertyCardProps {
   item: PublicPropertySearchItem;
@@ -120,12 +121,8 @@ export function PublicPropertyCard({
 
   const freshnessLabel = formatUpdatedAgo(item.last_availability_update_at ?? item.updated_at);
 
-  const distanceText =
-    item.distance_km !== null
-      ? `${item.distance_label ?? `${item.distance_km.toFixed(1)} km`}, straight-line${
-          item.distance_is_approximate ? ' (approximate)' : ''
-        }`
-      : null;
+  // Shared with the map preview: omitted, null or non-finite distances show nothing.
+  const distanceText = formatStraightLineDistance(item);
 
   return (
     <article

@@ -43,6 +43,16 @@ async def search_public_properties(
     page_size: Annotated[
         int, Query(ge=FIXED_PUBLIC_SEARCH_PAGE_SIZE, le=FIXED_PUBLIC_SEARCH_PAGE_SIZE)
     ] = FIXED_PUBLIC_SEARCH_PAGE_SIZE,
+    bbox: Annotated[
+        str | None,
+        Query(
+            max_length=100,
+            description=(
+                "Optional map area `west,south,east,north` (WGS84 degrees). Matches public "
+                "coordinates only, inclusive; at most 5 degrees per axis; no antimeridian crossing."
+            ),
+        ),
+    ] = None,
 ) -> PublicPropertySearchResponse:
     """Search publicly visible approved listings with filters, sorting, and 12-item paging."""
     try:
@@ -60,6 +70,8 @@ async def search_public_properties(
             sort=sort,
             page=page,
             page_size=page_size,
+            # Parsed from the raw `west,south,east,north` string by the schema's before-validator.
+            bbox=bbox,  # type: ignore[arg-type]
         )
     except ValidationError as exc:
         fields: dict[str, str] = {}
