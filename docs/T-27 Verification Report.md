@@ -2,6 +2,8 @@
 
 **Status:** Final independent technical acceptance approved. All C1–C6 findings, including the final ASCII timestamp validation defect, are closed. Owner visual approval for the fixture-verified design was recorded on 2026-12-16. The accepted implementation and publication documentation are on `feat/t27-property-details`; the current publication commit and PR are recorded below after publication. Fixture-based visual approval does not verify hosted production rendering or performance. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. T-27 is not merged. Production activation and hosted release requirements in §14 remain open.
 
+**Publication and CI (2026-12-16).** Published as commit `b24773574fc7942662d0a8863701f45b79425c59` (PR #48). Push CI `49770286855` and PR CI `49770373635` **failed** at the mandatory T-18 PostgreSQL step, which ran at `0007`. The T-27 public-detail read needs the `0008` view `public_property_locations`. A CI-only ordering correction is verified locally and **not yet committed or published** (§19). CI has **not** passed on any T-27 revision.
+
 **Evidence labels:** every local browser, PostgreSQL and Redis result below used synthetic fixture data on loopback services. Nothing here verifies a live, hosted or production environment. Results are labelled **prior** (initial candidate, before C1–C6), **resume** (corrected candidate, 2026-12-16) or **final** (final targeted C1/C3/C4/C6 corrections, 2026-12-16).
 
 **Owner-approved criterion amendment (2026-12-16).** The owner explicitly approved this T-27 visitor-session definition: "A visitor session ends when the browser discards the anonymous view cookie or 24 hours after it was issued, whichever comes first. A view counts at most once per listing per visitor session." It is recorded in the Feature Ticket List (T-27 acceptance criteria), the Technical Architecture Document, the Security and Access Document §3.4, the Frontend Specification Part D1 and the Operational Readiness Checklist.
@@ -211,7 +213,7 @@ No new gate identity was needed: the final C1 and C3 coverage was added inside t
   - "Verify mandatory T-27 property details, preview and view-counter operations against PostgreSQL and Redis": the ci database, `T06_POSTGRES_TEST`, `T08_REDIS_TEST`, `REDIS_URL=redis://localhost:6379/15`, then `check_t06_pg_junit.py --suite t27`.
   - "Verify mandatory T-27 view deduplication and rate-limit Redis operations": `check_t08_redis_junit.py --suite t27`.
 - **Checker rules.** The checkers require the opt-in, a safe `dormiostay_app` target and a valid disposable Redis URL. They reject missing or duplicate identities, skips, failures and errors. Expected identities: PostgreSQL 4 (`test_t27_04_first_contact_identity_and_commit_outcome` added), Redis 3 (`test_t27_redis_03_first_contact_adoption_and_claim_ownership` added).
-- **Status.** **Pending** on the PR revision. Passed locally on the corrected candidate (§9.2).
+- **Status.** **Failed** on published commit `b2477357`: push CI `49770286855` and PR CI `49770373635`. The api job failed at the T-18 step before reaching any T-27 gate; the web and mobile jobs, the API baseline suite and the static checks passed. Passed locally on the corrected candidate (§9.2). The CI ordering correction is in §19; CI on the follow-up revision is **pending**.
 
 ## 11. Browser verification
 
@@ -330,7 +332,7 @@ These files are ignored by Git (`.agents/` in `.gitignore`), outside the scratch
 | Gate | Status |
 | --- | --- |
 | AUTH-02 public activation | DEFERRED |
-| Hosted database readiness, DB-06/DB-07 | PENDING; T-27 needs no migration or grant |
+| Hosted database readiness, DB-02/DB-06/DB-07 | PENDING. T-27 adds no migration or grant, but its detail read requires the existing T-24 `0008_public_property_locations` view with its `SELECT` grant, and `0009` (corrected 2026-12-16, §19) |
 | T-15 hosted catalog blocker | OPEN |
 | OPS-05 hosted LCP with real photos | PENDING; not measured for this page |
 | OPS-06 per-release deployment verification | Re-verify per release |
@@ -340,7 +342,7 @@ These files are ignored by Git (`.agents/` in `.gitignore`), outside the scratch
 | T-21M device verification | PENDING |
 | Upstash Redis TTL and outage behaviour for `pv:v2:seen:*` (TTL ≤ remaining session, at most 24 h + 60 s) and `pv:v2:first:*` (60 s) | PENDING; staging |
 | Visitor-session boundary across multiple hosted API instances (clock skew within the 60 s allowance) | PENDING; staging (local tests use one clock) |
-| PR CI for the two new T-27 gates (4 + 3 identities) | PENDING |
+| CI for the two new T-27 gates (4 + 3 identities) and every earlier mandatory gate | FAILED on `b2477357` (T-18 at `0007`; later gates not run); PENDING on the follow-up revision (§19) |
 
 The Operational Readiness Checklist has a new "T-27 Property details page (Web)" section recording these items.
 
@@ -549,5 +551,98 @@ Independent review **closed C2 and C5**. Their handling (ambiguous-commit claim 
 - **Owner visual approval (2026-12-16).** The owner approved the current T-27 visual design based on fixture-backed local browser verification. This records visual approval of the reviewed fixture state and does not establish hosted production rendering, live map configuration, production photos, or performance.
 - **Independent technical acceptance.** Final independent acceptance closed C1–C6 and the ASCII timestamp validation defect. The 24/24 backend unit result, 4/4 PostgreSQL gate, 3/3 Redis gate, 45/45 affected Web tests, 19/19 browser checks, and clean static checks are previously recorded local results. CI on the published commit and PR revision remains the authority for publication checks.
 - **Design scope.** Optional premium UI/UX refinements are deferred until the entire website and mobile application are complete. T-27M has not started.
-- **Publication.** This report will be finalized with the implementation commit, PR number, revision and CI run links after controlled publication. T-27 is not merged.
+- **Publication.** Commit `b24773574fc7942662d0a8863701f45b79425c59` on `feat/t27-property-details`, from `main` `d6db0614b8690bd22c6660c27e6f78ae852550ad`; PR https://github.com/manishkr6/dormiostay/pull/48. Push CI https://github.com/manishkr6/dormiostay/actions/runs/49770286855 and PR CI https://github.com/manishkr6/dormiostay/actions/runs/49770373635 both **failed** (§19). T-27 is not merged.
 - **Release gates.** All requirements in §14 remain open, including AUTH-02 activation; DB-06/DB-07 hosted readiness; the T-15 catalog blocker; hosted Upstash TTL and outage behaviour; multi-instance clock skew; OPS-05 production performance; OPS-06 map configuration and key restrictions; live OSM Bright Smooth rendering and attribution; hosted MapLibre worker MIME verification; native physical-device and spoken accessibility; T-21M Owner pin-placement verification; and T-27M native visitor-count integration.
+
+## 19. CI integration failure after publication and correction
+
+### 19.1 Actual CI results on published commit `b2477357`
+
+| Run | Result |
+| --- | --- |
+| Push CI `49770286855` | **failure**. `web` and `mobile` passed. In `api`, lint and format, types, the baseline suite and the T-06 to T-17 gates passed; "Verify mandatory T-18 property operations against PostgreSQL" failed |
+| PR CI `49770373635` | **failure**: same jobs and the same failing step |
+
+The steps after T-18 did not run in either CI run. These are the T-20 and T-22 gates, the 0008 and 0009 upgrades, the 0009 re-verification, T-24, both T-27 gates, and the T-08 and T-19 Redis gates. The failed-step logs are saved in `.agents/t27-evidence/ci-fix/push-ci-failed.log` and `pr-ci-failed.log`.
+
+### 19.2 Exact failure and root cause
+
+- **Failing test:** `tests/integration/test_t18_properties_postgres.py::test_t18_property_lifecycle_rls_privacy_and_suspension[asyncio]`, section 9 ("public projection privacy"), line 687.
+- **Call path:**
+  1. `property_service.get_public_property_by_slug` (`app/services/property_service.py:678`).
+  2. `property_repo.get_public_visible_property_by_slug` (`app/db/repositories/property_repo.py:361`).
+  3. `SELECT public_property_locations.location_id, … public_property_locations.show_exact_location, … locations.name … FROM public_property_locations LEFT OUTER JOIN locations … WHERE public_property_locations.property_id = $1::UUID`.
+  4. `asyncpg.exceptions.UndefinedTableError: relation "public_property_locations" does not exist`.
+- **Migration state at the failure:** CI step 15 runs `alembic upgrade 0007_property_moderation` and applies the T-18 grants. The T-18 gate (step 16 in the published file) then ran at **`0007`**. The view is created by `0008_public_property_locations` (T-24), and before this correction CI applied `0008` and its `SELECT` grant only after the T-22 gate.
+- **What T-27 changed:** on `main`, the public detail read used the `0006` function `dormiostay_public_location(uuid)`, which exists and is granted at `0007`. T-27 moved the public and preview detail reads to the `0008` security-barrier view. The reason is that the view returns `show_exact_location`, which the T-27 contract needs (`is_exact_location`, the exact or approximate location display), and the function does not. The function also stays usable by T-18's own privacy assertions.
+- **Local database versus CI:** the local T-27 disposable database was at head `0009` with the view's `SELECT` grant. The T-18 test was therefore never run against `0007` with the T-27 application code.
+- **Classification:** an outdated CI migration ordering for the current application, the same class as the authorized T-22 correction (T-22 report, "Authorized CI migration-ordering correction appendix"). There, the T-18 step ran on a schema older than the application required, and the fix moved the upgrade earlier.
+  - It is not a production backward-compatibility regression: no supported deployment runs the application below the head schema, and hosted `0008` was already a pending prerequisite of T-24 search.
+  - It is not missing test-schema setup: the test creates its own fixtures.
+  - Fail-before also confirmed that `main`'s code passes the same T-18 test at `0007` (§19.4).
+
+### 19.3 Minimal correction
+
+- **`.github/workflows/ci.yml` only (pure move):** the existing step "Upgrade to T-24 public search location projection and apply runtime grant" now runs directly after the `0007` step and before the T-18 gate. Its content is unchanged: `alembic upgrade 0008_public_property_locations`, a CI-owner identity assertion, and `GRANT SELECT ON TABLE public.public_property_locations TO dormiostay_app`.
+  - The diff is 18 lines removed and the same 18 lines inserted; the sorted line multiset of the file is unchanged.
+  - The workflow parses (js-yaml) with 28 `api` steps.
+  - Every mandatory gate, checker invocation and identity is unchanged.
+- **Gate order is now:** 0007 + T-18 grants → 0008 + view grant → T-18, T-20 grants, T-20, T-22 (at 0008) → 0009 + `EXECUTE` grant → re-verify T-17, T-18, T-20 and T-22 (at 0009) → T-24 → T-27 → Redis gates.
+- **Boundaries preserved:** `0008` only adds the view. The meaningful earlier boundary, the pre-`0009` Owner-eligibility schema versus the set-based `0009` schema, is still exercised by both T-18 to T-22 passes. The T-22 ordering fix (`0007` before T-18) is intact. A run at exactly `0007` with the current application is no longer possible, because the application itself needs `0008`.
+- **Not changed:** no application, migration, test, grant, RLS or dependency change. No test was skipped, weakened or made to ignore undefined relations. No accepted production executable file changed.
+- **`docs/Operational Readiness Checklist.md`:** records that the T-27 detail read needs hosted `0008` and its `SELECT` grant (plus `0009`, already required). It also records the CI result. §14 is corrected, because it previously said "T-27 needs no migration or grant".
+
+### 19.4 Fail-before and pass-after (actual, local disposable database)
+
+The database was a fresh `dormiostay_t03_test_t27ci` created for this check on the loopback test cluster (127.0.0.1:5433, PostgreSQL 16.15).
+- **Targets:** the migration owner was `dormiostay_local_admin`, and the target was asserted on every connection. The restricted runtime role was `dormiostay_app` (not a superuser, cannot bypass RLS).
+- **Setup:** the replay script (`ci-fix/ci_stage.py`) reproduced CI's database setup: the `0002`, `0003`, `0004`, `0005` and `0007` upgrades with their exact runtime grants. It left out the T-13 bootstrap role, which T-18 does not use.
+
+| Run | Schema | Code | Result |
+| --- | --- | --- | --- |
+| Fail-before | `0007` (published CI order) | candidate `b2477357` | **1 failed**: `UndefinedTableError: relation "public_property_locations" does not exist`, at the same test line and call path as CI (`t18-0007-failbefore.txt`) |
+| Control | `0007` | `main` `d6db061` (exported with `git archive`, no worktree) | 1 passed (`t18-0007-main-code.txt`); T-27 introduced the view dependency |
+| Pass-after: T-18 | `0008` (corrected order) | candidate | **1 passed**; `T18_PG_CI_ENFORCEMENT_PASSED: total=1, mandatory=1` |
+| T-20 | `0008` | candidate | 1 passed; `T20 … total=1, mandatory=1` |
+| T-22 | `0008` | candidate | 3 passed; `T22 … total=3, mandatory=3` |
+| 0009 re-verification | `0009` | candidate | T-17 1/1, T-18 1/1, T-20 1/1, T-22 3/3, each with its checker passing |
+
+- **Catalog at `0009`** (`catalog-0009.txt`):
+  - The view keeps `security_barrier=true`. It exposes only `property_id, location_id, public_address_text, public_latitude, public_longitude, show_exact_location, landmark`, and never the private address or exact coordinates.
+  - `dormiostay_app` has only `SELECT` on it.
+  - All 22 application tables have RLS enabled and forced.
+- **T-18 assertions still meaningful:** they are unchanged and still exercise the public projection privacy checks: no private address, no `owner_id`, approximate coordinates for an approximate listing, and `None` for drafts. Suspension and reactivation are also still exercised.
+- **Not rerun:** T-24 and both T-27 gates, which run after `0009` exactly as before. Their setup is unaffected; they last passed locally at `0009` (§9.2) and have never run in CI.
+- **Restoration:** the disposable database was dropped. The cluster's database and role lists are identical to before (`cluster-after-drop.txt`). No existing database, Docker resource or Redis key was touched.
+
+### 19.5 Fingerprints and changed paths
+
+Lines are `<status> <sha256>  <path>` for every path changed relative to `main` `d6db061`, sorted by path, joined with `\n` and with no trailing newline. The payload excludes this report.
+
+| Tree | Paths | Payload | Notes |
+| --- | --- | --- | --- |
+| Accepted pre-publication candidate (porcelain method, final ASCII correction) | 50 (2 deletions) | `fdcc99a2c2fff13c1e80b74eb2553e6fc483dda77a263939d29a67e4be9a061e` | `.agents/t27-evidence/manifest-ascii.txt` |
+| Published commit `b2477357`, same method (`A` → `??`) | 50 (2 deletions) | `639cec1291fda52d601f939e5359387e36ef6daf5c1e4f2d717c9a9f6c553a59` | Differs from the accepted candidate only in two status-only publication edits: `docs/Feature Ticket List.md` (the T-27 status line) and this report. All 48 other paths are byte-identical, including every executable and test file |
+| Published commit `b2477357` (git status letters) | 50 (2 deletions) | `99961fd047954bee65b8d284e6b00f408fe8c81e2f487399b9617825a9385684` | full `b8a23e5587d243c76cc769b81ab4f5f67d0a07a3c468a02c308cca6851c18819`; report `01d931838e402f809a578df263402e894a8b0278532fc9285f44c8cf2d266c83` |
+| Corrected candidate (working tree, git status letters) | 50 (2 deletions) | `96248b74c0847686c92a66956be6dc4df2b0d1785b18971ed930cde3d5d6aa90` | report and full fingerprints in `.agents/t27-evidence/manifest-cifix.txt` |
+
+Paths changed relative to the published commit:
+
+| Path | Change | SHA-256 (published → corrected) |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | `0008` step moved before the T-18 gate | `3fbc67c1…` → `522446c159d543f945f31175dce1b888dd003a7766e52d1f587c99c5980b3c4c` |
+| `docs/Operational Readiness Checklist.md` | `0008` prerequisite and CI result | `8bfa271e…` → `2e6424969d8158576a4b041ac4f77ad2c60a1145d49931368b9a02abf6086783` |
+| `docs/T-27 Verification Report.md` | publication, CI failure and this section | see manifest |
+
+### 19.6 Remaining requirements
+
+- **CI:** commit and push the correction (owner authorization required), then confirm that every mandatory gate passes on the new PR revision. This includes T-18, T-20 and T-22 at `0008`, the `0009` re-verification, T-24, both T-27 gates and all Redis gates. **CI has not passed yet.**
+- **Release:** after merge, post-merge CI must pass. Every §14 release requirement remains open, including:
+  - hosted `0008` and `0009` with their grants (DB-02/DB-06/DB-07);
+  - AUTH-02;
+  - Upstash TTL and outage behaviour;
+  - multi-instance clock skew;
+  - the T-15 catalog blocker;
+  - OPS-05 and OPS-06;
+  - the hosted map;
+  - native and T-27M items.
