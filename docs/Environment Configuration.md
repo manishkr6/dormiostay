@@ -52,7 +52,7 @@ Tests are deterministic and never read local files: `apps/api/tests/conftest.py`
 
 - **Public versus private.** Every `VITE_*` and `EXPO_PUBLIC_*` value is compiled into a client and is public. Only values that are safe for anyone to read may use those prefixes. Database URLs, session/CSRF/TOTP secrets, Brevo, Cloudinary secret, R2 secret, Redis, Gemini and the server `GEOAPIFY_API_KEY` stay in `apps/api/.env` and the Render API service.
 - **Comment out what you do not use.** In `apps/api/.env`, an empty assignment (`NAME=`) is a value: it overrides the default and can fail validation (for example `SENTRY_DSN=`). Keep unused settings as `# NAME=`.
-- **Keys are separate.** The public Geoapify browser key (`VITE_GEOAPIFY_MAP_KEY`, restricted to site origins in the Geoapify dashboard) and the server key (`GEOAPIFY_API_KEY`) are different credentials.
+- **Keys are separate.** The public Geoapify browser key (`VITE_GEOAPIFY_MAP_KEY`, restricted to site origins in the Geoapify dashboard), the native map key (`EXPO_PUBLIC_GEOAPIFY_MAP_KEY`, T-26M) and the server key (`GEOAPIFY_API_KEY`) are different credentials. `npm run env:check` reports a public variable that reuses the server key.
 - **Command-scoped variables are never stored.** The following are exported for a single operation:
   - `INITIAL_ADMIN_EMAIL` and `ADMIN_BOOTSTRAP_DATABASE_URL`;
   - `MIGRATION_*` and `ALEMBIC_OFFLINE`;
@@ -130,8 +130,9 @@ The Web app has no API-URL variable: it calls same-origin `/api` (Vite proxy loc
 | `EXPO_PUBLIC_API_BASE_URL` | HTTPS API base ending in `/api/v1`; unset runs the offline showcase | F (API connectivity) |
 | `EXPO_PUBLIC_R2_UPLOAD_ORIGIN` | Exact R2 HTTPS origin for presigned host-document uploads | F (host document upload) |
 | `EXPO_PUBLIC_SENTRY_DSN` | Native error tracking (DSN only) | F (monitoring) |
+| `EXPO_PUBLIC_GEOAPIFY_MAP_KEY` | Native map style (Geoapify OSM Bright Smooth, T-26M); a separate native-only key, never the server or Web key. Without it the map shows "The map is not available here" and the list works | F (native map) |
 
-Native map configuration is intentionally absent until T-26M completes its provider review (Technical Architecture §6.3). It will be public and provider-restricted, never the server key.
+`EXPO_PUBLIC_GEOAPIFY_MAP_KEY` is compiled into the app and, unlike the Web key, cannot be restricted to site origins. Give it a quota cap and usage monitoring; production restriction is an open release requirement (Operational Readiness Checklist, OPS-06). Development builds can show a fully local fixture map instead (route parameter `map_fixture=1`, ignored in release builds), so verification needs no provider requests.
 
 ## 5. Local setup
 

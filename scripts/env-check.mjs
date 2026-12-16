@@ -187,6 +187,7 @@ export const INVENTORY = [
     feature: 'Host document upload',
   }),
   v('mobile', 'EXPO_PUBLIC_SENTRY_DSN', 'feature', 'public', { feature: 'Monitoring' }),
+  v('mobile', 'EXPO_PUBLIC_GEOAPIFY_MAP_KEY', 'feature', 'public', { feature: 'Native map' }),
 ];
 
 const BY_NAME = new Map();

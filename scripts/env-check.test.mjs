@@ -148,6 +148,32 @@ test('a private key copied into the canonical public variable is an error', () =
   );
 });
 
+test('the native map key is a public feature and must not reuse the server key (T-26M)', () => {
+  const missing = run(fixture({ 'apps/mobile/.env.local': '' }), ['--app', 'mobile']);
+  assert.match(
+    missing.stdout,
+    /Feature Native map: not configured \(EXPO_PUBLIC_GEOAPIFY_MAP_KEY\)/,
+  );
+  const distinct = fixture({
+    'apps/api/.env': API_WITH_KEY,
+    'apps/mobile/.env.local': `EXPO_PUBLIC_GEOAPIFY_MAP_KEY=${BROWSER_KEY}\n`,
+  });
+  const ok = run(distinct, ['--app', 'mobile']);
+  assert.equal(ok.status, 0, ok.stdout);
+  assert.match(ok.stdout, /Feature Native map: configured/);
+  const reused = fixture({
+    'apps/api/.env': API_WITH_KEY,
+    'apps/mobile/.env.local': `EXPO_PUBLIC_GEOAPIFY_MAP_KEY=${SERVER_KEY}\n`,
+  });
+  const bad = run(reused, ['--app', 'mobile']);
+  assert.equal(bad.status, 1);
+  assert.match(
+    bad.stdout,
+    /EXPO_PUBLIC_GEOAPIFY_MAP_KEY \(apps\/mobile\/\.env\.local[^)]*\) reuses the private credential GEOAPIFY_API_KEY/,
+  );
+  assert.doesNotMatch(bad.stdout + bad.stderr, new RegExp(SERVER_KEY));
+});
+
 test('a private key supplied through a production override file is an error', () => {
   const dir = fixture({
     'apps/api/.env': API_WITH_KEY,
