@@ -465,6 +465,7 @@ export function SearchResultsPage({
   const renderMap = (className: string) => (
     <SearchMapPanel
       className={className}
+      institutionId={committedFilters.institution_id}
       points={view.kind === 'ready' ? projection.points : []}
       coverageText={coverageText}
       fitKey={fitKey}
@@ -871,6 +872,7 @@ export function SearchResultsPage({
                           isLcpPriority={idx === 0}
                           headingLevel="h2"
                           onSaveAttempt={handleSaveAttempt}
+                          institutionId={committedFilters.institution_id}
                         />
                       </MapSyncCard>
                     ))}

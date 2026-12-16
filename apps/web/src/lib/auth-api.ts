@@ -165,6 +165,8 @@ export function getSafeReturnTo(raw: string | null | undefined, fallback = '/'):
     )
   )
     return path;
+  // T-27: a public property page (server slug alphabet only), keeping its safe query string.
+  if (/^\/property\/[a-z0-9-]{1,80}$/.test(path) && !/[\\\s#]/.test(raw)) return raw;
   // Only accept concrete application destinations. Encoded separators, dot
   // segments and auth routes have no place in a post-login destination.
   if (

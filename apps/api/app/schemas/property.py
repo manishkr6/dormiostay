@@ -327,22 +327,47 @@ class OwnerPropertyDetailResponse(BaseModel):
 
 
 class PublicPropertyLocationResponse(BaseModel):
-    """Public-safe location projection: never includes private_full_address or exact coords."""
+    """Public-safe location projection: never includes private_full_address or exact coords.
+
+    T-27 additive fields: `location_name` (the catalog locality name) and `is_exact_location`
+    (`True` only when the Owner permitted the exact point; `False` when the public point is an
+    approximation of a hidden exact location).
+    """
 
     location_id: UUID
     public_address_text: str
     public_latitude: float
     public_longitude: float
     landmark: str | None
+    location_name: str | None = None
+    is_exact_location: bool | None = None
+
+
+class PublicPropertyAmenityResponse(BaseModel):
+    """Public amenity attached to a listing (T-27): catalog name and icon key only."""
+
+    id: UUID
+    name: str
+    icon: str | None
 
 
 class PublicPropertyDetailResponse(BaseModel):
-    """Public-safe property projection excluding owner PII, private address, and exact coords."""
+    """Public-safe property projection excluding owner PII, private address, and exact coords.
+
+    T-27 additive fields (older consumers may ignore them):
+    - `category_name`, `amenities` (names and icon keys), `updated_at`;
+    - `distance_km`, `distance_is_approximate`, `distance_label`: straight-line Haversine distance
+      from the active institution named by the optional `institution_id` query parameter to the
+      listing's public coordinates; all three are null without a usable institution or location;
+    - `is_preview`: `True` only for an authorized Owner/Admin preview of a listing that is not
+      publicly visible. Such responses are never cacheable and must not be indexed or shared.
+    """
 
     id: UUID
     name: str
     slug: str
     category_id: UUID
+    category_name: str | None = None
     description: str | None
     gender_policy: GenderPolicy | None
     food_policy: FoodPolicy | None
@@ -352,10 +377,16 @@ class PublicPropertyDetailResponse(BaseModel):
     verification_status: PropertyVerificationStatus
     published_at: datetime | None
     last_availability_update_at: datetime | None
+    updated_at: datetime | None = None
     location: PublicPropertyLocationResponse | None
     rooms: list[RoomConfigurationResponse]
     images: list[PropertyImageResponse]
     amenity_ids: list[UUID]
+    amenities: list[PublicPropertyAmenityResponse] = Field(default_factory=list)
+    distance_km: float | None = None
+    distance_is_approximate: bool | None = None
+    distance_label: str | None = None
+    is_preview: bool = False
 
 
 AdminPropertyModerationAction = Literal["approve", "request_changes", "reject", "suspend"]

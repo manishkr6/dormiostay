@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { formatRupees } from '../../lib/properties-api';
+import { propertyDetailPath } from '../../lib/property-detail-api';
 import type { PublicPropertySearchItem } from '../../lib/public-discovery-api';
 import { cn } from '../../lib/utils';
 
@@ -275,7 +276,7 @@ export function FeaturedStaySection({ items }: FeaturedStaySectionProps) {
               </div>
 
               <Link
-                to={`/properties/${encodeURIComponent(prop.slug)}`}
+                to={propertyDetailPath(prop.slug)}
                 className="inline-flex items-center gap-2 rounded-full bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
               >
                 <span>View Details</span>

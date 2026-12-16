@@ -18,6 +18,7 @@ import { cn } from '../../lib/utils';
 import { formatRupees, type GenderPolicy } from '../../lib/properties-api';
 import type { PublicPropertySearchItem } from '../../lib/public-discovery-api';
 import { formatStraightLineDistance } from '../../lib/distance-text';
+import { propertyDetailPath } from '../../lib/property-detail-api';
 
 export interface PublicPropertyCardProps {
   item: PublicPropertySearchItem;
@@ -26,6 +27,8 @@ export interface PublicPropertyCardProps {
   headingLevel?: 'h2' | 'h3';
   onSaveAttempt?: ((item: PublicPropertySearchItem) => void) | undefined;
   className?: string | undefined;
+  /** Institution selected in discovery, carried into the details page for its distance (T-27). */
+  institutionId?: string | null | undefined;
 }
 
 function formatGenderLabel(policy: GenderPolicy | null): string | null {
@@ -107,6 +110,7 @@ export function PublicPropertyCard({
   headingLevel = 'h3',
   onSaveAttempt,
   className,
+  institutionId,
 }: PublicPropertyCardProps) {
   const [imageError, setImageError] = useState(false);
   const [heartPulse, setHeartPulse] = useState(0);
@@ -211,7 +215,7 @@ export function PublicPropertyCard({
           <div>
             <HeadingTag className="font-heading text-base font-bold leading-snug text-primary-950 transition-colors line-clamp-2 group-hover:text-primary-700">
               <Link
-                to={`/properties/${encodeURIComponent(item.slug)}`}
+                to={propertyDetailPath(item.slug, { institutionId })}
                 className="after:absolute after:inset-0 after:z-0 focus-visible:outline-none"
               >
                 {item.name}

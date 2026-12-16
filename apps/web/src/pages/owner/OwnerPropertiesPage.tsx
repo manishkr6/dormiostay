@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Plus, ArrowRight, ShieldAlert } from 'lucide-react';
+import { Building2, Plus, ArrowRight, Eye, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import { PageHead } from '../../components/seo/PageHead';
 import { Badge } from '../../components/ui/badge';
@@ -10,6 +10,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { ApiError } from '../../lib/api-client';
 import { useAuth } from '../../lib/auth-store';
 import { getMyProfileApi } from '../../lib/profile-api';
+import { propertyPreviewPath } from '../../lib/property-detail-api';
 import {
   isPropertyEditable,
   listOwnerProperties,
@@ -201,7 +202,15 @@ function OwnerPropertiesContent({ ownerId, userStatus }: { ownerId: string; user
                   ) : null}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={propertyPreviewPath(prop.slug)}
+                    aria-label={`Preview ${prop.name} as students will see it`}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#312E81] transition-colors hover:bg-[#F3F0FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] motion-reduce:transition-none"
+                  >
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                    Preview
+                  </Link>
                   <Link
                     to={`/owner/properties/${prop.id}/edit`}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#CFCABD] bg-white px-4 py-2 text-sm font-semibold text-[#312E81] transition-colors hover:border-[#6D4AFF] hover:bg-[#F3F0FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] motion-reduce:transition-none"

@@ -624,7 +624,7 @@ Do not add:
 
 ### T-26M · Native map adapter and map view
 
-**Status:** Independent technical acceptance and owner visual approval of the current layout recorded; published for CI review from `feat/t26m-native-interactive-map` (see `docs/T-26M Verification Report.md`). Not merged; formal completion awaits mandatory CI, merge, post-merge CI and the hosted release gates.
+**Status:** Complete for the repository: independent technical acceptance and owner visual approval recorded; merged to `main` by PR #47 (`d6db0614b8690bd22c6660c27e6f78ae852550ad`) with successful post-merge CI on that revision (see `docs/T-26M Verification Report.md`). The hosted release gates (live OSM Bright Smooth rendering and attribution, native key restriction, physical-device and spoken accessibility) remain open.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -641,6 +641,8 @@ Do not add:
 
 ### T-27 · Property details page
 
+**Status:** Independently accepted and owner visual approval recorded for the fixture-verified Web design. Published on `feat/t27-property-details` from `d6db061`; PR CI and merge remain pending. Hosted production readiness gates remain open as recorded in `docs/T-27 Verification Report.md`. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. View counting follows the owner-approved T-27 visitor-session definition below; owner/Admin preview requires an explicit `?preview=true`.
+
 **Platforms:** Web — native companion T-27M
 
 **Priority:** Must-have | **Depends on:** T-24, T-04, T-26
@@ -652,6 +654,7 @@ Do not add:
 - Non-approved listings return not-found to everyone except their owner and admins.
 - Page is readable and usable at 360px width.
 - View count increments at most once per visitor session.
+  - _Owner-approved session definition (T-27 criterion amendment, 2026-12-16):_ "A visitor session ends when the browser discards the anonymous view cookie or 24 hours after it was issued, whichever comes first. A view counts at most once per listing per visitor session."
 
 ### T-27M · Native property details, sharing and app links
 

@@ -23,7 +23,7 @@ export function Modal({
   onOpenChange,
   onCloseAutoFocus,
   variant = 'modal',
-}: OverlayProps & { variant?: 'modal' | 'drawer' | 'sheet' }) {
+}: OverlayProps & { variant?: 'modal' | 'drawer' | 'sheet' | 'lightbox' }) {
   return (
     <Dialog.Root
       {...(open !== undefined ? { open } : {})}

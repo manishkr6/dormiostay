@@ -1,0 +1,490 @@
+// T-27 public property details page (/property/:slug). Public-safe data only: the API returns the
+// same projection to everyone, and an authorised Owner/Admin preview (?preview=true) is marked,
+// noindex, never shared, never counted and never cached beyond the open page.
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
+import { ChevronLeft, EyeOff } from 'lucide-react';
+import { PageHead } from '../../components/seo/PageHead';
+import { AuthGateModal } from '../../components/property/AuthGateModal';
+import { PropertyGallery } from '../../components/property/detail/PropertyGallery';
+import {
+  AmenitiesSection,
+  HouseRulesSection,
+  LocationSection,
+  MobileActionBar,
+  MobilePropertySummary,
+  OverviewSection,
+  PropertyInfoCard,
+  ReportLink,
+  RoomsSection,
+  SectionNav,
+  SimilarPropertiesSection,
+} from '../../components/property/detail/PropertyDetailSections';
+import {
+  localityText,
+  rentText,
+  summarizeProperty,
+  type PropertySummary,
+} from '../../lib/property-detail-format';
+import { Modal } from '../../components/ui/modal';
+import { Button } from '../../components/ui/button';
+import { EmptyState } from '../../components/ui/empty-state';
+import { ErrorState } from '../../components/ui/error-state';
+import { Skeleton } from '../../components/ui/skeleton';
+import { ApiError } from '../../lib/api-client';
+import { useOptionalAuth } from '../../lib/auth-store';
+import { usePublicMasterData } from '../../lib/master-data-api';
+import {
+  cloudinaryDisplayUrl,
+  isPropertyNotFound,
+  normalizeInstitutionId,
+  propertyCanonicalUrl,
+  propertyViewerKey,
+  recordPropertyView,
+  usePublicPropertyDetail,
+  type PublicPropertyDetail,
+} from '../../lib/property-detail-api';
+import {
+  usePublicPropertySearch,
+  type PublicPropertySearchItem,
+} from '../../lib/public-discovery-api';
+import { ToastContext } from '../../lib/toast-context';
+import { useMediaQuery } from '../../lib/use-media-query';
+
+const CONTAINER = 'mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8';
+
+type Notice = { title: string; description: string } | null;
+
+/** Legacy /properties/:slug links (T-25/T-26) land on the canonical route, keeping the query. */
+export function LegacyPropertyRedirect() {
+  const { slug = '' } = useParams();
+  const { search } = useLocation();
+  return <Navigate replace to={`/property/${encodeURIComponent(slug)}${search}`} />;
+}
+
+function buildJsonLd(detail: PublicPropertyDetail, url: string, summary: PropertySummary) {
+  const location = detail.location;
+  const ld: Record<string, string | number | Record<string, string | number> | string[]> = {
+    '@context': 'https://schema.org',
+    '@type': 'LodgingBusiness',
+    name: detail.name,
+    url,
+  };
+  if (detail.description?.trim()) ld.description = detail.description.trim().slice(0, 500);
+  const images = detail.images.slice(0, 5).map((image) => image.url);
+  if (images.length) ld.image = images;
+  if (location) {
+    const address: Record<string, string> = {
+      '@type': 'PostalAddress',
+      streetAddress: location.public_address_text,
+      addressCountry: 'IN',
+    };
+    if (location.location_name) address.addressLocality = location.location_name;
+    ld.address = address;
+    // Coordinates only when the owner published the exact location.
+    if (location.is_exact_location === true) {
+      ld.geo = {
+        '@type': 'GeoCoordinates',
+        latitude: location.public_latitude,
+        longitude: location.public_longitude,
+      };
+    }
+  }
+  const rent = rentText(summary);
+  if (rent) ld.priceRange = `${rent} per month`;
+  return ld;
+}
+
+function DetailSkeleton({ isDesktop }: { isDesktop: boolean }) {
+  return (
+    <div className={isDesktop ? `${CONTAINER} pt-6` : ''} aria-busy="true">
+      <Skeleton
+        label="Loading property details"
+        className={isDesktop ? 'aspect-[16/7] w-full rounded-[28px]' : 'aspect-[4/3] w-full'}
+      />
+      <div
+        className={
+          isDesktop ? 'mt-8 grid grid-cols-[minmax(0,1fr)_380px] gap-10' : `${CONTAINER} mt-5`
+        }
+      >
+        <div className="space-y-3">
+          <Skeleton label="Loading property name" className="h-8 w-2/3 rounded-lg" />
+          <Skeleton label="Loading property location" className="h-4 w-1/2 rounded-lg" />
+          <Skeleton label="Loading property description" className="h-24 w-full rounded-2xl" />
+        </div>
+        {isDesktop && <Skeleton label="Loading rent summary" className="h-72 rounded-[24px]" />}
+      </div>
+    </div>
+  );
+}
+
+export function PropertyDetailPage() {
+  const { slug = '' } = useParams();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const auth = useOptionalAuth();
+  const toast = useContext(ToastContext);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+
+  const preview = searchParams.get('preview') === 'true';
+  const institutionId = normalizeInstitutionId(searchParams.get('institution_id'));
+  // Session status, account, role and Admin MFA state: a preview is never reused across them.
+  const viewerKey = propertyViewerKey(auth);
+  // A preview waits for the session check so it is requested once, under the right identity.
+  const detailQuery = usePublicPropertyDetail(slug, { institutionId, preview }, viewerKey, {
+    enabled: slug !== '' && (!preview || auth?.status !== 'loading'),
+  });
+  // A definitive PROPERTY_NOT_FOUND overrides previously loaded details (withdrawn listing or
+  // revoked preview) until a fresh success; a transient error with no denial keeps them on screen.
+  const detail = detailQuery.visibleData;
+  const isPreview = detail?.is_preview === true;
+
+  const [gate, setGate] = useState<{ description: string } | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [shareFallbackUrl, setShareFallbackUrl] = useState<string | null>(null);
+
+  // An institution that is no longer in the catalog is dropped instead of failing the page.
+  const invalidInstitution =
+    detailQuery.error instanceof ApiError && detailQuery.error.code === 'INVALID_INSTITUTION';
+  useEffect(() => {
+    if (!invalidInstitution) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('institution_id');
+        return next;
+      },
+      { replace: true, state: { droppedInstitution: true } },
+    );
+  }, [invalidInstitution, setSearchParams]);
+  const institutionNotice =
+    (location.state as { droppedInstitution?: boolean } | null)?.droppedInstitution === true
+      ? 'That campus is no longer listed, so no distance is shown.'
+      : null;
+
+  // Best-effort view count, once per page visit; never for previews.
+  const countedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail || detail.is_preview || preview || countedFor.current === detail.slug) return;
+    countedFor.current = detail.slug;
+    void recordPropertyView(detail.slug);
+  }, [detail, preview]);
+
+  const { institutions } = usePublicMasterData(['institutions']);
+  const locationId = detail?.location?.location_id ?? null;
+  const similarQuery = usePublicPropertySearch(
+    { location_id: locationId, institution_id: institutionId },
+    { enabled: locationId !== null },
+  );
+  const similarItems = useMemo(
+    () => (similarQuery.data?.items ?? []).filter((item) => item.id !== detail?.id).slice(0, 4),
+    [similarQuery.data, detail?.id],
+  );
+
+  const summary = useMemo(() => (detail ? summarizeProperty(detail) : null), [detail]);
+  const canonicalUrl = propertyCanonicalUrl(detail?.slug ?? slug);
+  const returnTo = `${location.pathname}${institutionId ? `?institution_id=${institutionId}` : ''}`;
+  const signedIn = auth?.status === 'authenticated' && auth.user !== null;
+
+  const gateOrNotice = (gateDescription: string, next: NonNullable<Notice>) => {
+    if (signedIn || !auth || auth.authDisabled) setNotice(next);
+    else setGate({ description: gateDescription });
+  };
+  const requestVisit = () =>
+    gateOrNotice(
+      'Sign in or create a free student account to request a visit. Visit requests open in an upcoming release.',
+      {
+        title: 'Visit requests are coming soon',
+        description:
+          'You’ll be able to request a visit to this stay in an upcoming release. Nothing has been sent to the owner.',
+      },
+    );
+  const report = () =>
+    gateOrNotice('Sign in to report a listing. Reporting opens in an upcoming release.', {
+      title: 'Reporting is coming soon',
+      description:
+        'Listing reports open in an upcoming release. Nothing has been submitted. For urgent concerns, contact DormioStay support.',
+    });
+  const saveAttempt = (item: PublicPropertySearchItem) => {
+    if (signedIn) toast?.({ message: 'Saved properties are coming soon in T-28.', tone: 'info' });
+    else
+      setGate({
+        description: `Create a free DormioStay student account or sign in to save ${item.name} when saved lists launch.`,
+      });
+  };
+
+  const share =
+    detail && !isPreview
+      ? async () => {
+          const url = propertyCanonicalUrl(detail.slug);
+          if (typeof navigator.share === 'function') {
+            try {
+              await navigator.share({ title: `${detail.name} | DormioStay`, url });
+              return;
+            } catch (error) {
+              if (error instanceof DOMException && error.name === 'AbortError') return;
+            }
+          }
+          try {
+            await navigator.clipboard.writeText(url);
+            toast?.({ message: 'Link copied to clipboard.', tone: 'success' });
+          } catch {
+            setShareFallbackUrl(url);
+          }
+        }
+      : null;
+
+  const selectInstitution = (id: string | null) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('institution_id', id);
+        else next.delete('institution_id');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  // ----------------------------------------------------------------------------- states
+  if (!detail) {
+    // A definitive denial stays in force through later network or server errors and retries.
+    if (detailQuery.denied || (detailQuery.isError && !invalidInstitution)) {
+      if (detailQuery.denied || isPropertyNotFound(detailQuery.error)) {
+        return (
+          <>
+            <PageHead
+              title="Stay not found"
+              description="This stay isn’t available on DormioStay."
+              noIndex
+            />
+            <div className={`${CONTAINER} py-16`}>
+              <EmptyState
+                title="We couldn’t find this stay"
+                description="It may have been removed, or it isn’t available to view right now. Other verified stays are waiting for you."
+                action={
+                  <Link
+                    to="/search"
+                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-600 px-5 text-sm font-semibold text-white hover:bg-primary-700"
+                  >
+                    Browse all stays
+                  </Link>
+                }
+              />
+            </div>
+          </>
+        );
+      }
+      const offline =
+        detailQuery.error instanceof ApiError &&
+        (detailQuery.error.code === 'NETWORK_ERROR' || detailQuery.error.code === 'TIMEOUT');
+      return (
+        <>
+          <PageHead
+            title="Stay details unavailable"
+            description="Property details could not be loaded."
+            noIndex
+          />
+          <div className={`${CONTAINER} py-16`}>
+            <ErrorState
+              title="We couldn’t load this stay"
+              description={
+                offline
+                  ? 'We couldn’t reach DormioStay. Check your connection — the service may also be waking up — and try again.'
+                  : 'Property details are unavailable right now. Please try again in a moment.'
+              }
+              onRetry={() => void detailQuery.refetch()}
+            />
+          </div>
+        </>
+      );
+    }
+    return (
+      <>
+        <PageHead title="Loading stay" description="Loading property details." noIndex />
+        <DetailSkeleton isDesktop={isDesktop} />
+      </>
+    );
+  }
+
+  const s = summary as PropertySummary;
+  const locality = localityText(detail);
+  const rent = rentText(s);
+  const coverUrl = detail.images.find((image) => image.is_cover)?.url ?? detail.images[0]?.url;
+  const metaDescription = [
+    detail.category_name ? `${detail.category_name} in ${locality ?? 'Sikkim'}` : locality,
+    rent ? `Rent ${rent} per month` : null,
+    s.availability?.label,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const institutionChoice = {
+    institutions: institutions.data ?? [],
+    status: institutions.isError
+      ? ('error' as const)
+      : institutions.data
+        ? ('ready' as const)
+        : ('loading' as const),
+    selectedId: institutionId,
+    onSelect: selectInstitution,
+    onRetry: () => void institutions.refetch(),
+    notice: institutionNotice,
+    pending: detailQuery.isPlaceholderData,
+  };
+  const actions = { onRequestVisit: requestVisit, onShare: share, onReport: report };
+  const searchHref = locationId
+    ? `/search?location_id=${encodeURIComponent(locationId)}`
+    : '/search';
+
+  return (
+    <>
+      <PageHead
+        title={isPreview ? `Preview: ${detail.name}` : detail.name}
+        description={metaDescription || `${detail.name} on DormioStay`}
+        type="place"
+        noIndex={isPreview}
+        {...(isPreview ? {} : { url: canonicalUrl })}
+        {...(coverUrl && !isPreview ? { image: cloudinaryDisplayUrl(coverUrl, 1200) } : {})}
+        {...(isPreview ? {} : { jsonLd: buildJsonLd(detail, canonicalUrl, s) })}
+      />
+      <CanonicalLink href={isPreview ? null : canonicalUrl} />
+
+      {isPreview && (
+        <div role="status" className="border-b border-warning-text/20 bg-warning-bg">
+          <p
+            className={`${CONTAINER} flex items-center gap-2 py-3 text-sm font-semibold text-warning-text`}
+          >
+            <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Preview — not public. Students can’t see this listing yet; this view is never shared or
+            counted.
+          </p>
+        </div>
+      )}
+
+      <div className={`${CONTAINER} pt-4 lg:pt-6`}>
+        <Link
+          to="/search"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted hover:text-primary-900"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          All stays
+        </Link>
+        {isDesktop && (
+          <div className="mt-2">
+            <PropertyGallery images={detail.images} propertyName={detail.name} layout="desktop" />
+          </div>
+        )}
+      </div>
+      {!isDesktop && (
+        <div className="mt-1">
+          <PropertyGallery images={detail.images} propertyName={detail.name} layout="mobile" />
+        </div>
+      )}
+
+      <div className={CONTAINER}>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
+          <div className="min-w-0">
+            {!isDesktop && <MobilePropertySummary detail={detail} summary={s} onShare={share} />}
+            {/* A direct child of the tall column, so the nav can stay sticky on desktop. */}
+            <SectionNav />
+            <OverviewSection detail={detail} summary={s} />
+            <RoomsSection rooms={detail.rooms} />
+            <AmenitiesSection detail={detail} />
+            <HouseRulesSection detail={detail} />
+            <LocationSection detail={detail} summary={s} institution={institutionChoice} />
+            {!isPreview && <ReportLink onReport={report} />}
+          </div>
+          {isDesktop && (
+            <aside aria-label="Rent and actions" className="relative z-10 -mt-[220px]">
+              <div className="sticky top-[96px]">
+                <PropertyInfoCard detail={detail} summary={s} actions={actions} />
+              </div>
+            </aside>
+          )}
+        </div>
+
+        {!isPreview && locationId && (
+          <SimilarPropertiesSection
+            locationName={detail.location?.location_name ?? null}
+            status={similarQuery.isError ? 'error' : similarQuery.data ? 'ready' : 'loading'}
+            items={similarItems}
+            institutionId={institutionId}
+            onRetry={() => void similarQuery.refetch()}
+            searchHref={searchHref}
+            onSaveAttempt={saveAttempt}
+          />
+        )}
+
+        {!isDesktop ? (
+          <MobileActionBar summary={s} onRequestVisit={requestVisit} />
+        ) : (
+          <div className="h-16" />
+        )}
+      </div>
+
+      <AuthGateModal
+        open={gate !== null}
+        onOpenChange={(open) => {
+          if (!open) setGate(null);
+        }}
+        propertyName={detail.name}
+        {...(gate ? { description: gate.description } : {})}
+        {...(isPreview ? {} : { returnTo })}
+      />
+      <Modal
+        open={notice !== null}
+        onOpenChange={(open) => {
+          if (!open) setNotice(null);
+        }}
+        trigger={<span className="hidden" aria-hidden="true" />}
+        title={notice?.title ?? ''}
+        description={notice?.description ?? ''}
+        footer={
+          <Button type="button" onClick={() => setNotice(null)}>
+            Got it
+          </Button>
+        }
+      >
+        <p className="text-sm text-muted">
+          Meanwhile you can keep comparing stays, rooms and distances on DormioStay.
+        </p>
+      </Modal>
+      <Modal
+        open={shareFallbackUrl !== null}
+        onOpenChange={(open) => {
+          if (!open) setShareFallbackUrl(null);
+        }}
+        trigger={<span className="hidden" aria-hidden="true" />}
+        title="Copy this link"
+        description="Your browser didn’t allow automatic copying. Select the link below and copy it."
+      >
+        <input
+          readOnly
+          aria-label="Link to this stay"
+          value={shareFallbackUrl ?? ''}
+          onFocus={(event) => event.currentTarget.select()}
+          className="control w-full"
+        />
+      </Modal>
+    </>
+  );
+}
+
+/** Canonical <link> for public pages only; previews and error states get none. */
+function CanonicalLink({ href }: { href: string | null }) {
+  useEffect(() => {
+    if (!href) return;
+    const existing = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const element = existing ?? document.createElement('link');
+    const previous = element.getAttribute('href');
+    element.rel = 'canonical';
+    element.href = href;
+    if (!existing) document.head.append(element);
+    return () => {
+      if (!existing) element.remove();
+      else if (previous === null) element.removeAttribute('href');
+      else element.setAttribute('href', previous);
+    };
+  }, [href]);
+  return null;
+}

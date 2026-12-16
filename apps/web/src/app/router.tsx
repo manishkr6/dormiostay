@@ -44,9 +44,12 @@ const PrototypeShowcase = lazy(() =>
 );
 const Welcome = lazy(() => import('../pages/public/Welcome').then((m) => ({ default: m.Welcome })));
 const { HomePage, SearchResultsPage } = initialRoutes;
-const PropertyDetailPlaceholderPage = lazy(() =>
-  import('../pages/public/PropertyDetailPlaceholderPage').then((m) => ({
-    default: m.PropertyDetailPlaceholderPage,
+const PropertyDetailPage = lazy(() =>
+  import('../pages/public/PropertyDetailPage').then((m) => ({ default: m.PropertyDetailPage })),
+);
+const LegacyPropertyRedirect = lazy(() =>
+  import('../pages/public/PropertyDetailPage').then((m) => ({
+    default: m.LegacyPropertyRedirect,
   })),
 );
 const TenantProfilePage = lazy(() =>
@@ -155,7 +158,8 @@ export function AppRoutes() {
         <Route element={<PublicDiscoveryLayout />}>
           <Route index element={<HomePage />} />
           <Route path="search" element={<SearchResultsPage />} />
-          <Route path="properties/:slug" element={<PropertyDetailPlaceholderPage />} />
+          <Route path="property/:slug" element={<PropertyDetailPage />} />
+          <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
         </Route>
         <Route element={<PublicLayout />}>
           <Route path="showcase" element={<Showcase />} />

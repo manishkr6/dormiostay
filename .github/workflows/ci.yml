@@ -238,6 +238,24 @@ jobs:
               await conn.close()
           asyncio.run(grant())
           "
+      - name: Upgrade to T-24 public search location projection and apply runtime grant
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync alembic upgrade 0008_public_property_locations
+          uv run --no-sync python - <<'PYTHON'
+          import asyncio, os, asyncpg
+          async def grant():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
+              try:
+                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
+                  await conn.execute("GRANT SELECT ON TABLE public.public_property_locations TO dormiostay_app")
+              finally:
+                  await conn.close()
+          asyncio.run(grant())
+          PYTHON
       - name: Verify mandatory T-18 property operations against PostgreSQL
         timeout-minutes: 3
         env:
@@ -284,24 +302,6 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t22_property_moderation_postgres.py -v --junitxml=/tmp/t22-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t22 /tmp/t22-pg-junit.xml
-      - name: Upgrade to T-24 public search location projection and apply runtime grant
-        timeout-minutes: 3
-        env:
-          TEST_DATABASE_NAME: dormiostay_t03_test_ci
-          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
-        run: |
-          uv run --no-sync alembic upgrade 0008_public_property_locations
-          uv run --no-sync python - <<'PYTHON'
-          import asyncio, os, asyncpg
-          async def grant():
-              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
-              try:
-                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
-                  await conn.execute("GRANT SELECT ON TABLE public.public_property_locations TO dormiostay_app")
-              finally:
-                  await conn.close()
-          asyncio.run(grant())
-          PYTHON
       - name: Upgrade to T-24 set-based Owner eligibility schema and apply runtime grant
         timeout-minutes: 3
         env:
@@ -347,6 +347,18 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t24_property_search_postgres.py -v --junitxml=/tmp/t24-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t24 /tmp/t24-pg-junit.xml
+      - name: Verify mandatory T-27 property details, preview and view-counter operations against PostgreSQL and Redis
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+          # The view-counter case deduplicates through the disposable Redis DB 15 (unique keys, deleted).
+          T08_REDIS_TEST: '1'
+          REDIS_URL: redis://localhost:6379/15
+        run: |
+          uv run --no-sync pytest tests/integration/test_t27_property_details_postgres.py -v --junitxml=/tmp/t27-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t27 /tmp/t27-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
@@ -363,6 +375,14 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t19_geo_redis.py -v --junitxml=/tmp/t19-redis-junit.xml
           uv run --no-sync python scripts/check_t08_redis_junit.py --suite t19 /tmp/t19-redis-junit.xml
+      - name: Verify mandatory T-27 view deduplication and rate-limit Redis operations
+        timeout-minutes: 3
+        env:
+          T08_REDIS_TEST: '1'
+          REDIS_URL: redis://localhost:6379/15
+        run: |
+          uv run --no-sync pytest tests/integration/test_t27_property_views_redis.py -v --junitxml=/tmp/t27-redis-junit.xml
+          uv run --no-sync python scripts/check_t08_redis_junit.py --suite t27 /tmp/t27-redis-junit.xml
 
   web:
     runs-on: ubuntu-latest

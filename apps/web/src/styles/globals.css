@@ -409,6 +409,90 @@
     width: min(100%, 640px);
     border-radius: var(--radius-modal) var(--radius-modal) 0 0;
   }
+  /* T-27 full-screen photo viewer built on the shared dialog. */
+  .dialog-lightbox {
+    inset: 0;
+    max-height: 100dvh;
+    background: var(--color-primary-950);
+    color: var(--color-surface);
+  }
+  .dialog-lightbox .dialog-header {
+    padding: max(16px, env(safe-area-inset-top)) 72px 8px 20px;
+  }
+  .dialog-lightbox .dialog-header h2 {
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    color: var(--color-surface);
+  }
+  .dialog-lightbox .dialog-header p {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 13px;
+  }
+  .dialog-lightbox .dialog-body {
+    flex: 1;
+    min-height: 0;
+    padding: 0 0 max(12px, env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+  .dialog-lightbox .dialog-close {
+    top: max(8px, env(safe-area-inset-top));
+    color: var(--color-surface);
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .lightbox-stage {
+    position: relative;
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+  }
+  .lightbox-figure {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    touch-action: pan-y;
+  }
+  .lightbox-figure > img,
+  .lightbox-figure > [role='img'] {
+    flex: 1;
+    min-height: 0;
+  }
+  .lightbox-caption {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 20px 0;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .lightbox-nav {
+    position: absolute;
+    top: 50%;
+    display: inline-flex;
+    width: 48px;
+    height: 48px;
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-50%);
+    border-radius: var(--radius-full);
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--color-primary-900);
+    box-shadow: var(--shadow-pop);
+  }
+  .lightbox-nav:focus-visible {
+    outline: 3px solid var(--color-primary-100);
+    outline-offset: 2px;
+  }
+  .lightbox-prev {
+    left: 12px;
+  }
+  .lightbox-next {
+    right: 12px;
+  }
   .dialog-header {
     padding: var(--space-6);
     padding-right: 64px;
