@@ -95,6 +95,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           backgroundColor: tokens.colors.ivory,
         },
       ],
+      // T-26M native maps (MapLibre React Native, MIT). Adds the iOS Podfile post-install hook.
+      '@maplibre/maplibre-react-native',
       './plugins/with-ios-scene-delegate.cjs',
       './plugins/with-network-inspector-disabled.cjs',
       './plugins/with-android-font-scale.cjs',

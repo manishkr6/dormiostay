@@ -17,7 +17,7 @@ export const STYLE_LOAD_TIMEOUT_MS = 20_000;
  *  - is part of one occurrence of the complete required wording (`wording`), read from the link
  *    text plus the adjacent text up to the nearest `|` separator: the phrase must contain the
  *    link's whole visible text, and the source name (`name`) inside that phrase must lie within
- *    the link. So Positron's `Powered by <a href="https://www.geoapify.com/">Geoapify</a>` is
+ *    the link. So the style's `Powered by <a href="https://www.geoapify.com/">Geoapify</a>` is
  *    recognised, while wording that merely sits near an unrelated link to the same site is not.
  * Anything else, including a correct link elsewhere in the attribution, leaves the credit
  * missing, and the application then shows its own canonical credit.
@@ -113,12 +113,13 @@ export function readBrowserMapKey(env: Record<string, unknown> = MAP_ENV): strin
 }
 
 /**
- * Documented Geoapify Web style for public discovery: Positron, a light, low-contrast base map that
- * keeps roads, landmarks and place names readable beneath price markers. MapLibre then requests
- * tiles itself.
+ * Documented Geoapify Web style for public discovery: OSM Bright Smooth (`osm-bright-smooth`), a
+ * geographically detailed base map with clear roads, green areas and prominent locality names
+ * beneath the price markers. MapLibre then requests tiles itself. The owner wizard keeps
+ * `osm-bright`.
  */
 export function buildGeoapifyStyleUrl(browserKey: string): string {
-  return `https://maps.geoapify.com/v1/styles/positron/style.json?apiKey=${encodeURIComponent(browserKey)}`;
+  return `https://maps.geoapify.com/v1/styles/osm-bright-smooth/style.json?apiKey=${encodeURIComponent(browserKey)}`;
 }
 
 /**

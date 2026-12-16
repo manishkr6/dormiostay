@@ -777,17 +777,18 @@ describe('T-26 gesture rounding contains the raw viewport (exact decimal invaria
   });
 });
 
-describe('T-26 visual refinement: Positron style, single attribution, distance wording', () => {
-  it('uses the documented Geoapify Positron style with the browser key only', () => {
+describe('T-26 visual refinement: base-map style, single attribution, distance wording', () => {
+  it('uses the documented Geoapify OSM Bright Smooth style with the browser key only (T-26M)', () => {
     expect(buildGeoapifyStyleUrl('public key/1')).toBe(
-      'https://maps.geoapify.com/v1/styles/positron/style.json?apiKey=public%20key%2F1',
+      'https://maps.geoapify.com/v1/styles/osm-bright-smooth/style.json?apiKey=public%20key%2F1',
     );
     expect(
       resolveMapConfiguration({ PROD: true, VITE_GEOAPIFY_MAP_KEY: ' synthetic-browser ' }),
     ).toEqual({
       ok: true,
       source: 'geoapify',
-      styleUrl: 'https://maps.geoapify.com/v1/styles/positron/style.json?apiKey=synthetic-browser',
+      styleUrl:
+        'https://maps.geoapify.com/v1/styles/osm-bright-smooth/style.json?apiKey=synthetic-browser',
     });
   });
 

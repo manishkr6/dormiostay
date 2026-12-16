@@ -624,7 +624,7 @@ Do not add:
 
 ### T-26M · Native map adapter and map view
 
-**Status:** Planned; not implemented.
+**Status:** Independent technical acceptance and owner visual approval of the current layout recorded; published for CI review from `feat/t26m-native-interactive-map` (see `docs/T-26M Verification Report.md`). Not merged; formal completion awaits mandatory CI, merge, post-merge CI and the hosted release gates.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

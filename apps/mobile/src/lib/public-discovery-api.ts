@@ -17,6 +17,7 @@ import {
   type PublicPropertySearchParams,
   type PublicPropertySearchResponse,
 } from '../../../discovery-search';
+import { confirmsAppliedBbox } from '../../../discovery-map';
 import { ApiError } from './api-client';
 import { apiClient } from './client';
 
@@ -63,6 +64,8 @@ const searchResponseSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   page_size: z.number().int().positive(),
+  // T-26 area searches echo the canonical area they applied; read only to confirm it.
+  applied_bbox: z.unknown().optional(),
 });
 
 const homepageSchema = z.object({
@@ -79,15 +82,24 @@ export const FALLBACK_HOMEPAGE: PublicHomepage = {
   budget_threshold: 8000,
 };
 
-/** Public search. Never sends a stored session token, so guests and signed-in users match. */
+/** Error code for an area search whose response did not confirm exactly the requested area. */
+export const AREA_NOT_CONFIRMED = 'AREA_NOT_CONFIRMED';
+
+/**
+ * Public search. Never sends a stored session token, so guests and signed-in users match.
+ * `bbox` is a canonical wire area (shared `wireBbox`); a response for it is accepted only when
+ * its `applied_bbox` confirms exactly that area, so an area search never shows unrestricted rows.
+ */
 export async function searchPublicProperties(
   params: PublicPropertySearchParams,
   signal?: AbortSignal,
+  bbox: string | null = null,
 ): Promise<PublicPropertySearchResponse> {
-  const data = await apiClient<unknown>(`/properties?${buildPropertySearchQueryString(params)}`, {
-    skipAuth: true,
-    ...(signal ? { signal } : {}),
-  });
+  const query = buildPropertySearchQueryString(params);
+  const data = await apiClient<unknown>(
+    `/properties?${bbox === null ? query : `${query}&bbox=${encodeURIComponent(bbox)}`}`,
+    { skipAuth: true, ...(signal ? { signal } : {}) },
+  );
   const parsed = searchResponseSchema.safeParse(data);
   if (!parsed.success) {
     throw new ApiError(
@@ -96,7 +108,11 @@ export async function searchPublicProperties(
       200,
     );
   }
-  return parsed.data;
+  const { applied_bbox: applied, ...response } = parsed.data;
+  if (bbox !== null && !confirmsAppliedBbox(applied, bbox)) {
+    throw new ApiError(AREA_NOT_CONFIRMED, 'The server did not confirm the map area.', 200);
+  }
+  return response;
 }
 
 /** Published homepage content, or null when it is unavailable (callers use the fallback). */
@@ -114,7 +130,8 @@ export async function getPublicHomepage(signal?: AbortSignal): Promise<PublicHom
   }
 }
 
-export type DiscoveryErrorKind = 'disabled' | 'offline' | 'invalid' | 'rejected' | 'unavailable';
+export type DiscoveryErrorKind =
+  'disabled' | 'offline' | 'invalid' | 'area' | 'rejected' | 'unavailable';
 
 /**
  * Disabled discovery (routes absent, 404) is distinct from failures; failures never read as
@@ -125,6 +142,7 @@ export function discoveryErrorKind(error: unknown): DiscoveryErrorKind {
     if (error.status === 404) return 'disabled';
     if (error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT') return 'offline';
     if (error.code === 'INVALID_RESPONSE') return 'invalid';
+    if (error.code === AREA_NOT_CONFIRMED) return 'area';
     if (error.status === 422) return 'rejected';
   }
   return 'unavailable';
@@ -150,6 +168,11 @@ export function discoveryErrorMessage(kind: DiscoveryErrorKind): {
       return {
         title: 'Could not read the results',
         message: 'The server sent an unexpected response. Try again in a moment.',
+      };
+    case 'area':
+      return {
+        title: 'Map area search could not be confirmed',
+        message: 'Try again, or remove the map area to see all matching stays.',
       };
     case 'rejected':
       return {
@@ -201,10 +224,16 @@ export function usePublicPropertySearch(
   );
 }
 
-export function searchResultsQueryKey(params: PublicPropertySearchParams) {
+/** Results key per filter set and committed map area; a new area always starts at page 1. */
+export function searchResultsQueryKey(
+  params: PublicPropertySearchParams,
+  bbox: string | null = null,
+) {
   const { page: _page, ...filters } = normalizeSearchParams(params);
   void _page;
-  return ['public', 'properties', 'results', filters] as const;
+  return bbox === null
+    ? (['public', 'properties', 'results', filters] as const)
+    : (['public', 'properties', 'results', filters, { bbox }] as const);
 }
 
 /**
@@ -258,12 +287,15 @@ async function fetchGatedResultsPage(
   params: NormalizedSearchParams,
   page: number,
   signal: AbortSignal,
+  bbox: string | null,
 ): Promise<PublicPropertySearchResponse> {
   const gate = discoveryGate(client);
   gate.seq += 1;
   const seq = gate.seq;
   try {
-    const response = await searchPublicProperties({ ...params, page }, signal);
+    // Every page of an area search, not just the first, must confirm the requested area before
+    // it can count as a success or be cached.
+    const response = await searchPublicProperties({ ...params, page }, signal, bbox);
     // An abandoned observer cannot establish availability, even if the transport completes.
     if (signal.aborted) return response;
     gate.pageSeq.set(response, seq);
@@ -308,17 +340,19 @@ export function useDiscoveryAvailability() {
 }
 
 /**
- * Paginated results for one committed filter set. Each filter set has its own key, so an older
+ * Paginated results for one committed filter set and optional committed map area (canonical wire
+ * `bbox`). Each filter set and area has its own key, so an older
  * request can never overwrite newer results, and React Query aborts requests that lose their
  * observers through the forwarded AbortSignal. `enabled: false` defers the request (for example
  * while Distance support for a campus is still unknown).
  */
 export function usePropertySearchResults(
   params: NormalizedSearchParams,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; bbox?: string | null },
 ) {
   const client = useContext(QueryClientContext) ?? fallbackClient;
   const enabled = options?.enabled ?? true;
+  const bbox = options?.bbox ?? null;
   return useInfiniteQuery<
     PublicPropertySearchResponse,
     Error,
@@ -329,10 +363,10 @@ export function usePropertySearchResults(
     {
       enabled,
       // Detach from the Distance query while waiting, including any multi-page refetch.
-      queryKey: enabled ? searchResultsQueryKey(params) : ['public', 'awaiting-campus'],
+      queryKey: enabled ? searchResultsQueryKey(params, bbox) : ['public', 'awaiting-campus'],
       initialPageParam: 1,
       queryFn: enabled
-        ? ({ pageParam, signal }) => fetchGatedResultsPage(client, params, pageParam, signal)
+        ? ({ pageParam, signal }) => fetchGatedResultsPage(client, params, pageParam, signal, bbox)
         : skipToken,
       getNextPageParam: (last) => nextResultPage(last),
       // A late pre-cutoff page can settle after invalidation. Revisit it on remount.
