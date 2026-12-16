@@ -17,6 +17,7 @@ from app.core.errors import AppError
 from app.core.permissions import is_owner_approved
 from app.db.models import (
     HostApplication,
+    Institution,
     Property,
     PropertyImage,
     PropertyLocation,
@@ -43,6 +44,7 @@ from app.schemas.property import (
     PropertyStatus,
     PropertyStepUpdateRequest,
     PropertyVerificationStatus,
+    PublicPropertyAmenityResponse,
     PublicPropertyDetailResponse,
     PublicPropertySearchAmenity,
     PublicPropertySearchCoverImage,
@@ -58,6 +60,7 @@ from app.schemas.property import (
     VisitorPolicy,
 )
 from app.services import email_service
+from app.services.geo_service import haversine_distance_km
 
 _EDITABLE_STATUSES = frozenset({"draft", "changes_requested"})
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -577,20 +580,65 @@ async def remove_room_configuration(
     return _to_room_response(room)
 
 
-async def get_public_property_by_slug(
-    session: AsyncSession,
-    slug: str,
-) -> PublicPropertyDetailResponse | None:
-    """Return a public-safe property projection if and only if listing & owner are eligible."""
-    loaded = await property_repo.get_public_visible_property_by_slug(session, slug)
-    if loaded is None:
+def _institution_distance_fields(
+    inst: Institution, distance_km: float, *, is_exact: bool
+) -> tuple[float, bool, str]:
+    """Shared T-24/T-27 straight-line distance fields and label (never road distance)."""
+    dist_km = round(distance_km, 4)
+    suffix = "straight-line" if is_exact else "straight-line, approximate"
+    return dist_km, not is_exact, f"{dist_km:.1f} km from {inst.name} ({suffix})"
+
+
+async def _resolve_distance_institution(
+    session: AsyncSession, institution_id: UUID | None
+) -> Institution | None:
+    """Validate an optional institution selection exactly as public search does."""
+    if institution_id is None:
         return None
-    prop, public_loc, rooms, images, amenity_ids = loaded
+    inst = await property_repo.get_active_institution(session, institution_id)
+    if inst is None:
+        raise AppError(
+            code="INVALID_INSTITUTION",
+            message="Selected institution is invalid or inactive.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            fields={"institution_id": "Selected institution is invalid or inactive."},
+        )
+    return inst
+
+
+def _to_public_detail_response(
+    loaded: property_repo.PropertyDetailProjection,
+    inst: Institution | None,
+    *,
+    is_preview: bool,
+) -> PublicPropertyDetailResponse:
+    prop = loaded.prop
+    loc = loaded.location
+    dist_km: float | None = None
+    dist_approx: bool | None = None
+    dist_label: str | None = None
+    if (
+        inst is not None
+        and inst.latitude is not None
+        and inst.longitude is not None
+        and loc is not None
+    ):
+        dist_km, dist_approx, dist_label = _institution_distance_fields(
+            inst,
+            haversine_distance_km(
+                float(inst.latitude),
+                float(inst.longitude),
+                loc.public_latitude,
+                loc.public_longitude,
+            ),
+            is_exact=bool(loc.is_exact_location),
+        )
     return PublicPropertyDetailResponse(
         id=prop.id,
         name=prop.name,
         slug=prop.slug,
         category_id=prop.category_id,
+        category_name=loaded.category_name,
         description=prop.description,
         gender_policy=cast(GenderPolicy | None, prop.gender_policy),
         food_policy=cast(FoodPolicy | None, prop.food_policy),
@@ -600,11 +648,63 @@ async def get_public_property_by_slug(
         verification_status=cast(PropertyVerificationStatus, prop.verification_status),
         published_at=prop.published_at,
         last_availability_update_at=prop.last_availability_update_at,
-        location=public_loc,
-        rooms=[_to_room_response(room) for room in rooms],
-        images=[_to_image_response(img) for img in images],
-        amenity_ids=amenity_ids,
+        updated_at=prop.updated_at,
+        location=loc,
+        rooms=[_to_room_response(room) for room in loaded.rooms],
+        images=[_to_image_response(img) for img in loaded.images],
+        amenity_ids=loaded.amenity_ids,
+        amenities=[
+            PublicPropertyAmenityResponse(id=aid, name=aname, icon=aicon)
+            for aid, aname, aicon in loaded.amenities
+        ],
+        distance_km=dist_km,
+        distance_is_approximate=dist_approx,
+        distance_label=dist_label,
+        is_preview=is_preview,
     )
+
+
+async def get_public_property_by_slug(
+    session: AsyncSession,
+    slug: str,
+    institution_id: UUID | None = None,
+) -> PublicPropertyDetailResponse | None:
+    """Return a public-safe property projection if and only if listing & owner are eligible.
+
+    An invalid or inactive `institution_id` is rejected (422) before the listing is read, so the
+    response never depends on whether a hidden listing exists.
+    """
+    inst = await _resolve_distance_institution(session, institution_id)
+    loaded = await property_repo.get_public_visible_property_by_slug(session, slug)
+    if loaded is None:
+        return None
+    return _to_public_detail_response(loaded, inst, is_preview=False)
+
+
+async def get_preview_property_by_slug(
+    session: AsyncSession,
+    slug: str,
+    viewer: User,
+    institution_id: UUID | None = None,
+) -> PublicPropertyDetailResponse | None:
+    """Owner/Admin preview of a non-public listing using the same public-safe projection.
+
+    The session must carry the viewer's verified Owner or Admin RLS context. An Owner sees only
+    their own listing and only while their account and host application are live-approved; an
+    Admin sees any listing. Callers fall back to the uniform 404 when this returns None.
+    """
+    inst = await _resolve_distance_institution(session, institution_id)
+    if viewer.role == "owner":
+        if not await is_owner_approved(session, viewer.id):
+            return None
+        loaded = await property_repo.get_preview_property_by_slug(session, slug, owner_id=viewer.id)
+    elif viewer.role == "admin":
+        loaded = await property_repo.get_preview_property_by_slug(session, slug, owner_id=None)
+    else:
+        return None
+    if loaded is None:
+        return None
+    return _to_public_detail_response(loaded, inst, is_preview=True)
 
 
 async def search_public_properties(
@@ -755,11 +855,9 @@ async def search_public_properties(
         dist_approx: bool | None = None
         dist_label: str | None = None
         if row.distance_km is not None and inst is not None:
-            dist_km = round(row.distance_km, 4)
-            is_exact = bool(row.show_exact_location)
-            dist_approx = not is_exact
-            suffix = "straight-line" if is_exact else "straight-line, approximate"
-            dist_label = f"{dist_km:.1f} km from {inst.name} ({suffix})"
+            dist_km, dist_approx, dist_label = _institution_distance_fields(
+                inst, row.distance_km, is_exact=bool(row.show_exact_location)
+            )
 
         items.append(
             PublicPropertySearchItem(

@@ -71,3 +71,42 @@ describe('PublicPropertyCard availability', () => {
     expect(screen.getByText('Currently full')).toBeInTheDocument();
   });
 });
+
+describe('PublicPropertyCard details link (T-27)', () => {
+  it('links to the canonical /property route and carries the selected institution', () => {
+    const inst = '33333333-3333-4333-8333-333333333333';
+    const { rerender } = render(
+      <MemoryRouter>
+        <PublicPropertyCard item={item({ slug: 'hill view' })} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Kanchenjunga View PG' })).toHaveAttribute(
+      'href',
+      '/property/hill%20view',
+    );
+    rerender(
+      <MemoryRouter>
+        <PublicPropertyCard item={item({})} institutionId={inst} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Kanchenjunga View PG' })).toHaveAttribute(
+      'href',
+      `/property/kanchenjunga-view-pg?institution_id=${inst}`,
+    );
+  });
+
+  it('never links a public card to a private preview (C5)', () => {
+    render(
+      <MemoryRouter>
+        <PublicPropertyCard item={item({})} institutionId="33333333-3333-4333-8333-333333333333" />
+      </MemoryRouter>,
+    );
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      const href = link.getAttribute('href') ?? '';
+      expect(new URL(href, 'https://x.test').searchParams.has('preview')).toBe(false);
+      expect(href).not.toMatch(/preview/i);
+    }
+  });
+});

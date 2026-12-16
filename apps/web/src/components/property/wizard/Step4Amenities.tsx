@@ -1,4 +1,5 @@
-import { Check, Sparkles, Wifi, Zap, Shield, Utensils, Car, Droplets } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { amenityIcon } from '../../../lib/amenity-icons';
 import { Skeleton } from '../../ui/skeleton';
 import { ErrorState } from '../../ui/error-state';
 import { EmptyState } from '../../ui/empty-state';
@@ -14,17 +15,6 @@ export interface Step4AmenitiesProps {
   onRetryAmenities: () => void;
   stepError: string | null;
   disabled?: boolean;
-}
-
-function amenityIcon(name: string, iconHint: string | null) {
-  const key = `${name} ${iconHint ?? ''}`.toLowerCase();
-  if (key.includes('wifi') || key.includes('internet')) return Wifi;
-  if (key.includes('power') || key.includes('backup') || key.includes('electric')) return Zap;
-  if (key.includes('cctv') || key.includes('security') || key.includes('guard')) return Shield;
-  if (key.includes('meal') || key.includes('food') || key.includes('kitchen')) return Utensils;
-  if (key.includes('park')) return Car;
-  if (key.includes('water') || key.includes('geyser') || key.includes('hot')) return Droplets;
-  return Sparkles;
 }
 
 export function Step4Amenities({

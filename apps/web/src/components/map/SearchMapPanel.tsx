@@ -20,6 +20,7 @@ import { BedDouble, Layers, MapPinOff, RefreshCw, Search, X } from 'lucide-react
 import { describeAvailability } from '../../../../discovery-search';
 import { formatStraightLineDistance } from '../../lib/distance-text';
 import { formatRupees } from '../../lib/properties-api';
+import { propertyDetailPath } from '../../lib/property-detail-api';
 import type { PublicPropertySearchItem } from '../../lib/public-discovery-api';
 import {
   boundsEqual,
@@ -39,7 +40,7 @@ import { cn } from '../../lib/utils';
 
 const PropertyMapCanvas = lazy(() => import('./PropertyMapCanvas'));
 
-class MapChunkBoundary extends Component<
+export class MapChunkBoundary extends Component<
   { onError: () => void; children: ReactNode },
   { failed: boolean }
 > {
@@ -74,6 +75,8 @@ export interface SearchMapPanelProps {
   /** Reports whether a usable map is (or may become) available, so list controls can adapt. */
   onAvailabilityChange?: (available: boolean) => void;
   className?: string;
+  /** Institution selected in discovery, carried into the details page (T-27). */
+  institutionId?: string | null | undefined;
   /** Dependency injection for deterministic tests. */
   configuration?: MapConfiguration;
   webglAvailable?: boolean;
@@ -379,6 +382,7 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
           item={selectedItem}
           hasActiveRoomFilters={hasActiveRoomFilters}
           onClose={closePreview}
+          institutionId={props.institutionId}
         />
       )}
     </div>
@@ -410,9 +414,16 @@ interface MapPropertyPreviewProps {
   hasActiveRoomFilters: boolean;
   onClose: () => void;
   ref: Ref<HTMLDivElement>;
+  institutionId?: string | null | undefined;
 }
 
-function MapPropertyPreview({ item, hasActiveRoomFilters, onClose, ref }: MapPropertyPreviewProps) {
+function MapPropertyPreview({
+  item,
+  hasActiveRoomFilters,
+  onClose,
+  ref,
+  institutionId,
+}: MapPropertyPreviewProps) {
   const availability = describeAvailability(item, hasActiveRoomFilters);
   const area = item.location?.public_address_text || item.location?.location_name || 'Sikkim';
   const distance = formatStraightLineDistance(item);
@@ -484,7 +495,7 @@ function MapPropertyPreview({ item, hasActiveRoomFilters, onClose, ref }: MapPro
           )}
         </div>
         <Link
-          to={`/properties/${encodeURIComponent(item.slug)}`}
+          to={propertyDetailPath(item.slug, { institutionId })}
           className="mt-auto inline-flex min-h-11 items-center gap-1 self-start text-xs font-semibold text-primary-600 hover:text-primary-900 hover:underline underline-offset-2"
         >
           View details<span className="sr-only"> for {item.name}</span>

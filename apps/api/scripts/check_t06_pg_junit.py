@@ -13,6 +13,7 @@ if _API_ROOT not in sys.path:
 
 from sqlalchemy.exc import ArgumentError  # noqa: E402
 
+from app.core.rate_limit import validate_disposable_redis_url  # noqa: E402
 from app.db.test_target import validate_test_url  # noqa: E402
 
 EXPECTED_T06_POSTGRES_MODULE = "tests.integration.test_t06_auth_postgres"
@@ -31,6 +32,7 @@ EXPECTED_T18_POSTGRES_MODULE = "tests.integration.test_t18_properties_postgres"
 EXPECTED_T20_POSTGRES_MODULE = "tests.integration.test_t20_property_images_postgres"
 EXPECTED_T22_POSTGRES_MODULE = "tests.integration.test_t22_property_moderation_postgres"
 EXPECTED_T24_POSTGRES_MODULE = "tests.integration.test_t24_property_search_postgres"
+EXPECTED_T27_POSTGRES_MODULE = "tests.integration.test_t27_property_details_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -116,6 +118,13 @@ EXPECTED_T24_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t24_02_thousand_listing_search_performance[asyncio]",
     "test_t24_03_public_listing_owner_set_security_and_equivalence[asyncio]",
     "test_t24_04_viewport_bbox_privacy_filters_and_pagination[asyncio]",
+)
+
+EXPECTED_T27_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t27_01_public_detail_projection_privacy_and_distance[asyncio]",
+    "test_t27_02_owner_admin_preview_authorization_and_cache_isolation[asyncio]",
+    "test_t27_03_view_counter_dedup_concurrency_failures_and_isolation[asyncio]",
+    "test_t27_04_first_contact_identity_and_commit_outcome[asyncio]",
 )
 
 
@@ -638,6 +647,36 @@ def validate_t24_pg_junit(
     )
 
 
+def validate_t27_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-27 runs on the restricted runtime user and its counter case on disposable Redis."""
+    active_env = os.environ if env is None else env
+    if active_env.get("T06_POSTGRES_TEST") != "1":
+        raise ValueError("T-27 PostgreSQL enforcement requires T06_POSTGRES_TEST=1.")
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-27 PostgreSQL tests require the restricted runtime user.")
+    if active_env.get("T08_REDIS_TEST") != "1":
+        raise ValueError("T-27 view-counter enforcement requires T08_REDIS_TEST=1.")
+    validate_disposable_redis_url(active_env.get("REDIS_URL", ""))
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T27_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T27_POSTGRES_TESTS,
+        suite_label="T-27",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
@@ -659,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
             "t20",
             "t22",
             "t24",
+            "t27",
         ),
         default="t06",
         help="Suite to validate (default: t06)",
@@ -699,8 +739,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t20_pg_junit, "T20"
     elif parsed.suite == "t22":
         validator, prefix = validate_t22_pg_junit, "T22"
-    else:
+    elif parsed.suite == "t24":
         validator, prefix = validate_t24_pg_junit, "T24"
+    else:
+        validator, prefix = validate_t27_pg_junit, "T27"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

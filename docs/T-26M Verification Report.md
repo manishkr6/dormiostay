@@ -1,5 +1,7 @@
 # T-26M Verification Report — Native Interactive Maps
 
+**Merge status (recorded at T-27):** merged to `main` by PR #47 (`d6db0614b8690bd22c6660c27e6f78ae852550ad`); post-merge CI on that revision completed successfully. The hosted release gates below remain open.
+
 **Status:** Final independent technical acceptance is **approved** (§21). C1, C2 (§19) and F-A1 (§20.7) are closed. The owner approved the current native map layout (§22). Publication for CI review is authorised (§22); merge is not. Production files are frozen at the accepted checkpoint. The release gates in §13, §18.5, §21.6 and §22 remain open.
 
 **Scope:**

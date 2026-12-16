@@ -31,6 +31,15 @@ EXPECTED_T19_REDIS_TESTS: tuple[str, ...] = (
 )
 
 
+EXPECTED_T27_REDIS_MODULE = "tests.integration.test_t27_property_views_redis"
+
+EXPECTED_T27_REDIS_TESTS: tuple[str, ...] = (
+    "test_t27_redis_01_view_claim_atomicity_ttl_expiry_release_and_outage[asyncio]",
+    "test_t27_redis_02_view_rate_limit_threshold_retry_after_and_fallback[asyncio]",
+    "test_t27_redis_03_first_contact_adoption_and_claim_ownership[asyncio]",
+)
+
+
 def _parse_non_negative_int(raw: str | None, attr_name: str) -> int:
     if raw is None:
         raise ValueError(f"Missing required testsuite attribute: {attr_name}")
@@ -172,11 +181,26 @@ def validate_t19_redis_junit(
     )
 
 
+def validate_t27_redis_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-27 Redis JUnit XML, full module/test identities, and disposable Redis config."""
+    return _validate_redis_junit(
+        xml_path,
+        expected_module=EXPECTED_T27_REDIS_MODULE,
+        expected_tests=EXPECTED_T27_REDIS_TESTS,
+        suite_label="T-27",
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory Redis JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t08", "t19"),
+        choices=("t08", "t19", "t27"),
         default="t08",
         help="Suite to validate (default: t08)",
     )
@@ -188,8 +212,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if parsed.suite == "t08":
         validator, prefix = validate_t08_redis_junit, "T08_REDIS"
-    else:
+    elif parsed.suite == "t19":
         validator, prefix = validate_t19_redis_junit, "T19_REDIS"
+    else:
+        validator, prefix = validate_t27_redis_junit, "T27_REDIS"
 
     try:
         total, verified = validator(Path(parsed.xml_path))

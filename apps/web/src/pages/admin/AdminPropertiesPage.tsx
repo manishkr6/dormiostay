@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, ShieldOff } from 'lucide-react';
+import { Eye, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Link } from 'react-router';
 import { ApiError } from '../../lib/api-client';
 import { useOptionalAuth } from '../../lib/auth-store';
 import {
@@ -12,6 +13,7 @@ import {
   type AdminPropertyVerificationAction,
 } from '../../lib/admin-properties-api';
 import { formatRupees, sharingLabel, type PropertyStatus } from '../../lib/properties-api';
+import { propertyPreviewPath } from '../../lib/property-detail-api';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -294,14 +296,24 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
                   {formatDate(item.submitted_at)} · v{item.review_version}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="secondary"
-                className="min-h-[44px]"
-                onClick={(e) => openDetail(item.id, e.currentTarget)}
-              >
-                Review listing
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to={propertyPreviewPath(item.slug)}
+                  aria-label={`Preview ${item.name} as students will see it`}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#312E81] transition-colors hover:bg-[#F3F0FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] motion-reduce:transition-none"
+                >
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  Preview
+                </Link>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-[44px]"
+                  onClick={(e) => openDetail(item.id, e.currentTarget)}
+                >
+                  Review listing
+                </Button>
+              </div>
             </Card>
           ))}
 

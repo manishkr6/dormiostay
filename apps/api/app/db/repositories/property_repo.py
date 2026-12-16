@@ -239,37 +239,46 @@ async def replace_property_amenities(
     await session.flush()
 
 
-async def get_public_visible_property_by_slug(
-    session: AsyncSession,
-    slug: str,
-) -> (
-    tuple[
-        Property,
-        PublicPropertyLocationResponse | None,
-        list[RoomConfiguration],
-        list[PropertyImage],
-        list[UUID],
-    ]
-    | None
-):
-    """Fetch a single publicly visible property using explicit public-safe projections."""
-    prop_stmt = select(Property).where(Property.slug == slug, public_visibility_clause())
-    prop = cast(Property | None, await session.scalar(prop_stmt))
-    if prop is None:
-        return None
+@dataclass(frozen=True)
+class PropertyDetailProjection:
+    """Public-safe property detail rows (T-27) shared by public reads and Owner/Admin previews."""
 
-    loc_stmt = text("SELECT * FROM public.dormiostay_public_location(CAST(:pid AS uuid))")
-    loc_row = (await session.execute(loc_stmt, {"pid": prop.id})).first()
-    public_loc = (
-        PublicPropertyLocationResponse(
-            location_id=cast(UUID, loc_row.location_id),
-            public_address_text=cast(str, loc_row.public_address_text),
-            public_latitude=cast(float, loc_row.public_latitude),
-            public_longitude=cast(float, loc_row.public_longitude),
-            landmark=cast(str | None, loc_row.landmark),
-        )
-        if loc_row is not None
-        else None
+    prop: Property
+    category_name: str | None
+    location: PublicPropertyLocationResponse | None
+    rooms: list[RoomConfiguration]
+    images: list[PropertyImage]
+    amenity_ids: list[UUID]
+    amenities: list[tuple[UUID, str, str | None]]
+
+
+def _public_location_response(row: Any) -> PublicPropertyLocationResponse:
+    return PublicPropertyLocationResponse(
+        location_id=cast(UUID, row.location_id),
+        public_address_text=cast(str, row.public_address_text),
+        public_latitude=float(row.public_latitude),
+        public_longitude=float(row.public_longitude),
+        landmark=cast(str | None, row.landmark),
+        location_name=cast(str | None, row.location_name),
+        is_exact_location=bool(row.show_exact_location),
+    )
+
+
+async def _load_detail_children(
+    session: AsyncSession,
+    prop: Property,
+    location: PublicPropertyLocationResponse | None,
+) -> PropertyDetailProjection:
+    """Load the public-safe child rows of one listing under the caller's RLS context.
+
+    Only active rooms and active photographs are returned (T-18 rules); amenities are limited to
+    active catalog entries, exactly as public search cards show them.
+    """
+    category_name = cast(
+        str | None,
+        await session.scalar(
+            select(PropertyCategory.name).where(PropertyCategory.id == prop.category_id)
+        ),
     )
 
     rooms_stmt = (
@@ -297,7 +306,149 @@ async def get_public_visible_property_by_slug(
     )
     amenity_ids = list((await session.scalars(amenities_stmt)).all())
 
-    return prop, public_loc, rooms, images, amenity_ids
+    named_stmt = (
+        select(Amenity.id, Amenity.name, Amenity.icon)
+        .join(PropertyAmenity, PropertyAmenity.amenity_id == Amenity.id)
+        .where(PropertyAmenity.property_id == prop.id, Amenity.is_active.is_(True))
+        .order_by(Amenity.name.asc(), Amenity.id.asc())
+    )
+    amenities = [
+        (cast(UUID, row[0]), cast(str, row[1]), cast(str | None, row[2]))
+        for row in (await session.execute(named_stmt)).all()
+    ]
+
+    return PropertyDetailProjection(
+        prop=prop,
+        category_name=category_name,
+        location=location,
+        rooms=rooms,
+        images=images,
+        amenity_ids=amenity_ids,
+        amenities=amenities,
+    )
+
+
+async def get_public_visible_property_by_slug(
+    session: AsyncSession,
+    slug: str,
+) -> PropertyDetailProjection | None:
+    """Fetch one publicly visible listing through the authoritative public projections.
+
+    Visibility is the shared `public_visibility_clause()`; the location comes only from the
+    security-barrier `public_property_locations` view (T-24), which exposes public coordinates
+    and the exact/approximate flag but never the private address or hidden exact point.
+    """
+    prop_stmt = select(Property).where(Property.slug == slug, public_visibility_clause())
+    prop = cast(Property | None, await session.scalar(prop_stmt))
+    if prop is None:
+        return None
+
+    ppl = PUBLIC_PROPERTY_LOCATIONS_VIEW
+    loc_stmt = (
+        select(
+            ppl.c.location_id,
+            ppl.c.public_address_text,
+            ppl.c.public_latitude,
+            ppl.c.public_longitude,
+            ppl.c.show_exact_location,
+            ppl.c.landmark,
+            Location.name.label("location_name"),
+        )
+        .select_from(ppl)
+        .outerjoin(Location, Location.id == ppl.c.location_id)
+        .where(ppl.c.property_id == prop.id)
+    )
+    loc_row = (await session.execute(loc_stmt)).first()
+    location = _public_location_response(loc_row) if loc_row is not None else None
+    return await _load_detail_children(session, prop, location)
+
+
+async def get_preview_property_by_slug(
+    session: AsyncSession,
+    slug: str,
+    *,
+    owner_id: UUID | None,
+) -> PropertyDetailProjection | None:
+    """Load a listing for an authorized Owner (own listing) or Admin (`owner_id=None`) preview.
+
+    Runs under the caller's Owner or Admin RLS context, which already limits Owners to their own
+    rows. Only the public location columns are selected, so the preview uses the same public-safe
+    projection as the public page: never `private_full_address`, `latitude` or `longitude`.
+    """
+    prop_stmt = select(Property).where(Property.slug == slug)
+    if owner_id is not None:
+        prop_stmt = prop_stmt.where(Property.owner_id == owner_id)
+    prop = cast(Property | None, await session.scalar(prop_stmt))
+    if prop is None:
+        return None
+    loc_stmt = (
+        select(
+            PropertyLocation.location_id,
+            PropertyLocation.public_address_text,
+            PropertyLocation.public_latitude,
+            PropertyLocation.public_longitude,
+            PropertyLocation.show_exact_location,
+            PropertyLocation.landmark,
+            Location.name.label("location_name"),
+        )
+        .outerjoin(Location, Location.id == PropertyLocation.location_id)
+        .where(PropertyLocation.property_id == prop.id)
+    )
+    loc_row = (await session.execute(loc_stmt)).first()
+    location = _public_location_response(loc_row) if loc_row is not None else None
+    return await _load_detail_children(session, prop, location)
+
+
+@dataclass(frozen=True)
+class PublicViewTarget:
+    """Minimal identity of a publicly visible listing for T-27 view counting."""
+
+    property_id: UUID
+    owner_id: UUID
+
+
+async def get_public_view_target(session: AsyncSession, slug: str) -> PublicViewTarget | None:
+    """Resolve a slug to a publicly visible listing (guest context) without loading content."""
+    row = (
+        await session.execute(
+            select(Property.id, Property.owner_id).where(
+                Property.slug == slug, public_visibility_clause()
+            )
+        )
+    ).first()
+    if row is None:
+        return None
+    return PublicViewTarget(property_id=cast(UUID, row[0]), owner_id=cast(UUID, row[1]))
+
+
+# Raw SQL on purpose: an ORM/Core UPDATE of `properties` would apply the `updated_at` onupdate
+# default and so change listing freshness. This statement changes `view_count` only. It re-checks
+# the public visibility rule (approved listing, live eligible Owner) at write time, so a listing
+# hidden or moderated after the read is never counted, and it never counts the listing's Owner.
+_INCREMENT_PUBLIC_VIEW_SQL = text(
+    """
+    UPDATE public.properties
+       SET view_count = view_count + 1
+     WHERE id = CAST(:property_id AS uuid)
+       AND status = 'approved'
+       AND public.dormiostay_is_eligible_owner(owner_id) IS TRUE
+       AND owner_id IS DISTINCT FROM CAST(:viewer_id AS uuid)
+       AND view_count < 2147483647
+    RETURNING view_count
+    """
+)
+
+
+async def increment_public_view_count(
+    session: AsyncSession, property_id: UUID, *, viewer_id: UUID | None
+) -> int | None:
+    """Increment one publicly visible listing's counter; returns the new value or None."""
+    result = await session.execute(
+        _INCREMENT_PUBLIC_VIEW_SQL,
+        {"property_id": str(property_id), "viewer_id": str(viewer_id) if viewer_id else None},
+    )
+    value = result.scalar_one_or_none()
+    return int(value) if value is not None else None
 
 
 async def touch_property_availability_timestamp(

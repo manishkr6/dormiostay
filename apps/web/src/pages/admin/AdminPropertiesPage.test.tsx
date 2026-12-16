@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPropertiesPage } from './AdminPropertiesPage';
 import { ApiError } from '../../lib/api-client';
@@ -100,7 +101,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <AdminPropertiesPage />
+      <MemoryRouter>
+        <AdminPropertiesPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return client;
@@ -224,5 +227,81 @@ describe('AdminPropertiesPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/Verified badge awarded/i)).toBeInTheDocument();
     });
+  });
+
+  it('previews a queued listing on its private route without changing review actions (C5)', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail();
+    mockApiClient.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (init?.method) throw new Error(`Unexpected write: ${init.method} ${path}`);
+      if (path.startsWith('/admin/properties?')) {
+        const res: AdminPropertyQueueResponse = {
+          items: [
+            {
+              id: detail.id,
+              owner_id: detail.owner_id,
+              owner_email: detail.owner_email,
+              owner_account_status: detail.owner_account_status,
+              owner_application_status: detail.owner_application_status,
+              name: detail.name,
+              slug: detail.slug,
+              category_id: detail.category_id,
+              status: detail.status,
+              verification_status: detail.verification_status,
+              review_version: detail.review_version,
+              submitted_at: detail.submitted_at,
+              reviewed_at: detail.reviewed_at,
+              updated_at: detail.updated_at,
+              room_count: 1,
+              image_count: 0,
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 20,
+        };
+        return res;
+      }
+      if (path === '/admin/properties/prop-1') return detail;
+      throw new Error(`Unexpected apiClient call: ${path}`);
+    });
+
+    function LocationProbe() {
+      const location = useLocation();
+      return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/admin/properties']}>
+          <Routes>
+            <Route path="/admin/properties" element={<AdminPropertiesPage />} />
+            <Route path="*" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const preview = await screen.findByRole('link', {
+      name: 'Preview Emerald Student PG as students will see it',
+    });
+    expect(preview).toHaveAttribute('href', '/property/emerald-student-pg?preview=true');
+    // The review action is still a button that opens the moderation detail in place.
+    await user.click(screen.getByRole('button', { name: /Review listing/i }));
+    expect(await screen.findByText(/House 42, Secret Lane, Tadong/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Approve listing/i })).toBeInTheDocument();
+    // The detail is modal; closing it returns to the queue, where Preview is available again.
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(
+      screen.getByRole('link', { name: 'Preview Emerald Student PG as students will see it' }),
+    );
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/property/emerald-student-pg?preview=true',
+    );
+    // Previewing made no moderation or verification write.
+    const calls = mockApiClient.mock.calls as [string, { method?: string } | undefined][];
+    expect(calls.every(([, init]) => !init?.method)).toBe(true);
   });
 });

@@ -347,6 +347,18 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t24_property_search_postgres.py -v --junitxml=/tmp/t24-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t24 /tmp/t24-pg-junit.xml
+      - name: Verify mandatory T-27 property details, preview and view-counter operations against PostgreSQL and Redis
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+          # The view-counter case deduplicates through the disposable Redis DB 15 (unique keys, deleted).
+          T08_REDIS_TEST: '1'
+          REDIS_URL: redis://localhost:6379/15
+        run: |
+          uv run --no-sync pytest tests/integration/test_t27_property_details_postgres.py -v --junitxml=/tmp/t27-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t27 /tmp/t27-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
@@ -363,6 +375,14 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t19_geo_redis.py -v --junitxml=/tmp/t19-redis-junit.xml
           uv run --no-sync python scripts/check_t08_redis_junit.py --suite t19 /tmp/t19-redis-junit.xml
+      - name: Verify mandatory T-27 view deduplication and rate-limit Redis operations
+        timeout-minutes: 3
+        env:
+          T08_REDIS_TEST: '1'
+          REDIS_URL: redis://localhost:6379/15
+        run: |
+          uv run --no-sync pytest tests/integration/test_t27_property_views_redis.py -v --junitxml=/tmp/t27-redis-junit.xml
+          uv run --no-sync python scripts/check_t08_redis_junit.py --suite t27 /tmp/t27-redis-junit.xml
 
   web:
     runs-on: ubuntu-latest

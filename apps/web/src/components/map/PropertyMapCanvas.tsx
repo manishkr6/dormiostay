@@ -20,8 +20,10 @@ import {
   markerAccessibleLabel,
   markerPriceLabel,
   type MapMarkerGroup,
-  type MapPropertyPoint,
 } from '../../lib/map/map-features';
+// The canvas reads only the shared point fields, so it accepts search results (T-26) and the
+// single public location of a property details page (T-27) alike.
+import type { MapPropertyPoint } from '../../../../discovery-map';
 
 type MapLibreModule = typeof import('maplibre-gl');
 type MapInstance = import('maplibre-gl').Map;

@@ -6,6 +6,12 @@ import type {
   SmokingPolicy,
   VisitorPolicy,
 } from '../../../lib/properties-api';
+import {
+  FOOD_POLICY_OPTIONS,
+  GENDER_POLICY_OPTIONS,
+  SMOKING_POLICY_OPTIONS,
+  VISITOR_POLICY_OPTIONS,
+} from '../../../lib/property-policy-labels';
 import { cn } from '../../../lib/utils';
 
 export interface Step5RulesValues {
@@ -101,11 +107,7 @@ export function Step5HouseRules({
         legend="Resident policy"
         value={values.gender_policy}
         disabled={disabled}
-        options={[
-          { value: 'boys', label: 'Boys only' },
-          { value: 'girls', label: 'Girls only' },
-          { value: 'coed', label: 'Co-ed / Mixed' },
-        ]}
+        options={GENDER_POLICY_OPTIONS}
         onSelect={(gender_policy) => onChange({ ...values, gender_policy })}
       />
 
@@ -114,11 +116,7 @@ export function Step5HouseRules({
         legend="Meals & food"
         value={values.food_policy}
         disabled={disabled}
-        options={[
-          { value: 'included', label: 'Meals included' },
-          { value: 'optional', label: 'Optional meal plan' },
-          { value: 'not_provided', label: 'Not provided' },
-        ]}
+        options={FOOD_POLICY_OPTIONS}
         onSelect={(food_policy) => onChange({ ...values, food_policy })}
       />
 
@@ -127,11 +125,7 @@ export function Step5HouseRules({
         legend="Visitor policy"
         value={values.visitor_policy}
         disabled={disabled}
-        options={[
-          { value: 'allowed_daytime', label: 'Allowed (daytime)' },
-          { value: 'restricted', label: 'Restricted / prior approval' },
-          { value: 'not_allowed', label: 'Not allowed' },
-        ]}
+        options={VISITOR_POLICY_OPTIONS}
         onSelect={(visitor_policy) => onChange({ ...values, visitor_policy })}
       />
 
@@ -140,11 +134,7 @@ export function Step5HouseRules({
         legend="Smoking policy"
         value={values.smoking_policy}
         disabled={disabled}
-        options={[
-          { value: 'not_allowed', label: 'Not allowed' },
-          { value: 'designated_area', label: 'Designated area' },
-          { value: 'allowed', label: 'Allowed' },
-        ]}
+        options={SMOKING_POLICY_OPTIONS}
         onSelect={(smoking_policy) => onChange({ ...values, smoking_policy })}
       />
 

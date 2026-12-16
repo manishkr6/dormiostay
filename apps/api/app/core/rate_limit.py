@@ -230,6 +230,16 @@ RULE_PROPERTY_IMAGE_SIGN_USER = RateLimitRule(
 )
 
 
+# Public property view counting (T-27): 60 per minute per client IP; fallback 20/min.
+RULE_PROPERTY_VIEW_IP = RateLimitRule(
+    name="property_view_ip",
+    max_requests=60,
+    window_seconds=60,
+    fallback_max_requests=20,
+    fallback_window_seconds=60,
+)
+
+
 # =============================================================================
 # Trusted Proxy and Client IP Extraction
 # =============================================================================
