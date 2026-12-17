@@ -550,7 +550,7 @@ Independent review **closed C2 and C5**. Their handling (ambiguous-commit claim 
 
 - **Owner visual approval (2026-12-16).** The owner approved the current T-27 visual design based on fixture-backed local browser verification. This records visual approval of the reviewed fixture state and does not establish hosted production rendering, live map configuration, production photos, or performance.
 - **Independent technical acceptance.** Final independent acceptance closed C1–C6 and the ASCII timestamp validation defect. The 24/24 backend unit result, 4/4 PostgreSQL gate, 3/3 Redis gate, 45/45 affected Web tests, 19/19 browser checks, and clean static checks are previously recorded local results. CI on the published commit and PR revision remains the authority for publication checks.
-- **Design scope.** Optional premium UI/UX refinements are deferred until the entire website and mobile application are complete. T-27M has not started.
+- **Design scope.** Optional premium UI/UX refinements are deferred until the entire website and mobile application are complete. T-27M had not started at this point (see §20).
 - **Publication.** Commit `b24773574fc7942662d0a8863701f45b79425c59` on `feat/t27-property-details`, from `main` `d6db0614b8690bd22c6660c27e6f78ae852550ad`; PR https://github.com/manishkr6/dormiostay/pull/48. Push CI https://github.com/manishkr6/dormiostay/actions/runs/49770286855 and PR CI https://github.com/manishkr6/dormiostay/actions/runs/49770373635 both **failed** (§19). T-27 is not merged.
 - **Release gates.** All requirements in §14 remain open, including AUTH-02 activation; DB-06/DB-07 hosted readiness; the T-15 catalog blocker; hosted Upstash TTL and outage behaviour; multi-instance clock skew; OPS-05 production performance; OPS-06 map configuration and key restrictions; live OSM Bright Smooth rendering and attribution; hosted MapLibre worker MIME verification; native physical-device and spoken accessibility; T-21M Owner pin-placement verification; and T-27M native visitor-count integration.
 
@@ -636,7 +636,7 @@ Paths changed relative to the published commit:
 
 ### 19.6 Remaining requirements
 
-- **CI:** commit and push the correction (owner authorization required), then confirm that every mandatory gate passes on the new PR revision. This includes T-18, T-20 and T-22 at `0008`, the `0009` re-verification, T-24, both T-27 gates and all Redis gates. **CI has not passed yet.**
+- **CI:** commit and push the correction (owner authorization required), then confirm that every mandatory gate passes on the new PR revision. This includes T-18, T-20 and T-22 at `0008`, the `0009` re-verification, T-24, both T-27 gates and all Redis gates. _(Superseded; see §20: CI passed and PR #48 merged.)_
 - **Release:** after merge, post-merge CI must pass. Every §14 release requirement remains open, including:
   - hosted `0008` and `0009` with their grants (DB-02/DB-06/DB-07);
   - AUTH-02;
@@ -646,3 +646,15 @@ Paths changed relative to the published commit:
   - OPS-05 and OPS-06;
   - the hosted map;
   - native and T-27M items.
+
+## 20. Closure (recorded 2026-12-17)
+
+- **Merge.** PR #48 (`feat/t27-property-details`) merged to `main`. The final feature commit is `f804e04a7b7c86c0df25696cf63d3408f846daaa` (the CI-only correction in §19.3, on top of `b24773574fc7942662d0a8863701f45b79425c59`). The merge commit is `f35cae29bacf2abe750f3b98efd74e81807294a3`.
+- **CI, all passed on the recorded revisions:**
+  - push CI https://github.com/manishkr6/dormiostay/actions/runs/49773564703 (feature `f804e04`);
+  - PR CI https://github.com/manishkr6/dormiostay/actions/runs/49773574607 (PR #48 revision);
+  - post-merge CI https://github.com/manishkr6/dormiostay/actions/runs/49775268441 (`main` at `f35cae2`; mobile, API and Web jobs).
+
+  The failed runs in §19.1 apply only to `b2477357`.
+- **Status.** T-27 implementation is closed, with independent acceptance, merge and post-merge CI. Every release requirement in §14 remains open; none was verified by local tests or CI.
+- **T-27M.** The native companion's guest view transport is recorded in `docs/T-27M Verification Report.md`. It is not part of this closure.

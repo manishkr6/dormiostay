@@ -37,6 +37,7 @@ EXPECTED_T27_REDIS_TESTS: tuple[str, ...] = (
     "test_t27_redis_01_view_claim_atomicity_ttl_expiry_release_and_outage[asyncio]",
     "test_t27_redis_02_view_rate_limit_threshold_retry_after_and_fallback[asyncio]",
     "test_t27_redis_03_first_contact_adoption_and_claim_ownership[asyncio]",
+    "test_t27_redis_04_native_nonce_adoption_isolation_and_bounds[asyncio]",
 )
 
 

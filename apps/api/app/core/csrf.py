@@ -6,6 +6,7 @@ binding, exact Web Origin validation, native Bearer exemption, and native pre-au
 
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from typing import Annotated
@@ -30,6 +31,12 @@ ACTION_PATHS = frozenset(
     }
 )
 PRE_AUTH_PATHS = ACTION_PATHS | {"/api/v1/auth/signup", "/api/v1/auth/login"}
+# T-27M: the only anonymous native write outside authentication. It is the exact T-27 view
+# counter path for a well-formed listing slug (ASCII lowercase, digits and inner hyphens, at most
+# 120 characters), matched against the full request path without trailing-slash normalization.
+NATIVE_GUEST_VIEW_PATH_RE = re.compile(
+    r"/api/v1/properties/[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?/views"
+)
 STALE_SESSION_ERROR_CODES = frozenset(
     {
         "SESSION_INVALID",
@@ -258,6 +265,11 @@ def _verify_anonymous_request(
         )
 
 
+def _has_cookie_header(request: Request) -> bool:
+    """True when the raw request carries any Cookie header, whatever its value or count."""
+    return any(name.lower() == b"cookie" for name, _ in request.scope.get("headers", []))
+
+
 async def verify_csrf(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
@@ -377,6 +389,21 @@ async def verify_csrf(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             )
         if is_pre_auth:
+            return
+        # T-27M: a native guest may record a listing view (the uniform, best-effort T-27 counter)
+        # without a session. Only this exact path qualifies, only after every native transport
+        # condition above, only without any Authorization header (handled earlier) and only
+        # without any Cookie header: its mere presence, even empty, malformed or repeated,
+        # disqualifies the request, which is then refused below. It grants access to nothing:
+        # the route answers the same empty 204 whatever happens.
+        if (
+            request.method == "POST"
+            and auth_header is None
+            and not _has_cookie_header(request)
+            and isinstance(request.scope.get("path"), str)
+            and NATIVE_GUEST_VIEW_PATH_RE.fullmatch(request.scope["path"]) is not None
+        ):
+            request.state.property_view_transport = "native"
             return
         raise AppError(
             code="UNAUTHORIZED",

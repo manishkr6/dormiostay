@@ -125,6 +125,8 @@ EXPECTED_T27_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t27_02_owner_admin_preview_authorization_and_cache_isolation[asyncio]",
     "test_t27_03_view_counter_dedup_concurrency_failures_and_isolation[asyncio]",
     "test_t27_04_first_contact_identity_and_commit_outcome[asyncio]",
+    "test_t27_05_native_visitor_transport_dedup_and_isolation[asyncio]",
+    "test_t27_06_native_failures_expiry_and_commit_outcome[asyncio]",
 )
 
 

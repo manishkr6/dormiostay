@@ -106,7 +106,6 @@ import ExploreScreen from '../../app/index';
 import TenantSavedScreen from '../../app/tenant/saved';
 import TenantVisitsScreen from '../../app/tenant/visits';
 import TenantProfileScreen from '../../app/tenant/profile';
-import PropertyPreviewScreen from '../../app/property-preview';
 import { MOCK_LISTINGS } from '../fixtures/mock-listings';
 import { ApiError } from '../lib/api-client';
 
@@ -446,28 +445,13 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
     });
   });
 
-  describe('Property Preview Screen Navigation & Auth Gates', () => {
-    it('renders custom Explore return navigation button and bottom navigation', async () => {
-      const { getByRole, getAllByText, getByLabelText } = await renderWithProviders(
-        <PropertyPreviewScreen />,
-      );
-
-      expect(getByRole('button', { name: 'Back to Explore' })).toBeTruthy();
-      expect(getAllByText('Explore').length).toBeGreaterThan(0);
-      expect(getByLabelText('Explore tab')).toBeTruthy();
-    });
-
-    it('triggers AuthGateModal when guest attempts to request a visit', async () => {
-      const { getByRole, getByText } = await renderWithProviders(<PropertyPreviewScreen />);
-
-      const requestVisitBtn = getByRole('button', { name: 'Request a Free Visit' });
-      fireEvent.press(requestVisitBtn);
-
-      await waitFor(() => {
-        expect(getByText('Sign in to request a visit')).toBeTruthy();
-      });
-      expect(getByText('Sign in')).toBeTruthy();
-      expect(getByText('Create student account')).toBeTruthy();
+  describe('Retired mock property preview (T-27M)', () => {
+    it('no longer ships the mock preview route', () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('fs') as typeof import('fs');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const path = require('path') as typeof import('path');
+      expect(fs.existsSync(path.join(__dirname, '../../app/property-preview.tsx'))).toBe(false);
     });
   });
 

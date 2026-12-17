@@ -3,7 +3,8 @@ import { extractAuthActionLink, isAllowedRoute, safeIncomingPath } from '../lib/
 describe('Deep Linking and Safe Path Redirection', () => {
   it('allows approved public routes', () => {
     expect(safeIncomingPath('/')).toBe('/');
-    expect(safeIncomingPath('/property-preview')).toBe('/property-preview');
+    // T-27M retired the mock preview route; it is no longer a deep-link destination.
+    expect(safeIncomingPath('/property-preview')).toBe('/');
     expect(safeIncomingPath('/help')).toBe('/help');
   });
 
@@ -29,14 +30,14 @@ describe('Deep Linking and Safe Path Redirection', () => {
   });
 
   it('allows custom scheme deep links matching valid routes', () => {
-    expect(safeIncomingPath('dormiostay://property-preview')).toBe('/property-preview');
+    expect(safeIncomingPath('dormiostay://property-preview')).toBe('/');
     expect(safeIncomingPath('dormiostay-development://help')).toBe('/help');
     expect(safeIncomingPath('dormiostay-preview://tenant')).toBe('/tenant');
   });
 
   it('allows allowlisted HTTPS deep links matching valid routes', () => {
     expect(safeIncomingPath('https://dormiostay.com/help')).toBe('/help');
-    expect(safeIncomingPath('https://dormiostay.com/property-preview')).toBe('/property-preview');
+    expect(safeIncomingPath('https://dormiostay.com/property-preview')).toBe('/');
     expect(safeIncomingPath('https://preview.dormiostay.com/tenant')).toBe('/tenant');
     expect(safeIncomingPath('https://staging.dormiostay.com/auth/login')).toBe('/auth/login');
   });

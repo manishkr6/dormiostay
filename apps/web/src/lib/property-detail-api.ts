@@ -3,6 +3,11 @@ import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { ApiError, apiClient } from './api-client';
 import type { AuthContextValue } from './auth-store';
+import {
+  normalizeInstitutionId,
+  propertyDetailApiPath,
+  type PropertyDetailRequest,
+} from '../../../property-detail';
 import type {
   FoodPolicy,
   GenderPolicy,
@@ -66,27 +71,9 @@ export interface PublicPropertyDetail {
   is_preview?: boolean;
 }
 
-export interface PropertyDetailRequest {
-  institutionId?: string | null | undefined;
-  preview?: boolean | undefined;
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Only a well-formed UUID is ever forwarded as an institution selection. */
-export function normalizeInstitutionId(value: string | null | undefined): string | null {
-  const trimmed = value?.trim() ?? '';
-  return UUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;
-}
-
-export function propertyDetailApiPath(slug: string, request: PropertyDetailRequest = {}): string {
-  const params = new URLSearchParams();
-  const institutionId = normalizeInstitutionId(request.institutionId);
-  if (institutionId) params.set('institution_id', institutionId);
-  if (request.preview) params.set('preview', 'true');
-  const qs = params.toString();
-  return `/properties/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`;
-}
+// Request shape, institution normalization and the API path are shared with native T-27M.
+export { normalizeInstitutionId, propertyDetailApiPath };
+export type { PropertyDetailRequest };
 
 export async function getPublicPropertyDetail(
   slug: string,
