@@ -25,6 +25,15 @@ Semantics (documented in the T-27 Verification Report and the Technical Architec
   unavailable, an unknown outcome or an invalid stored value) counts nothing and sets no cookie,
   so it can never overwrite the identity another concurrent response adopted. Clients that refuse
   cookies are bounded by the same short adoption window and by the per-IP rate limit only.
+- Native transport (T-27M). The Android/iOS app has no cookie jar. The same signed value travels
+  in `NATIVE_VISITOR_HEADER` and is returned in a response header only when newly established;
+  the app keeps it in memory only. Owner-approved native definition: "A native visitor session
+  ends when the app process discards the in-memory view identity or 24 hours after it was issued,
+  whichever comes first. A view counts at most once per listing per visitor session." Native
+  first contact is keyed by the app's random per-process UUIDv4 nonce (`NATIVE_NONCE_HEADER`)
+  instead of IP and User-Agent, which many devices share; everything else (key, validity,
+  adoption, claim, release and the counter UPDATE) is shared with Web. Web requests never read the
+  native headers and native requests never read or receive the cookie.
 - Only publicly visible listings are counted (approved status plus live Owner eligibility,
   re-checked inside the counting UPDATE). Hidden, unknown and preview views are never counted, and
   neither are views by the listing's Owner or by an Admin.
@@ -81,6 +90,18 @@ _VISITOR_TOKEN_RE = re.compile(r"^v3\.([0-9]{10})\.([A-Za-z0-9_-]{43})\.([A-Za-z
 # Purpose label for the visitor-cookie key derived from CSRF_SECRET (same pattern as T-16's
 # upload-token key): distinct from every CSRF message prefix and from the T-16 label.
 _VISITOR_KEY_LABEL = b"dormiostay:t27:property-view-visitor:v1"
+
+# T-27M native transport. The app has no cookie jar, so the same signed visitor value travels in
+# a request header and is returned in a response header only when newly established. First
+# contact is keyed by a random per-process UUIDv4 nonce chosen by the app.
+NATIVE_VISITOR_HEADER = "X-Property-View-Visitor"
+NATIVE_NONCE_HEADER = "X-Property-View-Nonce"
+MAX_NATIVE_VISITOR_HEADER_LENGTH = 128
+MAX_NATIVE_NONCE_HEADER_LENGTH = 36
+_NATIVE_NONCE_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+)
+_NATIVE_FINGERPRINT_PREFIX = "native-nonce:v1|"
 
 # First contact: adopt the browser's shared value if one was issued moments ago, else store ours.
 # Returns nil (never an unstored value) if neither happened, which the caller treats as failure.
@@ -277,6 +298,49 @@ async def resolve_visitor_token(
         )
         return VisitorResolution(None, False)
     return VisitorResolution(adopted, True)
+
+
+def single_native_header(values: list[str], max_length: int) -> str | None:
+    """The one bounded, printable-ASCII value of a native header, else None (treated as absent).
+
+    Repeated, empty, oversized or non-ASCII values are refused before any parsing, hashing or
+    Redis key construction.
+    """
+    if len(values) != 1:
+        return None
+    value = values[0]
+    if not value or len(value) > max_length or not value.isascii() or not value.isprintable():
+        return None
+    return value
+
+
+def native_first_contact_fingerprint(nonce: str | None) -> str | None:
+    """Adoption material for a native first contact: the app's random UUIDv4 nonce, else None.
+
+    The prefix keeps native nonces in their own space, apart from Web's `<ip>|<user-agent>`
+    material. Only the SHA-256 digest of this value ever reaches a Redis key.
+    """
+    if nonce is None or _NATIVE_NONCE_RE.fullmatch(nonce) is None:
+        return None
+    return f"{_NATIVE_FINGERPRINT_PREFIX}{nonce}"
+
+
+async def resolve_native_visitor_token(
+    settings: Settings, presented: str | None, nonce: str | None
+) -> VisitorResolution:
+    """Resolve the visitor identity for one native request (T-27M).
+
+    Identical to the Web resolution (same signed v3 value, key, validity window and adoption
+    script), except that first contact is keyed by the app's per-process random nonce instead of
+    IP and User-Agent, which many devices share. A valid presented value is kept; otherwise,
+    without a well-formed nonce, nothing is adopted and nothing is counted.
+    """
+    if visitor_signing_key(settings) is not None and is_valid_visitor_token(settings, presented):
+        return VisitorResolution(presented, False)
+    fingerprint = native_first_contact_fingerprint(nonce)
+    if fingerprint is None:
+        return VisitorResolution(None, False)
+    return await resolve_visitor_token(settings, None, fingerprint)
 
 
 async def claim_view(

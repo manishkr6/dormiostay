@@ -68,20 +68,12 @@ export default function RootLayout() {
           }}
         />
         <Stack.Screen
-          name="property-preview"
-          options={{
-            title: 'Property Preview',
-            headerBackTitle: 'Explore',
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
           name="search"
           options={{ title: 'Explore stays', headerBackTitle: 'Explore' }}
         />
         <Stack.Screen
           name="properties/[slug]"
-          options={{ title: 'Property details', headerBackTitle: 'Back' }}
+          options={{ title: 'Property details', headerShown: false }}
         />
         <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
         <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />

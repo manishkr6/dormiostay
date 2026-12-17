@@ -139,7 +139,15 @@ export default function TenantSavedScreen() {
                     listing={listing}
                     isFavorite={true}
                     onToggleFavorite={() => handleToggleFavorite(listing.id)}
-                    onPress={() => router.push('/property-preview')}
+                    // T-27M retired the mock preview. These are sample stays with no public
+                    // listing behind them; real saved properties arrive in T-28M.
+                    onPress={() =>
+                      showFeedback({
+                        message:
+                          'Details aren’t available for these sample stays. Saved properties are coming soon in T-28M.',
+                        tone: 'info',
+                      })
+                    }
                   />
                 ))}
               </View>

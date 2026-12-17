@@ -218,15 +218,36 @@ async def record_public_property_view(
     )
     enforce_rate_limit(limit)
 
-    presented = request.cookies.get(property_view_service.PROPERTY_VIEW_COOKIE_NAME)
-    # Concurrent first-contact requests from one browser share one visitor value (C1); the
-    # hashed IP and User-Agent are used only for that short adoption window. Without an
-    # established identity nothing is counted and no cookie is set.
-    visitor = await property_view_service.resolve_visitor_token(
-        settings,
-        presented,
-        f"{client_ip}|{request.headers.get('user-agent', '')[:256]}",
+    # Two transports, never mixed (T-27M). Web: the HttpOnly visitor cookie; native headers are
+    # ignored. Native (a validated Bearer session, or the exact native guest exemption in
+    # verify_csrf): the visitor value travels in a request/response header, first contact is
+    # keyed by the app's random nonce, and no cookie is read or set.
+    native = (
+        getattr(request.state, "auth_transport", None) == "native"
+        or getattr(request.state, "property_view_transport", None) == "native"
     )
+    if native:
+        presented = property_view_service.single_native_header(
+            request.headers.getlist(property_view_service.NATIVE_VISITOR_HEADER),
+            property_view_service.MAX_NATIVE_VISITOR_HEADER_LENGTH,
+        )
+        nonce = property_view_service.single_native_header(
+            request.headers.getlist(property_view_service.NATIVE_NONCE_HEADER),
+            property_view_service.MAX_NATIVE_NONCE_HEADER_LENGTH,
+        )
+        visitor = await property_view_service.resolve_native_visitor_token(
+            settings, presented, nonce
+        )
+    else:
+        presented = request.cookies.get(property_view_service.PROPERTY_VIEW_COOKIE_NAME)
+        # Concurrent first-contact requests from one browser share one visitor value (C1); the
+        # hashed IP and User-Agent are used only for that short adoption window. Without an
+        # established identity nothing is counted and no cookie is set.
+        visitor = await property_view_service.resolve_visitor_token(
+            settings,
+            presented,
+            f"{client_ip}|{request.headers.get('user-agent', '')[:256]}",
+        )
     if visitor.token is not None:
         viewer = getattr(request.state, "user", None)
         await property_view_service.record_public_view(
@@ -240,12 +261,16 @@ async def record_public_property_view(
     out = Response(status_code=status.HTTP_204_NO_CONTENT)
     out.headers["Cache-Control"] = _NO_STORE
     if visitor.set_cookie and visitor.token is not None:
-        out.set_cookie(
-            key=property_view_service.PROPERTY_VIEW_COOKIE_NAME,
-            value=visitor.token,
-            httponly=True,
-            secure=settings.is_production or (settings.app_env != "development"),
-            samesite="lax",
-            path=property_view_service.PROPERTY_VIEW_COOKIE_PATH,
-        )
+        if native:
+            # Returned only to native requests; the app keeps it in memory (never persisted).
+            out.headers[property_view_service.NATIVE_VISITOR_HEADER] = visitor.token
+        else:
+            out.set_cookie(
+                key=property_view_service.PROPERTY_VIEW_COOKIE_NAME,
+                value=visitor.token,
+                httponly=True,
+                secure=settings.is_production or (settings.app_env != "development"),
+                samesite="lax",
+                path=property_view_service.PROPERTY_VIEW_COOKIE_PATH,
+            )
     return out

@@ -1346,3 +1346,398 @@ async def test_t27_04_first_contact_identity_and_commit_outcome() -> None:
         finally:
             await redis.aclose()
             await close_redis_client()
+
+
+# --- T-27M native transport --------------------------------------------------------------------
+
+_NATIVE_HEADERS = {"X-Client-Type": "native", "Content-Type": "application/json"}
+
+
+def _nonce() -> str:
+    return str(uuid4())  # canonical lowercase UUIDv4, the app's nonce format
+
+
+@asynccontextmanager
+async def _native(app: Any) -> AsyncIterator[httpx.AsyncClient]:
+    """An app-like client: HTTPS, no Origin, and no cookie jar (every cookie is discarded)."""
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://localhost"
+    ) as client:
+        yield client
+
+
+async def _native_post(
+    client: httpx.AsyncClient,
+    slug: str,
+    *,
+    nonce: str | None = None,
+    visitor: str | None = None,
+    bearer: str | None = None,
+) -> httpx.Response:
+    headers: dict[str, str] = dict(_NATIVE_HEADERS)
+    if nonce is not None:
+        headers[property_view_service.NATIVE_NONCE_HEADER] = nonce
+    if visitor is not None:
+        headers[property_view_service.NATIVE_VISITOR_HEADER] = visitor
+    if bearer is not None:
+        headers["Authorization"] = f"Bearer {bearer}"
+    client.cookies.clear()
+    res = await client.post(f"/api/v1/properties/{slug}/views", headers=headers, content=b"{}")
+    assert res.status_code == 204, res.text
+    assert res.content == b""
+    assert res.headers["cache-control"] == "private, no-store"
+    assert "set-cookie" not in res.headers  # a native client never receives the Web cookie
+    client.cookies.clear()
+    return res
+
+
+def _issued_header(res: httpx.Response) -> str | None:
+    value: str | None = res.headers.get(property_view_service.NATIVE_VISITOR_HEADER)
+    return value
+
+
+async def test_t27_05_native_visitor_transport_dedup_and_isolation() -> None:
+    """T-27M: native guests and Bearer users count once per listing per native visitor session."""
+    db_url, db_name = _postgres_env_or_fail()
+    redis_url = _redis_env_or_fail()
+    redis = aioredis.from_url(redis_url, decode_responses=True, socket_timeout=2)
+    await asyncio.wait_for(redis.ping(), timeout=2)
+    adoption_before = set(await redis.keys("pv:v2:first:*"))
+    world: _World | None = None
+    try:
+        async with _engine(db_url, db_name) as factory:
+            world, refs = await _seed_world(factory)
+            cfg = _settings(db_url, redis_url)
+            app = _make_app(cfg)
+            approx, second, exact = (world.props[k] for k in ("approx", "second", "exact"))
+            base = {p.id: await _snapshot(factory, p.id) for p in (approx, second, exact)}
+
+            async def count(prop: Property) -> int:
+                return int((await _snapshot(factory, prop.id))["view_count"])
+
+            async def delta(prop: Property) -> int:
+                return await count(prop) - int(base[prop.id]["view_count"])
+
+            async with _native(app) as client:
+                # First contact issues the identity in a header; repeats with it never recount.
+                n1 = _nonce()
+                first = await _native_post(client, approx.slug, nonce=n1)
+                t1 = _issued_header(first)
+                assert t1 is not None and property_view_service.is_valid_visitor_token(cfg, t1)
+                assert await delta(approx) == 1
+                repeat = await _native_post(client, approx.slug, nonce=n1, visitor=t1)
+                assert _issued_header(repeat) is None
+                # A lost first response: the app resends with the same nonce and no identity.
+                lost = await _native_post(client, approx.slug, nonce=n1)
+                assert _issued_header(lost) == t1
+                assert await delta(approx) == 1
+                # The same native session counts another listing once.
+                await _native_post(client, second.slug, nonce=n1, visitor=t1)
+                await _native_post(client, second.slug, nonce=n1, visitor=t1)
+                assert await delta(second) == 1
+                # Only digests reach Redis keys; neither the nonce nor the identity appears.
+                keys = await redis.keys("pv:v2:*")
+                assert not any(n1 in k or t1 in k for k in keys)
+                first_key = property_view_service.first_contact_key(f"native-nonce:v1|{n1}")
+                assert await redis.get(first_key) == t1
+                assert 0 < await redis.ttl(first_key) <= 60
+
+                # Concurrent first loads from one app process (same nonce) share one identity.
+                n2 = _nonce()
+                async with asyncio.timeout(20):
+                    burst = await asyncio.gather(
+                        *(
+                            _native_post(client, (approx if i % 2 else second).slug, nonce=n2)
+                            for i in range(8)
+                        )
+                    )
+                shared = {_issued_header(r) for r in burst}
+                assert len(shared) == 1 and None not in shared and t1 not in shared
+                assert await delta(approx) == 2 and await delta(second) == 2
+
+                # Another device (another nonce) is another visitor: never merged.
+                n3 = _nonce()
+                other = _issued_header(await _native_post(client, approx.slug, nonce=n3))
+                assert other not in {t1, *shared}
+                assert await delta(approx) == 3
+
+                # Listing existence is never disclosed: hidden and unknown slugs get the same
+                # empty 204 and the same header behaviour, and nothing is written.
+                hidden_base = {
+                    k: await _snapshot(factory, world.props[k].id)
+                    for k in ("pending", "suspended", "susp-owner")
+                }
+                for key in hidden_base:
+                    res = await _native_post(client, world.props[key].slug, nonce=_nonce())
+                    assert _issued_header(res) is not None
+                    assert await _snapshot(factory, world.props[key].id) == hidden_base[key]
+                unknown = await _native_post(client, f"t27-missing-{world.uid}", nonce=_nonce())
+                assert _issued_header(unknown) is not None
+
+            # Signed-in native users use their Bearer session: Owners are excluded on their own
+            # listing; tenants count once per native visitor session.
+            owner_token = await _seed_session(factory, refs["owner"])
+            tenant_token = await _seed_session(factory, refs["tenant"])
+            async with _native(app) as client:
+                n4 = _nonce()
+                own = await _native_post(client, exact.slug, nonce=n4, bearer=owner_token)
+                t4 = _issued_header(own)
+                assert t4 is not None
+                await _native_post(client, exact.slug, nonce=n4, visitor=t4, bearer=owner_token)
+                assert await delta(exact) == 0
+                n5 = _nonce()
+                ten = await _native_post(client, exact.slug, nonce=n5, bearer=tenant_token)
+                t5 = _issued_header(ten)
+                await _native_post(client, exact.slug, nonce=n5, visitor=t5, bearer=tenant_token)
+                assert await delta(exact) == 1
+                # A rejected Bearer is never downgraded to the guest exemption.
+                bad = await client.post(
+                    f"/api/v1/properties/{exact.slug}/views",
+                    headers={
+                        **_NATIVE_HEADERS,
+                        "Authorization": "Bearer t27-not-a-session",
+                        property_view_service.NATIVE_NONCE_HEADER: _nonce(),
+                    },
+                    content=b"{}",
+                )
+                assert bad.status_code == 401
+                assert property_view_service.NATIVE_VISITOR_HEADER not in bad.headers
+                assert await delta(exact) == 1
+                # Mixed credentials and browser signals are refused before any counting.
+                mixed = await client.post(
+                    f"/api/v1/properties/{exact.slug}/views",
+                    headers={**_NATIVE_HEADERS, "Origin": _ORIGIN},
+                    content=b"{}",
+                )
+                assert mixed.status_code == 403
+                client.cookies.set("dormiostay_session", tenant_token)
+                both = await client.post(
+                    f"/api/v1/properties/{exact.slug}/views",
+                    headers={**_NATIVE_HEADERS, "Authorization": f"Bearer {tenant_token}"},
+                    content=b"{}",
+                )
+                client.cookies.clear()
+                assert both.status_code == 400
+                assert await delta(exact) == 1
+
+            # Web and native identities never cross: a Web visitor presenting a native header
+            # gets its own cookie identity, and the native value is not adopted.
+            async with _visitor(app, ua=f"t27m-web-{world.uid}") as (web, headers):
+                res = await web.post(
+                    f"/api/v1/properties/{second.slug}/views",
+                    headers={
+                        **headers,
+                        property_view_service.NATIVE_VISITOR_HEADER: t1,
+                        property_view_service.NATIVE_NONCE_HEADER: n1,
+                    },
+                )
+            assert res.status_code == 204
+            assert property_view_service.NATIVE_VISITOR_HEADER not in res.headers
+            web_cookie = res.cookies.get(property_view_service.PROPERTY_VIEW_COOKIE_NAME)
+            assert web_cookie is not None and web_cookie not in {t1, *shared}
+            assert await delta(second) == 3  # a separate (Web) visitor session
+
+            # Native counting never changed freshness, moderation or availability state.
+            for prop in (approx, second, exact):
+                final_state = await _snapshot(factory, prop.id)
+                assert {k: v for k, v in final_state.items() if k != "view_count"} == {
+                    k: v for k, v in base[prop.id].items() if k != "view_count"
+                }
+            assert await delta(approx) == 3 and await delta(second) == 3
+            assert await delta(exact) == 1
+    finally:
+        try:
+            if world is not None:
+                for prop in world.props.values():
+                    keys = await redis.keys(f"pv:*:{prop.id}:*")
+                    if keys:
+                        await redis.delete(*keys)
+            created = set(await redis.keys("pv:v2:first:*")) - adoption_before
+            if created:
+                await redis.delete(*created)
+        finally:
+            await redis.aclose()
+            await close_redis_client()
+
+
+async def test_t27_06_native_failures_expiry_and_commit_outcome() -> None:
+    """T-27M: failed adoption, outage, expiry and ambiguous commits never duplicate a count."""
+    db_url, db_name = _postgres_env_or_fail()
+    redis_url = _redis_env_or_fail()
+    redis = aioredis.from_url(redis_url, decode_responses=True, socket_timeout=2)
+    await asyncio.wait_for(redis.ping(), timeout=2)
+    adoption_before = set(await redis.keys("pv:v2:first:*"))
+    world: _World | None = None
+    try:
+        async with _engine(db_url, db_name) as factory:
+            world, _refs = await _seed_world(factory)
+            cfg = _settings(db_url, redis_url)
+            app = _make_app(cfg)
+            approx, second = world.props["approx"], world.props["second"]
+            base = {p.id: await _snapshot(factory, p.id) for p in (approx, second)}
+
+            async def count(prop: Property) -> int:
+                return int((await _snapshot(factory, prop.id))["view_count"])
+
+            # --- The first adoption fails while later Redis operations succeed: the failed
+            # request gets no identity and counts nothing; the others share one identity.
+            class _FirstAdoptionFails:
+                def __init__(self, inner: Any) -> None:
+                    self.inner = inner
+                    self.failures = 1
+                    self.fired = 0
+
+                async def eval(self, script: str, *args: Any) -> Any:
+                    if script == property_view_service._ADOPT_VISITOR_LUA and self.failures:
+                        self.failures -= 1
+                        self.fired += 1
+                        raise ConnectionError("first adoption lost")
+                    return await self.inner.eval(script, *args)
+
+                def __getattr__(self, name: str) -> Any:
+                    return getattr(self.inner, name)
+
+            inner = aioredis.from_url(redis_url, decode_responses=True, socket_timeout=2)
+            flaky = _FirstAdoptionFails(inner)
+            before = await count(approx)
+            set_redis_client_override(flaky)
+            try:
+                async with _native(app) as client, asyncio.timeout(20):
+                    n_flaky = _nonce()
+                    results = await asyncio.gather(
+                        *(_native_post(client, approx.slug, nonce=n_flaky) for _ in range(5))
+                    )
+            finally:
+                set_redis_client_override(None)
+                await inner.aclose()
+            issued = [_issued_header(r) for r in results]
+            assert flaky.fired == 1 and issued.count(None) == 1
+            assert len({i for i in issued if i is not None}) == 1
+            assert await count(approx) == before + 1
+
+            # --- Redis outage: nothing is counted and no identity is issued; after recovery the
+            # app's next visit (same pending nonce) counts once, and its repeat does not.
+            down = _settings(db_url, "redis://127.0.0.1:6398/15")
+            object.__setattr__(down, "rate_limit_connect_timeout_seconds", 0.5)
+            down_app = _make_app(down)
+            before = await count(second)
+            n_out = _nonce()
+            async with _native(down_app) as client:
+                assert _issued_header(await _native_post(client, second.slug, nonce=n_out)) is None
+            assert await count(second) == before
+            await close_redis_client()
+            async with _native(app) as client:
+                recovered = _issued_header(await _native_post(client, second.slug, nonce=n_out))
+                assert recovered is not None
+                await _native_post(client, second.slug, nonce=n_out, visitor=recovered)
+            assert await count(second) == before + 1
+
+            # --- Expiry: a native identity issued just under 24 hours ago still dedups (its
+            # record lives only for the remaining seconds); an expired one is replaced through
+            # the nonce adoption, counts once in its new session, and can never claim again.
+            near_end = property_view_service.new_visitor_token(
+                cfg, now=property_view_service._now() - 86_400 + 8
+            )
+            before = await count(approx)
+            async with _native(app) as client:
+                await _native_post(client, approx.slug, nonce=_nonce(), visitor=near_end)
+                await _native_post(client, approx.slug, nonce=_nonce(), visitor=near_end)
+            assert await count(approx) == before + 1
+            record = property_view_service.view_dedup_key(approx.id, near_end)
+            assert 0 < await redis.ttl(record) <= 8
+            expired = property_view_service.new_visitor_token(
+                cfg, now=property_view_service._now() - 86_400 - 1
+            )
+            n_exp = _nonce()
+            async with _native(app) as client, asyncio.timeout(20):
+                boundary = await asyncio.gather(
+                    *(
+                        _native_post(client, approx.slug, nonce=n_exp, visitor=expired)
+                        for _ in range(6)
+                    )
+                )
+            renewed = {_issued_header(r) for r in boundary}
+            assert len(renewed) == 1 and None not in renewed and expired not in renewed
+            assert await count(approx) == before + 2
+            assert not await redis.exists(property_view_service.view_dedup_key(approx.id, expired))
+
+            # --- Ambiguous commit: the increment is durable but its acknowledgement is lost.
+            # Sequential and concurrent native retries with the same identity never recount.
+            from sqlalchemy.orm.session import SessionTransaction
+
+            real_commit = SessionTransaction.commit
+            real_increment = property_repo.increment_public_view_count
+            armed = {"increment": False, "lose_ack": 1, "fired": 0}
+            calls: list[UUID] = []
+
+            async def tracked_increment(session: AsyncSession, pid: UUID, **kw: Any) -> Any:
+                calls.append(pid)
+                value = await real_increment(session, pid, **kw)
+                armed["increment"] = True
+                return value
+
+            def lossy_commit(self: SessionTransaction, *args: Any, **kw: Any) -> Any:
+                result = real_commit(self, *args, **kw)
+                if armed["increment"]:
+                    armed["increment"] = False
+                    if armed["lose_ack"]:
+                        armed["lose_ack"] -= 1
+                        armed["fired"] += 1
+                        raise ConnectionResetError("simulated lost COMMIT acknowledgement")
+                return result
+
+            before = await count(second)
+            n_lost = _nonce()
+            with (
+                patch.object(property_repo, "increment_public_view_count", tracked_increment),
+                patch.object(SessionTransaction, "commit", lossy_commit),
+            ):
+                async with _native(app) as client:
+                    lost_id = _issued_header(await _native_post(client, second.slug, nonce=n_lost))
+                    assert lost_id is not None
+                    assert await count(second) == before + 1
+                    await _native_post(client, second.slug, nonce=n_lost, visitor=lost_id)
+                    # The app also may not know its identity (response lost): same nonce.
+                    await _native_post(client, second.slug, nonce=n_lost)
+                    async with asyncio.timeout(20):
+                        await asyncio.gather(
+                            *(
+                                _native_post(client, second.slug, nonce=n_lost, visitor=lost_id)
+                                for _ in range(4)
+                            )
+                        )
+            assert armed["fired"] == 1 and calls == [second.id], (armed, calls)
+            assert await count(second) == before + 1, "ambiguous native commit counted twice"
+
+            # --- A confirmed pre-write failure releases the claim; the next visit counts once.
+            async def raise_before(session: AsyncSession, pid: UUID, **kw: Any) -> Any:
+                raise ConnectionResetError("simulated failure before the UPDATE")
+
+            before = await count(approx)
+            n_pre = _nonce()
+            async with _native(app) as client:
+                with patch.object(property_repo, "increment_public_view_count", raise_before):
+                    pre_id = _issued_header(await _native_post(client, approx.slug, nonce=n_pre))
+                assert await count(approx) == before
+                await _native_post(client, approx.slug, nonce=n_pre, visitor=pre_id)
+                await _native_post(client, approx.slug, nonce=n_pre, visitor=pre_id)
+            assert await count(approx) == before + 1
+
+            for prop in (approx, second):
+                final_state = await _snapshot(factory, prop.id)
+                assert {k: v for k, v in final_state.items() if k != "view_count"} == {
+                    k: v for k, v in base[prop.id].items() if k != "view_count"
+                }
+    finally:
+        try:
+            if world is not None:
+                for prop in world.props.values():
+                    keys = await redis.keys(f"pv:*:{prop.id}:*")
+                    if keys:
+                        await redis.delete(*keys)
+            created = set(await redis.keys("pv:v2:first:*")) - adoption_before
+            if created:
+                await redis.delete(*created)
+        finally:
+            await redis.aclose()
+            await close_redis_client()

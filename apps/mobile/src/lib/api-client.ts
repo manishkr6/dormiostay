@@ -23,6 +23,8 @@ type Options = {
   bearer?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Receives the headers of a successful (2xx) response; never called for failures. */
+  onResponseHeaders?: (headers: Headers) => void;
 };
 type Dependencies = {
   fetch: Transport;
@@ -105,6 +107,7 @@ export function createApiClient(base: string | undefined, dependencies: Dependen
           throw new ApiError('REDIRECT_REJECTED', 'Unexpected API redirect.');
         if (response.url && new URL(response.url).origin !== url.origin)
           throw new ApiError('REDIRECT_REJECTED', 'Unexpected API destination.');
+        if (response.ok) options.onResponseHeaders?.(response.headers);
         if (response.status === 204) return undefined as T;
         let data: unknown;
         try {

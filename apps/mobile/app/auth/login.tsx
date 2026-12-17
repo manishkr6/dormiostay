@@ -15,7 +15,7 @@ import {
   type LoginFormValues,
 } from '../../src/lib/auth-api';
 import { useSession } from '../../src/providers/session-context';
-import { safeIncomingPath } from '../../src/lib/linking';
+import { propertyLinkTarget, propertyRoute, safeIncomingPath } from '../../src/lib/linking';
 import { tokens as t } from '../../src/theme';
 
 export default function LoginScreen() {
@@ -32,6 +32,13 @@ export default function LoginScreen() {
 
   useEffect(() => {
     if (status === 'authenticated' && user) {
+      // T-27M: a verified user may return to the public property they were viewing. The route is
+      // re-validated here and the screen re-fetches its visibility; no action is resumed.
+      const property = user.email_verified ? propertyLinkTarget(safeReturn) : null;
+      if (property) {
+        router.dismissTo(propertyRoute(property) as Href);
+        return;
+      }
       const target =
         safeReturn.startsWith('/' + user.role + '/') && user.email_verified
           ? safeReturn

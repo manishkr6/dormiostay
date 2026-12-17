@@ -281,3 +281,88 @@ async def test_t27_redis_03_first_contact_adoption_and_claim_ownership(
     assert second_claimed is True
     assert await property_view_service.release_view_claim(cfg, pid, shared, first_claim) is False
     assert await redis.get(seen) == second_claim
+
+
+async def test_t27_redis_04_native_nonce_adoption_isolation_and_bounds(
+    redis_target: tuple[str, aioredis.Redis, set[str]],
+) -> None:
+    """T-27M: native first contact is keyed by the app nonce, bounded and never shared."""
+    url, redis, owned = redis_target
+    cfg = _settings(url)
+    none = property_view_service.VisitorResolution(None, False)
+    nonce_a, nonce_b = str(uuid4()), str(uuid4())
+    key_a = property_view_service.first_contact_key(f"native-nonce:v1|{nonce_a}")
+    key_b = property_view_service.first_contact_key(f"native-nonce:v1|{nonce_b}")
+    owned.update({key_a, key_b})
+
+    # Concurrent first contacts from one app process adopt one stored, signed identity.
+    async with asyncio.timeout(10):
+        burst = await asyncio.gather(
+            *(
+                property_view_service.resolve_native_visitor_token(cfg, None, nonce_a)
+                for _ in range(8)
+            )
+        )
+    tokens = {r.token for r in burst}
+    assert len(tokens) == 1 and all(r.set_cookie for r in burst)
+    token_a = tokens.pop()
+    assert token_a is not None and property_view_service.is_valid_visitor_token(cfg, token_a)
+    assert await redis.get(key_a) == token_a
+    ttl = await redis.ttl(key_a)
+    assert 0 < ttl <= property_view_service.PROPERTY_VIEW_FIRST_CONTACT_SECONDS
+    # The key holds only a digest of the nonce material.
+    assert nonce_a not in key_a and key_a.startswith("pv:v2:first:")
+
+    # Another nonce is another visitor; the native and Web key spaces never collide.
+    other = await property_view_service.resolve_native_visitor_token(cfg, None, nonce_b)
+    assert other.token not in {None, token_a}
+    assert key_a != property_view_service.first_contact_key(nonce_a)
+
+    # A valid presented identity is kept without any Redis write.
+    keys_before = set(await redis.keys("pv:v2:first:*"))
+    kept = await property_view_service.resolve_native_visitor_token(cfg, token_a, str(uuid4()))
+    assert kept == property_view_service.VisitorResolution(token_a, False)
+    assert set(await redis.keys("pv:v2:first:*")) == keys_before
+
+    # Malformed nonces never reach Redis.
+    for bad in ("", nonce_a.upper(), nonce_a + "0", nonce_a.replace("-", ""), "x" * 36, None):
+        assert await property_view_service.resolve_native_visitor_token(cfg, None, bad) == none
+    assert set(await redis.keys("pv:v2:first:*")) == keys_before
+
+    # A corrupt stored adoption value yields no identity and is never replaced by an unshared one.
+    nonce_c = str(uuid4())
+    key_c = property_view_service.first_contact_key(f"native-nonce:v1|{nonce_c}")
+    owned.add(key_c)
+    await redis.set(key_c, "corrupt", ex=60)
+    assert await property_view_service.resolve_native_visitor_token(cfg, None, nonce_c) == none
+    assert await redis.get(key_c) == "corrupt"
+
+    # The adoption record expires: after the window the same nonce gets a new identity. (The app
+    # never reuses an uncertain nonce past the window; it skips the uncertain listings instead.)
+    nonce_d = str(uuid4())
+    key_d = property_view_service.first_contact_key(f"native-nonce:v1|{nonce_d}")
+    owned.add(key_d)
+    first_d = await property_view_service.resolve_native_visitor_token(cfg, None, nonce_d)
+    await redis.expire(key_d, 1)
+    await asyncio.sleep(1.5)
+    assert not await redis.exists(key_d)
+    second_d = await property_view_service.resolve_native_visitor_token(cfg, None, nonce_d)
+    assert second_d.token not in {None, first_d.token}
+
+    # Outage: no identity; recovery adopts again.
+    down = _settings("redis://127.0.0.1:6398/15")
+    object.__setattr__(down, "rate_limit_connect_timeout_seconds", 0.5)
+    nonce_e = str(uuid4())
+    owned.add(property_view_service.first_contact_key(f"native-nonce:v1|{nonce_e}"))
+    assert await property_view_service.resolve_native_visitor_token(down, None, nonce_e) == none
+    await close_redis_client()
+    recovered = await property_view_service.resolve_native_visitor_token(cfg, None, nonce_e)
+    assert recovered.set_cookie and recovered.token is not None
+
+    # A native identity claims and deduplicates exactly like a Web one (shared claim script).
+    pid = uuid4()
+    seen = property_view_service.view_dedup_key(pid, token_a)
+    owned.add(seen)
+    assert (await property_view_service.claim_view(cfg, pid, token_a))[0] is True
+    assert (await property_view_service.claim_view(cfg, pid, token_a))[0] is False
+    assert 0 < await redis.ttl(seen) <= property_view_service.PROPERTY_VIEW_SESSION_SECONDS + 60

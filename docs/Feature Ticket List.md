@@ -641,7 +641,7 @@ Do not add:
 
 ### T-27 · Property details page
 
-**Status:** Independently accepted and owner visual approval recorded for the fixture-verified Web design. Published on `feat/t27-property-details` from `d6db061`; PR CI and merge remain pending. Hosted production readiness gates remain open as recorded in `docs/T-27 Verification Report.md`. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. View counting follows the owner-approved T-27 visitor-session definition below; owner/Admin preview requires an explicit `?preview=true`.
+**Status:** Implementation complete; independently accepted, with owner visual approval recorded for the fixture-verified Web design. PR #48 merged to `main`: feature commit `f804e04a7b7c86c0df25696cf63d3408f846daaa`, merge `f35cae29bacf2abe750f3b98efd74e81807294a3`. Push CI `49773564703`, PR CI `49773574607` and post-merge CI `49775268441` passed. Hosted production readiness gates remain open as recorded in `docs/T-27 Verification Report.md`. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. View counting follows the owner-approved T-27 visitor-session definition below; owner/Admin preview requires an explicit `?preview=true`.
 
 **Platforms:** Web — native companion T-27M
 
@@ -658,7 +658,7 @@ Do not add:
 
 ### T-27M · Native property details, sharing and app links
 
-**Status:** Planned; not implemented.
+**Status:** Implementation complete on `feat/t27m-native-property-details` from `main` `f35cae2`. Independently accepted, including closure of the native view-counting and anonymous native CSRF boundary defects. Owner visual approval recorded for the simulator- and emulator-verified native layout (2026-12-17). Controlled publication (commit, push and PR) is authorized; merge is not. PR CI, merge and post-merge CI remain pending. Hosted production readiness gates remain open as recorded in `docs/T-27M Verification Report.md` §19. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. Evidence is in `docs/T-27M Verification Report.md`. Native guest view counting uses an owner-approved narrow extension of the T-27 views endpoint, under the owner-approved native visitor-session definition below. Native Owner/Admin preview is out of scope. AC2 is verified for local links only: hosted Android `assetlinks.json` and Apple AASA files, and the app-not-installed Web fallback on real domains, remain under AUTH-04.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -671,6 +671,7 @@ Do not add:
 - Unapproved/hidden listings expose no private data and show a safe unavailable state; backend owner exceptions remain unchanged.
 - Sharing works without T-54; known/unknown/malformed app links and app-not-installed Web fallback are verified.
 - Gallery, enlarged text, screen readers, back navigation and sticky actions work on Android/iOS.
+  - _Owner-approved native visitor-session definition (T-27M, 2026-12-17):_ "A native visitor session ends when the app process discards the in-memory view identity or 24 hours after it was issued, whichever comes first. A view counts at most once per listing per visitor session."
 
 ### T-28 · Saved properties
 

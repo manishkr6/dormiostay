@@ -307,6 +307,12 @@ export default function SearchResultsScreen() {
   const roomFilters = hasActiveRoomFilters(filters);
 
   const selectedCampus = institutions.data?.find((row) => row.id === filters.institution_id);
+  // T-27M: the chosen campus travels with the listing so its distance shows on the details page.
+  const openProperty = (slug: string) =>
+    router.push({
+      pathname: '/properties/[slug]',
+      params: filters.institution_id ? { slug, institution_id: filters.institution_id } : { slug },
+    });
   // Unknown until the catalog loads; the API remains the authority and a 422 is shown if refused.
   const campusHasCoordinates =
     !selectedCampus || (selectedCampus.latitude !== null && selectedCampus.longitude !== null);
@@ -781,9 +787,7 @@ export default function SearchResultsScreen() {
                         dispatchSelection({ type: 'clear-selection' });
                         commit(filters, area);
                       }}
-                      onOpenProperty={(item) =>
-                        router.push({ pathname: '/properties/[slug]', params: { slug: item.slug } })
-                      }
+                      onOpenProperty={(item) => openProperty(item.slug)}
                       onFailure={() => setMapFailed(true)}
                     />
                   </Suspense>
@@ -833,12 +837,7 @@ export default function SearchResultsScreen() {
                             item={item}
                             hasActiveRoomFilters={roomFilters}
                             imageWidth={cardWidth}
-                            onPress={(chosen) =>
-                              router.push({
-                                pathname: '/properties/[slug]',
-                                params: { slug: chosen.slug },
-                              })
-                            }
+                            onPress={(chosen) => openProperty(chosen.slug)}
                             onSaveAttempt={onSaveAttempt}
                           />
                           {mappedIds.has(item.id) ? (
@@ -951,9 +950,7 @@ export default function SearchResultsScreen() {
               item={item}
               hasActiveRoomFilters={roomFilters}
               imageWidth={cardWidth}
-              onPress={(selected) =>
-                router.push({ pathname: '/properties/[slug]', params: { slug: selected.slug } })
-              }
+              onPress={(selected) => openProperty(selected.slug)}
               onSaveAttempt={onSaveAttempt}
             />
           )}

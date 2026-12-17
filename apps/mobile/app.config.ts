@@ -81,7 +81,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         action: 'VIEW',
         autoVerify: true,
         category: ['BROWSABLE', 'DEFAULT'],
-        data: ['/verify-email', '/reset-password'].map((path) => ({ scheme: 'https', host, path })),
+        data: [
+          ...['/verify-email', '/reset-password'].map((path) => ({ scheme: 'https', host, path })),
+          // T-27M property links (canonical and legacy). The app re-validates every link; hosted
+          // assetlinks.json/AASA association remains the AUTH-04 release gate.
+          ...['/property/', '/properties/'].map((pathPrefix) => ({
+            scheme: 'https',
+            host,
+            pathPrefix,
+          })),
+        ],
       })),
     },
     plugins: [
