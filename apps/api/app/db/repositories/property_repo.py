@@ -816,12 +816,17 @@ async def search_public_properties(
     page: int,
     page_size: int,
     bbox: tuple[float, float, float, float] | None = None,
+    property_ids: Sequence[UUID] | None = None,
 ) -> tuple[list[PublicSearchRow], int]:
     """Execute public property search enforcing approved-only visibility and public projections.
 
     `bbox` (west, south, east, north) restricts candidates to listings whose *public* projected
     coordinates lie inside the area, edges inclusive, before totals and pagination. Listings
     without a public location row cannot match an area constraint.
+
+    `property_ids` (internal, T-28 saved list) restricts candidates to those listings and keeps a
+    listing whose category is no longer readable (an empty `category_name`), so the projected set
+    equals the T-27 detail visibility rule exactly. Public search never passes it.
     """
     ppl = PUBLIC_PROPERTY_LOCATIONS_VIEW.alias("ppl")
     room_conds = _matching_room_conditions(
@@ -869,7 +874,11 @@ async def search_public_properties(
             Property.verification_status.label("verification_status"),
             Property.published_at.label("published_at"),
             Property.updated_at.label("updated_at"),
-            PropertyCategory.name.label("category_name"),
+            (
+                PropertyCategory.name
+                if property_ids is None
+                else func.coalesce(PropertyCategory.name, literal("", Text))
+            ).label("category_name"),
             (
                 ppl_lat.c.location_id if need_ppl_in_main else literal(None, PGUUID(as_uuid=True))
             ).label("location_id"),
@@ -889,8 +898,13 @@ async def search_public_properties(
             (ppl_lat.c.landmark if need_ppl_in_main else literal(None, Text)).label("landmark"),
         )
         .select_from(Property)
-        .join(PropertyCategory, PropertyCategory.id == Property.category_id)
+        .join(
+            PropertyCategory,
+            PropertyCategory.id == Property.category_id,
+            isouter=property_ids is not None,
+        )
         .where(
+            *([Property.id == func.any(list(property_ids))] if property_ids is not None else []),
             Property.status == "approved",
             or_(
                 func.current_setting("app.role", True) == "guest",

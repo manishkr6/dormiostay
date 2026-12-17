@@ -44,10 +44,7 @@ import {
   usePublicPropertyDetail,
   type PublicPropertyDetail,
 } from '../../lib/property-detail-api';
-import {
-  usePublicPropertySearch,
-  type PublicPropertySearchItem,
-} from '../../lib/public-discovery-api';
+import { usePublicPropertySearch } from '../../lib/public-discovery-api';
 import { ToastContext } from '../../lib/toast-context';
 import { useMediaQuery } from '../../lib/use-media-query';
 
@@ -205,14 +202,6 @@ export function PropertyDetailPage() {
       description:
         'Listing reports open in an upcoming release. Nothing has been submitted. For urgent concerns, contact DormioStay support.',
     });
-  const saveAttempt = (item: PublicPropertySearchItem) => {
-    if (signedIn) toast?.({ message: 'Saved properties are coming soon in T-28.', tone: 'info' });
-    else
-      setGate({
-        description: `Create a free DormioStay student account or sign in to save ${item.name} when saved lists launch.`,
-      });
-  };
-
   const share =
     detail && !isPreview
       ? async () => {
@@ -331,7 +320,12 @@ export function PropertyDetailPage() {
     notice: institutionNotice,
     pending: detailQuery.isPlaceholderData,
   };
-  const actions = { onRequestVisit: requestVisit, onShare: share, onReport: report };
+  const actions = {
+    onRequestVisit: requestVisit,
+    onShare: share,
+    onReport: report,
+    canSave: !isPreview,
+  };
   const searchHref = locationId
     ? `/search?location_id=${encodeURIComponent(locationId)}`
     : '/search';
@@ -384,7 +378,14 @@ export function PropertyDetailPage() {
       <div className={CONTAINER}>
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
           <div className="min-w-0">
-            {!isDesktop && <MobilePropertySummary detail={detail} summary={s} onShare={share} />}
+            {!isDesktop && (
+              <MobilePropertySummary
+                detail={detail}
+                summary={s}
+                onShare={share}
+                canSave={!isPreview}
+              />
+            )}
             {/* A direct child of the tall column, so the nav can stay sticky on desktop. */}
             <SectionNav />
             <OverviewSection detail={detail} summary={s} />
@@ -411,7 +412,6 @@ export function PropertyDetailPage() {
             institutionId={institutionId}
             onRetry={() => void similarQuery.refetch()}
             searchHref={searchHref}
-            onSaveAttempt={saveAttempt}
           />
         )}
 

@@ -12,7 +12,6 @@ import { ArrowLeft, ArrowRight, Compass, List, Map as MapIcon, MapPin, X } from 
 import { PageHead } from '../../components/seo/PageHead';
 import { PublicPropertyCard } from '../../components/property/PublicPropertyCard';
 import { PropertyCardSkeleton } from '../../components/property/PropertyCardSkeleton';
-import { AuthGateModal } from '../../components/property/AuthGateModal';
 import { ExploreSearchPanel } from '../../components/search/ExploreSearchPanel';
 import { SearchFiltersPanel } from '../../components/search/SearchFiltersPanel';
 import { SearchFilterBottomSheet } from '../../components/search/SearchFilterBottomSheet';
@@ -25,7 +24,6 @@ import { usePublicMasterData, type PublicLocation } from '../../lib/master-data-
 import {
   FIXED_PUBLIC_SEARCH_PAGE_SIZE,
   type PropertySearchSort,
-  type PublicPropertySearchItem,
   type PublicPropertySearchParams,
 } from '../../lib/public-discovery-api';
 import {
@@ -53,7 +51,6 @@ import {
 import { prefersReducedMotion } from '../../lib/map/map-config';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { formatRupees, sharingLabel } from '../../lib/properties-api';
-import { useToast } from '../../lib/toast-context';
 
 function getNearbyLocationSuggestions(
   currentLocationId: string | null,
@@ -90,9 +87,10 @@ export function SearchResultsPage({
   mapTestOverrides,
 }: SearchResultsPageProps = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const auth = useOptionalAuth();
-  const toast = useToast();
-  const [authGateProperty, setAuthGateProperty] = useState<string | null>(null);
+  // The auth provider clears the query cache whenever the visitor's identity settles or changes
+  // (including the first guest check). Subscribing re-renders this page so its public queries
+  // re-attach and refetch instead of staying on an orphaned request.
+  useOptionalAuth();
 
   const { params: committedFilters, invalidParamsRemoved: invalidFilterParams } = useMemo(
     () => parseSearchUrlParams(searchParams),
@@ -433,14 +431,6 @@ export function SearchResultsPage({
     () => getNearbyLocationSuggestions(committedFilters.location_id, locationList),
     [committedFilters.location_id, locationList],
   );
-
-  const handleSaveAttempt = (item: PublicPropertySearchItem) => {
-    if (auth?.status === 'authenticated') {
-      toast({ message: 'Saved properties are coming soon in T-28.', tone: 'info' });
-      return;
-    }
-    setAuthGateProperty(item.name);
-  };
 
   const handlePageChange = (nextPage: number) => {
     commitFilters({ ...committedFilters, page: nextPage });
@@ -871,7 +861,6 @@ export function SearchResultsPage({
                           hasActiveRoomFilters={hasActiveRoomFilters}
                           isLcpPriority={idx === 0}
                           headingLevel="h2"
-                          onSaveAttempt={handleSaveAttempt}
                           institutionId={committedFilters.institution_id}
                         />
                       </MapSyncCard>
@@ -982,14 +971,6 @@ export function SearchResultsPage({
           </button>
         </div>
       )}
-
-      <AuthGateModal
-        open={authGateProperty !== null}
-        onOpenChange={(open) => {
-          if (!open) setAuthGateProperty(null);
-        }}
-        propertyName={authGateProperty}
-      />
     </>
   );
 }

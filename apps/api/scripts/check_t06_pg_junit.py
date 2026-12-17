@@ -33,6 +33,7 @@ EXPECTED_T20_POSTGRES_MODULE = "tests.integration.test_t20_property_images_postg
 EXPECTED_T22_POSTGRES_MODULE = "tests.integration.test_t22_property_moderation_postgres"
 EXPECTED_T24_POSTGRES_MODULE = "tests.integration.test_t24_property_search_postgres"
 EXPECTED_T27_POSTGRES_MODULE = "tests.integration.test_t27_property_details_postgres"
+EXPECTED_T28_POSTGRES_MODULE = "tests.integration.test_t28_saved_properties_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -129,6 +130,18 @@ EXPECTED_T27_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t27_06_native_failures_expiry_and_commit_outcome[asyncio]",
 )
 
+EXPECTED_T28_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t28_01_schema_rls_catalog_and_least_privilege_grants[asyncio]",
+    "test_t28_02_direct_rls_cross_account_context_and_status_isolation[asyncio]",
+    "test_t28_03_save_list_remove_idempotency_unavailable_and_detail_parity[asyncio]",
+    "test_t28_04_roles_status_csrf_bearer_mixed_credentials_and_cache[asyncio]",
+    "test_t28_05_concurrent_duplicates_and_limit_enforcement[asyncio]",
+    "test_t28_06_read_snapshot_consistency_ordering_and_totals[asyncio]",
+    "test_t28_07_concurrent_saves_starting_at_exactly_199[asyncio]",
+    "test_t28_08_overlapping_delete_and_save_at_the_limit[asyncio]",
+    "test_t28_09_tenant_progress_is_independent_of_another_tenants_lock[asyncio]",
+)
+
 
 def _parse_non_negative_int(raw: str | None, attr_name: str, *, required: bool = True) -> int:
     if raw is None:
@@ -185,6 +198,7 @@ def _validate_pg_junit(
         "T-20",
         "T-22",
         "T-24",
+        "T-28",
     }:
         if root.tag == "testsuites" and list(root) != suites:
             raise ValueError("Unexpected child in JUnit testsuites.")
@@ -199,7 +213,7 @@ def _validate_pg_junit(
                 ):
                     raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
 
-    if suite_label in {"T-20", "T-22", "T-24"} and any(
+    if suite_label in {"T-20", "T-22", "T-24", "T-28"} and any(
         node.tag in ("skipped", "error", "failure") for node in root.iter()
     ):
         raise ValueError(f"Non-passing {suite_label} JUnit evidence.")
@@ -679,6 +693,33 @@ def validate_t27_pg_junit(
     )
 
 
+def validate_t28_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-28 saved properties: restricted runtime user on the disposable database (no Redis)."""
+    active_env = os.environ if env is None else env
+    if active_env.get("T06_POSTGRES_TEST") != "1":
+        raise ValueError("T-28 PostgreSQL enforcement requires T06_POSTGRES_TEST=1.")
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-28 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T28_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T28_POSTGRES_TESTS,
+        suite_label="T-28",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
@@ -701,6 +742,7 @@ def main(argv: list[str] | None = None) -> int:
             "t22",
             "t24",
             "t27",
+            "t28",
         ),
         default="t06",
         help="Suite to validate (default: t06)",
@@ -743,8 +785,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t22_pg_junit, "T22"
     elif parsed.suite == "t24":
         validator, prefix = validate_t24_pg_junit, "T24"
-    else:
+    elif parsed.suite == "t27":
         validator, prefix = validate_t27_pg_junit, "T27"
+    else:
+        validator, prefix = validate_t28_pg_junit, "T28"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:

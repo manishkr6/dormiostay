@@ -359,6 +359,34 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t27_property_details_postgres.py -v --junitxml=/tmp/t27-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t27 /tmp/t27-pg-junit.xml
+      - name: Upgrade to T-28 saved properties schema and apply runtime grant
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync alembic upgrade 0010_saved_properties
+          uv run --no-sync python - <<'PYTHON'
+          import asyncio, os, asyncpg
+          async def grant():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
+              try:
+                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
+                  await conn.execute("GRANT SELECT, DELETE ON TABLE public.saved_properties TO dormiostay_app")
+                  await conn.execute("GRANT INSERT (user_id, property_id) ON TABLE public.saved_properties TO dormiostay_app")
+              finally:
+                  await conn.close()
+          asyncio.run(grant())
+          PYTHON
+      - name: Verify mandatory T-28 saved properties operations against PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t28_saved_properties_postgres.py -v --junitxml=/tmp/t28-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t28 /tmp/t28-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

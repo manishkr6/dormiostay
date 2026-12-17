@@ -25,9 +25,15 @@ class RequestIdMiddleware:
         async def send_with_request_id(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
-                if scope["path"].rstrip("/") == "/api/v1/geo/autocomplete":
+                path = scope["path"].rstrip("/")
+                if path == "/api/v1/geo/autocomplete":
                     headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
                     headers.append((b"cache-control", b"no-store"))
+                elif path == "/api/v1/saved" or path.startswith("/api/v1/saved/"):
+                    # T-28: every saved-properties response is private account data, including
+                    # authentication, CSRF, validation, rate-limit and unexpected errors.
+                    headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
+                    headers.append((b"cache-control", b"private, no-store"))
                 headers.append((b"x-request-id", request_id.encode("ascii")))
                 message = {**message, "headers": headers}
             await send(message)

@@ -226,6 +226,8 @@ CREATE POLICY saved_own ON saved_properties
   WITH CHECK (user_id = current_setting('app.user_id', true)::uuid);
 ```
 
+**As implemented (T-28, migration `0010_saved_properties`).** The table has forced RLS and separate policies, all of which fail closed on a missing or malformed identity: `SELECT` and `DELETE` allow only rows where the request role is `tenant` and `user_id` is the requester. `INSERT` additionally requires that the requester is a live, active tenant and that the property is publicly listed (approved, with an eligible owner). There is no `UPDATE` policy and no Admin bypass. The runtime role `dormiostay_app` holds only `SELECT` and `DELETE` on the table and `INSERT (user_id, property_id)`. Any active tenant may save, whether or not their email is verified (owner decision D1).
+
 ### 4.5 How to confirm it works
 
 For each table, write an automated test that logs in as User A and tries to read, change and delete User B's rows. Every attempt must fail. Also test: a request with no user context, a banned user, and an admin acting on their own behalf.

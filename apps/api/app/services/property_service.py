@@ -707,6 +707,100 @@ async def get_preview_property_by_slug(
     return _to_public_detail_response(loaded, inst, is_preview=True)
 
 
+def _to_public_search_item(
+    row: property_repo.PublicSearchRow, inst: Institution | None
+) -> PublicPropertySearchItem:
+    """Shared public card projection (T-24 search results and T-28 saved list)."""
+    prop = row.prop
+    loc_model: PublicPropertySearchLocation | None = None
+    if (
+        row.location_id is not None
+        and row.public_address_text is not None
+        and row.public_latitude is not None
+        and row.public_longitude is not None
+        and row.show_exact_location is not None
+    ):
+        loc_model = PublicPropertySearchLocation(
+            location_id=row.location_id,
+            location_name=row.location_name or "",
+            public_address_text=row.public_address_text,
+            public_latitude=row.public_latitude,
+            public_longitude=row.public_longitude,
+            landmark=row.landmark,
+            is_exact_location=row.show_exact_location,
+        )
+
+    cover_model: PublicPropertySearchCoverImage | None = (
+        PublicPropertySearchCoverImage(url=row.cover_image[0], alt_text=row.cover_image[1])
+        if row.cover_image is not None
+        else None
+    )
+
+    dist_km: float | None = None
+    dist_approx: bool | None = None
+    dist_label: str | None = None
+    if row.distance_km is not None and inst is not None:
+        dist_km, dist_approx, dist_label = _institution_distance_fields(
+            inst, row.distance_km, is_exact=bool(row.show_exact_location)
+        )
+
+    return PublicPropertySearchItem(
+        id=prop.id,
+        name=prop.name,
+        slug=prop.slug,
+        category_id=prop.category_id,
+        category_name=row.category_name,
+        gender_policy=cast(GenderPolicy | None, prop.gender_policy),
+        verification_status=cast(PropertyVerificationStatus, prop.verification_status),
+        published_at=prop.published_at,
+        updated_at=prop.updated_at,
+        last_availability_update_at=prop.last_availability_update_at,
+        starting_monthly_rent=row.starting_monthly_rent,
+        matching_available_beds=row.room_stats.matching_available_beds,
+        total_available_beds=row.room_stats.total_available_beds,
+        sharing_types=[cast(SharingType, st) for st in row.room_stats.sharing_types],
+        location=loc_model,
+        cover_image=cover_model,
+        amenities=[
+            PublicPropertySearchAmenity(id=aid, name=aname, icon=aicon)
+            for aid, aname, aicon in row.amenities
+        ],
+        distance_km=dist_km,
+        distance_is_approximate=dist_approx,
+        distance_label=dist_label,
+    )
+
+
+async def project_public_cards_by_id(
+    session: AsyncSession, property_ids: list[UUID]
+) -> dict[UUID, PublicPropertySearchItem]:
+    """Public card projections for the given listings that are publicly visible right now.
+
+    Reuses the T-24 search projection unchanged (no filters, no institution distance) restricted
+    to `property_ids`; listings that are not publicly visible are simply absent from the result.
+    """
+    if not property_ids:
+        return {}
+    rows, _ = await property_repo.search_public_properties(
+        session,
+        target_location_ids=None,
+        location_scores=None,
+        institution_coords=None,
+        min_rent=None,
+        max_rent=None,
+        sharing_type=None,
+        gender_policy=None,
+        amenity_ids=None,
+        available_only=False,
+        verified_only=False,
+        sort="recent",
+        page=1,
+        page_size=len(property_ids),
+        property_ids=property_ids,
+    )
+    return {row.prop.id: _to_public_search_item(row, None) for row in rows}
+
+
 async def search_public_properties(
     session: AsyncSession,
     query: PublicPropertySearchQuery,
@@ -824,68 +918,7 @@ async def search_public_properties(
         ),
     )
 
-    items: list[PublicPropertySearchItem] = []
-    for row in rows:
-        prop = row.prop
-        loc_model: PublicPropertySearchLocation | None = None
-        if (
-            row.location_id is not None
-            and row.public_address_text is not None
-            and row.public_latitude is not None
-            and row.public_longitude is not None
-            and row.show_exact_location is not None
-        ):
-            loc_model = PublicPropertySearchLocation(
-                location_id=row.location_id,
-                location_name=row.location_name or "",
-                public_address_text=row.public_address_text,
-                public_latitude=row.public_latitude,
-                public_longitude=row.public_longitude,
-                landmark=row.landmark,
-                is_exact_location=row.show_exact_location,
-            )
-
-        cover_model: PublicPropertySearchCoverImage | None = (
-            PublicPropertySearchCoverImage(url=row.cover_image[0], alt_text=row.cover_image[1])
-            if row.cover_image is not None
-            else None
-        )
-
-        dist_km: float | None = None
-        dist_approx: bool | None = None
-        dist_label: str | None = None
-        if row.distance_km is not None and inst is not None:
-            dist_km, dist_approx, dist_label = _institution_distance_fields(
-                inst, row.distance_km, is_exact=bool(row.show_exact_location)
-            )
-
-        items.append(
-            PublicPropertySearchItem(
-                id=prop.id,
-                name=prop.name,
-                slug=prop.slug,
-                category_id=prop.category_id,
-                category_name=row.category_name,
-                gender_policy=cast(GenderPolicy | None, prop.gender_policy),
-                verification_status=cast(PropertyVerificationStatus, prop.verification_status),
-                published_at=prop.published_at,
-                updated_at=prop.updated_at,
-                last_availability_update_at=prop.last_availability_update_at,
-                starting_monthly_rent=row.starting_monthly_rent,
-                matching_available_beds=row.room_stats.matching_available_beds,
-                total_available_beds=row.room_stats.total_available_beds,
-                sharing_types=[cast(SharingType, st) for st in row.room_stats.sharing_types],
-                location=loc_model,
-                cover_image=cover_model,
-                amenities=[
-                    PublicPropertySearchAmenity(id=aid, name=aname, icon=aicon)
-                    for aid, aname, aicon in row.amenities
-                ],
-                distance_km=dist_km,
-                distance_is_approximate=dist_approx,
-                distance_label=dist_label,
-            )
-        )
+    items = [_to_public_search_item(row, inst) for row in rows]
 
     return PublicPropertySearchResponse(
         items=items,

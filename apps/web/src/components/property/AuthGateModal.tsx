@@ -29,7 +29,7 @@ export function AuthGateModal({
       description={
         description ??
         (propertyName
-          ? `Create a free DormioStay student account or sign in to save ${propertyName} when saved lists launch.`
+          ? `Create a free DormioStay student account or sign in to save ${propertyName}.`
           : 'Create a free DormioStay student account or sign in to continue.')
       }
       footer={
