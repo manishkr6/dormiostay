@@ -5,7 +5,6 @@ import {
   Bath,
   CheckCircle2,
   Flame,
-  Heart,
   Home,
   MapPin,
   Shield,
@@ -19,12 +18,14 @@ import { formatRupees, type GenderPolicy } from '../../lib/properties-api';
 import type { PublicPropertySearchItem } from '../../lib/public-discovery-api';
 import { formatStraightLineDistance } from '../../lib/distance-text';
 import { propertyDetailPath } from '../../lib/property-detail-api';
+import { SaveHeartButton } from './SaveHeartButton';
 
 export interface PublicPropertyCardProps {
   item: PublicPropertySearchItem;
   hasActiveRoomFilters?: boolean;
   isLcpPriority?: boolean;
   headingLevel?: 'h2' | 'h3';
+  /** Only used without the saved-properties provider (isolated previews and tests). */
   onSaveAttempt?: ((item: PublicPropertySearchItem) => void) | undefined;
   className?: string | undefined;
   /** Institution selected in discovery, carried into the details page for its distance (T-27). */
@@ -113,7 +114,6 @@ export function PublicPropertyCard({
   institutionId,
 }: PublicPropertyCardProps) {
   const [imageError, setImageError] = useState(false);
-  const [heartPulse, setHeartPulse] = useState(0);
   const HeadingTag = headingLevel;
 
   const areaLabel = item.location?.public_address_text || item.location?.location_name || 'Sikkim';
@@ -192,23 +192,11 @@ export function PublicPropertyCard({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setHeartPulse((n) => n + 1);
-              onSaveAttempt?.(item);
-            }}
-            aria-label={`Save ${item.name}`}
-            className="absolute top-2.5 right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-surface/95 text-ink shadow-sm backdrop-blur transition-all hover:scale-110 hover:text-rose-500 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-          >
-            <Heart
-              key={heartPulse}
-              className={cn('h-4.5 w-4.5', heartPulse > 0 && 'animate-heart-pop')}
-              aria-hidden="true"
-            />
-          </button>
+          <SaveHeartButton
+            propertyId={item.id}
+            propertyName={item.name}
+            onFallbackClick={() => onSaveAttempt?.(item)}
+          />
         </div>
 
         <div className="flex flex-col gap-2.5 p-4">

@@ -2,13 +2,11 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { PageHead } from '../../components/seo/PageHead';
 import { DiscoveryHero } from '../../components/home/DiscoveryHero';
 import { BrowseByLocationSection } from '../../components/home/BrowseByLocationSection';
-import { AuthGateModal } from '../../components/property/AuthGateModal';
 import type { FeaturedStayItem } from '../../components/home/FeaturedStaySection';
 import type { OfferCardItem } from '../../components/home/OffersSection';
 import type { TestimonialItem } from '../../components/home/TestimonialsSection';
 import { useOptionalAuth } from '../../lib/auth-store';
-import { useToast } from '../../lib/toast-context';
-import { usePublicHomepage, type PublicPropertySearchItem } from '../../lib/public-discovery-api';
+import { usePublicHomepage } from '../../lib/public-discovery-api';
 
 const FeaturedStaySection = lazy(() =>
   import('../../components/home/FeaturedStaySection').then((m) => ({
@@ -65,9 +63,10 @@ interface DiagnosticData {
 
 export function HomePage() {
   const { data: homepage } = usePublicHomepage();
-  const auth = useOptionalAuth();
-  const toast = useToast();
-  const [authGateProperty, setAuthGateProperty] = useState<string | null>(null);
+  // The auth provider clears the query cache whenever the visitor's identity settles or changes
+  // (including the first guest check). Subscribing re-renders this page so its public queries
+  // re-attach and refetch instead of staying on an orphaned request.
+  useOptionalAuth();
   const [diagnosticData, setDiagnosticData] = useState<DiagnosticData>({
     featured: [],
     offers: [],
@@ -95,14 +94,6 @@ export function HomePage() {
       ? homepage.budget_threshold
       : 8000;
 
-  const handleSaveAttempt = (item: PublicPropertySearchItem) => {
-    if (auth?.status === 'authenticated') {
-      toast({ message: 'Saved properties are coming soon in T-28.', tone: 'info' });
-      return;
-    }
-    setAuthGateProperty(item.name);
-  };
-
   return (
     <>
       <PageHead
@@ -127,7 +118,7 @@ export function HomePage() {
         <OffersSection offers={IS_DIAGNOSTIC_PREVIEW ? diagnosticData.offers : []} />
 
         {/* 5. Compact 1-row All PGs in Sikkim with integrated Verified & Under ₹X tabs */}
-        <AllPgsSection budgetThreshold={budgetThreshold} onSaveAttempt={handleSaveAttempt} />
+        <AllPgsSection budgetThreshold={budgetThreshold} />
 
         {/* 6. Full-width mountain-themed DormioStay Standard (6 pillars) */}
         <DormioStayStandardSection />
@@ -145,14 +136,6 @@ export function HomePage() {
 
         <DeferredHashScroll />
       </Suspense>
-
-      <AuthGateModal
-        open={authGateProperty !== null}
-        onOpenChange={(open) => {
-          if (!open) setAuthGateProperty(null);
-        }}
-        propertyName={authGateProperty}
-      />
     </>
   );
 }

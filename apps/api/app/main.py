@@ -19,6 +19,7 @@ from app.api.v1.owner_properties import owner_properties_router
 from app.api.v1.owner_property_images import owner_property_images_router
 from app.api.v1.public_properties import public_properties_router
 from app.api.v1.router import router as api_router
+from app.api.v1.saved import saved_router
 from app.api.v1.users import router as users_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -85,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(public_properties_router, prefix="/api/v1")
         application.include_router(public_homepage_router, prefix="/api/v1")
         application.include_router(geo_router, prefix="/api/v1")
+        application.include_router(saved_router, prefix="/api/v1")
     return application
 
 

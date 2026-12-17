@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '../../app/providers';
+import { SavedPropertiesProvider } from '../../lib/saved-properties-context';
 import { PublicDiscoveryLayout } from '../../layouts/PublicDiscoveryLayout';
 import { HomePage } from './HomePage';
 
@@ -158,12 +159,14 @@ describe('HomePage', () => {
     render(
       <Providers>
         <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<PublicDiscoveryLayout />}>
-              <Route index element={<HomePage />} />
-              <Route path="search" element={<SearchEcho />} />
-            </Route>
-          </Routes>
+          <SavedPropertiesProvider>
+            <Routes>
+              <Route element={<PublicDiscoveryLayout />}>
+                <Route index element={<HomePage />} />
+                <Route path="search" element={<SearchEcho />} />
+              </Route>
+            </Routes>
+          </SavedPropertiesProvider>
         </MemoryRouter>
       </Providers>,
     );
@@ -212,12 +215,14 @@ describe('HomePage', () => {
     render(
       <Providers>
         <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<PublicDiscoveryLayout />}>
-              <Route index element={<HomePage />} />
-              <Route path="search" element={<SearchEcho />} />
-            </Route>
-          </Routes>
+          <SavedPropertiesProvider>
+            <Routes>
+              <Route element={<PublicDiscoveryLayout />}>
+                <Route index element={<HomePage />} />
+                <Route path="search" element={<SearchEcho />} />
+              </Route>
+            </Routes>
+          </SavedPropertiesProvider>
         </MemoryRouter>
       </Providers>,
     );
@@ -245,12 +250,14 @@ describe('HomePage', () => {
     render(
       <Providers>
         <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<PublicDiscoveryLayout />}>
-              <Route index element={<HomePage />} />
-              <Route path="search" element={<SearchEcho />} />
-            </Route>
-          </Routes>
+          <SavedPropertiesProvider>
+            <Routes>
+              <Route element={<PublicDiscoveryLayout />}>
+                <Route index element={<HomePage />} />
+                <Route path="search" element={<SearchEcho />} />
+              </Route>
+            </Routes>
+          </SavedPropertiesProvider>
         </MemoryRouter>
       </Providers>,
     );
@@ -305,12 +312,14 @@ describe('HomePage', () => {
     render(
       <Providers>
         <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<PublicDiscoveryLayout />}>
-              <Route index element={<HomePage />} />
-              <Route path="search" element={<SearchEcho />} />
-            </Route>
-          </Routes>
+          <SavedPropertiesProvider>
+            <Routes>
+              <Route element={<PublicDiscoveryLayout />}>
+                <Route index element={<HomePage />} />
+                <Route path="search" element={<SearchEcho />} />
+              </Route>
+            </Routes>
+          </SavedPropertiesProvider>
         </MemoryRouter>
       </Providers>,
     );
@@ -343,11 +352,13 @@ describe('HomePage', () => {
       render(
         <Providers>
           <MemoryRouter initialEntries={['/']}>
-            <Routes>
-              <Route element={<PublicDiscoveryLayout />}>
-                <Route index element={<HomePage />} />
-              </Route>
-            </Routes>
+            <SavedPropertiesProvider>
+              <Routes>
+                <Route element={<PublicDiscoveryLayout />}>
+                  <Route index element={<HomePage />} />
+                </Route>
+              </Routes>
+            </SavedPropertiesProvider>
           </MemoryRouter>
         </Providers>,
       );
@@ -371,11 +382,13 @@ describe('HomePage', () => {
       render(
         <Providers>
           <MemoryRouter initialEntries={['/']}>
-            <Routes>
-              <Route element={<PublicDiscoveryLayout />}>
-                <Route index element={<HomePage />} />
-              </Route>
-            </Routes>
+            <SavedPropertiesProvider>
+              <Routes>
+                <Route element={<PublicDiscoveryLayout />}>
+                  <Route index element={<HomePage />} />
+                </Route>
+              </Routes>
+            </SavedPropertiesProvider>
           </MemoryRouter>
         </Providers>,
       );
@@ -393,11 +406,13 @@ describe('HomePage', () => {
     render(
       <Providers>
         <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<PublicDiscoveryLayout />}>
-              <Route index element={<HomePage />} />
-            </Route>
-          </Routes>
+          <SavedPropertiesProvider>
+            <Routes>
+              <Route element={<PublicDiscoveryLayout />}>
+                <Route index element={<HomePage />} />
+              </Route>
+            </Routes>
+          </SavedPropertiesProvider>
         </MemoryRouter>
       </Providers>,
     );

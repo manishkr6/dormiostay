@@ -30,6 +30,7 @@ import type { PublicPropertySearchItem } from '../../../lib/public-discovery-api
 import { cn } from '../../../lib/utils';
 import { Badge } from '../../ui/badge';
 import { PublicPropertyCard } from '../PublicPropertyCard';
+import { SaveHeartButton } from '../SaveHeartButton';
 import { PropertyCardSkeleton } from '../PropertyCardSkeleton';
 import { PropertyLocationMap } from './PropertyLocationMap';
 import {
@@ -148,6 +149,8 @@ export interface PropertyActionsProps {
   onRequestVisit: () => void;
   onShare: (() => void) | null;
   onReport: () => void;
+  /** Show the T-28 Save control (never on Owner/Admin previews). */
+  canSave?: boolean;
 }
 
 export function PropertyInfoCard({
@@ -196,6 +199,9 @@ export function PropertyInfoCard({
           <CalendarClock className="h-4 w-4" aria-hidden="true" />
           Request a visit
         </button>
+        {actions.canSave && (
+          <SaveHeartButton propertyId={detail.id} propertyName={detail.name} variant="full" />
+        )}
         {actions.onShare && (
           <button
             type="button"
@@ -241,10 +247,12 @@ export function MobilePropertySummary({
   detail,
   summary,
   onShare,
+  canSave = false,
 }: {
   detail: PublicPropertyDetail;
   summary: PropertySummary;
   onShare: (() => void) | null;
+  canSave?: boolean;
 }) {
   const rent = rentText(summary);
   const locality = localityText(detail);
@@ -255,16 +263,21 @@ export function MobilePropertySummary({
         <h1 className="font-heading text-[26px] leading-tight font-bold text-primary-950">
           {detail.name}
         </h1>
-        {onShare && (
-          <button
-            type="button"
-            onClick={onShare}
-            aria-label={`Share ${detail.name}`}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-primary-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-          >
-            <Share2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {canSave && (
+            <SaveHeartButton propertyId={detail.id} propertyName={detail.name} variant="icon" />
+          )}
+          {onShare && (
+            <button
+              type="button"
+              onClick={onShare}
+              aria-label={`Share ${detail.name}`}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-primary-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
       {locality && (
         <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
@@ -713,9 +726,7 @@ export function SimilarPropertiesSection({
   institutionId,
   onRetry,
   searchHref,
-  onSaveAttempt,
 }: {
-  onSaveAttempt: (item: PublicPropertySearchItem) => void;
   locationName: string | null;
   status: 'loading' | 'error' | 'ready';
   items: readonly PublicPropertySearchItem[];
@@ -764,7 +775,6 @@ export function SimilarPropertiesSection({
                   item={item}
                   headingLevel="h3"
                   institutionId={institutionId}
-                  onSaveAttempt={onSaveAttempt}
                   className="w-full"
                 />
               </li>

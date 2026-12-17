@@ -282,7 +282,7 @@ Only tables needed for v1 are listed. Later-phase tables are at the end.
 
 ### 5.4 Tenant activity
 
-- **saved\_properties** — favourites. Fields: user\_id, property\_id, saved\_at. Unique pair (a user cannot save the same property twice).
+- **saved\_properties** — favourites. Fields: user\_id, property\_id, saved\_at. Unique pair (a user cannot save the same property twice). Implemented in T-28 (`0010_saved_properties`): primary key `(user_id, property_id)`, both foreign keys `ON DELETE CASCADE`, an index on `property_id`, forced RLS and a server-enforced limit of 200 per tenant, serialized with a transaction-scoped advisory lock per tenant. The saved list is read in one `REPEATABLE READ, READ ONLY` transaction and reuses the public search card projection.
 - **visits** — visit requests. Fields: property\_id, room\_configuration\_id (optional), tenant\_id, requested\_datetime, message, status (`pending`, `accepted`, `rejected`, `reschedule_requested`, `confirmed`, `completed`, `cancelled`, `no_show`), proposed\_datetime (if owner suggests another time), owner\_response\_note, tenant\_confirmed\_completed\_at. _Belongs to_ a property and a tenant.
 - **visit\_events** (not visit\_history) — a history line for every status change (who, what, when). _Belongs to_ a visit.
 - **conversations** and **messages** _(Should-have)_ — a chat between one tenant and one owner about a property. Messages: conversation\_id, sender\_id, body, read\_at. Only the two participants can see them.

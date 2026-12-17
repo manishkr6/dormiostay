@@ -269,6 +269,26 @@ async def verified_transaction(
         yield session
 
 
+@asynccontextmanager
+async def verified_read_snapshot(
+    factory: async_sessionmaker[AsyncSession],
+    user_id: UUID,
+    role: Literal["tenant", "owner", "account"],
+) -> AsyncIterator[AsyncSession]:
+    """One REPEATABLE READ, READ ONLY transaction under a trusted authenticated identity.
+
+    Every statement inside sees the same snapshot (e.g. T-28 bookmarks, listing visibility,
+    card fields and totals). The identity must come from backend authentication.
+    """
+    if role not in {"tenant", "owner", "account"}:
+        raise ValueError("Invalid role for an authenticated read snapshot")
+    async with factory() as session, session.begin():
+        await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        await set_session_identity(session, role=role, user_id=user_id)
+        await verify_runtime_role(session)
+        yield session
+
+
 async def get_public_search_session(request: Request) -> AsyncIterator[AsyncSession]:
     """Count, paginate and enrich public cards against one guest visibility snapshot."""
     factory = get_session_factory(request)

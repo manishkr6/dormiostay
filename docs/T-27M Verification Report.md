@@ -1,7 +1,7 @@
 # T-27M Verification Report — Native property details, sharing and app links
 
 **Branch:** `feat/t27m-native-property-details` from verified `main` `f35cae29bacf2abe750f3b98efd74e81807294a3` (local and `origin/main` equal at start).
-**State:** implementation complete and independently accepted. Both independently reported defects, native view counting (§16) and the anonymous native CSRF boundary (§18), are closed. The owner approved the native layout and authorized controlled publication (stage, commit, push and PR); merge is not authorized (§19). CI on the published revision, merge, post-merge CI and every production release gate (§13) remain pending.
+**State:** implementation complete and independently accepted. Both independently reported defects, native view counting (§16) and the anonymous native CSRF boundary (§18), are closed. The owner approved the native layout and authorized controlled publication (stage, commit, push and PR); merge is not authorized (§19). PR #49 was merged with push, PR and post-merge CI passing (Post-Merge Closure Evidence, below); every production release gate (§13) remains pending.
 **Date:** 2026-12-17.
 
 ## 1. Scope
@@ -536,3 +536,12 @@ Optional premium UI/UX refinements are deferred until the complete Web and Mobil
 - **Devices and later work:** physical-device verification; spoken VoiceOver and TalkBack passes; T-21M.
 
 **Not claimed:** physical-device, live-provider, hosted, staging or production acceptance.
+
+## Post-Merge Closure Evidence
+
+Recorded during T-28 from a read-only check of GitHub (2026-12-17). No T-27M implementation was changed.
+
+- **PR #49:** `feat/t27m-native-property-details` → `main`, head `83a0c3558d569999b992fc13cf9cd8497964bd48`, merged 2026-12-17T06:36:47Z.
+- **Merge commit (`main`):** `469db937800bd2ee58a6c08d58cd919f7d03a541`.
+- **CI:** push `49992160859` and PR `49992222167` on the head, and post-merge push `49993468320` on the merge commit, all `completed` / `success`.
+- **Still open:** the hosted production readiness gates in §13 and §19, including AUTH-02 and AUTH-04, and the physical-device accessibility checks.

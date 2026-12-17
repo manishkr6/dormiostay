@@ -284,7 +284,7 @@ Create a native API foundation for the shared `/api/v1` contracts: public HTTPS 
 
 ### T-14M · Native Tenant and Owner auth experiences
 
-**Status:** Planned; not implemented.
+**Status:** Implemented and merged. PR #30 merged to `main` on 2026-12-04: head `e9a90c9c7608dadea534ceefe5dc0269cbe5729e`, merge `75cda8e447d8f4e8f418f837df85e56fec481210`. Push CI `47353293469`, PR CI `47353303183` and post-merge CI `47354426628` passed. Release gates AUTH-04 (hosted link association), AUTH-07 (physical release-candidate credential lifecycle), AUTH-09 and EMAIL-05 remain open, and public authentication stays disabled under AUTH-02. Evidence is in `docs/T-14M Verification Report.md`. (Status corrected during T-28 from verified merge evidence.)
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -593,7 +593,7 @@ Do not add:
 
 ### T-25M · Native Explore, homepage and search
 
-**Status:** Planned; not implemented.
+**Status:** Implemented and merged. PR #45 merged to `main` on 2026-12-14: head `3f7c8cebc462d950785d29a690d95d99f4bc2fac`, merge `3ecf9b4f35df583ba6da7ccaa5dfcc538dfa53e1`. Push CI `49206746834`, PR CI `49206774499` and post-merge CI `49207949780` passed. The mandatory pre-release physical-device checks (`docs/T-25M Verification Report.md` §8.9 and §10.8) and hosted verification under AUTH-02 remain open. (Status corrected during T-28 from verified merge evidence.)
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -658,7 +658,7 @@ Do not add:
 
 ### T-27M · Native property details, sharing and app links
 
-**Status:** Implementation complete on `feat/t27m-native-property-details` from `main` `f35cae2`. Independently accepted, including closure of the native view-counting and anonymous native CSRF boundary defects. Owner visual approval recorded for the simulator- and emulator-verified native layout (2026-12-17). Controlled publication (commit, push and PR) is authorized; merge is not. PR CI, merge and post-merge CI remain pending. Hosted production readiness gates remain open as recorded in `docs/T-27M Verification Report.md` §19. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. Evidence is in `docs/T-27M Verification Report.md`. Native guest view counting uses an owner-approved narrow extension of the T-27 views endpoint, under the owner-approved native visitor-session definition below. Native Owner/Admin preview is out of scope. AC2 is verified for local links only: hosted Android `assetlinks.json` and Apple AASA files, and the app-not-installed Web fallback on real domains, remain under AUTH-04.
+**Status:** Implementation complete; independently accepted, with owner visual approval recorded for the simulator- and emulator-verified native layout (2026-12-17). PR #49 merged to `main` on 2026-12-17: head `83a0c3558d569999b992fc13cf9cd8497964bd48`, merge `469db937800bd2ee58a6c08d58cd919f7d03a541`. Push CI `49992160859`, PR CI `49992222167` and post-merge CI `49993468320` passed. Hosted production readiness gates remain open as recorded in `docs/T-27M Verification Report.md` §19. Optional premium UI/UX refinements are deferred until the complete website and mobile application are finished. Native guest view counting uses an owner-approved narrow extension of the T-27 views endpoint, under the owner-approved native visitor-session definition below. Native Owner/Admin preview is out of scope. AC2 is verified for local links only: hosted Android `assetlinks.json` and Apple AASA files, and the app-not-installed Web fallback on real domains, remain under AUTH-04.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -674,6 +674,8 @@ Do not add:
   - _Owner-approved native visitor-session definition (T-27M, 2026-12-17):_ "A native visitor session ends when the app process discards the in-memory view identity or 24 hours after it was issued, whichever comes first. A view counts at most once per listing per visitor session."
 
 ### T-28 · Saved properties
+
+**Status:** Implementation complete on `feat/t28-saved-properties` from `main` `469db937800bd2ee58a6c08d58cd919f7d03a541`; independently accepted (2026-12-17) after the authorization-transition and concurrency corrections; owner visual approval given; publication (commit, push and PR) authorized; merge not yet authorized. Optional premium design refinements are deferred until the complete Web and Mobile application is implemented. Owner decisions D1 (any active tenant may save, verified or not), D3 (no property snapshots for unavailable entries), D4 (200 per tenant, server-enforced) and D5 (map-preview Save and native work deferred, to T-28M for native) are applied. Hosted `0010_saved_properties` migration and its runtime grant need separate owner authorization. Evidence is in `docs/T-28 Verification Report.md`.
 
 **Platforms:** Shared Backend + Web saved-properties UI; native companion T-28M
 

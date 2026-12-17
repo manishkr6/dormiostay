@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '../../app/providers';
+import { SavedPropertiesProvider } from '../../lib/saved-properties-context';
 import { PublicDiscoveryLayout } from '../../layouts/PublicDiscoveryLayout';
 import { LegacyPropertyRedirect, PropertyDetailPage } from './PropertyDetailPage';
 
@@ -186,13 +187,15 @@ function renderAt(path: string) {
   return render(
     <Providers>
       <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route element={<PublicDiscoveryLayout />}>
-            <Route path="property/:slug" element={<PropertyDetailPage />} />
-            <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
-            <Route path="search" element={<p>Search page</p>} />
-          </Route>
-        </Routes>
+        <SavedPropertiesProvider>
+          <Routes>
+            <Route element={<PublicDiscoveryLayout />}>
+              <Route path="property/:slug" element={<PropertyDetailPage />} />
+              <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
+              <Route path="search" element={<p>Search page</p>} />
+            </Route>
+          </Routes>
+        </SavedPropertiesProvider>
         <LocationProbe />
       </MemoryRouter>
     </Providers>,
@@ -243,9 +246,15 @@ describe('PropertyDetailPage', () => {
     expect(
       screen.getByText('Choose a campus to see the straight-line distance.'),
     ).toBeInTheDocument();
-    // No booking, offers, ratings or working-looking save on the listing itself.
+    // No booking, offers or ratings. Save (T-28) is real: a guest is asked to sign in first.
     expect(screen.queryByRole('button', { name: /book|buy|pay/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Save Fixture Hill View PG$/ })).toBeNull();
+    const saveControls = screen.getAllByRole('button', { name: /^Save Fixture Hill View PG$/ });
+    expect(saveControls.length).toBeGreaterThanOrEqual(1);
+    for (const control of saveControls) expect(control).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(saveControls[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Sign in to continue' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     // Similar properties exclude the current listing.
     const similar = screen.getByRole('region', { name: /More stays in Tadong/ });
