@@ -675,7 +675,7 @@ Do not add:
 
 ### T-28 · Saved properties
 
-**Status:** Implementation complete on `feat/t28-saved-properties` from `main` `469db937800bd2ee58a6c08d58cd919f7d03a541`; independently accepted (2026-12-17) after the authorization-transition and concurrency corrections; owner visual approval given; publication (commit, push and PR) authorized; merge not yet authorized. Optional premium design refinements are deferred until the complete Web and Mobile application is implemented. Owner decisions D1 (any active tenant may save, verified or not), D3 (no property snapshots for unavailable entries), D4 (200 per tenant, server-enforced) and D5 (map-preview Save and native work deferred, to T-28M for native) are applied. Hosted `0010_saved_properties` migration and its runtime grant need separate owner authorization. Evidence is in `docs/T-28 Verification Report.md`.
+**Status:** Merged and closed on `main`. PR #50 (`feat/t28-saved-properties` head `96c436327dc785f33e92aa14b62bdbf30be1c411`, merge `197d636cddb925043cf2526e57dee0e0499254ba`); Push CI `50041902054`, PR CI `50041960368`, and post-merge CI `50043482150` all passed (Backend 899 passed / 67 expected skips; Web 516 passed; Mobile 454 passed; mandatory T-28 PostgreSQL gate 9/9 passed). Optional premium design refinements are deferred until the complete Web and Mobile application is implemented. Owner decisions D1 (any active tenant may save, verified or not), D3 (no property snapshots for unavailable entries), D4 (200 per tenant, server-enforced) and D5 (map-preview Save deferred; native work in T-28M) are applied. Hosted `0010_saved_properties` migration and its runtime grant need separate owner authorization. Evidence is in `docs/T-28 Verification Report.md`.
 
 **Platforms:** Shared Backend + Web saved-properties UI; native companion T-28M
 
@@ -691,7 +691,7 @@ Do not add:
 
 ### T-28M · Native saved properties
 
-**Status:** Planned; not implemented.
+**Status:** Implementation complete and independently accepted on `feat/t28m-native-saved-properties` from `main` `197d636cddb925043cf2526e57dee0e0499254ba` (`477/477` Mobile tests across `36` suites, natural exit `0`; `89/89` focused tests, natural exit `0`); published for PR CI, awaiting merge authorization. Owner approved the observed native visual implementation and explicitly deferred remaining native visual verification and continuous Web–Native device evidence to documented production release gates. Reuses the T-28 backend unchanged. Evidence is in `docs/T-28M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

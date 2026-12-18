@@ -412,6 +412,10 @@ export function SimilarStaysSection({
   failed,
   onOpen,
   onSaveAttempt,
+  isSaved,
+  isPending,
+  saveDisabled = false,
+  showSave = true,
 }: {
   title: string;
   items: readonly PublicPropertySearchItem[];
@@ -419,6 +423,10 @@ export function SimilarStaysSection({
   failed: boolean;
   onOpen: (item: PublicPropertySearchItem) => void;
   onSaveAttempt: (item: PublicPropertySearchItem) => void;
+  isSaved?: (id: string) => boolean;
+  isPending?: (id: string) => boolean;
+  saveDisabled?: boolean;
+  showSave?: boolean;
 }) {
   return (
     <Section testID="similar-stays">
@@ -443,6 +451,10 @@ export function SimilarStaysSection({
                 imageWidth={280}
                 onPress={onOpen}
                 onSaveAttempt={onSaveAttempt}
+                saved={isSaved?.(item.id) ?? false}
+                savePending={isPending?.(item.id) ?? false}
+                saveDisabled={saveDisabled}
+                showSave={showSave}
               />
             </View>
           )}

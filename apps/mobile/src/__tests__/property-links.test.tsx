@@ -181,10 +181,15 @@ describe('post-login return to a property', () => {
     expect(dismissTo).not.toHaveBeenCalled();
   });
 
-  it('keeps unverified accounts on their existing verification path', async () => {
-    signedIn('tenant', false);
+  it('keeps unverified non-tenant accounts on their existing verification path and allows unverified tenants to return to a property', async () => {
+    signedIn('owner', false);
     await renderLogin('/properties/hilltop-residency');
     await waitFor(() => expect(replace).toHaveBeenCalled());
     expect(dismissTo).not.toHaveBeenCalled();
+
+    dismissTo.mockClear();
+    signedIn('tenant', false);
+    await renderLogin('/properties/hilltop-residency');
+    await waitFor(() => expect(dismissTo).toHaveBeenCalledWith('/properties/hilltop-residency'));
   });
 });

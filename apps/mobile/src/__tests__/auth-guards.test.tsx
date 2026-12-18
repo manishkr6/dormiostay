@@ -34,7 +34,7 @@ it.each([
   async (layout, status, role, email_verified, expected) => {
     jest
       .mocked(usePathname)
-      .mockReturnValue(layout === 'owner' ? '/owner/properties' : '/tenant/saved');
+      .mockReturnValue(layout === 'owner' ? '/owner/properties' : '/tenant/visits');
     jest
       .mocked(useAuth)
       .mockReturnValue({ status, user: role ? { role, email_verified } : null } as ReturnType<

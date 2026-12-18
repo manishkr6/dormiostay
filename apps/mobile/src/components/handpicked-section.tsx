@@ -21,14 +21,23 @@ function RailCard({
   roomFiltersActive,
   onSelect,
   onSaveAttempt,
+  saved = false,
+  savePending = false,
+  saveDisabled = false,
+  showSave = true,
 }: {
   item: PublicPropertySearchItem;
   roomFiltersActive: boolean;
   onSelect: (item: PublicPropertySearchItem) => void;
   onSaveAttempt: (item: PublicPropertySearchItem) => void;
+  saved?: boolean;
+  savePending?: boolean;
+  saveDisabled?: boolean;
+  showSave?: boolean;
 }) {
   const reduced = useReducedMotion();
   const [failed, setFailed] = useState(false);
+  const [savePressed, setSavePressed] = useState(false);
   const uri = publicImageUri(item.cover_image?.url, THUMB * 3);
   const area = publicAreaLabel(item);
   const gender = formatGenderLabel(item.gender_policy);
@@ -100,14 +109,30 @@ function RailCard({
           {availability && <Badge label={availability.label} tone={availability.tone} />}
         </View>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Save ${item.name}`}
-        onPress={() => onSaveAttempt(item)}
-        style={[styles.save]}
-      >
-        <Heart size={16} color={t.colors.charcoal} accessible={false} />
-      </Pressable>
+      {showSave && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={saved ? `Remove ${item.name} from saved` : `Save ${item.name}`}
+          accessibilityState={{ selected: saved, busy: savePending, disabled: saveDisabled }}
+          disabled={saveDisabled}
+          hitSlop={6}
+          onPress={() => onSaveAttempt(item)}
+          onPressIn={() => setSavePressed(true)}
+          onPressOut={() => setSavePressed(false)}
+          style={[
+            styles.save,
+            saveDisabled && styles.saveDisabled,
+            savePressed && !saveDisabled && styles.savePressed,
+          ]}
+        >
+          <Heart
+            size={16}
+            color={saved ? t.colors.violet : t.colors.charcoal}
+            fill={saved ? t.colors.violet : 'transparent'}
+            accessible={false}
+          />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -125,6 +150,10 @@ export interface PropertyRailSectionProps {
   onSeeAll: () => void;
   onSelectProperty: (item: PublicPropertySearchItem) => void;
   onSaveAttempt: (item: PublicPropertySearchItem) => void;
+  isSaved?: (id: string) => boolean;
+  isPending?: (id: string) => boolean;
+  saveDisabled?: boolean;
+  showSave?: boolean;
 }
 
 /**
@@ -143,6 +172,10 @@ export function PropertyRailSection({
   onSeeAll,
   onSelectProperty,
   onSaveAttempt,
+  isSaved,
+  isPending,
+  saveDisabled = false,
+  showSave = true,
 }: PropertyRailSectionProps) {
   const errorKind = error ? discoveryErrorKind(error) : null;
   const message = errorKind ? discoveryErrorMessage(errorKind) : null;
@@ -200,6 +233,10 @@ export function PropertyRailSection({
               roomFiltersActive={roomFiltersActive}
               onSelect={onSelectProperty}
               onSaveAttempt={onSaveAttempt}
+              saved={isSaved?.(item.id) ?? false}
+              savePending={isPending?.(item.id) ?? false}
+              saveDisabled={saveDisabled}
+              showSave={showSave}
             />
           )}
           ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
@@ -289,6 +326,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  saveDisabled: { opacity: 0.55 },
+  savePressed: { opacity: 0.7 },
   skeletonRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 20 },
   skeletonCard: {
     width: CARD_WIDTH,

@@ -32,11 +32,22 @@ export default function LoginScreen() {
 
   useEffect(() => {
     if (status === 'authenticated' && user) {
-      // T-27M: a verified user may return to the public property they were viewing. The route is
-      // re-validated here and the screen re-fetches its visibility; no action is resumed.
-      const property = user.email_verified ? propertyLinkTarget(safeReturn) : null;
+      // T-27M / T-28M: a verified user (any role) or an active tenant (verified or not, D1)
+      // may return to a validated property route; active tenants may also return to explicit
+      // Home (/), Search (/search?...) or /tenant/saved. No Save action is replayed.
+      const property =
+        user.email_verified || user.role === 'tenant' ? propertyLinkTarget(safeReturn) : null;
       if (property) {
         router.dismissTo(propertyRoute(property) as Href);
+        return;
+      }
+      const isExplicitHome = rawReturn === '/';
+      const isSearch = safeReturn === '/search' || safeReturn.startsWith('/search?');
+      if (
+        user.role === 'tenant' &&
+        (isExplicitHome || isSearch || safeReturn === '/tenant/saved')
+      ) {
+        router.replace(safeReturn as Href);
         return;
       }
       const target =
@@ -45,7 +56,7 @@ export default function LoginScreen() {
           : roleHomePath(user);
       router.replace(target as Href);
     }
-  }, [router, safeReturn, status, user]);
+  }, [rawReturn, router, safeReturn, status, user]);
 
   const {
     control,

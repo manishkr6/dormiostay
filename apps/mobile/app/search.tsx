@@ -212,7 +212,6 @@ export default function SearchResultsScreen() {
   // Sheet triggers stay mounted through Apply/Close, so focus can always return to them.
   const filtersTriggerRef = useRef<View>(null);
   const sortTriggerRef = useRef<View>(null);
-  const { onSaveAttempt, gate } = useSaveAttempt();
 
   const { locations, institutions, amenities } = usePublicMasterData([
     'locations',
@@ -228,6 +227,25 @@ export default function SearchResultsScreen() {
     () => reconcileDistanceSort(parsed.params, campusRows),
     [parsed.params, campusRows],
   );
+  const searchReturnTo = useMemo(() => {
+    const raw = replacementParams(filters, committedArea);
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(raw)) {
+      if (v !== undefined) qs.set(k, v);
+    }
+    const s = qs.toString();
+    return s ? `/search?${s}` : '/search';
+  }, [filters, committedArea]);
+  const {
+    canSave,
+    ready: saveReady,
+    isSaved,
+    isPending: isSavePending,
+    onSaveAttempt,
+    gate,
+  } = useSaveAttempt({
+    returnTo: searchReturnTo,
+  });
   // Distance for a campus whose coordinates are not known yet waits for the catalog.
   const distancePending =
     filters.sort === 'distance' &&
@@ -839,6 +857,10 @@ export default function SearchResultsScreen() {
                             imageWidth={cardWidth}
                             onPress={(chosen) => openProperty(chosen.slug)}
                             onSaveAttempt={onSaveAttempt}
+                            saved={isSaved(item.id)}
+                            savePending={isSavePending(item.id)}
+                            saveDisabled={!saveReady}
+                            showSave={canSave}
                           />
                           {mappedIds.has(item.id) ? (
                             <Pressable
@@ -952,6 +974,10 @@ export default function SearchResultsScreen() {
               imageWidth={cardWidth}
               onPress={(selected) => openProperty(selected.slug)}
               onSaveAttempt={onSaveAttempt}
+              saved={isSaved(item.id)}
+              savePending={isSavePending(item.id)}
+              saveDisabled={!saveReady}
+              showSave={canSave}
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
