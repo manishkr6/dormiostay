@@ -309,10 +309,9 @@ Because all three identities passed without production changes, `saved_property_
   - No credential value appears in its evidence (key scan of the evidence: 0 occurrences). Evidence: `.agents/t28-evidence/isolated/` (local, not committed).
 - **The earlier Geoapify incident (§9, §14.3) stands as disclosed.** The final isolated run did not repeat it, but it does not eliminate the earlier exposure: the key value remains in an earlier session transcript and in gitignored local build output. Provider-side restriction and usage verification, and any key rotation, remain separately authorized owner actions (OPS-06).
 - **Owner visual approval** of the current Saved Properties implementation was given.
-- **Controlled publication authorized:** staging, commit, push and PR creation. **Merge is not authorized.**
-- **Deferred:** optional premium design refinements, until the complete Web and Mobile application is implemented. Map-preview Save (D5) and native saved properties (T-28M) also remain deferred.
+- **Closure update (2026-12-17):** PR #50 (`96c436327dc785f33e92aa14b62bdbf30be1c411`) merged into `main` at `197d636cddb925043cf2526e57dee0e0499254ba`. Push CI `50041902054`, PR CI `50041960368`, and post-merge CI `50043482150` all passed (Backend 899 passed / 67 expected skips; Web 516 passed; Mobile 454 passed; T-28 PostgreSQL gate 9/9 passed). Native saved properties are implemented in `T-28M`.
+- **Deferred:** optional premium design refinements, until the complete Web and Mobile application is implemented. Map-preview Save (D5) remains deferred.
 - **Outstanding production release requirements:**
-  - CI on the published revision, owner merge authorization, merge and post-merge CI;
   - hosted `0010_saved_properties` and its narrow runtime grant (DB-02, DB-06, DB-07), each separately authorized; the downgrade is destructive;
   - AUTH-02 public activation and AUTH-04;
   - OPS-05 and OPS-06, including Geoapify provider verification;

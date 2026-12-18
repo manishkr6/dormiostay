@@ -35,7 +35,16 @@ import { tokens as t } from '../theme';
 export function ExploreHome({ bottomPadding = 24 }: { bottomPadding?: number }) {
   const router = useRouter();
   const queryClient = useDiscoveryQueryClient();
-  const { onSaveAttempt, gate } = useSaveAttempt();
+  const {
+    canSave,
+    ready: saveReady,
+    isSaved,
+    isPending,
+    onSaveAttempt,
+    gate,
+  } = useSaveAttempt({
+    returnTo: '/',
+  });
   const [selector, setSelector] = useState<'all' | 'campus' | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterTriggerRef = useRef<View>(null);
@@ -118,6 +127,10 @@ export function ExploreHome({ bottomPadding = 24 }: { bottomPadding?: number }) 
           onSeeAll={() => openResults({ verified_only: true })}
           onSelectProperty={openProperty}
           onSaveAttempt={onSaveAttempt}
+          isSaved={isSaved}
+          isPending={isPending}
+          saveDisabled={!saveReady}
+          showSave={canSave}
         />
 
         <StayCategoriesSection onSelectKind={(kind) => openResults(kind.params)} />
@@ -134,6 +147,10 @@ export function ExploreHome({ bottomPadding = 24 }: { bottomPadding?: number }) 
           onSeeAll={() => openResults(budgetParams)}
           onSelectProperty={openProperty}
           onSaveAttempt={onSaveAttempt}
+          isSaved={isSaved}
+          isPending={isPending}
+          saveDisabled={!saveReady}
+          showSave={canSave}
         />
 
         <View style={styles.section}>

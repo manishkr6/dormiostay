@@ -47,6 +47,10 @@ export interface PublicPropertyCardProps {
   hasActiveRoomFilters?: boolean;
   /** Rendered image width in dp, used to request an appropriately sized photo. */
   imageWidth?: number;
+  saved?: boolean;
+  savePending?: boolean;
+  saveDisabled?: boolean;
+  showSave?: boolean;
   onPress?: (item: PublicPropertySearchItem) => void;
   onSaveAttempt?: (item: PublicPropertySearchItem) => void;
 }
@@ -55,11 +59,16 @@ function PublicPropertyCardComponent({
   item,
   hasActiveRoomFilters = false,
   imageWidth = 400,
+  saved = false,
+  savePending = false,
+  saveDisabled = false,
+  showSave = true,
   onPress,
   onSaveAttempt,
 }: PublicPropertyCardProps) {
   const reducedMotion = useReducedMotion();
   const [imageFailed, setImageFailed] = useState(false);
+  const [savePressed, setSavePressed] = useState(false);
   const uri = publicImageUri(item.cover_image?.url, imageWidth * 2);
   const area = publicAreaLabel(item);
   const gender = formatGenderLabel(item.gender_policy);
@@ -157,14 +166,30 @@ function PublicPropertyCardComponent({
         </Pressable>
 
         {/* Sibling of the card button, so the save action never nests inside another gesture. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Save ${item.name}`}
-          onPress={() => onSaveAttempt?.(item)}
-          style={[styles.saveButton]}
-        >
-          <Heart size={20} color={t.colors.charcoal} accessible={false} />
-        </Pressable>
+        {showSave && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={saved ? `Remove ${item.name} from saved` : `Save ${item.name}`}
+            accessibilityState={{ selected: saved, busy: savePending, disabled: saveDisabled }}
+            disabled={saveDisabled}
+            hitSlop={6}
+            onPress={() => onSaveAttempt?.(item)}
+            onPressIn={() => setSavePressed(true)}
+            onPressOut={() => setSavePressed(false)}
+            style={[
+              styles.saveButton,
+              saveDisabled && styles.saveDisabled,
+              savePressed && !saveDisabled && styles.savePressed,
+            ]}
+          >
+            <Heart
+              size={20}
+              color={saved ? t.colors.violet : t.colors.charcoal}
+              fill={saved ? t.colors.violet : 'transparent'}
+              accessible={false}
+            />
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -254,5 +279,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.94)',
   },
+  saveDisabled: { opacity: 0.55 },
   savePressed: { opacity: 0.7 },
 });

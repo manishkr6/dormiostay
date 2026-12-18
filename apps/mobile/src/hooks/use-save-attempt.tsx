@@ -1,37 +1,62 @@
 import { useCallback, useState } from 'react';
-import type { PublicPropertySearchItem } from '../../../discovery-search';
 import { AuthGateModal } from '../components/auth-gate-modal';
-import { useFeedback } from '../providers/feedback';
+import { useSavedProperties } from '../providers/saved-properties-context';
 import { useSession } from '../providers/session-context';
 
+export interface SaveAttemptTarget {
+  id: string;
+  name: string;
+}
+
+export interface UseSaveAttemptOptions {
+  /** Explicit validated internal route to return to after guest sign-in. */
+  returnTo?: string;
+}
+
 /**
- * Save action for public discovery. Saved properties arrive in T-28M, so nothing is stored or
- * reported as saved: guests get the sign-in gate, signed-in users an honest "coming soon".
+ * Shared Save hook for public discovery cards and the property-detail screen (T-28M).
+ * Guests see the sign-in prompt and return to the same screen without replaying the Save tap;
+ * active tenants toggle optimistically through `SavedPropertiesProvider`.
  */
-export function useSaveAttempt() {
+export function useSaveAttempt(options: UseSaveAttemptOptions = {}) {
+  const saved = useSavedProperties();
   const { isGuest } = useSession();
-  const showFeedback = useFeedback();
   const [gateFor, setGateFor] = useState<string | null>(null);
 
+  const mode = saved ? saved.mode : isGuest ? 'guest' : 'loading';
+  const canSave = mode !== 'unavailable';
+  const ready = mode === 'guest' || (saved?.ready ?? false);
+  const returnTo = options.returnTo ?? '/';
+
+  const isSaved = useCallback((propertyId: string) => saved?.isSaved(propertyId) ?? false, [saved]);
+  const isPending = useCallback(
+    (propertyId: string) => saved?.isPending(propertyId) ?? false,
+    [saved],
+  );
+
   const onSaveAttempt = useCallback(
-    (item: PublicPropertySearchItem) => {
-      if (isGuest) {
+    (item: SaveAttemptTarget) => {
+      if (mode === 'guest') {
         setGateFor(item.name);
         return;
       }
-      showFeedback({ message: 'Saved properties are coming soon in T-28M.', tone: 'info' });
+      if (mode === 'tenant' && saved) {
+        saved.toggle({ id: item.id, name: item.name });
+      }
     },
-    [isGuest, showFeedback],
+    [mode, saved],
   );
 
   const gate = (
     <AuthGateModal
-      visible={gateFor !== null}
+      visible={gateFor !== null && mode === 'guest'}
+      featureContext="saved"
       property={null}
       intendedAction={gateFor ? `save ${gateFor}` : 'save stays'}
+      returnTo={returnTo}
       onClose={() => setGateFor(null)}
     />
   );
 
-  return { onSaveAttempt, gate };
+  return { canSave, ready, isSaved, isPending, onSaveAttempt, gate };
 }

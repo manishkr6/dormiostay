@@ -35,11 +35,12 @@ export default function TenantLayout() {
   if ((!revalidating && status !== 'authenticated') || !user || user.role === 'admin') {
     return <Redirect href={{ pathname: '/auth/login', params: { returnTo: pathname } }} />;
   }
-  if (!user.email_verified) {
-    return <Redirect href="/auth/verify-email" />;
-  }
   if (user.role === 'owner') {
     return <Redirect href="/owner" />;
+  }
+  // Owner decision D1: any active tenant may access /tenant/saved, verified or not.
+  if (!user.email_verified && pathname !== '/tenant/saved') {
+    return <Redirect href="/auth/verify-email" />;
   }
 
   return (

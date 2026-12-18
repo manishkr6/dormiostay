@@ -1,25 +1,43 @@
-import { useState } from 'react';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Bookmark, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react-native';
-import { Screen } from '../../src/components/screen';
-import { PropertyCard } from '../../src/components/property-card';
-import { Button, Card, EmptyState } from '../../src/components/ui';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowRight, Bookmark, CheckCircle2, Trash2 } from 'lucide-react-native';
+import { SAVED_PROPERTY_LIMIT, type SavedPropertyEntry } from '../../../saved-properties';
+import { propertyRoute } from '../../src/lib/linking';
+import { PublicPropertyCard } from '../../src/components/public-property-card';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
-import { MOCK_LISTINGS, PropertyListing } from '../../src/fixtures/mock-listings';
-import { useFeedback } from '../../src/providers/feedback';
+import { Button, Card, EmptyState } from '../../src/components/ui';
+import { useOptionalAuth } from '../../src/providers/auth-context';
+import { useSavedProperties } from '../../src/providers/saved-properties-context';
 import { useSession } from '../../src/providers/session-context';
 import { tokens as t } from '../../src/theme';
 
 export default function TenantSavedScreen() {
   const router = useRouter();
-  const showFeedback = useFeedback();
-  const { isGuest, setIntendedDestination } = useSession();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const auth = useOptionalAuth();
+  const status = auth?.status ?? 'guest';
+  const user = auth?.user ?? null;
+  const { setIntendedDestination } = useSession();
+  const saved = useSavedProperties();
+  const [refreshing, setRefreshing] = useState(false);
 
-  // For authenticated preview: sample saved listings
-  const [savedListings, setSavedListings] = useState<PropertyListing[]>(() =>
-    MOCK_LISTINGS.slice(0, 2),
-  );
+  const cardWidth = Math.max(240, width - t.spacing.lg * 2);
+  const mode = saved?.mode ?? (status === 'loading' ? 'loading' : 'guest');
+  const items = saved?.list.data?.items ?? [];
+  const total = saved?.list.data?.total ?? items.length;
+  const limit = saved?.list.data?.limit ?? SAVED_PROPERTY_LIMIT;
 
   const handleSignIn = () => {
     setIntendedDestination('/tenant/saved');
@@ -31,148 +49,213 @@ export default function TenantSavedScreen() {
     router.push('/auth/signup');
   };
 
-  const handleToggleFavorite = (propertyId: string) => {
-    setSavedListings((prev) => {
-      const exists = prev.some((p) => p.id === propertyId);
-      if (exists) {
-        showFeedback({
-          message: 'Removed accommodation from your saved shortlist.',
-          tone: 'info',
-        });
-        return prev.filter((p) => p.id !== propertyId);
-      } else {
-        const item = MOCK_LISTINGS.find((p) => p.id === propertyId);
-        if (item) {
-          showFeedback({
-            message: 'Saved accommodation to shortlist!',
-            tone: 'success',
-          });
-          return [...prev, item];
-        }
-        return prev;
-      }
-    });
-  };
+  const onRefresh = useCallback(async () => {
+    if (!saved) return;
+    setRefreshing(true);
+    try {
+      saved.list.refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [saved]);
 
-  return (
-    <View style={styles.screenWrapper}>
-      <Screen
-        title="Saved Stays"
-        subtitle="Your shortlisted student PGs and hostels near campus"
-        safeBottom={false}
-      >
-        {isGuest ? (
-          /* Premium Guest Sign-In Presentation */
-          <View style={styles.guestCard}>
+  if (
+    mode === 'loading' ||
+    (mode === 'tenant' && saved?.list.status === 'loading' && !saved.list.data)
+  ) {
+    return (
+      <View style={[styles.center, { paddingBottom: insets.bottom }]} testID="saved-loading">
+        <ActivityIndicator
+          size="large"
+          color={t.colors.violet}
+          accessibilityLabel="Loading saved stays"
+        />
+        <Text style={styles.statusText}>Loading your saved stays…</Text>
+      </View>
+    );
+  }
+
+  if (mode === 'guest') {
+    return (
+      <View style={styles.screenWrapper}>
+        <View style={[styles.container, { paddingBottom: insets.bottom + t.spacing.lg }]}>
+          <View style={styles.guestCard} testID="saved-guest-prompt">
             <View style={styles.iconCircle}>
-              <Bookmark size={28} color={t.colors.violet} />
+              <Bookmark size={28} color={t.colors.violet} accessible={false} />
             </View>
-            <Text style={styles.guestTitle}>Save your favourite stays</Text>
+            <Text accessibilityRole="header" style={styles.guestTitle}>
+              Save your favourite stays
+            </Text>
             <Text style={styles.guestDescription}>
               Sign in to keep track of student PGs near your campus, compare room sharing options,
               and receive live availability alerts.
             </Text>
-
-            {/* Benefit Bullets */}
             <View style={styles.benefitsList}>
               <View style={styles.benefitItem}>
-                <CheckCircle2 size={16} color="#059669" />
+                <CheckCircle2 size={16} color={t.colors.successText} accessible={false} />
                 <Text style={styles.benefitText}>
-                  Keep a curated shortlist for Tadong, Majhitar, and 5th Mile
+                  Keep a curated shortlist synced across devices
                 </Text>
               </View>
               <View style={styles.benefitItem}>
-                <CheckCircle2 size={16} color="#059669" />
+                <CheckCircle2 size={16} color={t.colors.successText} accessible={false} />
                 <Text style={styles.benefitText}>
-                  Compare rents, deposits, food plans, and student amenities
+                  Compare rents, deposits, and student amenities
                 </Text>
-              </View>
-              <View style={styles.benefitItem}>
-                <CheckCircle2 size={16} color="#059669" />
-                <Text style={styles.benefitText}>Seamless access across your phone and laptop</Text>
               </View>
             </View>
-
-            {/* CTAs */}
             <View style={styles.guestActionBlock}>
               <Button label="Sign in to your account" variant="primary" onPress={handleSignIn} />
               <Button label="Create student account" variant="secondary" onPress={handleSignUp} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Continue exploring Sikkim stays"
+                accessibilityLabel="Continue exploring stays"
                 onPress={() => router.replace('/')}
                 style={styles.continueExploringBtn}
               >
                 <Text style={styles.continueExploringText}>Continue exploring</Text>
-                <ArrowRight size={14} color={t.colors.slate} />
+                <ArrowRight size={14} color={t.colors.slate} accessible={false} />
               </Pressable>
             </View>
           </View>
-        ) : (
-          /* Authenticated User Shortlist */
-          <>
-            <View style={styles.banner}>
-              <Sparkles size={16} color={t.colors.indigo} />
-              <Text style={styles.bannerText}>Saved List: Synced to your student account.</Text>
-            </View>
+        </View>
+        <BottomTabBar activeTab="saved" />
+      </View>
+    );
+  }
 
-            {savedListings.length > 0 ? (
-              <View style={styles.container}>
-                <View style={styles.headerRow}>
-                  <Text style={styles.countText}>
-                    {savedListings.length} {savedListings.length === 1 ? 'Stay' : 'Stays'}{' '}
-                    Shortlisted
-                  </Text>
-                  <Button
-                    label="Clear All"
-                    variant="ghost"
-                    onPress={() => {
-                      setSavedListings([]);
-                      showFeedback({ message: 'Shortlist cleared.', tone: 'info' });
-                    }}
-                  />
-                </View>
+  if (mode === 'unavailable' || !saved) {
+    return (
+      <View
+        style={[styles.center, { paddingBottom: insets.bottom }]}
+        testID="saved-unavailable-role"
+      >
+        <EmptyState
+          title="Saved stays are for student accounts"
+          message={
+            user && user.role !== 'tenant'
+              ? 'Switch to a student account to save and manage shortlisted stays.'
+              : 'Saved properties are currently unavailable.'
+          }
+        />
+        <Button label="Explore stays" variant="secondary" onPress={() => router.replace('/')} />
+      </View>
+    );
+  }
 
-                {savedListings.map((listing) => (
-                  <PropertyCard
-                    key={listing.id}
-                    listing={listing}
-                    isFavorite={true}
-                    onToggleFavorite={() => handleToggleFavorite(listing.id)}
-                    // T-27M retired the mock preview. These are sample stays with no public
-                    // listing behind them; real saved properties arrive in T-28M.
-                    onPress={() =>
-                      showFeedback({
-                        message:
-                          'Details aren’t available for these sample stays. Saved properties are coming soon in T-28M.',
-                        tone: 'info',
-                      })
-                    }
-                  />
-                ))}
+  if (saved.list.status === 'error' && !saved.list.data) {
+    return (
+      <View style={[styles.center, { paddingBottom: insets.bottom }]} testID="saved-error">
+        <EmptyState
+          title="Couldn’t load your saved stays"
+          message="Check your connection and try again."
+        />
+        <Button label="Retry" variant="primary" onPress={() => saved.list.refetch()} />
+      </View>
+    );
+  }
+
+  const renderItem = ({ item }: { item: SavedPropertyEntry }) => {
+    if (item.available && item.property) {
+      const prop = item.property;
+      return (
+        <PublicPropertyCard
+          item={prop}
+          imageWidth={cardWidth}
+          saved={saved.isSaved(prop.id)}
+          savePending={saved.isPending(prop.id)}
+          saveDisabled={!saved.ready}
+          showSave
+          onPress={(selected) =>
+            router.push(propertyRoute({ slug: selected.slug, institutionId: null }) as Href)
+          }
+          onSaveAttempt={(selected) => saved.toggle({ id: selected.id, name: selected.name })}
+        />
+      );
+    }
+
+    const pending = saved.isPending(item.property_id);
+    return (
+      <Card style={styles.unavailableCard} testID="saved-unavailable-entry">
+        <View style={styles.unavailableContent}>
+          <Text style={styles.unavailableTitle}>This stay is no longer available</Text>
+          <Text style={styles.unavailableBody}>
+            The listing was removed or hidden by its owner or DormioStay.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Remove unavailable stay from saved"
+          accessibilityState={{ busy: pending, disabled: pending }}
+          disabled={pending}
+          onPress={() => saved.remove({ id: item.property_id, name: null })}
+          style={({ pressed }) => [
+            styles.removeBtn,
+            pending && styles.removeBtnDisabled,
+            pressed && !pending && styles.removeBtnPressed,
+          ]}
+        >
+          <Trash2 size={16} color={t.colors.errorText} accessible={false} />
+          <Text style={styles.removeBtnText}>{pending ? 'Removing…' : 'Remove'}</Text>
+        </Pressable>
+      </Card>
+    );
+  };
+
+  return (
+    <FlatList
+      testID="saved-list"
+      data={items}
+      keyExtractor={(entry) => entry.property_id}
+      renderItem={renderItem}
+      ItemSeparatorComponent={() => <View style={{ height: t.spacing.md }} />}
+      contentContainerStyle={[
+        styles.listContent,
+        { paddingBottom: Math.max(insets.bottom, t.spacing.lg) + t.spacing.lg },
+      ]}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing || saved.list.isFetching}
+          onRefresh={() => void onRefresh()}
+          tintColor={t.colors.violet}
+        />
+      }
+      ListHeaderComponent={
+        items.length > 0 || saved.list.refreshError ? (
+          <View style={styles.headerMeta}>
+            {saved.list.refreshError ? (
+              <View
+                style={styles.refreshErrorBanner}
+                accessibilityLiveRegion="polite"
+                testID="saved-refresh-error"
+              >
+                <Text style={styles.refreshErrorText}>{saved.list.refreshError}</Text>
+                <Button label="Retry" variant="secondary" onPress={() => saved.list.refetch()} />
               </View>
-            ) : (
-              <Card>
-                <EmptyState
-                  title="No Saved Accommodations"
-                  message="When you tap the heart icon on any PG or hostel in the Explore feed, it will be saved here for quick comparison."
-                />
-                <View style={{ marginTop: 12 }}>
-                  <Button
-                    label="Explore Accommodations"
-                    variant="primary"
-                    onPress={() => router.replace('/')}
-                  />
-                </View>
-              </Card>
-            )}
-          </>
-        )}
-      </Screen>
-
-      {/* Docked Persistent Bottom Navigation Bar */}
-      <BottomTabBar activeTab="saved" />
-    </View>
+            ) : null}
+            {items.length > 0 ? (
+              <Text style={styles.countText}>
+                {total} of {limit} saved
+              </Text>
+            ) : null}
+            {items.length > 0 && total >= limit ? (
+              <Text style={styles.limitNote}>
+                You’ve reached the {limit}-stay limit. Remove a stay to save another.
+              </Text>
+            ) : null}
+          </View>
+        ) : null
+      }
+      ListEmptyComponent={
+        <View style={styles.emptyWrap} testID="saved-empty">
+          <EmptyState
+            title="No saved stays yet"
+            message="Tap the heart on any stay you like to compare options here."
+          />
+          <Button label="Explore stays" variant="primary" onPress={() => router.replace('/')} />
+        </View>
+      }
+    />
   );
 }
 
@@ -181,111 +264,159 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: t.colors.ivory,
   },
-  guestCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 3,
+  container: {
+    flex: 1,
+    backgroundColor: t.colors.ivory,
+    padding: t.spacing.lg,
+    justifyContent: 'center',
   },
-  iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(109, 74, 255, 0.1)',
+  center: {
+    flex: 1,
+    backgroundColor: t.colors.ivory,
+    padding: t.spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    gap: t.spacing.md,
+  },
+  statusText: {
+    fontFamily: t.fonts.medium,
+    fontSize: 15,
+    color: t.colors.slate,
+  },
+  listContent: {
+    flexGrow: 1,
+    backgroundColor: t.colors.ivory,
+    paddingHorizontal: t.spacing.lg,
+    paddingTop: t.spacing.md,
+  },
+  headerMeta: {
+    marginBottom: t.spacing.md,
+    gap: 8,
+  },
+  refreshErrorBanner: {
+    padding: t.spacing.md,
+    borderRadius: t.radius.control,
+    backgroundColor: t.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: t.colors.cardBorder,
+    gap: t.spacing.xs,
+  },
+  refreshErrorText: {
+    fontFamily: t.fonts.medium,
+    fontSize: 13,
+    color: t.colors.errorText,
+  },
+  countText: {
+    fontFamily: t.fonts.medium,
+    fontSize: 13,
+    color: t.colors.slate,
+  },
+  limitNote: {
+    fontFamily: t.fonts.body,
+    fontSize: 13,
+    color: t.colors.warningText,
+  },
+  emptyWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: t.spacing.xl,
+  },
+  unavailableCard: {
+    padding: t.spacing.md,
+    gap: t.spacing.sm,
+    backgroundColor: t.colors.surfaceMuted,
+  },
+  unavailableContent: {
+    gap: 4,
+  },
+  unavailableTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    color: t.colors.textHeading,
+  },
+  unavailableBody: {
+    fontFamily: t.fonts.body,
+    fontSize: 13,
+    color: t.colors.slate,
+  },
+  removeBtn: {
+    alignSelf: 'flex-start',
+    minHeight: t.target,
+    minWidth: t.target,
+    paddingHorizontal: t.spacing.md,
+    borderRadius: t.radius.control,
+    borderWidth: 1,
+    borderColor: t.colors.cardBorder,
+    backgroundColor: t.colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  removeBtnDisabled: { opacity: 0.55 },
+  removeBtnPressed: { opacity: 0.75 },
+  removeBtnText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 14,
+    color: t.colors.errorText,
+  },
+  guestCard: {
+    backgroundColor: t.colors.surface,
+    borderRadius: t.radius.card,
+    padding: t.spacing.lg,
+    gap: t.spacing.md,
+    borderWidth: 1,
+    borderColor: t.colors.cardBorder,
+  },
+  iconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: t.colors.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
   },
   guestTitle: {
     fontFamily: t.fonts.heading,
     fontSize: 22,
-    lineHeight: 28,
-    color: t.colors.charcoal,
+    color: t.colors.indigo,
     textAlign: 'center',
-    marginBottom: 8,
   },
   guestDescription: {
     fontFamily: t.fonts.body,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 20,
     color: t.colors.slate,
     textAlign: 'center',
-    marginBottom: 20,
   },
   benefitsList: {
-    width: '100%',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-    marginBottom: 20,
+    gap: t.spacing.xs,
   },
   benefitItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: t.spacing.xs,
   },
   benefitText: {
     flex: 1,
     fontFamily: t.fonts.body,
-    fontSize: 12,
+    fontSize: 13,
     color: t.colors.charcoal,
-    lineHeight: 16,
   },
   guestActionBlock: {
-    width: '100%',
-    gap: 10,
+    gap: t.spacing.sm,
+    marginTop: t.spacing.xs,
   },
   continueExploringBtn: {
+    minHeight: t.target,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 10,
+    gap: 6,
   },
   continueExploringText: {
     fontFamily: t.fonts.medium,
-    fontSize: 13,
-    color: t.colors.slate,
-  },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#EEF2FF',
-    borderColor: '#C7D2FE',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12,
-  },
-  bannerText: {
-    flex: 1,
-    fontSize: 12,
-    color: t.colors.indigo,
-    fontFamily: t.fonts.body,
-    lineHeight: 16,
-  },
-  container: {
-    gap: 12,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-    marginBottom: 4,
-  },
-  countText: {
     fontSize: 14,
-    color: t.colors.charcoal,
-    fontFamily: t.fonts.medium,
+    color: t.colors.slate,
   },
 });

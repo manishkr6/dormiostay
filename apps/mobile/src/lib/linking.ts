@@ -1,8 +1,11 @@
+import { parseBbox, serializeBbox } from '../../../discovery-map';
+import { parseSearchRouteParams, toSearchRouteParams } from '../../../discovery-search';
 import { isValidPropertySlug, normalizeInstitutionId } from '../../../property-detail';
 import { isDevelopment } from './config';
 
 const baseRoutes = new Set([
   '/',
+  '/search',
   '/help',
   '/auth/login',
   '/auth/signup',
@@ -60,6 +63,44 @@ const PROPERTY_PATH_RE = /^\/propert(?:y|ies)\/([^/]+)$/;
  * most one well-formed `institution_id`. Any other or repeated parameter (including `preview`)
  * makes the link invalid (`false`): links navigate and never carry authorization.
  */
+function hasMalformedPercent(rawQuery: string): boolean {
+  const tokens = rawQuery.split('&');
+  for (const token of tokens) {
+    if (!token) continue;
+    try {
+      decodeURIComponent(token.replace(/\+/g, ' '));
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeSearchRoute(search: string): string {
+  const query = search.startsWith('?') ? search.slice(1) : search;
+  if (!query) return '/search';
+  if (hasMalformedPercent(query)) return '/';
+  const raw: Record<string, string | string[]> = {};
+  const sp = new URLSearchParams(query);
+  for (const [k, v] of sp.entries()) {
+    const existing = raw[k];
+    if (existing === undefined) raw[k] = v;
+    else if (Array.isArray(existing)) existing.push(v);
+    else raw[k] = [existing, v];
+  }
+  const parsed = parseSearchRouteParams(raw);
+  const canonical = toSearchRouteParams(parsed.params);
+  const bbox = sp.get('bbox');
+  const parsedBbox = bbox ? parseBbox(bbox) : null;
+  const out = new URLSearchParams();
+  for (const [k, v] of Object.entries(canonical)) {
+    if (v !== undefined) out.set(k, v);
+  }
+  if (parsedBbox) out.set('bbox', serializeBbox(parsedBbox));
+  const qs = out.toString();
+  return qs ? `/search?${qs}` : '/search';
+}
+
 function parsePropertyLink(pathname: string, search: string): PropertyLinkTarget | false | null {
   const match = PROPERTY_PATH_RE.exec(pathname);
   if (!match)
@@ -91,15 +132,22 @@ export function propertyLinkTarget(path: string): PropertyLinkTarget | null {
  */
 export function safeIncomingPath(path: string, isDev: boolean = isDevelopment()): string {
   try {
-    if (/[\\%\s#]/.test(path) || path.split('/').some((part) => part === '.' || part === '..'))
-      return '/';
+    if (/[\s#\\]/.test(path)) return '/';
     if (path.startsWith('/') && !path.startsWith('//')) {
       const queryAt = path.indexOf('?');
       const pathname = queryAt < 0 ? path : path.slice(0, queryAt);
-      const property = parsePropertyLink(pathname, queryAt < 0 ? '' : path.slice(queryAt));
+      const search = queryAt < 0 ? '' : path.slice(queryAt);
+      if (/%/.test(pathname) || pathname.split('/').some((part) => part === '.' || part === '..')) {
+        return '/';
+      }
+      const property = parsePropertyLink(pathname, search);
       if (property !== null) return property ? propertyRoute(property) : '/';
-      return isAllowedRoute(path, isDev) ? path : '/';
+      if (pathname === '/search') return sanitizeSearchRoute(search);
+      if (search || /%/.test(path)) return '/';
+      return isAllowedRoute(pathname, isDev) ? pathname : '/';
     }
+    if (/%/.test(path.split('?')[0] ?? '')) return '/';
+    if (path.split('/').some((part) => part === '.' || part === '..')) return '/';
     if (!/^[a-z-]+:\/\//i.test(path)) return '/';
     const url = new URL(path);
     if (url.port || url.username || url.password || url.hash) {
@@ -121,6 +169,7 @@ export function safeIncomingPath(path: string, isDev: boolean = isDevelopment())
     }
     const property = parsePropertyLink(route, url.search);
     if (property !== null) return property ? propertyRoute(property) : '/';
+    if (route === '/search') return sanitizeSearchRoute(url.search);
     if (url.search) return '/';
     return isAllowedRoute(route, isDev) ? route : '/';
   } catch {

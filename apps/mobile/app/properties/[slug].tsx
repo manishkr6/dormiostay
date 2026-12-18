@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Share2 } from 'lucide-react-native';
+import { ArrowLeft, Heart, Share2 } from 'lucide-react-native';
 import {
   isValidPropertySlug,
   normalizeInstitutionId,
@@ -103,7 +103,16 @@ export default function PropertyDetailScreen() {
   const [solidHeader, setSolidHeader] = useState(false);
   const [gate, setGate] = useState<Gate>(null);
   const [campusNotice, setCampusNotice] = useState<string | null>(null);
-  const { onSaveAttempt, gate: saveGate } = useSaveAttempt();
+  const {
+    canSave,
+    ready: saveReady,
+    isSaved,
+    isPending,
+    onSaveAttempt,
+    gate: saveGate,
+  } = useSaveAttempt({
+    returnTo: propertyRoute({ slug: detail?.slug ?? slug, institutionId }),
+  });
 
   const { institutions } = usePublicMasterData(['institutions']);
 
@@ -294,6 +303,10 @@ export default function PropertyDetailScreen() {
             failed={similar.isError}
             onOpen={openProperty}
             onSaveAttempt={onSaveAttempt}
+            isSaved={isSaved}
+            isPending={isPending}
+            saveDisabled={!saveReady}
+            showSave={canSave}
           />
         ) : null}
         <ReportRow onPress={onReport} />
@@ -320,9 +333,32 @@ export default function PropertyDetailScreen() {
         <RoundButton label="Back" onPress={goBack}>
           <ArrowLeft size={22} color={t.colors.charcoal} accessible={false} />
         </RoundButton>
-        <RoundButton label={`Share ${detail.name}`} onPress={() => void onShare()}>
-          <Share2 size={20} color={t.colors.charcoal} accessible={false} />
-        </RoundButton>
+        <View style={{ flexDirection: 'row', gap: t.spacing.xs }} pointerEvents="box-none">
+          {canSave ? (
+            <RoundButton
+              label={
+                isSaved(detail.id) ? `Remove ${detail.name} from saved` : `Save ${detail.name}`
+              }
+              accessibilityState={{
+                selected: isSaved(detail.id),
+                busy: isPending(detail.id),
+                disabled: !saveReady,
+              }}
+              disabled={!saveReady}
+              onPress={() => onSaveAttempt({ id: detail.id, name: detail.name })}
+            >
+              <Heart
+                size={20}
+                color={isSaved(detail.id) ? t.colors.violet : t.colors.charcoal}
+                fill={isSaved(detail.id) ? t.colors.violet : 'transparent'}
+                accessible={false}
+              />
+            </RoundButton>
+          ) : null}
+          <RoundButton label={`Share ${detail.name}`} onPress={() => void onShare()}>
+            <Share2 size={20} color={t.colors.charcoal} accessible={false} />
+          </RoundButton>
+        </View>
       </View>
 
       {largeText ? null : (
@@ -358,10 +394,14 @@ export default function PropertyDetailScreen() {
 function RoundButton({
   label,
   onPress,
+  disabled = false,
+  accessibilityState,
   children,
 }: {
   label: string;
   onPress: () => void;
+  disabled?: boolean;
+  accessibilityState?: { selected?: boolean; busy?: boolean; disabled?: boolean };
   children: ReactNode;
 }) {
   // Static style arrays: the floating controls must keep their opaque surface over any photo.
@@ -370,11 +410,17 @@ function RoundButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={accessibilityState}
+      disabled={disabled}
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       hitSlop={4}
-      style={[styles.round, pressed && styles.roundPressed]}
+      style={[
+        styles.round,
+        disabled && { opacity: 0.55 },
+        pressed && !disabled && styles.roundPressed,
+      ]}
     >
       {children}
     </Pressable>

@@ -24,6 +24,8 @@ export interface AuthGateModalProps {
   featureContext?: 'saved' | 'visits' | 'profile' | 'action';
   property?: PropertyListing | null;
   intendedAction?: string;
+  /** Validated internal route to return to after sign-in or sign-up. */
+  returnTo?: string;
 }
 
 export function AuthGateModal({
@@ -34,23 +36,26 @@ export function AuthGateModal({
   featureContext = 'action',
   property,
   intendedAction,
+  returnTo,
 }: AuthGateModalProps) {
   const router = useRouter();
   const { setIntendedDestination } = useSession();
 
   if (!visible) return null;
 
+  const destination = returnTo ?? (intendedAction?.startsWith('/') ? intendedAction : undefined);
+
   const handleSignIn = () => {
-    if (intendedAction) {
-      setIntendedDestination(intendedAction);
+    if (destination) {
+      setIntendedDestination(destination);
     }
     onClose();
     router.push('/auth/login');
   };
 
   const handleSignUp = () => {
-    if (intendedAction) {
-      setIntendedDestination(intendedAction);
+    if (destination) {
+      setIntendedDestination(destination);
     }
     onClose();
     router.push('/auth/signup');

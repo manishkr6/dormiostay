@@ -51,8 +51,6 @@ export interface SessionContextValue {
   intendedDestination: string | null;
   setIntendedDestination: (path: string | null) => void;
   logout: () => void;
-  savedIds: Set<string>;
-  toggleSave: (propertyId: string) => boolean;
   hasSeenWelcome: boolean;
   isWelcomeReady: boolean;
   setHasSeenWelcome: (seen: boolean) => Promise<void>;
@@ -71,8 +69,6 @@ export function useSession(): SessionContextValue {
       intendedDestination: null,
       setIntendedDestination: () => {},
       logout: () => {},
-      savedIds: new Set(),
-      toggleSave: () => false,
       hasSeenWelcome: true,
       isWelcomeReady: true,
       setHasSeenWelcome: async () => {},
@@ -92,7 +88,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
   const [previousIdentity, setPreviousIdentity] = useState(identity?.id);
   const [intendedDestination, setIntendedDestination] = useState<string | null>(null);
-  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   // Temporary development policy: Welcome screen is shown on every fresh app launch.
   // During an active session, once dismissed via Explore, it remains dismissed.
   const [hasSeenWelcome, setHasSeenWelcomeState] = useState<boolean>(false);
@@ -100,7 +95,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   if (previousIdentity !== identity?.id) {
     setPreviousIdentity(identity?.id);
-    setSavedIds(new Set());
     setIntendedDestination(null);
   }
 
@@ -119,22 +113,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await setStoredWelcomeSeen(seen);
   };
 
-  const toggleSave = (propertyId: string): boolean => {
-    let nowSaved = false;
-    setSavedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(propertyId)) {
-        next.delete(propertyId);
-        nowSaved = false;
-      } else {
-        next.add(propertyId);
-        nowSaved = true;
-      }
-      return next;
-    });
-    return nowSaved;
-  };
-
   return (
     <SessionContext.Provider
       value={{
@@ -144,8 +122,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         intendedDestination,
         setIntendedDestination,
         logout,
-        savedIds,
-        toggleSave,
         hasSeenWelcome,
         isWelcomeReady,
         setHasSeenWelcome,
