@@ -497,7 +497,7 @@ Do not add:
 
 ### T-21M · Native Owner property wizard and photo uploads
 
-**Status:** Planned; not implemented.
+**Status:** Implementation complete and independently accepted on `feat/t21m-owner-wizard` from `main` `8e8a73772717bb1e3dea6341915dc8269b9b06dc` (`507/507` Mobile tests across `40` suites). Owner visual approval granted within the observed simulator/emulator scope; published for PR CI, awaiting merge authorization and post-merge CI (not formally closed). Remaining simulator journeys, live uploads, older Android picker compatibility, physical-device and spoken accessibility verification are deferred pre-release gates, as recorded in `docs/T-21M Verification Report.md` §3.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

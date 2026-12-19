@@ -131,6 +131,7 @@ The Web app has no API-URL variable: it calls same-origin `/api` (Vite proxy loc
 | `EXPO_PUBLIC_R2_UPLOAD_ORIGIN` | Exact R2 HTTPS origin for presigned host-document uploads | F (host document upload) |
 | `EXPO_PUBLIC_SENTRY_DSN` | Native error tracking (DSN only) | F (monitoring) |
 | `EXPO_PUBLIC_GEOAPIFY_MAP_KEY` | Native map style (Geoapify OSM Bright Smooth, T-26M); a separate native-only key, never the server or Web key. Without it the map shows "The map is not available here" and the list works | F (native map) |
+| `EXPO_PUBLIC_SUPPORTED_AREA_RADIUS_KM` | Owner pin non-blocking service-area warning radius in km (e.g., `20` for Gangtok MVP) | O |
 
 `EXPO_PUBLIC_GEOAPIFY_MAP_KEY` is compiled into the app and, unlike the Web key, cannot be restricted to site origins. Give it a quota cap and usage monitoring; production restriction is an open release requirement (Operational Readiness Checklist, OPS-06). Development builds can show a fully local fixture map instead (route parameter `map_fixture=1`, ignored in release builds), so verification needs no provider requests.
 

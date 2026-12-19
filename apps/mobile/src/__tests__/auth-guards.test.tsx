@@ -27,7 +27,7 @@ it.each([
   ['tenant', 'authenticated', 'owner', true, '/owner'],
   ['owner', 'authenticated', 'tenant', true, '/tenant'],
   ['tenant', 'authenticated', 'tenant', false, '/auth/verify-email'],
-  ['owner', 'authenticated', 'owner', true, '/owner/account'],
+  ['owner', 'authenticated', 'owner', true, 'Protected tabs'],
   ['tenant', 'authenticated', 'tenant', true, 'Protected tabs'],
 ] as const)(
   'guards %s for %s %s verified=%s',
@@ -70,3 +70,14 @@ it.each([
     expect(container?.props.style).toEqual(expect.objectContaining({ display: 'none' }));
   },
 );
+
+it('still redirects unimplemented owner visits route to /owner/account', async () => {
+  jest.mocked(usePathname).mockReturnValue('/owner/visits');
+  jest.mocked(useAuth).mockReturnValue({
+    status: 'authenticated',
+    user: { role: 'owner', email_verified: true },
+  } as ReturnType<typeof useAuth>);
+  const ui = await render(<OwnerLayout />);
+  expect(ui.getByText(/\/owner\/account/)).toBeTruthy();
+  expect(ui.queryByText('Protected tabs')).toBeNull();
+});

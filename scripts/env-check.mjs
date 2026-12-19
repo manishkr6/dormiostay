@@ -188,6 +188,7 @@ export const INVENTORY = [
   }),
   v('mobile', 'EXPO_PUBLIC_SENTRY_DSN', 'feature', 'public', { feature: 'Monitoring' }),
   v('mobile', 'EXPO_PUBLIC_GEOAPIFY_MAP_KEY', 'feature', 'public', { feature: 'Native map' }),
+  v('mobile', 'EXPO_PUBLIC_SUPPORTED_AREA_RADIUS_KM', 'optional', 'public'),
 ];
 
 const BY_NAME = new Map();

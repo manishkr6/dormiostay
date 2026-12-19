@@ -42,9 +42,14 @@ export default function OwnerLayout() {
     return <Redirect href="/tenant" />;
   }
 
-  // /auth/me has no owner approval field. Only identity/account screens
-  // can be reached until a server-backed approval contract is available.
-  if (!['/owner', '/owner/account', '/owner/application'].includes(pathname)) {
+  // /auth/me has no owner approval field. Only identity/account, application,
+  // and server-guarded property wizard routes can be reached.
+  const isPropertiesRoute =
+    pathname === '/owner/properties' || pathname.startsWith('/owner/properties/');
+  if (
+    !isPropertiesRoute &&
+    !['/owner', '/owner/account', '/owner/application'].includes(pathname)
+  ) {
     return <Redirect href="/owner/account" />;
   }
   return (
@@ -96,7 +101,6 @@ export default function OwnerLayout() {
           <Tabs.Screen
             name="properties"
             options={{
-              href: null,
               title: 'Properties',
               tabBarLabel: 'Properties',
               tabBarAccessibilityLabel: 'Owner Properties Tab',
