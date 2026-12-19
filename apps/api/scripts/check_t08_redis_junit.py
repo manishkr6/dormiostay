@@ -40,6 +40,12 @@ EXPECTED_T27_REDIS_TESTS: tuple[str, ...] = (
     "test_t27_redis_04_native_nonce_adoption_isolation_and_bounds[asyncio]",
 )
 
+EXPECTED_T29_REDIS_MODULE = "tests.integration.test_t29_visits_redis"
+
+EXPECTED_T29_REDIS_TESTS: tuple[str, ...] = (
+    "test_t29_redis_01_daily_visit_limit_and_outage_fallback[asyncio]",
+)
+
 
 def _parse_non_negative_int(raw: str | None, attr_name: str) -> int:
     if raw is None:
@@ -197,11 +203,26 @@ def validate_t27_redis_junit(
     )
 
 
+def validate_t29_redis_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Validate T-29 Redis JUnit XML, full module/test identities, and disposable Redis config."""
+    return _validate_redis_junit(
+        xml_path,
+        expected_module=EXPECTED_T29_REDIS_MODULE,
+        expected_tests=EXPECTED_T29_REDIS_TESTS,
+        suite_label="T-29",
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory Redis JUnit identities.")
     parser.add_argument(
         "--suite",
-        choices=("t08", "t19", "t27"),
+        choices=("t08", "t19", "t27", "t29"),
         default="t08",
         help="Suite to validate (default: t08)",
     )
@@ -215,8 +236,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t08_redis_junit, "T08_REDIS"
     elif parsed.suite == "t19":
         validator, prefix = validate_t19_redis_junit, "T19_REDIS"
-    else:
+    elif parsed.suite == "t27":
         validator, prefix = validate_t27_redis_junit, "T27_REDIS"
+    else:
+        validator, prefix = validate_t29_redis_junit, "T29_REDIS"
 
     try:
         total, verified = validator(Path(parsed.xml_path))
