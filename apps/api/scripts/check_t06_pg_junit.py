@@ -31,6 +31,7 @@ EXPECTED_T17_POSTGRES_MODULE = "tests.integration.test_t17_admin_hosts_postgres"
 EXPECTED_T18_POSTGRES_MODULE = "tests.integration.test_t18_properties_postgres"
 EXPECTED_T20_POSTGRES_MODULE = "tests.integration.test_t20_property_images_postgres"
 EXPECTED_T22_POSTGRES_MODULE = "tests.integration.test_t22_property_moderation_postgres"
+EXPECTED_T23_POSTGRES_MODULE = "tests.integration.test_t23_owner_availability_postgres"
 EXPECTED_T24_POSTGRES_MODULE = "tests.integration.test_t24_property_search_postgres"
 EXPECTED_T27_POSTGRES_MODULE = "tests.integration.test_t27_property_details_postgres"
 EXPECTED_T28_POSTGRES_MODULE = "tests.integration.test_t28_saved_properties_postgres"
@@ -143,6 +144,21 @@ EXPECTED_T28_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t28_09_tenant_progress_is_independent_of_another_tenants_lock[asyncio]",
 )
 
+EXPECTED_T23_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t23_01_trigger_rls_and_direct_sql_bypass_blocked[asyncio]",
+    "test_t23_02_dashboard_counts_pagination_and_cross_owner_isolation[asyncio]",
+    "test_t23_03_availability_statuses_validation_and_unchanged_confirm[asyncio]",
+    "test_t23_04_concurrent_availability_updates_and_stale_token[asyncio]",
+    "test_t23_05_moderation_and_owner_suspension_races[asyncio]",
+    "test_t23_06_public_search_and_detail_projections_updated[asyncio]",
+    "test_t23_07_bound_metadata_correlation_replay_and_context[asyncio]",
+    "test_t23_08_bound_operation_locks_and_live_eligibility[asyncio]",
+    "test_t23_09_unchanged_confirmation_advances_token_and_audits_once[asyncio]",
+    "test_t23_10_failure_injection_rolls_back_every_change[asyncio]",
+    "test_t23_11_endpoint_authorization_denials_leave_no_side_effects[asyncio]",
+    "test_t23_12_wizard_edit_path_and_unrelated_audits_are_unaffected[asyncio]",
+)
+
 EXPECTED_T29_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t29_01_schema_rls_triggers_and_least_privilege_grants[asyncio]",
     "test_t29_02_direct_rls_cross_account_and_ineligible_isolation[asyncio]",
@@ -208,6 +224,7 @@ def _validate_pg_junit(
         "T-18",
         "T-20",
         "T-22",
+        "T-23",
         "T-24",
         "T-28",
     }:
@@ -224,7 +241,7 @@ def _validate_pg_junit(
                 ):
                     raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
 
-    if suite_label in {"T-20", "T-22", "T-24", "T-28"} and any(
+    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28"} and any(
         node.tag in ("skipped", "error", "failure") for node in root.iter()
     ):
         raise ValueError(f"Non-passing {suite_label} JUnit evidence.")
@@ -731,6 +748,33 @@ def validate_t28_pg_junit(
     )
 
 
+def validate_t23_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-23 owner dashboard/availability: restricted runtime user on disposable DB."""
+    active_env = os.environ if env is None else env
+    if active_env.get("T06_POSTGRES_TEST") != "1":
+        raise ValueError("T-23 PostgreSQL enforcement requires T06_POSTGRES_TEST=1.")
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-23 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T23_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T23_POSTGRES_TESTS,
+        suite_label="T-23",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def validate_t29_pg_junit(
     xml_path: Path,
     *,
@@ -778,6 +822,7 @@ def main(argv: list[str] | None = None) -> int:
             "t18",
             "t20",
             "t22",
+            "t23",
             "t24",
             "t27",
             "t28",
@@ -822,6 +867,8 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t20_pg_junit, "T20"
     elif parsed.suite == "t22":
         validator, prefix = validate_t22_pg_junit, "T22"
+    elif parsed.suite == "t23":
+        validator, prefix = validate_t23_pg_junit, "T23"
     elif parsed.suite == "t24":
         validator, prefix = validate_t24_pg_junit, "T24"
     elif parsed.suite == "t27":

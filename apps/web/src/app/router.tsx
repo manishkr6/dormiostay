@@ -65,6 +65,9 @@ const OwnerAccountPage = lazy(() =>
 const HostApplicationPage = lazy(() =>
   import('../pages/owner/HostApplicationPage').then((m) => ({ default: m.HostApplicationPage })),
 );
+const OwnerDashboardPage = lazy(() =>
+  import('../pages/owner/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage })),
+);
 const OwnerPropertiesPage = lazy(() =>
   import('../pages/owner/OwnerPropertiesPage').then((m) => ({ default: m.OwnerPropertiesPage })),
 );
@@ -204,7 +207,11 @@ export function AppRoutes() {
               </RequireAuth>
             }
           >
-            <Route index element={<LayoutPreview name="Owner" />} />
+            <Route index element={<OwnerDashboardPage />} />
+            <Route
+              path="availability"
+              element={<OwnerDashboardPage initialFocus="availability" />}
+            />
             <Route path="account" element={<OwnerAccountPage />} />
             <Route path="application" element={<HostApplicationPage />} />
             <Route path="properties" element={<OwnerPropertiesPage />} />

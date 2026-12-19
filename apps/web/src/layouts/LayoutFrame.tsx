@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useOptionalAuth } from '../lib/auth-store';
 import { roleHomePath } from '../lib/auth-api';
@@ -20,30 +20,86 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
   const { pathname } = useLocation();
   const navigating = useRef(false);
   const dashboard = kind === 'Owner' || kind === 'Admin';
+  const handleDrawerLinkClick = (event: MouseEvent<HTMLAnchorElement>, targetPath: string) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    navigating.current = menuOpen && targetPath !== pathname;
+    setMenuOpen(false);
+  };
+
   const navigation = (
     <nav aria-label="Foundation previews" className="preview-nav">
       {previews.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
-          onClick={(event) => {
-            if (
-              event.button !== 0 ||
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return;
-            navigating.current = menuOpen && item.to !== pathname;
-            setMenuOpen(false);
-          }}
+          onClick={(event) => handleDrawerLinkClick(event, item.to)}
         >
           {item.label}
         </NavLink>
       ))}
     </nav>
   );
+
+  const accountActions = auth?.user ? (
+    <div className="flex items-center gap-3 whitespace-nowrap">
+      <Link
+        to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
+        className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+        onClick={(event) =>
+          handleDrawerLinkClick(event, roleHomePath(auth.user!.role, auth.adminMfaVerified))
+        }
+      >
+        My workspace
+      </Link>
+      {auth.user.role === 'tenant' && (
+        <>
+          <Link
+            to="/tenant/saved"
+            className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+            onClick={(event) => handleDrawerLinkClick(event, '/tenant/saved')}
+          >
+            Saved
+          </Link>
+          <Link
+            to="/tenant/profile"
+            className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+            onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
+          >
+            Profile
+          </Link>
+        </>
+      )}
+      {auth.user.role === 'owner' && kind !== 'Owner' && (
+        <Link
+          to="/owner/properties"
+          className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+          onClick={(event) => handleDrawerLinkClick(event, '/owner/properties')}
+        >
+          Properties
+        </Link>
+      )}
+      <Button
+        size="small"
+        onClick={() => {
+          setMenuOpen(false);
+          void auth.logout();
+        }}
+      >
+        Sign out
+      </Button>
+    </div>
+  ) : (
+    <Link
+      to="/login"
+      className="text-sm font-semibold text-[#312E81] hover:text-[#6D4AFF] whitespace-nowrap"
+      onClick={(event) => handleDrawerLinkClick(event, '/login')}
+    >
+      Sign in
+    </Link>
+  );
+
   return (
     <div className={`layout layout-${kind.toLowerCase()}`}>
       <a className="skip-link" href="#main-content">
@@ -57,28 +113,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             </span>
             <BrandWordmark variant="light" size="sm" showPeriod />
           </Link>
-          <div className="desktop-nav">{navigation}</div>
-          {auth?.user ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <Link to={roleHomePath(auth.user.role, auth.adminMfaVerified)}>My workspace</Link>
-              {auth.user.role === 'tenant' && (
-                <>
-                  <Link to="/tenant/saved">Saved</Link>
-                  <Link to="/tenant/profile">Profile</Link>
-                </>
-              )}
-              {auth.user.role === 'owner' && (
-                <>
-                  <Link to="/owner/account">Account</Link>
-                  <Link to="/owner/application">Host application</Link>
-                  <Link to="/owner/properties">Properties</Link>
-                </>
-              )}
-              <Button onClick={() => void auth.logout()}>Sign out</Button>
+          <div className="desktop-nav">
+            <div className="flex items-center gap-5">
+              {navigation}
+              {accountActions}
             </div>
-          ) : (
-            <Link to="/login">Sign in</Link>
-          )}
+          </div>
           <div className="mobile-menu">
             <Drawer
               title="Layout previews"
@@ -98,6 +138,115 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
               }
             >
               {navigation}
+              <div className="mt-4 border-t border-[#E5E2DA] pt-4">
+                {auth?.user ? (
+                  <nav aria-label="Workspace navigation" className="preview-nav flex-col">
+                    <NavLink
+                      to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
+                      onClick={(event) =>
+                        handleDrawerLinkClick(
+                          event,
+                          roleHomePath(auth.user!.role, auth.adminMfaVerified),
+                        )
+                      }
+                    >
+                      My workspace
+                    </NavLink>
+                    {auth.user.role === 'tenant' && (
+                      <>
+                        <NavLink
+                          to="/tenant/saved"
+                          onClick={(event) => handleDrawerLinkClick(event, '/tenant/saved')}
+                        >
+                          Saved
+                        </NavLink>
+                        <NavLink
+                          to="/tenant/profile"
+                          onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
+                        >
+                          Profile
+                        </NavLink>
+                      </>
+                    )}
+                    {auth.user.role === 'owner' && (
+                      <>
+                        <NavLink
+                          to="/owner"
+                          end
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner')}
+                        >
+                          Overview
+                        </NavLink>
+                        <NavLink
+                          to="/owner/properties"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/properties')}
+                        >
+                          Properties
+                        </NavLink>
+                        <NavLink
+                          to="/owner/availability"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/availability')}
+                        >
+                          Availability
+                        </NavLink>
+                        <NavLink
+                          to="/owner/application"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/application')}
+                        >
+                          Host application
+                        </NavLink>
+                        <NavLink
+                          to="/owner/account"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/account')}
+                        >
+                          Account
+                        </NavLink>
+                      </>
+                    )}
+                    {auth.user.role === 'admin' && (
+                      <>
+                        <NavLink
+                          to="/admin/hosts"
+                          onClick={(event) => handleDrawerLinkClick(event, '/admin/hosts')}
+                        >
+                          Host applications
+                        </NavLink>
+                        <NavLink
+                          to="/admin/properties"
+                          onClick={(event) => handleDrawerLinkClick(event, '/admin/properties')}
+                        >
+                          Property moderation
+                        </NavLink>
+                        <NavLink
+                          to="/admin/locations"
+                          onClick={(event) => handleDrawerLinkClick(event, '/admin/locations')}
+                        >
+                          Master data
+                        </NavLink>
+                      </>
+                    )}
+                    <div className="pt-2">
+                      <Button
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void auth.logout();
+                        }}
+                      >
+                        Sign out
+                      </Button>
+                    </div>
+                  </nav>
+                ) : (
+                  <nav aria-label="Account navigation" className="preview-nav flex-col">
+                    <NavLink
+                      to="/login"
+                      onClick={(event) => handleDrawerLinkClick(event, '/login')}
+                    >
+                      Sign in
+                    </NavLink>
+                  </nav>
+                )}
+              </div>
             </Drawer>
           </div>
         </div>
@@ -114,6 +263,17 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             </h2>
             <p>Shared layout preview</p>
             {navigation}
+            {kind === 'Owner' && (
+              <nav aria-label="Owner management" className="preview-nav">
+                <NavLink to="/owner" end>
+                  Overview
+                </NavLink>
+                <NavLink to="/owner/properties">Properties</NavLink>
+                <NavLink to="/owner/availability">Availability</NavLink>
+                <NavLink to="/owner/application">Host application</NavLink>
+                <NavLink to="/owner/account">Account</NavLink>
+              </nav>
+            )}
             {kind === 'Admin' && (
               <nav aria-label="Admin management" className="preview-nav">
                 <NavLink to="/admin/hosts">Host applications</NavLink>
