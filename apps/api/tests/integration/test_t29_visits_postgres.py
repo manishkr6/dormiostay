@@ -4,7 +4,7 @@ Covers the 0011 schema, forced RLS, column/state-machine triggers, least-privile
 participant contact privacy (D5), full lifecycle + reschedule + no-show (D1), duplicate active
 visit uniqueness (D2), owner/tenant cancellation (D3), Admin read-only RLS (D4), Web CSRF /
 native Bearer / mixed-credential guards, private caching, concurrent creation and transition
-races, and atomic transaction rollback.
+races, atomic transaction rollback, and visits whose listing tenants can no longer see.
 
 Writes go only to the validated disposable database through `dormiostay_app`.
 """
@@ -19,7 +19,7 @@ import warnings
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -52,8 +52,10 @@ from app.db.session import (
 )
 from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
+from app.schemas.host_application import AdminOwnerAccountStatusRequest
+from app.schemas.property import AdminPropertyModerationRequest
 from app.schemas.visit import VisitCreateRequest, VisitPatchRequest
-from app.services import visit_service
+from app.services import host_application_service, property_service, visit_service
 
 pytestmark = pytest.mark.anyio
 
@@ -1146,3 +1148,441 @@ async def test_t29_07_atomic_rollback_on_event_failure_and_no_show_timing() -> N
                 ("accept", "pending", "accepted", "owner", owner_id),
                 ("mark_no_show", "accepted", "no_show", "owner", owner_id),
             ]
+
+
+async def _owner_view(
+    factory: async_sessionmaker[AsyncSession], owner_id: UUID, visit_id: UUID | str
+) -> tuple[dict[str, Any], list[tuple[Any, ...]]]:
+    """The stored visit and its history, read in a new transaction as the listing's Owner.
+
+    The Owner keeps sight of a listing that tenants can no longer see.
+    """
+    async with verified_transaction(factory, owner_id, "owner") as session:
+        row = (
+            (
+                await session.execute(
+                    text("SELECT * FROM public.visits WHERE id = :vid"), {"vid": visit_id}
+                )
+            )
+            .mappings()
+            .one()
+        )
+        events = await session.execute(
+            text("""
+                SELECT action, from_status, to_status, actor_role, actor_id, note
+                FROM public.visit_events WHERE visit_id = :vid ORDER BY created_at, id
+            """),
+            {"vid": visit_id},
+        )
+        return dict(row), [tuple(event) for event in events.all()]
+
+
+async def _tenant_sees_property(
+    factory: async_sessionmaker[AsyncSession], tenant_id: UUID, property_id: UUID
+) -> bool:
+    async with verified_transaction(factory, tenant_id, "tenant") as session:
+        found = await session.scalar(
+            text("SELECT count(*) FROM public.properties WHERE id = :pid"), {"pid": property_id}
+        )
+        return bool(found)
+
+
+_HIDDEN_DETAILS = ("property_name", "property_slug", "room_sharing_type")
+
+
+async def test_t29_08_suspended_listing_keeps_visits_consistent_and_cancellable() -> None:
+    phone = "+919800000081"
+    async with _runtime_session_factory() as (factory, cfg):
+        owner_id, owner_tok = await _create_user_with_session(factory, role="owner", phone=phone)
+        tenant_id, tenant_tok = await _create_user_with_session(factory, role="tenant")
+        other_id, other_tok = await _create_user_with_session(factory, role="tenant")
+        admin_id, _ = await _create_user_with_session(factory, role="admin")
+        prop_id, room_id, _ = await _create_approved_property(factory, owner_id=owner_id)
+        open_prop, open_room, _ = await _create_approved_property(factory, owner_id=owner_id)
+        req_dt = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=_make_app(cfg)), base_url="https://api.test"
+        ) as client:
+
+            async def book(token: str, pid: UUID, rid: UUID) -> dict[str, Any]:
+                created = await client.post(
+                    "/api/v1/visits",
+                    json={
+                        "property_id": str(pid),
+                        "room_configuration_id": str(rid),
+                        "requested_datetime": req_dt,
+                        "message": "Evening works best",
+                    },
+                    headers=_native_headers(token),
+                )
+                assert created.status_code == 201
+                body: dict[str, Any] = created.json()
+                return body
+
+            async def listed(token: str, query: str = "") -> dict[str, Any]:
+                res = await client.get(f"/api/v1/visits{query}", headers=_native_headers(token))
+                assert res.status_code == 200
+                assert res.headers["cache-control"] == _NO_STORE
+                body: dict[str, Any] = res.json()
+                return body
+
+            async def act(token: str, visit_id: str, action: str, **extra: str) -> httpx.Response:
+                return await client.patch(
+                    f"/api/v1/visits/{visit_id}",
+                    json={"action": action, **extra},
+                    headers=_native_headers(token),
+                )
+
+            pending = await book(tenant_tok, prop_id, room_id)
+            unrelated = await book(tenant_tok, open_prop, open_room)
+            accepted = await book(other_tok, prop_id, room_id)
+            assert (await act(owner_tok, accepted["id"], "accept")).status_code == 200
+            assert pending["property_name"] and pending["property_slug"]
+            owner_before = await listed(owner_tok)
+            assert owner_before["total"] == 3
+
+            # The real Admin moderation decision hides the listing from tenants.
+            async with verified_transaction(factory, admin_id, "admin") as session:
+                suspended = await property_service.moderate_admin_property(
+                    session,
+                    admin_user=await _load_user(factory, admin_id),
+                    property_id=prop_id,
+                    payload=AdminPropertyModerationRequest(
+                        action="suspend",
+                        notes="Private moderation reason",
+                        expected_review_version=1,
+                    ),
+                )
+            assert suspended.status == "suspended"
+            assert not await _tenant_sees_property(factory, tenant_id, prop_id)
+            slug = pending["property_slug"]
+            assert (await client.get(f"/api/v1/properties/{slug}")).status_code == 404
+
+            # Totals, items and every page agree; only the hidden listing's details are withheld.
+            for query in ("", "?status=pending"):
+                both = await listed(tenant_tok, query)
+                assert both["total"] == 2
+                assert [v["id"] for v in both["items"]] == [unrelated["id"], pending["id"]]
+            for offset, expected in ((0, [unrelated["id"]]), (1, [pending["id"]]), (2, [])):
+                page = await listed(tenant_tok, f"?limit=1&offset={offset}")
+                assert (page["total"], [v["id"] for v in page["items"]]) == (2, expected)
+            assert both["items"][0] == unrelated
+            hidden = both["items"][1]
+            assert [hidden[key] for key in _HIDDEN_DETAILS] == [None, None, None]
+            assert hidden["owner_phone"] is None
+            # `events` is left out: the 0011 policy hides a visit's history with its listing.
+            unchanged = set(hidden) - {*_HIDDEN_DETAILS, "events"}
+            assert {k: hidden[k] for k in unchanged} == {k: pending[k] for k in unchanged}
+            raw = str(hidden)
+            for private in (
+                pending["property_name"],
+                slug,
+                "Quiet PG",
+                "Private moderation reason",
+                "suspended",
+                phone,
+                str(owner_id),
+            ):
+                assert private not in raw
+
+            # An accepted visit loses the Owner's contact with the listing.
+            theirs = await listed(other_tok)
+            assert theirs["total"] == len(theirs["items"]) == 1
+            assert [theirs["items"][0][key] for key in _HIDDEN_DETAILS] == [None, None, None]
+            assert theirs["items"][0]["owner_phone"] is None
+            assert phone not in str(theirs)
+
+            # The Owner's view of the same visits is unchanged.
+            assert await listed(owner_tok) == owner_before
+
+            # Refused requests stay refused and write nothing.
+            stored_before, history_before = await _owner_view(factory, owner_id, pending["id"])
+            for token, action, status_code, code in (
+                (other_tok, "cancel", 404, "VISIT_NOT_FOUND"),
+                (tenant_tok, "accept", 403, "FORBIDDEN_ACTION"),
+                (tenant_tok, "confirm-new-time", 409, "INVALID_VISIT_TRANSITION"),
+                (tenant_tok, "tenant-confirm-completed", 409, "INVALID_VISIT_TRANSITION"),
+                (owner_tok, "cancel", 409, "INVALID_VISIT_TRANSITION"),
+            ):
+                refused = await act(token, pending["id"], action)
+                assert refused.status_code == status_code
+                assert refused.json()["error"]["code"] == code
+            again = await client.post(
+                "/api/v1/visits",
+                json={"property_id": str(prop_id), "requested_datetime": req_dt},
+                headers=_native_headers(tenant_tok),
+            )
+            assert (again.status_code, again.json()["error"]["code"]) == (
+                404,
+                "PROPERTY_NOT_FOUND",
+            )
+            assert await _owner_view(factory, owner_id, pending["id"]) == (
+                stored_before,
+                history_before,
+            )
+
+            # The tenant can still cancel, exactly once.
+            cancelled = await act(tenant_tok, pending["id"], "cancel", note="Plans changed")
+            assert cancelled.status_code == 200
+            assert cancelled.headers["cache-control"] == _NO_STORE
+            assert cancelled.json()["status"] == "cancelled"
+            assert [cancelled.json()[key] for key in _HIDDEN_DETAILS] == [None, None, None]
+            repeat = await act(tenant_tok, pending["id"], "cancel")
+            assert repeat.status_code == 409
+            assert repeat.json()["error"]["code"] == "INVALID_VISIT_TRANSITION"
+
+            stored, history = await _owner_view(factory, owner_id, pending["id"])
+            assert stored["status"] == "cancelled"
+            assert stored["updated_at"] > stored_before["updated_at"]
+            assert stored["updated_at"] == datetime.fromisoformat(cancelled.json()["updated_at"])
+            assert {k: v for k, v in stored.items() if k not in {"status", "updated_at"}} == {
+                k: v for k, v in stored_before.items() if k not in {"status", "updated_at"}
+            }
+            assert history == [
+                ("create", None, "pending", "tenant", tenant_id, "Evening works best"),
+                ("cancel", "pending", "cancelled", "tenant", tenant_id, "Plans changed"),
+            ]
+
+            after = await listed(tenant_tok)
+            assert after["total"] == len(after["items"]) == 2
+            assert [v["status"] for v in after["items"]] == ["pending", "cancelled"]
+            assert after["items"][0] == unrelated
+            assert not await _tenant_sees_property(factory, tenant_id, prop_id)
+            assert not await _tenant_sees_property(factory, other_id, prop_id)
+
+
+async def test_t29_09_suspended_owner_listing_allows_every_tenant_transition_atomically() -> None:
+    phone = "+919800000091"
+    async with _runtime_session_factory() as (factory, cfg):
+        owner_id, owner_tok = await _create_user_with_session(factory, role="owner", phone=phone)
+        tenant_id, tenant_tok = await _create_user_with_session(factory, role="tenant")
+        admin_id, _ = await _create_user_with_session(factory, role="admin")
+        now = datetime.now(UTC)
+        soon = now + timedelta(days=2)
+        visits: dict[str, UUID] = {}
+        for name, requested in (
+            ("cancel-pending", soon),
+            ("cancel-accepted", soon),
+            ("confirm-new-time", soon),
+            ("tenant-confirm-completed", now - timedelta(hours=1)),
+        ):
+            pid, _, _ = await _create_approved_property(factory, owner_id=owner_id)
+            visits[name] = await _direct_visit(factory, tenant_id, pid, requested)
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=_make_app(cfg)), base_url="https://api.test"
+        ) as client:
+            for name, body in (
+                ("cancel-accepted", {"action": "accept"}),
+                ("tenant-confirm-completed", {"action": "accept"}),
+                (
+                    "confirm-new-time",
+                    {
+                        "action": "propose-new-time",
+                        "proposed_datetime": (now + timedelta(days=3)).isoformat(),
+                    },
+                ),
+            ):
+                res = await client.patch(
+                    f"/api/v1/visits/{visits[name]}", json=body, headers=_native_headers(owner_tok)
+                )
+                assert res.status_code == 200
+
+            # The listings stay `approved`; the Owner's account suspension alone hides them.
+            async with verified_transaction(factory, admin_id, "admin") as session:
+                await host_application_service.update_owner_account_status(
+                    session,
+                    admin_user=await _load_user(factory, admin_id),
+                    owner_id=owner_id,
+                    payload=AdminOwnerAccountStatusRequest(
+                        action="suspend", reason="Fixture suspension"
+                    ),
+                )
+
+            res = await client.get("/api/v1/visits", headers=_native_headers(tenant_tok))
+            assert res.status_code == 200
+            assert res.json()["total"] == len(res.json()["items"]) == 4
+            for item in res.json()["items"]:
+                assert [item[key] for key in _HIDDEN_DETAILS] == [None, None, None]
+            assert phone not in res.text
+
+            # A failure after the flush rolls back the status and its event together.
+            target = visits["cancel-pending"]
+            untouched = await _owner_view(factory, owner_id, target)
+            with patch.object(
+                visit_repo,
+                "fetch_visit_details_by_ids",
+                side_effect=RuntimeError("simulated failure after flush"),
+            ):
+                with pytest.raises(RuntimeError):
+                    async with verified_transaction(factory, tenant_id, "tenant") as session:
+                        await visit_service.transition_visit(
+                            session,
+                            actor=User(id=tenant_id, role="tenant"),
+                            visit_id=target,
+                            payload=VisitPatchRequest(action="cancel"),
+                        )
+            assert await _owner_view(factory, owner_id, target) == untouched
+
+            for name, action, from_status, to_status, event in (
+                ("cancel-pending", "cancel", "pending", "cancelled", "cancel"),
+                ("cancel-accepted", "cancel", "accepted", "cancelled", "cancel"),
+                (
+                    "confirm-new-time",
+                    "confirm-new-time",
+                    "reschedule_requested",
+                    "confirmed",
+                    "confirm_new_time",
+                ),
+                (
+                    "tenant-confirm-completed",
+                    "tenant-confirm-completed",
+                    "accepted",
+                    "completed",
+                    "tenant_confirm_completed",
+                ),
+            ):
+                _, earlier = await _owner_view(factory, owner_id, visits[name])
+                res = await client.patch(
+                    f"/api/v1/visits/{visits[name]}",
+                    json={"action": action},
+                    headers=_native_headers(tenant_tok),
+                )
+                assert res.status_code == 200
+                assert res.json()["status"] == to_status
+                assert [res.json()[key] for key in _HIDDEN_DETAILS] == [None, None, None]
+                assert res.json()["owner_phone"] is None
+                assert phone not in res.text
+                stored, history = await _owner_view(factory, owner_id, visits[name])
+                assert stored["status"] == to_status
+                assert (stored["tenant_confirmed_completed_at"] is not None) == (
+                    to_status == "completed"
+                )
+                assert history == [
+                    *earlier,
+                    (event, from_status, to_status, "tenant", tenant_id, None),
+                ]
+
+
+async def test_t29_10_owner_phone_requires_both_a_revealing_status_and_a_visible_listing() -> None:
+    async with _runtime_session_factory() as (factory, cfg):
+        admin_id, _ = await _create_user_with_session(factory, role="admin")
+        admin = await _load_user(factory, admin_id)
+
+        async def moderate(prop_id: UUID, action: Literal["suspend", "request_changes"]) -> None:
+            async with verified_transaction(factory, admin_id, "admin") as session:
+                await property_service.moderate_admin_property(
+                    session,
+                    admin_user=admin,
+                    property_id=prop_id,
+                    payload=AdminPropertyModerationRequest(
+                        action=action, notes="Private moderation reason", expected_review_version=1
+                    ),
+                )
+
+        async def set_account(owner_id: UUID, action: Literal["suspend", "reactivate"]) -> None:
+            async with verified_transaction(factory, admin_id, "admin") as session:
+                await host_application_service.update_owner_account_status(
+                    session,
+                    admin_user=admin,
+                    owner_id=owner_id,
+                    payload=AdminOwnerAccountStatusRequest(
+                        action=action, reason="Private moderation reason"
+                    ),
+                )
+
+        async def set_application(owner_id: UUID, application_status: str) -> None:
+            async with system_transaction(factory) as session:
+                await session.execute(
+                    text("UPDATE host_applications SET status = :s WHERE owner_id = :oid"),
+                    {"s": application_status, "oid": owner_id},
+                )
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=_make_app(cfg)), base_url="https://api.test"
+        ) as client:
+
+            async def scenario(index: int, cause: str) -> None:
+                phone = f"+91980000010{index}"
+                owner_id, owner_tok = await _create_user_with_session(
+                    factory, role="owner", phone=phone
+                )
+                prop_id, _, _ = await _create_approved_property(factory, owner_id=owner_id)
+                now = datetime.now(UTC)
+
+                async def act(
+                    token: str, visit_id: UUID, action: str, **extra: str
+                ) -> dict[str, Any]:
+                    res = await client.patch(
+                        f"/api/v1/visits/{visit_id}",
+                        json={"action": action, **extra},
+                        headers=_native_headers(token),
+                    )
+                    assert res.status_code == 200, (cause, action, res.text)
+                    body: dict[str, Any] = res.json()
+                    return body
+
+                # One tenant per status, because a tenant has one active visit per listing.
+                visits: dict[str, tuple[UUID, str, UUID]] = {}
+                for visit_status in ("pending", "accepted", "confirmed", "completed"):
+                    tenant_id, token = await _create_user_with_session(factory, role="tenant")
+                    due = now + timedelta(hours=-1 if visit_status == "completed" else 48)
+                    visit_id = await _direct_visit(factory, tenant_id, prop_id, due)
+                    visits[visit_status] = (tenant_id, token, visit_id)
+                    if visit_status == "confirmed":
+                        later = (now + timedelta(days=3)).isoformat()
+                        await act(owner_tok, visit_id, "propose-new-time", proposed_datetime=later)
+                        assert (await act(token, visit_id, "confirm-new-time"))[
+                            "owner_phone"
+                        ] == phone
+                    elif visit_status != "pending":
+                        await act(owner_tok, visit_id, "accept")
+                    if visit_status == "completed":
+                        assert (await act(token, visit_id, "tenant-confirm-completed"))[
+                            "owner_phone"
+                        ] == phone
+
+                async def check(visible: bool) -> None:
+                    for visit_status, (tenant_id, token, visit_id) in visits.items():
+                        res = await client.get("/api/v1/visits", headers=_native_headers(token))
+                        assert res.status_code == 200
+                        assert res.json()["total"] == len(res.json()["items"]) == 1
+                        item = res.json()["items"][0]
+                        assert (item["id"], item["status"]) == (str(visit_id), visit_status)
+                        assert await _tenant_sees_property(factory, tenant_id, prop_id) is visible
+                        revealed = visible and visit_status != "pending"
+                        assert item["owner_phone"] == (phone if revealed else None), (
+                            cause,
+                            visit_status,
+                        )
+                        assert (item["property_name"] is not None) is visible
+                        if not visible:
+                            assert [item[key] for key in _HIDDEN_DETAILS] == [None, None, None]
+                            assert item["events"] == []
+                            for private in (phone, str(owner_id), "Private moderation reason"):
+                                assert private not in res.text
+
+                await check(visible=True)
+                if cause == "listing suspended":
+                    await moderate(prop_id, "suspend")
+                elif cause == "changes requested":
+                    await moderate(prop_id, "request_changes")
+                elif cause == "owner suspended":
+                    await set_account(owner_id, "suspend")
+                else:
+                    await set_application(owner_id, "rejected")
+                await check(visible=False)
+
+                # The D5 rule applies again as soon as tenants can see the listing again.
+                if cause == "owner suspended":
+                    await set_account(owner_id, "reactivate")
+                    await check(visible=True)
+                elif cause == "host not approved":
+                    await set_application(owner_id, "approved")
+                    await check(visible=True)
+
+            for index, cause in enumerate(
+                ("listing suspended", "changes requested", "owner suspended", "host not approved")
+            ):
+                await scenario(index, cause)

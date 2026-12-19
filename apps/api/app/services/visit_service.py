@@ -289,7 +289,7 @@ async def list_visits(
         session, status_filter=status_filter, limit=limit, offset=offset
     )
     details = await visit_repo.fetch_visit_details_by_ids(session, [v.id for v in visits])
-    items = [_build_visit_response(v, details[v.id]) for v in visits if v.id in details]
+    items = [_build_visit_response(v, details[v.id]) for v in visits]
     return VisitListResponse(items=items, total=total)
 
 
