@@ -104,8 +104,8 @@ it('renders the component showcase with all button variants and states', () => {
   expect(document.querySelectorAll('.button-matrix-row button')).toHaveLength(36);
   expect(screen.getByText('Skip to content')).toHaveAttribute('href', '#main-content');
 });
-it.each(['Auth', 'Tenant', 'Owner', 'Admin'])('renders the nested %s layout', async (name) => {
-  const role = name === 'Owner' ? 'owner' : name === 'Admin' ? 'admin' : 'tenant';
+it.each(['Auth', 'Tenant', 'Admin'])('renders the nested %s layout', async (name) => {
+  const role = name === 'Admin' ? 'admin' : 'tenant';
   vi.restoreAllMocks();
   mockAuthenticatedFetch(role);
   render(
@@ -118,6 +118,21 @@ it.each(['Auth', 'Tenant', 'Owner', 'Admin'])('renders the nested %s layout', as
   expect(await screen.findByRole('heading', { level: 1, name: `${name} workspace` })).toBeVisible();
   expect(document.querySelector(`.layout-${name.toLowerCase()}`)).toBeInTheDocument();
   expect(document.title).toBe(`${name} layout preview | DormioStay`);
+});
+
+it('renders the nested Owner layout with OwnerDashboardPage', async () => {
+  vi.restoreAllMocks();
+  mockAuthenticatedFetch('owner');
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={['/owner']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  );
+  expect(await screen.findByRole('heading', { level: 1, name: 'Owner overview' })).toBeVisible();
+  expect(document.querySelector('.layout-owner')).toBeInTheDocument();
+  expect(document.title).toBe('Owner Dashboard | DormioStay');
 });
 it('unknown routes offer a working link back to the showcase', async () => {
   const user = userEvent.setup();
@@ -259,4 +274,46 @@ it('showcases labelled Select and Textarea success states with editable values',
     expect(screen.getByText(message)).toHaveClass('field-success');
     expect(screen.getByText(message).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   }
+});
+
+it('keeps header account actions inside desktop-nav and exposes role-scoped links in the mobile drawer', async () => {
+  const user = userEvent.setup();
+  vi.restoreAllMocks();
+  mockAuthenticatedFetch('owner');
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={['/owner']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Owner overview' });
+  const header = document.querySelector('.site-header');
+  expect(header).not.toBeNull();
+  // Header should only expose account/sign-out inside .desktop-nav (collapsed on mobile/tablet)
+  expect(header?.querySelector('.desktop-nav')).toHaveTextContent('Sign out');
+  const directChildren = Array.from(header?.querySelector('.header-inner')?.children ?? []);
+  const outsideDesktopNav = directChildren.filter(
+    (el) => !el.classList.contains('desktop-nav') && !el.classList.contains('mobile-menu'),
+  );
+  for (const el of outsideDesktopNav) {
+    expect(el).not.toHaveTextContent('Sign out');
+    expect(el).not.toHaveTextContent('Availability');
+  }
+
+  await user.click(screen.getByRole('button', { name: 'Open navigation' }));
+  const dialog = screen.getByRole('dialog', { name: 'Layout previews' });
+  const workspaceNav = within(dialog).getByRole('navigation', { name: 'Workspace navigation' });
+  expect(within(workspaceNav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+    'href',
+    '/owner',
+  );
+  expect(within(workspaceNav).getByRole('link', { name: 'Availability' })).toHaveAttribute(
+    'href',
+    '/owner/availability',
+  );
+  expect(within(workspaceNav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  expect(
+    within(workspaceNav).queryByRole('link', { name: 'Host applications' }),
+  ).not.toBeInTheDocument();
 });
