@@ -99,8 +99,9 @@ class VisitEventResponse(BaseModel):
 class VisitResponse(BaseModel):
     id: UUID
     property_id: UUID
-    property_name: str
-    property_slug: str
+    # Both null when the caller can no longer see the listing; `property_id` still identifies it.
+    property_name: str | None
+    property_slug: str | None
     room_configuration_id: UUID | None
     room_sharing_type: str | None
     tenant_id: UUID

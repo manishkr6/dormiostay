@@ -517,7 +517,7 @@ def test_t29_junit_enforcement_checkers(
         return result.stdout
 
     total = len(names)
-    assert total == (7 if needs_pg else 1)
+    assert total == (10 if needs_pg else 1)
     assert f"{prefix}_CI_ENFORCEMENT_PASSED: total={total}, mandatory={total}" in check(
         valid, env, 0
     )

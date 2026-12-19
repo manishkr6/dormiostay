@@ -97,7 +97,12 @@ async def bind_visit_event_note(session: AsyncSession, note: str | None) -> None
 async def fetch_visit_details_by_ids(
     session: AsyncSession, visit_ids: list[UUID]
 ) -> dict[UUID, dict[str, Any]]:
-    """Fetch property metadata, participant contact projection, and events for visible visits."""
+    """Fetch property metadata, participant contact projection, and events for visible visits.
+
+    Returns one entry per visit the caller can read. A tenant keeps their visit after its listing
+    stops being visible to them; the listing's name, slug and room type, and the Owner's phone,
+    are then None. `p` is read under the caller's own RLS, so it decides that visibility.
+    """
     if not visit_ids:
         return {}
 
@@ -109,10 +114,10 @@ async def fetch_visit_details_by_ids(
                     p.name AS property_name,
                     p.slug AS property_slug,
                     rc.sharing_type AS room_sharing_type,
-                    vp.owner_phone AS owner_phone,
+                    CASE WHEN p.id IS NOT NULL THEN vp.owner_phone END AS owner_phone,
                     vp.tenant_name AS tenant_name
                 FROM public.visits v
-                JOIN public.properties p ON p.id = v.property_id
+                LEFT JOIN public.properties p ON p.id = v.property_id
                 LEFT JOIN public.room_configurations rc ON rc.id = v.room_configuration_id
                 LEFT JOIN LATERAL public.dormiostay_visit_participants(v.id) vp ON true
                 WHERE v.id = ANY(:visit_ids)

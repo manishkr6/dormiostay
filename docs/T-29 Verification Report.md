@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-19<br>
 **Branch:** `feat/t29-visit-requests`, based on `origin/main` `a5e1a79bd133205808b15ca40a97d8b8b5a5a1fb` (PR #51 merge).<br>
+**Correction (2026-12-19):** visits with an unavailable listing, on `fix/t29-unavailable-property-visits`; see §16 and, for Owner phone privacy and the current results, §17. It awaits focused independent re-verification.<br>
 **Status:** FINAL INDEPENDENT TECHNICAL ACCEPTANCE COMPLETE — OWNER-AUTHORIZED FOR CONTROLLED COMMIT, PUSH, AND PR CREATION. Not merged, not formally closed, and not production-ready; PR CI, merge authorization, hosted migration/grants, `AUTH-02` activation, and T-30/T-31 remain open.
 
 > Sections 3–8 record the first integration verification round (before D6/D7). Section 12 records the D6/D7 corrections. Section 13 records the final room-policy and concurrency-evidence corrections and the verification of the current candidate, which supersedes earlier figures where they differ.
@@ -482,3 +483,133 @@ No application code changed for this. The full `mypy` now reports `Success: no i
   - Full `mypy` (`165 files`), `ruff check .`, `ruff format --check .` (`165 files`), and `git diff --check` clean.
 - **Evidence boundary:** The latest PostgreSQL failure-injection evidence (§14) was reviewed from this implementation report and was not independently rerun; separate raw injection logs were not located.
 - **Owner authorization:** Controlled commit, push of `feat/t29-visit-requests`, and PR creation targeting `main` are authorized. Merge, hosted migration/grants, `AUTH-02` activation, notifications (T-31), and T-30/T-30M remain **not authorized** and deferred.
+
+---
+
+## 16. Visits with an Unavailable Listing (Correction)
+
+**Branch:** `fix/t29-unavailable-property-visits`, from `origin/main` `22c9d3e80af6a69c3b45e26c22174811c6f5d91e`. Nothing is staged, committed or pushed.
+
+### Defect
+
+A tenant keeps their visit when its listing stops being visible to them, because `visits_select` depends only on the tenant. `fetch_visit_details_by_ids` used an inner join on `properties`, whose RLS hides the listing. So the visit had no details row:
+
+- **List:** `total` counted the visit, and `items` silently dropped it.
+- **Transitions:** `details[visit.id]` raised `KeyError` after the flush. The transaction rolled back, so the tenant got a 500 and could not cancel.
+
+A probe on the unmodified source showed `total 1, items 0`, then `KeyError`, with the stored visit still `pending` and one event.
+
+### Correction
+
+| File | Change |
+| --- | --- |
+| `app/db/repositories/visit_repo.py` | `LEFT JOIN` on `properties`, so every readable visit has one details row |
+| `app/services/visit_service.py` | The list no longer drops visits without details |
+| `app/schemas/visit.py` | `property_name` and `property_slug` may be null |
+
+**API behaviour.** The contract did not define this case for visits. The correction follows owner decision D3 of T-28 for unavailable listings: null, with no snapshot. No client uses `/visits` yet (T-30 and T-30M are not built).
+
+| Field, when the tenant cannot see the listing | Value |
+| --- | --- |
+| `property_name`, `property_slug`, `room_sharing_type` | `null` |
+| `property_id`, `room_configuration_id`, times, message, status, notes | Unchanged; they belong to the visit |
+| `owner_phone` | At this point the D5 rule alone; §17 makes it `null` |
+| `events` | `[]`; see the decision below |
+
+No reason or listing status is returned. `GET /visits` totals, items and pages agree. Every tenant action in the state machine still works. A new request for the listing is still refused with `404 PROPERTY_NOT_FOUND`. The Owner's view is unchanged.
+
+### Owner decision: history of a hidden listing
+
+The `0011` policy `visit_events_select` joins `properties`, so the same RLS hides a visit's **history** from its tenant while the listing is hidden. Events are still written and stored, and the Owner still reads them, but the tenant receives `events: []`, including in the answer to their own cancellation. It returns if the listing becomes visible again. This predates the correction.
+
+The owner has accepted `events: []` for hidden listings, with no migration or tenant event-history policy. T-30 clients should treat an empty `events` list as "history not available", since every visit has at least one event.
+
+### Regressions
+
+Two mandatory identities were added to the PostgreSQL gate (7 to 9). Both use real disposable PostgreSQL through `dormiostay_app`, and both failed on the unmodified source.
+
+- **`test_t29_08`** suspends a listing through the real Admin moderation service. It checks total, items, filter and pages; that no name, slug, description, reason, Owner ID or phone appears; an unrelated visit and the Owner's list, compared in full; five refused transitions and a refused new request, with no write; cancellation with exactly one new event; a refused repeat; and the stored row and timestamps in a new transaction.
+- **`test_t29_09`** suspends the Owner's account, which hides listings that stay `approved`. It checks every tenant transition (cancel from `pending` and `accepted`, confirm a new time, confirm completion), each with exactly one event. It also injects a failure after the flush and checks that status and event roll back together.
+
+### Verification
+
+Logs are at the ignored path `.agents/t29-evidence/unavailable/`.
+
+| Check | Result |
+| --- | --- |
+| T-29 PostgreSQL gate at `0011_visits` | 9/9, `T29_PG_CI_ENFORCEMENT_PASSED` |
+| T-29 PostgreSQL gate at `0012_owner_availability` | 9/9, checker passed |
+| T-29 Redis gate (rate limit) | 1/1, `T29_REDIS_CI_ENFORCEMENT_PASSED` |
+| Neighbouring PostgreSQL gates | T-28 at `0011` 9/9; T-23 at `0012` 12/12; T-22 at `0012` 3/3 |
+| T-29 unit tests | 14/14 |
+| Backend suite without database opt-in | 920 passed, 89 skipped (integration tests, which need the opt-in) |
+| `ruff check`, `ruff format --check`, `mypy` | Passed (172 files) |
+
+The disposable database was dropped, Redis database 15 was flushed, and the cluster snapshot matches the one taken before. Web and Mobile suites, CI and hosted systems were not exercised.
+
+### Impact and gates
+
+- **Migrations, grants, RLS, configuration and CI workflow:** no change. The expected identities in `check_t06_pg_junit.py` grew from 7 to 9.
+- **Shared documents still to update:** the Feature Ticket List, Frontend Specification and Operational Readiness Checklist hold uncommitted T-23M changes, so they were left untouched. After T-23M is committed, add the null fields to the API contract, and the 9-identity gate and the history decision to the checklist.
+- **Publication:** this working tree also holds the uncommitted T-23M candidate. A T-29 commit must stage only the paths below.
+- All release gates in §10 remain open.
+
+### Changed paths
+
+- `apps/api/app/db/repositories/visit_repo.py`
+- `apps/api/app/schemas/visit.py`
+- `apps/api/app/services/visit_service.py`
+- `apps/api/scripts/check_t06_pg_junit.py`
+- `apps/api/tests/integration/test_t29_visits_postgres.py`
+- `apps/api/tests/unit/test_t29_visits.py`
+- `docs/T-29 Verification Report.md`
+- `docs/Technical Architecture Document.md`
+
+---
+
+## 17. Owner Phone Privacy for Hidden Listings
+
+**Owner decision.** A tenant may see the Owner's phone only when the visit's status reveals it (D5) **and** the tenant can still see the listing. This replaces the D5-only rule that §16 kept. Branch and base are as in §16.
+
+**Cause.** `dormiostay_visit_participants` checks the caller and the visit status, not the listing, so the phone outlived the listing.
+
+**Correction.** `fetch_visit_details_by_ids` in `visit_repo.py` returns the phone only when the joined `properties` row is present. That row is read under the tenant's own RLS, so one rule covers every way a listing can be hidden. The check and the phone come from the same statement. `0011_visits.py`, RLS and grants are unchanged.
+
+| Tenant response | Pending | Accepted | Confirmed | Completed |
+| --- | --- | --- | --- | --- |
+| Listing visible, before and after | null | phone | phone | phone |
+| Listing suspended, before | null | phone | phone | phone |
+| Changes requested, before | null | phone | phone | phone |
+| Owner suspended, before | null | phone | phone | phone |
+| Host application not approved, before | null | phone | phone | phone |
+| Any of the four, after | null | null | null | null |
+
+The phone is returned again if the listing becomes visible again.
+
+### Regressions
+
+- **`test_t29_10`** (new) creates one visit per status for each of the four causes in the table. It checks the phone before hiding, as the D5 positive control, and after. It also checks that name, slug and room type are null, `events` is `[]`, and that no phone, Owner ID or moderation reason appears anywhere in the response. For the two reversible Owner causes it then checks that the D5 rule applies again.
+- **`test_t29_08`**: the assertion that allowed the phone after suspension now requires null. This is the only expectation that changed.
+- **`test_t29_09`** now gives the Owner a phone, and requires null in the list and in the answer to every tenant transition, including those that end in `confirmed` and `completed`.
+
+All three failed on the source as it was after §16. The cancellation, event and rollback checks are unchanged.
+
+### Verification
+
+Logs are at the ignored path `.agents/t29-evidence/phone/`.
+
+| Check | Result |
+| --- | --- |
+| T-29 PostgreSQL gate at `0011_visits` | 10/10, `T29_PG_CI_ENFORCEMENT_PASSED` |
+| T-29 PostgreSQL gate at `0012_owner_availability` | 10/10, checker passed |
+| Neighbouring PostgreSQL gates | T-28 at `0011` 9/9; T-23 at `0012` 12/12; T-22 at `0012` 3/3 |
+| T-29 unit tests | 14/14 |
+| `npm run env:check`, `ruff check`, `ruff format --check`, `mypy` (172 files), `git diff --check` | Passed |
+
+The disposable database was dropped and the cluster snapshot matches the one taken before. The Redis gate and the backend suite in §16 were not repeated. CI, hosted systems and devices were not exercised.
+
+### Remaining limitations and gates
+
+- The database function still returns the phone by status alone. Only the API service role can execute it, and the visit query is its only caller in the application. Any new caller must apply the same visibility rule.
+- The mandatory T-29 PostgreSQL gate now has 10 identities; this replaces the 9 in §16, including in the pending checklist update.
+- This section adds `docs/Security and Access Document.md` to the changed paths in §16. All other gates in §10 and §16 remain open.

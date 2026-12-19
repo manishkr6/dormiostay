@@ -167,6 +167,9 @@ EXPECTED_T29_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t29_05_concurrent_duplicate_creation_and_terminal_recreation[asyncio]",
     "test_t29_06_concurrent_transitions_serialization_and_conflicts[asyncio]",
     "test_t29_07_atomic_rollback_on_event_failure_and_no_show_timing[asyncio]",
+    "test_t29_08_suspended_listing_keeps_visits_consistent_and_cancellable[asyncio]",
+    "test_t29_09_suspended_owner_listing_allows_every_tenant_transition_atomically[asyncio]",
+    "test_t29_10_owner_phone_requires_both_a_revealing_status_and_a_visible_listing[asyncio]",
 )
 
 
