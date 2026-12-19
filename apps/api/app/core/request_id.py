@@ -29,9 +29,12 @@ class RequestIdMiddleware:
                 if path == "/api/v1/geo/autocomplete":
                     headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
                     headers.append((b"cache-control", b"no-store"))
-                elif path == "/api/v1/saved" or path.startswith("/api/v1/saved/"):
-                    # T-28: every saved-properties response is private account data, including
-                    # authentication, CSRF, validation, rate-limit and unexpected errors.
+                elif path in ("/api/v1/saved", "/api/v1/visits") or path.startswith(
+                    ("/api/v1/saved/", "/api/v1/visits/")
+                ):
+                    # T-28/T-29: every saved-properties and visit response is private account
+                    # data, including authentication, CSRF, validation, rate-limit and
+                    # unexpected errors.
                     headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
                     headers.append((b"cache-control", b"private, no-store"))
                 headers.append((b"x-request-id", request_id.encode("ascii")))

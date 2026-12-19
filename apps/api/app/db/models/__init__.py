@@ -412,3 +412,82 @@ class PropertyAmenity(Base):
         ForeignKey("amenities.id", ondelete="RESTRICT"), index=True
     )
     property: Mapped[Property] = relationship(back_populates="amenities", lazy="raise")
+
+
+class Visit(Base):
+    __tablename__ = "visits"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'rejected', 'reschedule_requested', "
+            "'confirmed', 'completed', 'cancelled', 'no_show')",
+            name="status",
+        ),
+        CheckConstraint("message IS NULL OR char_length(message) <= 500", name="message_length"),
+        CheckConstraint(
+            "owner_response_note IS NULL OR char_length(owner_response_note) <= 500",
+            name="owner_response_note_length",
+        ),
+        Index("ix_visits_tenant_id_created_at", "tenant_id", "created_at"),
+        Index("ix_visits_property_id_status", "property_id", "status"),
+        Index(
+            "uq_visits_active_tenant_property",
+            "tenant_id",
+            "property_id",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('pending', 'accepted', 'reschedule_requested', 'confirmed')"
+            ),
+        ),
+    )
+    property_id: Mapped[UUID] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
+    room_configuration_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("room_configurations.id", ondelete="SET NULL")
+    )
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    requested_datetime: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    proposed_datetime: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")
+    owner_response_note: Mapped[str | None] = mapped_column(Text)
+    tenant_confirmed_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    property: Mapped[Property] = relationship(lazy="raise")
+    room_configuration: Mapped[RoomConfiguration | None] = relationship(lazy="raise")
+    tenant: Mapped[User] = relationship(lazy="raise")
+    events: Mapped[list["VisitEvent"]] = relationship(back_populates="visit", lazy="raise")
+
+
+class VisitEvent(Base):
+    __tablename__ = "visit_events"
+    __table_args__ = (
+        CheckConstraint(
+            "actor_role IN ('tenant', 'owner', 'admin', 'system')",
+            name="actor_role",
+        ),
+        CheckConstraint(
+            "action IN ('create', 'cancel', 'accept', 'reject', 'propose_new_time', "
+            "'confirm_new_time', 'tenant_confirm_completed', 'mark_no_show')",
+            name="action",
+        ),
+        CheckConstraint(
+            "from_status IS NULL OR from_status IN ('pending', 'accepted', 'rejected', "
+            "'reschedule_requested', 'confirmed', 'completed', 'cancelled', 'no_show')",
+            name="from_status",
+        ),
+        CheckConstraint(
+            "to_status IN ('pending', 'accepted', 'rejected', 'reschedule_requested', "
+            "'confirmed', 'completed', 'cancelled', 'no_show')",
+            name="to_status",
+        ),
+        CheckConstraint("note IS NULL OR char_length(note) <= 500", name="note_length"),
+        Index("ix_visit_events_visit_id_created_at", "visit_id", "created_at"),
+    )
+    updated_at = None  # type: ignore[assignment]
+    visit_id: Mapped[UUID] = mapped_column(ForeignKey("visits.id", ondelete="CASCADE"))
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    actor_role: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    from_status: Mapped[str | None] = mapped_column(Text)
+    to_status: Mapped[str] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    scheduled_datetime: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    visit: Mapped[Visit] = relationship(back_populates="events", lazy="raise")

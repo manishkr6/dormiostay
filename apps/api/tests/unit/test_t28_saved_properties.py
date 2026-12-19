@@ -425,7 +425,11 @@ def test_single_alembic_head_and_destructive_downgrade_documented() -> None:
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config(str(_API_ROOT / "alembic.ini")))
-    assert script.get_heads() == ["0010_saved_properties"]
+    heads = script.get_heads()
+    assert len(heads) == 1
+    assert any(
+        r.revision == "0010_saved_properties" for r in script.walk_revisions("base", heads[0])
+    )
     rev = script.get_revision("0010_saved_properties")
     assert rev is not None and rev.down_revision == "0009_public_listing_owner_set"
     source = (_API_ROOT / "alembic/versions/0010_saved_properties.py").read_text()

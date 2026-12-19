@@ -25,11 +25,19 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
         "room_configurations",
         "property_images",
         "property_amenities",
+        "visits",
+        "visit_events",
         admin_mfa.AdminMfa.__tablename__,
         admin_mfa.AdminRecoveryCode.__tablename__,
         admin_mfa.AdminMfaChallenge.__tablename__,
     }
-    for table in Base.metadata.tables.values():
-        assert {"id", "created_at", "updated_at"} <= set(table.c.keys())
+    for name, table in Base.metadata.tables.items():
+        expected_cols = (
+            {"id", "created_at"} if name == "visit_events" else {"id", "created_at", "updated_at"}
+        )
+        assert expected_cols <= set(table.c.keys())
         assert isinstance(table.c.created_at.type, DateTime) and table.c.created_at.type.timezone
-        assert isinstance(table.c.updated_at.type, DateTime) and table.c.updated_at.type.timezone
+        if name != "visit_events":
+            assert (
+                isinstance(table.c.updated_at.type, DateTime) and table.c.updated_at.type.timezone
+            )

@@ -34,6 +34,7 @@ EXPECTED_T22_POSTGRES_MODULE = "tests.integration.test_t22_property_moderation_p
 EXPECTED_T24_POSTGRES_MODULE = "tests.integration.test_t24_property_search_postgres"
 EXPECTED_T27_POSTGRES_MODULE = "tests.integration.test_t27_property_details_postgres"
 EXPECTED_T28_POSTGRES_MODULE = "tests.integration.test_t28_saved_properties_postgres"
+EXPECTED_T29_POSTGRES_MODULE = "tests.integration.test_t29_visits_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -140,6 +141,16 @@ EXPECTED_T28_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t28_07_concurrent_saves_starting_at_exactly_199[asyncio]",
     "test_t28_08_overlapping_delete_and_save_at_the_limit[asyncio]",
     "test_t28_09_tenant_progress_is_independent_of_another_tenants_lock[asyncio]",
+)
+
+EXPECTED_T29_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t29_01_schema_rls_triggers_and_least_privilege_grants[asyncio]",
+    "test_t29_02_direct_rls_cross_account_and_ineligible_isolation[asyncio]",
+    "test_t29_03_lifecycle_reschedule_completion_and_contact_privacy[asyncio]",
+    "test_t29_04_roles_verification_csrf_bearer_and_room_validation[asyncio]",
+    "test_t29_05_concurrent_duplicate_creation_and_terminal_recreation[asyncio]",
+    "test_t29_06_concurrent_transitions_serialization_and_conflicts[asyncio]",
+    "test_t29_07_atomic_rollback_on_event_failure_and_no_show_timing[asyncio]",
 )
 
 
@@ -720,6 +731,33 @@ def validate_t28_pg_junit(
     )
 
 
+def validate_t29_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-29 visits: restricted runtime user on the disposable database (no Redis)."""
+    active_env = os.environ if env is None else env
+    if active_env.get("T06_POSTGRES_TEST") != "1":
+        raise ValueError("T-29 PostgreSQL enforcement requires T06_POSTGRES_TEST=1.")
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-29 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T29_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T29_POSTGRES_TESTS,
+        suite_label="T-29",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
@@ -743,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
             "t24",
             "t27",
             "t28",
+            "t29",
         ),
         default="t06",
         help="Suite to validate (default: t06)",
@@ -787,8 +826,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t24_pg_junit, "T24"
     elif parsed.suite == "t27":
         validator, prefix = validate_t27_pg_junit, "T27"
-    else:
+    elif parsed.suite == "t28":
         validator, prefix = validate_t28_pg_junit, "T28"
+    else:
+        validator, prefix = validate_t29_pg_junit, "T29"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:
