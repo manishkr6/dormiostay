@@ -104,6 +104,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           backgroundColor: tokens.colors.ivory,
         },
       ],
+      // T-21M photo selection from device library (no camera or microphone permissions).
+      [
+        'expo-image-picker',
+        {
+          photosPermission:
+            'Allow DormioStay to access your photo library to upload property photos.',
+          cameraPermission: false,
+          microphonePermission: false,
+        },
+      ],
       // T-26M native maps (MapLibre React Native, MIT). Adds the iOS Podfile post-install hook.
       '@maplibre/maplibre-react-native',
       './plugins/with-ios-scene-delegate.cjs',
