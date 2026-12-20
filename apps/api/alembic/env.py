@@ -9,6 +9,12 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
+from app.db.incremental_migration import (
+    IncrementalMigrationError,
+    IncrementalPlan,
+    resolve_incremental_plan,
+    run_incremental_upgrade,
+)
 from app.db.migration_guard import (
     detect_migration_action,
     resolve_migration_target,
@@ -29,16 +35,27 @@ migration_action = detect_migration_action(
     getattr(context, "_proxy", None),
 )
 
-try:
-    target, approved_identity = resolve_migration_target(
-        direct_url,
-        test_db_name=test_approved,
-        migration_env=migration_env,
-        migration_confirmation=migration_confirm,
-        action=migration_action,
-    )
-except Exception:
-    raise SystemExit("MIGRATION_TARGET_REJECTED") from None
+# Any value selects the incremental staging path, which rejects unknown modes.
+incremental_plan: IncrementalPlan | None = None
+if os.environ.get("MIGRATION_MODE") is not None:
+    try:
+        incremental_plan = resolve_incremental_plan(direct_url, getattr(context, "_proxy", None))
+    except IncrementalMigrationError as exc:
+        raise SystemExit(f"MIGRATION_TARGET_REJECTED: {exc.reason}") from None
+    except Exception:
+        raise SystemExit("MIGRATION_TARGET_REJECTED") from None
+    target = incremental_plan.url
+else:
+    try:
+        target, approved_identity = resolve_migration_target(
+            direct_url,
+            test_db_name=test_approved,
+            migration_env=migration_env,
+            migration_confirmation=migration_confirm,
+            action=migration_action,
+        )
+    except Exception:
+        raise SystemExit("MIGRATION_TARGET_REJECTED") from None
 
 if not test_approved and migration_action == "downgrade":
     raise SystemExit("MIGRATION_TARGET_REJECTED")
@@ -59,6 +76,9 @@ async def online() -> None:
     engine = create_async_engine(target, poolclass=pool.NullPool, hide_parameters=True)
     try:
         async with engine.connect() as connection:
+            if incremental_plan is not None:
+                await run_incremental_upgrade(connection, incremental_plan, migrate)
+                return
             await verify_migration_connection(connection, approved_identity, test_approved)
             await connection.rollback()
             await connection.run_sync(migrate)
@@ -79,6 +99,8 @@ else:
         asyncio.run(online())
     except SystemExit:
         raise
+    except IncrementalMigrationError as exc:
+        raise SystemExit(f"MIGRATION_FAILED: {exc.reason}; details suppressed") from None
     except Exception:
         raise SystemExit(
             "MIGRATION_FAILED: inspect schema and privileges; details suppressed"

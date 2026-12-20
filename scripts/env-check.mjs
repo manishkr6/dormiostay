@@ -158,6 +158,7 @@ export const INVENTORY = [
   v('api', 'MIGRATION_ACTION', 'command', 'private', { feature: 'Migrations', guard: true }),
   v('api', 'MIGRATION_CONFIRMATION', 'command', 'private', { feature: 'Migrations', guard: true }),
   v('api', 'MIGRATION_ENVIRONMENT', 'command', 'private', { feature: 'Migrations', guard: true }),
+  v('api', 'MIGRATION_MODE', 'command', 'private', { feature: 'Migrations', guard: true }),
   v('api', 'MIGRATION_OFFLINE', 'command', 'private', { feature: 'Migrations', guard: true }),
   v('api', 'ALEMBIC_OFFLINE', 'command', 'private', { feature: 'Migrations', guard: true }),
   v('api', 'NEON_API_KEY', 'command', 'private', {

@@ -8,7 +8,7 @@ import subprocess
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -56,6 +56,8 @@ GOVERNED_TABLES = (
     "platform_settings",
     "audit_logs",
 )
+# No application code uses platform_settings, so dormiostay_app receives no privilege on it.
+RUNTIME_TABLES = tuple(table for table in GOVERNED_TABLES if table != "platform_settings")
 
 
 def _postgres_env_or_skip() -> tuple[str, str]:
@@ -116,6 +118,85 @@ async def denied(s: AsyncSession, expected_message: str) -> AsyncIterator[None]:
             yield
     assert getattr(exc.value.orig, "sqlstate", None) == "42501"
     assert expected_message in str(exc.value.orig)
+
+
+async def _check_platform_settings(
+    direct_url: str, db_name: str, factory: async_sessionmaker[AsyncSession], admin_id: UUID
+) -> None:
+    """Prove that the runtime role is denied, then that the table's own policies still hold.
+
+    The policies need a role with table privileges. A temporary one is created, used and rolled
+    back inside a single owner transaction, so dormiostay_app never receives them.
+    """
+    for role in ("admin", "tenant"):
+        async with verified_transaction(factory, user_id=admin_id, role=role) as s:
+            for statement in (
+                "SELECT id FROM platform_settings",
+                "INSERT INTO platform_settings(key,value) VALUES ('denied','{}')",
+                "UPDATE platform_settings SET value='true'",
+            ):
+                async with denied(s, "permission denied"):
+                    await s.execute(text(statement))
+
+    probe = f"t12_policy_probe_{uuid4().hex}"
+    owner = create_async_engine(validate_test_url(direct_url, db_name))
+    try:
+        async with AsyncSession(owner) as s:
+            await verify_test_connection(await s.connection(), db_name)
+            await s.execute(text(f"CREATE ROLE {probe} NOLOGIN NOSUPERUSER NOBYPASSRLS"))
+            await s.execute(text(f"GRANT USAGE ON SCHEMA public TO {probe}"))
+            await s.execute(
+                text(f"GRANT SELECT, INSERT, UPDATE ON public.platform_settings TO {probe}")
+            )
+            await s.execute(text(f"SET LOCAL ROLE {probe}"))
+
+            async def context(user_id: str, role: str) -> None:
+                await s.execute(
+                    text(
+                        "SELECT set_config('app.user_id', :u, true), "
+                        "set_config('app.role', :r, true)"
+                    ).bindparams(u=user_id, r=role)
+                )
+
+            await context(str(admin_id), "admin")
+            insert = text("INSERT INTO platform_settings(key,value) VALUES (:k,'{}')")
+            update = text("UPDATE platform_settings SET value='true' WHERE id=:id RETURNING id")
+            visible = text("SELECT count(*) FROM platform_settings WHERE id=:id")
+            key = uuid4().hex
+            await s.execute(insert, {"k": key})
+            setting = await s.scalar(
+                text("SELECT id FROM platform_settings WHERE key=:k"), {"k": key}
+            )
+            assert await s.scalar(update, {"id": setting}) == setting
+            assert await s.scalar(visible, {"id": setting}) == 1
+            for user_id, role in (
+                ("", ""),  # The identity left on a reused pooled connection.
+                ("", "admin"),
+                ("bad", "admin"),
+                ("", "guest"),
+                ("", "worker"),
+                ("", "system"),
+                (str(admin_id), "guest"),
+                (str(admin_id), "system"),
+                (str(admin_id), "worker"),
+                (str(admin_id), "account"),
+                (str(admin_id), "tenant"),
+                (str(admin_id), "owner"),
+            ):
+                await context(user_id, role)
+                assert await s.scalar(visible, {"id": setting}) == 0
+                assert (await s.execute(update, {"id": setting})).first() is None
+                if (user_id, role) == ("", "system"):  # Bootstrap may insert, but never read.
+                    await s.execute(insert, {"k": uuid4().hex})
+                    continue
+                async with denied(s, "row-level security"):
+                    await s.execute(insert, {"k": uuid4().hex})
+            await s.rollback()
+            assert not await s.scalar(
+                text("SELECT count(*) FROM pg_roles WHERE rolname=:r"), {"r": probe}
+            )
+    finally:
+        await owner.dispose()
 
 
 async def test_pg_t12_01_rls_catalog_role_and_migration_reversibility() -> None:
@@ -326,7 +407,6 @@ async def test_pg_t12_02_cross_user_isolation_missing_malformed_and_trigger() ->
                 assert (await s.execute(text("SELECT id FROM user_profiles"))).all() == []
                 assert (await s.execute(text("SELECT id FROM user_sessions"))).all() == []
                 assert (await s.execute(text("SELECT id FROM email_outbox"))).all() == []
-                assert not await s.scalar(text("SELECT count(*) FROM platform_settings"))
 
         # 2. User B cannot read, update, or insert User A's rows; User A can read/update own profile
         async with verified_transaction(factory, user_id=user_b.id, role="owner") as s:
@@ -510,27 +590,19 @@ async def test_pg_t12_02_cross_user_isolation_missing_malformed_and_trigger() ->
                             ),
                             {"n": uuid4().hex, "a": active},
                         )
-            setting = await s.scalar(
-                text("INSERT INTO platform_settings(key,value) VALUES (:k,'{}') RETURNING id"),
-                {"k": uuid4().hex},
-            )
-            assert (
-                await s.scalar(
-                    text("UPDATE platform_settings SET value='true' WHERE id=:id RETURNING id"),
-                    {"id": setting},
-                )
-                == setting
-            )
         async with verified_transaction(factory) as s:
             for table in ("locations", "institutions", "amenities", "property_categories"):
                 public_ids = set(await s.scalars(text(f"SELECT id FROM {table}")))
                 assert ids[table, True] in public_ids and ids[table, False] not in public_ids
-            assert not (await s.execute(text("SELECT id FROM platform_settings"))).all()
         async with worker_transaction(factory) as s:
             assert await s.scalar(text("SELECT count(*) FROM email_outbox")) > 0
-            for table in GOVERNED_TABLES:
+            for table in RUNTIME_TABLES:
                 if table != "email_outbox":
                     assert not await s.scalar(text(f"SELECT count(*) FROM {table}"))
+
+        await _check_platform_settings(
+            os.environ["DATABASE_URL_DIRECT"], db_name, factory, user_a.id
+        )
 
     finally:
         await engine.dispose()
@@ -583,7 +655,7 @@ async def test_pg_t12_03_pooled_connection_isolation_and_auth_bootstrap() -> Non
                         "nullif(current_setting('app.user_id',true),'') IS NULL"
                     )
                 )
-                for table in GOVERNED_TABLES:
+                for table in RUNTIME_TABLES:
                     assert not await s.scalar(text(f"SELECT count(*) FROM {table}"))
 
         await assert_clean_checkout()

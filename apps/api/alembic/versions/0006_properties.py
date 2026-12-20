@@ -404,9 +404,15 @@ def upgrade() -> None:
     # without exposing users or host_applications rows.
     op.execute("""
         CREATE FUNCTION public.dormiostay_lookup_owner_eligibility(target_owner_id uuid)
-        RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog
-        SET app.role = 'system' SET app.user_id = '' AS $$
-          SELECT EXISTS (
+        RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = pg_catalog
+        AS $$
+        DECLARE
+          previous_role text := current_setting('app.role', true);
+          previous_user text := current_setting('app.user_id', true);
+          eligible boolean;
+        BEGIN
+          PERFORM set_config('app.role', 'system', true), set_config('app.user_id', '', true);
+          eligible := EXISTS (
             SELECT 1
             FROM public.users u
             JOIN public.host_applications ha ON ha.owner_id = u.id
@@ -414,7 +420,11 @@ def upgrade() -> None:
               AND u.role = 'owner'
               AND u.status = 'active'
               AND ha.status = 'approved'
-          )
+          );
+          PERFORM set_config('app.role', coalesce(previous_role, ''), true),
+                  set_config('app.user_id', coalesce(previous_user, ''), true);
+          RETURN eligible;
+        END
         $$
     """)
 
