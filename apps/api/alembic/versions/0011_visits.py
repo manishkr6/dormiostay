@@ -347,8 +347,14 @@ def upgrade() -> None:
             caller_id uuid
         )
         RETURNS TABLE(owner_phone text, tenant_name text)
-        LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog
-        SET app.role = 'system' SET app.user_id = '' AS $$
+        LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = pg_catalog
+        AS $$
+        DECLARE
+          previous_role text := current_setting('app.role', true);
+          previous_user text := current_setting('app.user_id', true);
+        BEGIN
+          PERFORM set_config('app.role', 'system', true), set_config('app.user_id', '', true);
+          RETURN QUERY
           SELECT
             CASE
               WHEN caller_role = 'tenant'
@@ -371,7 +377,10 @@ def upgrade() -> None:
             AND (
               (caller_role = 'tenant' AND v.tenant_id = caller_id)
               OR (caller_role = 'owner' AND p.owner_id = caller_id)
-            )
+            );
+          PERFORM set_config('app.role', coalesce(previous_role, ''), true),
+                  set_config('app.user_id', coalesce(previous_user, ''), true);
+        END
         $$
     """)
     op.execute(

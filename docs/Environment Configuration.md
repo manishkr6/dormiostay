@@ -106,7 +106,7 @@ Status: **R** required for basic startup · **F** required only for the named fe
 | `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_DEFAULT_DAILY_LIMIT_PER_USER`, `AI_GLOBAL_DAILY_LIMIT`, `PUBLIC_CONTACT_EMAIL` | Architecture §6.1 settings; no AI integration exists yet | P | private (`GEMINI_API_KEY` secret) |
 | `TEST_DATABASE_URL`, `TEST_DATABASE_NAME`, `TEST_APP_DATABASE_URL`, `T06_POSTGRES_TEST`, `T08_REDIS_TEST`, `OFFLINE_ONLY` | Opt-in disposable-database, Redis and grant-guard tests | T | secret/private |
 | `INITIAL_ADMIN_EMAIL`, `ADMIN_BOOTSTRAP_DATABASE_URL` | Inputs of `scripts/create_admin.py` (reads `os.environ` only; prompts for the password) | C (admin bootstrap) | private / secret |
-| `MIGRATION_ACTION`, `MIGRATION_CONFIRMATION`, `MIGRATION_ENVIRONMENT`, `MIGRATION_OFFLINE`, `ALEMBIC_OFFLINE` | Migration guards (`app/db/migration_guard.py`) | C (migrations) | private |
+| `MIGRATION_ACTION`, `MIGRATION_CONFIRMATION`, `MIGRATION_ENVIRONMENT`, `MIGRATION_MODE`, `MIGRATION_OFFLINE`, `ALEMBIC_OFFLINE` | Migration guards (`app/db/migration_guard.py`). `MIGRATION_MODE=incremental` selects one-revision staging upgrades (`app/db/incremental_migration.py`); unset keeps the empty-schema foundation mode; any other value is rejected | C (migrations) | private |
 | `NEON_API_KEY` | Neon control-plane verification (migration guard, provisioner) | C | secret |
 | `NEON_ADMIN_PASSWORD` | `neondb_owner` password for `scripts/provision_neon_staging_role.py` (name configurable with `--admin-password-env`) | C | secret |
 
@@ -174,7 +174,7 @@ No manual `export` is needed for any of them.
 )
 ```
 
-Migration guards (`MIGRATION_ACTION`, `MIGRATION_CONFIRMATION`, `MIGRATION_ENVIRONMENT`, `MIGRATION_OFFLINE`, `ALEMBIC_OFFLINE`) follow the same pattern, as do the Neon credentials (`NEON_API_KEY`, `NEON_ADMIN_PASSWORD`). Set them only for the single approved migration or provisioning command described in its runbook. `PGSSLROOTCERT` is exported (or set on the host) for the process that runs the API.
+Migration guards (`MIGRATION_ACTION`, `MIGRATION_CONFIRMATION`, `MIGRATION_ENVIRONMENT`, `MIGRATION_MODE`, `MIGRATION_OFFLINE`, `ALEMBIC_OFFLINE`) follow the same pattern, as do the Neon credentials (`NEON_API_KEY`, `NEON_ADMIN_PASSWORD`). Set them only for the single approved migration or provisioning command described in its runbook. `PGSSLROOTCERT` is exported (or set on the host) for the process that runs the API.
 
 **When changes apply.** Backend: restart the API. Web dev server: restart `npm run dev:web`; hosted Web: rebuild and redeploy, because `VITE_*` values are compiled in. Mobile: restart Metro with `expo start --clear`; distributed apps need a new build. Compose: recreate the containers, although an existing volume keeps its original database password.
 

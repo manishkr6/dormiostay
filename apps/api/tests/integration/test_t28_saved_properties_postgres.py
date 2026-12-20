@@ -377,7 +377,7 @@ async def test_t28_01_schema_rls_catalog_and_least_privilege_grants() -> None:
                 await s.execute(
                     text(
                         "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
-                        "WHERE conrelid = 'public.saved_properties'::regclass"
+                        "WHERE conrelid = 'public.saved_properties'::regclass AND contype <> 'n'"
                     )
                 )
             ).all()

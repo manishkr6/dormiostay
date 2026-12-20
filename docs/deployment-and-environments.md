@@ -32,7 +32,7 @@ DormioStay follows a cloud-native, decoupled monorepo architecture designed for 
 | **Web Frontend**     | Render Static Site           | Global CDN Static Site                 | `apps/web` (build: `npm ci && npm run build`, publish: `apps/web/dist`, branch: `main`)  |
 | **API Backend**      | Render Web Service           | Python 3.12 Web Service (`plan: free`) | `apps/api` (`pip install -r requirements.txt`, `uvicorn app.main:app`, branch: `main`)   |
 | **Email Worker**     | Render Cron Job _(Deferred)_ | Python Scheduled Job                   | `apps/api` (`scripts/worker.py` scheduled after T-09 delivery)                           |
-| **Database**         | Neon Serverless PostgreSQL   | Managed PostgreSQL 17                  | Connection pooled for runtime, direct for migrations                                     |
+| **Database**         | Neon Serverless PostgreSQL   | Managed PostgreSQL 18                  | Connection pooled for runtime, direct for migrations                                     |
 | **Cache & Limiting** | Upstash Redis                | Serverless Redis                       | Redis protocol (`REDIS_URL` with `rediss://` TLS in staging/prod; REST-only unsupported) |
 | **Native Mobile**    | EAS Build / Local CLI        | Android AAB / iOS IPA                  | `apps/mobile` (Expo SDK 57 / React Native 0.86.3)                                        |
 
@@ -177,7 +177,7 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
    - All remote Alembic migrations: **DISABLED**.
    - Neon staging database provisioning: **VERIFIED** (`br-weathered-dust-bim5fibs` / `ep-cold-smoke-bir1s74t`, `0001_foundation` baseline).
    - Independent Neon identity verification: **VERIFIED** (Gate 4 read-only audit passed; production `br-holy-lake-bi0hc1lu` untouched).
-   - Future staging migration activation: **REQUIRES a separately reviewed, controlled mechanism**.
+   - Future staging migration activation: the one-revision-at-a-time mechanism is implemented and tested locally (`docs/DB-07 Incremental Staging Migration Guard.md`). It awaits independent review and has **not** been used: no migration after `0001_foundation` has been applied to a hosted database. Each hosted migration still needs its own Owner approval.
    - Render API destination and live `/api/v1/*` proxy routing: **VERIFIED** (direct & proxied `/healthz`, `/readyz`, 404 JSON, CORS, security headers, and live cold-start `WakingBanner` flow verified).
    - Both staging services deployed from `main` (`dormiostay-web` at `17594a74495a979a34ac973b13dd7f16fa11729f` / auto-deploying on doc merge; `dormiostay-api` at `5c1add50ce1349df7bea673b1a065afb6fcd6fd0`).
 
@@ -276,6 +276,7 @@ Local files, precedence and the complete variable inventory are in [Environment 
 | `APPROVED_STAGING_MIGRATION_ROLE`  | Deferred (Future Staging)                                               | Authoritative migration role (`neondb_owner`)                              |
 | `MIGRATION_ENVIRONMENT`            | CI / Migration Terminal                                                 | Non-sensitive environment flag (`staging`)                                 |
 | `MIGRATION_CONFIRMATION`           | CI / Migration Terminal                                                 | Non-sensitive explicit confirmation flag                                   |
+| `MIGRATION_MODE`                   | Migration Terminal                                                      | Non-sensitive; `incremental` selects one-revision staging upgrades         |
 | `FRONTEND_ORIGIN`                  | `render.yaml` (`fromService` -> `dormiostay-web` `RENDER_EXTERNAL_URL`) | Non-secret exact Render static-site CORS origin                            |
 | `SENTRY_DSN`                       | Render Dashboard (`sync: false`)                                        | **Server Secret** (Backend Sentry DSN)                                     |
 | `REQUEST_ID_HEADER`                | `render.yaml` (`X-Request-ID`)                                          | Non-sensitive server configuration                                         |

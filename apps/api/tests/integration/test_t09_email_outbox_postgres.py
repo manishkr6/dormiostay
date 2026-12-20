@@ -127,7 +127,26 @@ async def test_pg_t09_01_schema_and_least_privilege_grants() -> None:
             )
             assert can_select is True
             assert can_insert is True
-            assert can_update is True
+            # Only the delivery-state columns written by the worker and the provider webhook.
+            assert can_update is False
+            updatable = await s.scalars(
+                text(
+                    "SELECT attname::text FROM pg_attribute "
+                    "WHERE attrelid = 'public.email_outbox'::regclass AND attnum > 0 "
+                    "AND has_column_privilege('dormiostay_app', attrelid, attnum, 'UPDATE')"
+                )
+            )
+            assert set(updatable) == {
+                "status",
+                "attempts",
+                "last_error",
+                "send_after",
+                "sent_at",
+                "delivered_at",
+                "failed_at",
+                "provider_message_id",
+                "updated_at",
+            }
             assert can_delete is False
     finally:
         await engine.dispose()

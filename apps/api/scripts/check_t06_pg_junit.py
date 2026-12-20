@@ -36,6 +36,7 @@ EXPECTED_T24_POSTGRES_MODULE = "tests.integration.test_t24_property_search_postg
 EXPECTED_T27_POSTGRES_MODULE = "tests.integration.test_t27_property_details_postgres"
 EXPECTED_T28_POSTGRES_MODULE = "tests.integration.test_t28_saved_properties_postgres"
 EXPECTED_T29_POSTGRES_MODULE = "tests.integration.test_t29_visits_postgres"
+EXPECTED_DB07_POSTGRES_MODULE = "tests.integration.test_db07_incremental_migration_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
     "test_pg_01_04_concurrent_signup_and_23505_diagnostics[asyncio]",
@@ -172,6 +173,121 @@ EXPECTED_T29_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t29_10_owner_phone_requires_both_a_revealing_status_and_a_visible_listing[asyncio]",
 )
 
+EXPECTED_DB07_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_every_step_and_grant_delta_reaches_the_exact_reviewed_state",
+    "test_wrong_predecessor_and_repeated_step_change_nothing",
+    "test_an_empty_database_is_not_an_incremental_baseline",
+    "test_a_modified_baseline_is_rejected[stamped_without_objects]",
+    "test_a_modified_baseline_is_rejected[two_revisions]",
+    "test_a_modified_baseline_is_rejected[no_revision]",
+    "test_a_modified_baseline_is_rejected[extra_table]",
+    "test_a_modified_baseline_is_rejected[extra_sequence]",
+    "test_a_modified_baseline_is_rejected[extra_type]",
+    "test_a_modified_baseline_is_rejected[extra_column]",
+    "test_a_modified_baseline_is_rejected[dropped_trigger]",
+    "test_a_modified_baseline_is_rejected[disabled_trigger]",
+    "test_a_modified_baseline_is_rejected[rls_not_forced]",
+    "test_a_modified_baseline_is_rejected[dropped_policy]",
+    "test_a_modified_baseline_is_rejected[changed_function]",
+    "test_a_modified_baseline_is_rejected[foreign_owner]",
+    "test_a_modified_baseline_is_rejected[table_grant]",
+    "test_a_modified_baseline_is_rejected[column_grant]",
+    "test_a_modified_baseline_is_rejected[public_grant]",
+    "test_a_modified_baseline_is_rejected[default_privileges]",
+    "test_the_coordination_lock_admits_one_run",
+    "test_a_run_holds_the_lock_until_it_commits",
+    "test_a_wrong_result_is_rolled_back[failed_statement]",
+    "test_a_wrong_result_is_rolled_back[revision_not_advanced]",
+    "test_a_wrong_result_is_rolled_back[unexpected_object]",
+    "test_a_wrong_result_is_rolled_back[skipped_revision]",
+    "test_grants_need_their_revision_authorization_and_a_clean_state",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[missing]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[login_disabled]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[superuser]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[bypassrls]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[createdb]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[createrole]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[replication]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[has_memberships]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[owns_objects]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[connect_missing]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[schema_usage_missing]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[schema_create]",
+    "test_a_runtime_role_weakened_by_a_migration_is_rolled_back[database_create]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[missing]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[login_disabled]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[superuser]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[bypassrls]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[createdb]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[createrole]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[replication]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[has_memberships]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[owns_objects]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[connect_missing]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[schema_usage_missing]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[schema_create]",
+    "test_an_unsafe_runtime_role_is_detected_before_a_migration[database_create]",
+    "test_an_unsafe_runtime_role_stops_a_run_before_the_migration",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[table]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[column]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[function]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[indirect]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[public_table]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[public_column]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[database]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[system_function]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[other_role]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[grant_option]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[default_privileges]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[inherited_membership]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[new_role]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[table_owner]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[function_owner]",
+    "test_an_unauthorized_grant_in_a_migration_is_rolled_back[schema_owner]",
+    "test_an_unreviewed_privilege_removal_is_rolled_back",
+    "test_only_the_exact_reviewed_grant_delta_of_a_boundary_is_accepted",
+    "test_a_pre_existing_outer_privilege_stops_a_migration_and_a_grant[direct_temporary]",
+    "test_a_pre_existing_outer_privilege_stops_a_migration_and_a_grant[connect_grant_option]",
+    "test_a_pre_existing_outer_privilege_stops_a_migration_and_a_grant[schema_usage_grant_option]",
+    "test_a_pre_existing_outer_privilege_stops_a_migration_and_a_grant[schema_create_without_usage]",
+    "test_a_pre_existing_outer_privilege_stops_a_migration_and_a_grant[parameter]",
+    "test_an_outer_privilege_from_a_migration_is_rejected_by_both_later_checks[direct_temporary]",
+    "test_an_outer_privilege_from_a_migration_is_rejected_by_both_later_checks[connect_grant_option]",
+    "test_an_outer_privilege_from_a_migration_is_rejected_by_both_later_checks[schema_usage_grant_option]",
+    "test_an_outer_privilege_from_a_migration_is_rejected_by_both_later_checks[schema_create_without_usage]",
+    "test_an_outer_privilege_from_a_migration_is_rejected_by_both_later_checks[parameter]",
+    "test_temporary_inherited_from_public_is_accepted",
+    "test_a_grant_that_removes_another_privilege_is_rolled_back[runtime_role]",
+    "test_a_grant_that_removes_another_privilege_is_rolled_back[public]",
+    "test_a_table_grant_may_absorb_an_allowed_column_privilege",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[wrong_database]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[runtime_role_as_owner]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[changed_current_user]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[changed_session_user]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[owner_as_runtime_role]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[superuser]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[bypassrls]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[createdb]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[createrole]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[nologin]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[membership]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[schema_create]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[database_create]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[neon_settings]",
+    "test_the_fixture_stops_before_any_write_on_a_wrong_identity[neon_role]",
+    "test_a_production_like_fixture_target_is_rejected_without_connecting[hosted_host]",
+    "test_a_production_like_fixture_target_is_rejected_without_connecting[production_database]",
+    "test_a_production_like_fixture_target_is_rejected_without_connecting[redirected_host]",
+    "test_a_production_like_fixture_target_is_rejected_without_connecting[several_hosts]",
+    "test_the_fixture_connects_only_after_its_targets_are_validated",
+    "test_an_ordinary_owner_can_run_every_step_and_the_lookups_work[ordinary]",
+    "test_an_ordinary_owner_can_run_every_step_and_the_lookups_work[neon_like]",
+    "test_0013_repairs_a_database_with_the_first_lookup_functions[ordinary]",
+    "test_0013_repairs_a_database_with_the_first_lookup_functions[neon_like]",
+    "test_array_types_are_counted_unless_their_element_belongs_to_an_extension[ordinary]",
+    "test_array_types_are_counted_unless_their_element_belongs_to_an_extension[neon_like]",
+)
+
 
 def _parse_non_negative_int(raw: str | None, attr_name: str, *, required: bool = True) -> int:
     if raw is None:
@@ -230,6 +346,7 @@ def _validate_pg_junit(
         "T-23",
         "T-24",
         "T-28",
+        "DB-07",
     }:
         if root.tag == "testsuites" and list(root) != suites:
             raise ValueError("Unexpected child in JUnit testsuites.")
@@ -244,7 +361,7 @@ def _validate_pg_junit(
                 ):
                     raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
 
-    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28"} and any(
+    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28", "DB-07"} and any(
         node.tag in ("skipped", "error", "failure") for node in root.iter()
     ):
         raise ValueError(f"Non-passing {suite_label} JUnit evidence.")
@@ -805,6 +922,35 @@ def validate_t29_pg_junit(
     )
 
 
+def validate_db07_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """DB-07 migration guard: migration owner and runtime role on one dedicated database."""
+    active_env = os.environ if env is None else env
+    name = active_env.get("TEST_DATABASE_NAME")
+    if name != "dormiostay_t03_test_db07":
+        raise ValueError("DB-07 PostgreSQL tests require their dedicated disposable database.")
+    try:
+        runtime = validate_test_url(active_env.get("TEST_DATABASE_URL", ""), name)
+        owner = validate_test_url(active_env.get("DATABASE_URL_DIRECT", ""), name)
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if runtime.username != "dormiostay_app" or owner.username == runtime.username:
+        raise ValueError("DB-07 PostgreSQL tests require separate owner and runtime users.")
+    if (owner.host, owner.port) != (runtime.host, runtime.port):
+        raise ValueError("DB-07 PostgreSQL tests require one disposable PostgreSQL service.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_DB07_POSTGRES_MODULE,
+        expected_tests=EXPECTED_DB07_POSTGRES_TESTS,
+        suite_label="DB-07",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enforce mandatory PostgreSQL JUnit identities.")
     parser.add_argument(
@@ -830,6 +976,7 @@ def main(argv: list[str] | None = None) -> int:
             "t27",
             "t28",
             "t29",
+            "db07",
         ),
         default="t06",
         help="Suite to validate (default: t06)",
@@ -878,8 +1025,10 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t27_pg_junit, "T27"
     elif parsed.suite == "t28":
         validator, prefix = validate_t28_pg_junit, "T28"
-    else:
+    elif parsed.suite == "t29":
         validator, prefix = validate_t29_pg_junit, "T29"
+    else:
+        validator, prefix = validate_db07_pg_junit, "DB07"
     try:
         total, verified = validator(Path(parsed.xml_path))
     except ValueError as exc:
