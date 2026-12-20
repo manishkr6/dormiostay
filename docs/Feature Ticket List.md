@@ -545,7 +545,7 @@ Do not add:
 
 ### T-23M · Native Owner overview, properties and availability
 
-**Status:** Implementation complete, developed on `feat/t23m-owner-dashboard` from `main` `22c9d3e80af6a69c3b45e26c22174811c6f5d91e`. The uncommitted work is now in the working tree of `main` `d9be14e5fe0d4ff0b752035651d5eec8eecfc0db`; B1–B4, M1–M3, M3.1–M3.3, photo-confirmation, photo-identity, provider-identity, listing-UUID, R1–R4, F1–F4 and F2-A/F2-B review corrections complete, awaiting focused independent re-verification. Not committed, not merged and not closed. Simulator, emulator, physical-device and spoken accessibility checks have not been run for this ticket. See `docs/T-23M Verification Report.md`.
+**Status:** Merged and closed on `main`. PR #57 merged on 2026-12-20: head `d58f779abcb8732e8f26972e3c8ef52a1ec8de57`, merge `948c49ee44beb0b1050247664ff040a8873597ea`. Post-merge CI `50604431558` passed (API 1,092 passed / 199 skipped; Web 565 passed; Mobile 1,064 passed; T-23 PostgreSQL gate 13/13; all other mandatory PostgreSQL and Redis gates passed). Render reported successful automatic API and Web deployments, but the hosted services were not live-checked, and `AUTH_ENDPOINTS_ENABLED` remains `false`. Hosted migrations and grants, simulator, emulator and physical-device checks, spoken accessibility, stored-photo verification and AUTH-02 activation remain open, as recorded in `docs/T-23M Verification Report.md` §20.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

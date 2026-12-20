@@ -1,9 +1,9 @@
 # T-23M Verification Report: Native Owner Overview, Properties and Availability
 
 **Date:** 2026-12-19, updated 2026-12-20
-**Branch:** uncommitted in the working tree of `main`. Developed on `feat/t23m-owner-dashboard`; the branch history is in §17
-**Base (`main` / `origin/main`):** `d9be14e5fe0d4ff0b752035651d5eec8eecfc0db`. §17 to §19 were verified on this base. The results in §4 and §9 to §16 were recorded on `22c9d3e80af6a69c3b45e26c22174811c6f5d91e` and are historical
-**Status:** F2-A and F2-B corrections complete (§19), after F1–F4 (§18), R1–R4 (§17), listing UUID (§16), provider identity (§15), photo identity (§14), photo confirmation (§13), M3.3 (§12), M3.1/M3.2 (§11), M1–M3 (§10) and B1–B4 (§9); awaiting focused independent re-verification. Nothing is staged, committed, pushed or merged.
+**Branch:** merged into `main` by PR #57 as `948c49ee44beb0b1050247664ff040a8873597ea`. Published from `feat/t23m-final-publication` and developed on `feat/t23m-owner-dashboard`; the earlier history is in §17
+**Base before the merge:** `d9be14e5fe0d4ff0b752035651d5eec8eecfc0db`. §17 to §19 were verified on this base. The results in §4 and §9 to §16 were recorded on `22c9d3e80af6a69c3b45e26c22174811c6f5d91e` and are historical
+**Status:** Merged and closed on 2026-12-20 (§20); post-merge CI passed. Corrections: B1–B4 (§9), M1–M3 (§10), M3.1/M3.2 (§11), M3.3 (§12), photo confirmation (§13), photo identity (§14), provider identity (§15), listing UUID (§16), R1–R4 (§17), F1–F4 (§18), and F2-A and F2-B (§19). The release gates in §20 remain open.
 
 Verification is by automated tests only. No simulator, emulator or device was used for this ticket (§6).
 
@@ -201,7 +201,8 @@ Earlier payloads covered the whole checklist, so unrelated edits to it changed t
 | `46cc308f7605891fcfce825210957d31f1b97d42fe5a05873e4309672fa79793` | Dependencies of DB-03, DB-04, DB-05 and DB-08 in the checklist, and the T-23M branch and base in the ticket list |
 | `fa4c9f9f937aa0f99037b8af43232b17607d5e45dcd0b19de43a7f3eb36e4db2` | R1–R4 (§17): source, tests, T-23M status text and the narrower checklist entry |
 | `7bab9c1731c9debc1ae8b10c2e8cbadaf0a614c8f20df787506af59f06e80d8d` | F1–F4 (§18): source, tests and T-23M status text |
-| Current | F2-A and F2-B (§19): source, tests and T-23M status text |
+| `2f48c906acb0f5c6b0a1e2b66b2159a545e8d2315f67f33df6f66fefd5ea98f5` | F2-A and F2-B (§19): source, tests and T-23M status text. Accepted and merged; the table above describes it |
+| In §20 | Closure: T-23M status text only |
 
 ## 9. B1–B4 corrections
 
@@ -1085,3 +1086,67 @@ The full API, Mobile and Web suites, CI, hosted systems and the live provider we
 ---
 
 **T-23M F2-A AND F2-B CORRECTIONS COMPLETE — READY FOR FOCUSED INDEPENDENT RE-VERIFICATION**
+
+---
+
+## 20. Publication and closure
+
+Recorded on 2026-12-20. This section changes documentation only. §1 to §19 stay as dated evidence, so statements there such as "uncommitted" or "CI has not run" describe their own checkpoint.
+
+| Item | Value |
+| --- | --- |
+| Pull request | #57, from `feat/t23m-final-publication` |
+| Commit | `d58f779abcb8732e8f26972e3c8ef52a1ec8de57`, 36 files: the 35 entries in §8 and this report |
+| Merge | `948c49ee44beb0b1050247664ff040a8873597ea`, 2026-12-20 08:55 UTC. Its tree is identical to that of the commit |
+| Local `main` | Equal to `origin/main` at the merge |
+
+### CI
+
+| Run | Revision | Result |
+| --- | --- | --- |
+| Push `50602241578` | `d58f779` | Passed on attempt 2. One API unit test failed on attempt 1, and only that job was run again |
+| Pull request `50602246832` | `d58f779` | Passed |
+| Post-merge `50604431558` | `948c49e` | Passed on attempt 1 |
+
+Post-merge results: API unit tests 1,092 passed and 199 skipped, Mobile 1,064 passed, Web 565 passed, the T-23 PostgreSQL gate 13/13 on PostgreSQL 16, every other mandatory PostgreSQL and Redis gate passed, and the DB-07 guard 112/112 on each of PostgreSQL 16, 17 and 18.
+
+The test that failed on attempt 1 is `test_astra_sigint_blocker_single_sigint_blocked_worker_reports_critical_uncertainty`. It exceeded its own 3-second limit. It also failed in runs `48966576007` and `47103288074`, and T-23M changes neither the test nor the script it runs. The cause is not known, and it needs a separate fix.
+
+### Deployment
+
+Render deployed the API and Web automatically from the merge, and both deployments reported success. **The hosted services were not live-checked:** no hosted endpoint was called and no live setting was read. `AUTH_ENDPOINTS_ENABLED` remains `false` in `render.yaml`. No hosted migration or grant was applied as part of T-23M.
+
+### Open release gates
+
+The ticket is closed for implementation, merge and CI. It is not released. These remain pending:
+
+- hosted migrations, including `0012_owner_availability` (DB-02), and runtime grants (DB-06, DB-07);
+- a live check of the hosted services, and confirmation that the deployed API contains the §18 room-version correction before any native build is released;
+- simulator, emulator and physical-device journeys (§6);
+- spoken VoiceOver and TalkBack, largest text size and landscape;
+- the stored photo path check in the hosted database (§15) and live photo uploads;
+- AUTH-02 activation, and every other open T-21M and T-23 gate.
+
+### Fingerprints
+
+The accepted candidate is historical and unchanged. It is what commit `d58f779` contains:
+
+| Accepted candidate | SHA-256 |
+| --- | --- |
+| Payload | `2f48c906acb0f5c6b0a1e2b66b2159a545e8d2315f67f33df6f66fefd5ea98f5` |
+| Verification report | `e8061fae4ab6485a6ab8f6edd4c34eedb5957f945c9c9087d8b55318f9996664` |
+| Full candidate | `4086cf54ac64c2e63f791ec7b26f0f752778634214fb1bab3be9a9ef25e548fd` |
+
+This closure update changes two of the 35 entries in §8, in their T-23M status text only. The other 33 are unchanged.
+
+| Closure state | SHA-256 |
+| --- | --- |
+| `docs/Feature Ticket List.md` | `1f0b5644ab8f5c02dc63667f10d977b1fc36fdf2927674fe5539250e05a6ec23` |
+| `docs/Operational Readiness Checklist.md#T-23M` | `c09b88b7e9170df6949d8948b1959cc2944e901e3ee85c05410a367a7e615324` |
+| Payload, computed as in §8 | `f876a186201d756cc68e2df7250da86eed7e9df59d0989ed260573a1c6b46bb4` |
+
+The closure hashes of this report and of the full set are given in the handoff, because a report cannot contain its own hash.
+
+---
+
+**T-23M MERGED AND CLOSED ON `main` — RELEASE GATES REMAIN OPEN**
