@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { ApiError } from './api-client';
 import type { AllowedPropertyImageMime, PickedPhotoAsset } from './property-images-api';
+import { canonicalId } from './response-validation';
+import { onSessionEnd } from './session-end';
 
 /**
- * Reactive session-scoped wizard state keyed by `(ownerId, sessionGeneration)`.
+ * Reactive session-scoped Owner state keyed by `(ownerId, sessionGeneration)`.
+ * Authorization refusal and `opEpoch` are shared by every Owner screen (T-23M); see `owner-access`.
  * Tracks authorization refusal, operation epoch (`opEpoch`), pending/uncertain
  * create & room locks, photo capacity reservations, and confirm-retry queues
  * across remounts while isolating accounts and re-logins.
@@ -44,9 +47,15 @@ export interface WizardSessionState {
   createPendingOwnerInstance: string | null;
   createUncertain: boolean;
   createError: string | null;
+  /** This and every other record by listing is keyed by the canonical listing id. */
   roomPendingByProperty: Record<string, boolean>;
   roomUncertainByProperty: Record<string, string | null>;
   refusedMessage: string | null;
+  refusedCode: string | null;
+  /** A recheck of a refusal is running. Content stays concealed while it runs. */
+  accessCheckPending: boolean;
+  /** The one automatic recheck was spent. Only an explicit Retry grants another. */
+  autoAccessCheckUsed: boolean;
   reservedSlotsByProperty: Record<string, number>;
   photoQueueByProperty: Record<string, PersistedPhotoQueueItem[]>;
 }
@@ -60,6 +69,9 @@ const DEFAULT_STATE: WizardSessionState = {
   roomPendingByProperty: {},
   roomUncertainByProperty: {},
   refusedMessage: null,
+  refusedCode: null,
+  accessCheckPending: false,
+  autoAccessCheckUsed: false,
   reservedSlotsByProperty: {},
   photoQueueByProperty: {},
 };
@@ -81,18 +93,7 @@ function ensureState(ownerId: string, sessionGeneration: number): WizardSessionS
   const key = scopeKey(ownerId, sessionGeneration);
   let state = sessionStore.get(key);
   if (!state) {
-    state = {
-      opEpoch: 1,
-      createPending: false,
-      createPendingOwnerInstance: null,
-      createUncertain: false,
-      createError: null,
-      roomPendingByProperty: {},
-      roomUncertainByProperty: {},
-      refusedMessage: null,
-      reservedSlotsByProperty: {},
-      photoQueueByProperty: {},
-    };
+    state = { ...DEFAULT_STATE, opEpoch: 1 };
     sessionStore.set(key, state);
   }
   return state;
@@ -220,11 +221,12 @@ export function setRoomPending(
   propertyId: string,
   pending: boolean,
 ): void {
+  const key = canonicalId(propertyId);
   updateState(ownerId, sessionGeneration, (prev) => ({
     ...prev,
     roomPendingByProperty: {
       ...prev.roomPendingByProperty,
-      [propertyId]: pending,
+      [key]: pending,
     },
   }));
 }
@@ -235,18 +237,19 @@ export function setRoomUncertain(
   propertyId: string,
   errorMessage: string | null,
 ): void {
+  const key = canonicalId(propertyId);
   updateState(ownerId, sessionGeneration, (prev) => {
     const next = { ...prev.roomUncertainByProperty };
     if (errorMessage === null) {
-      delete next[propertyId];
+      delete next[key];
     } else {
-      next[propertyId] = errorMessage;
+      next[key] = errorMessage;
     }
     return {
       ...prev,
       roomPendingByProperty: {
         ...prev.roomPendingByProperty,
-        [propertyId]: false,
+        [key]: false,
       },
       roomUncertainByProperty: next,
     };
@@ -257,13 +260,124 @@ export function setWizardRefused(
   ownerId: string,
   sessionGeneration: number,
   message: string | null,
+  code: string | null = null,
 ): void {
   if (!ownerId) return;
   updateState(ownerId, sessionGeneration, (prev) => ({
     ...prev,
     opEpoch: prev.opEpoch + 1,
     refusedMessage: message,
+    refusedCode: message === null ? null : code,
+    accessCheckPending: false,
   }));
+}
+
+/** Makes every outstanding operation obsolete without showing a refusal (approval withdrawn). */
+export function endOwnerOperations(ownerId: string, sessionGeneration: number): void {
+  if (!ownerId) return;
+  updateState(ownerId, sessionGeneration, (prev) => ({ ...prev, opEpoch: prev.opEpoch + 1 }));
+}
+
+/**
+ * Makes every operation of an ended session obsolete. Entries are kept, because a recreated one
+ * would start at an epoch that an old operation may have captured.
+ */
+onSessionEnd(() => {
+  for (const [key, state] of sessionStore)
+    sessionStore.set(key, { ...state, opEpoch: state.opEpoch + 1, accessCheckPending: false });
+  emitChange();
+});
+
+/**
+ * Claims the single recheck of a refusal, or returns null when there is nothing to check, one is
+ * already running, or the automatic one was spent. The claim is synchronous, so several mounted
+ * Owner screens cannot start more than one.
+ */
+export function beginAccessCheck(
+  ownerId: string,
+  sessionGeneration: number,
+  automatic: boolean,
+): number | null {
+  const state = getWizardSessionState(ownerId, sessionGeneration);
+  if (!ownerId || !state.refusedMessage || state.accessCheckPending) return null;
+  if (automatic && state.autoAccessCheckUsed) return null;
+  updateState(ownerId, sessionGeneration, (prev) => ({
+    ...prev,
+    accessCheckPending: true,
+    autoAccessCheckUsed: automatic,
+  }));
+  return state.opEpoch;
+}
+
+/** Ends a recheck. Restores access only when the check was claimed for the current refusal. */
+export function finishAccessCheck(
+  ownerId: string,
+  sessionGeneration: number,
+  epoch: number,
+  outcome:
+    | { status: 'restored' }
+    | { status: 'refused'; message: string; code: string | null }
+    /** The session itself was being checked, so nothing was learned about the refusal. */
+    | { status: 'interrupted' },
+): boolean {
+  const state = getWizardSessionState(ownerId, sessionGeneration);
+  if (!state.accessCheckPending || state.opEpoch !== epoch) return false;
+  if (outcome.status === 'interrupted') {
+    // The automatic recheck was not used up: it may run again once the session is confirmed.
+    updateState(ownerId, sessionGeneration, (prev) => ({
+      ...prev,
+      accessCheckPending: false,
+      autoAccessCheckUsed: false,
+    }));
+    return true;
+  }
+  updateState(ownerId, sessionGeneration, (prev) =>
+    outcome.status === 'refused'
+      ? {
+          ...prev,
+          accessCheckPending: false,
+          refusedMessage: outcome.message,
+          refusedCode: outcome.code,
+        }
+      : {
+          ...prev,
+          opEpoch: prev.opEpoch + 1,
+          accessCheckPending: false,
+          refusedMessage: null,
+          refusedCode: null,
+          photoQueueByProperty: settleInterruptedPhotos(prev.photoQueueByProperty),
+        },
+  );
+  return true;
+}
+
+/**
+ * The refusal unmounted the photo step and made its work obsolete, so nothing will settle these
+ * items any more. Create and room locks are not touched: they keep their own recovery.
+ */
+function settleInterruptedPhotos(
+  queues: Record<string, PersistedPhotoQueueItem[]>,
+): Record<string, PersistedPhotoQueueItem[]> {
+  return Object.fromEntries(
+    Object.entries(queues).map(([propertyId, queue]) => [
+      propertyId,
+      queue.map((item): PersistedPhotoQueueItem => {
+        if (item.status === 'uploading')
+          return {
+            ...item,
+            status: 'upload_failed',
+            error: 'Upload was interrupted. Retry to upload this photo again.',
+          };
+        if (item.status === 'confirming')
+          return {
+            ...item,
+            status: 'confirm_uncertain',
+            error: 'Confirmation was interrupted. Refresh the listing before retrying.',
+          };
+        return item;
+      }),
+    ]),
+  );
 }
 
 export function reservePhotoSlots(
@@ -274,12 +388,13 @@ export function reservePhotoSlots(
   maxCapacity: number,
   persistedCount: number,
 ): { granted: number; opEpoch: number } {
+  const key = canonicalId(propertyId);
   const state = getWizardSessionState(ownerId, sessionGeneration);
   if (state.refusedMessage) return { granted: 0, opEpoch: state.opEpoch };
-  const queueCount = (state.photoQueueByProperty[propertyId] ?? []).filter(
+  const queueCount = (state.photoQueueByProperty[key] ?? []).filter(
     (q) => q.status !== 'validation_error',
   ).length;
-  const reserved = state.reservedSlotsByProperty[propertyId] ?? 0;
+  const reserved = state.reservedSlotsByProperty[key] ?? 0;
   const available = Math.max(0, maxCapacity - persistedCount - queueCount - reserved);
   const granted = Math.min(Math.max(0, requestedSlots), available);
   if (granted > 0) {
@@ -287,7 +402,7 @@ export function reservePhotoSlots(
       ...prev,
       reservedSlotsByProperty: {
         ...prev.reservedSlotsByProperty,
-        [propertyId]: (prev.reservedSlotsByProperty[propertyId] ?? 0) + granted,
+        [key]: (prev.reservedSlotsByProperty[key] ?? 0) + granted,
       },
     }));
   }
@@ -300,12 +415,13 @@ export function releasePhotoSlots(
   propertyId: string,
   count: number,
 ): void {
+  const key = canonicalId(propertyId);
   if (count <= 0 || !ownerId) return;
   updateState(ownerId, sessionGeneration, (prev) => ({
     ...prev,
     reservedSlotsByProperty: {
       ...prev.reservedSlotsByProperty,
-      [propertyId]: Math.max(0, (prev.reservedSlotsByProperty[propertyId] ?? 0) - count),
+      [key]: Math.max(0, (prev.reservedSlotsByProperty[key] ?? 0) - count),
     },
   }));
 }
@@ -316,12 +432,13 @@ export function setPropertyPhotoQueue(
   propertyId: string,
   updater: (prev: PersistedPhotoQueueItem[]) => PersistedPhotoQueueItem[],
 ): void {
+  const key = canonicalId(propertyId);
   if (!ownerId) return;
   updateState(ownerId, sessionGeneration, (prev) => ({
     ...prev,
     photoQueueByProperty: {
       ...prev.photoQueueByProperty,
-      [propertyId]: updater(prev.photoQueueByProperty[propertyId] ?? []),
+      [key]: updater(prev.photoQueueByProperty[key] ?? []),
     },
   }));
 }
@@ -335,10 +452,12 @@ const ACCOUNT_WIDE_DENIAL_CODES = new Set([
   'ACCOUNT_DISABLED',
   'FORBIDDEN_ROLE',
   'OWNER_NOT_APPROVED',
+  'EMAIL_NOT_VERIFIED',
+  'ADMIN_NATIVE_ACCESS_DISALLOWED',
   'INVALID_CREDENTIAL',
 ]);
 
-export function isAccountWideDenial(err: unknown): boolean {
+export function isAccountWideDenial(err: unknown): err is ApiError {
   if (!(err instanceof ApiError)) return false;
   if (err.status === 401) return true;
   return err.status === 403 && ACCOUNT_WIDE_DENIAL_CODES.has(err.code);

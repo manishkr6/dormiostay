@@ -158,6 +158,7 @@ EXPECTED_T23_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t23_10_failure_injection_rolls_back_every_change[asyncio]",
     "test_t23_11_endpoint_authorization_denials_leave_no_side_effects[asyncio]",
     "test_t23_12_wizard_edit_path_and_unrelated_audits_are_unaffected[asyncio]",
+    "test_t23_13_wizard_edit_waiting_on_availability_keeps_versions_monotonic[asyncio]",
 )
 
 EXPECTED_T29_POSTGRES_TESTS: tuple[str, ...] = (

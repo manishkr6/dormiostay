@@ -42,13 +42,13 @@ export default function OwnerLayout() {
     return <Redirect href="/tenant" />;
   }
 
-  // /auth/me has no owner approval field. Only identity/account, application,
-  // and server-guarded property wizard routes can be reached.
+  // /auth/me has no owner approval field, so each listing screen checks approval itself.
+  // Visits stays unreachable until T-30M.
   const isPropertiesRoute =
     pathname === '/owner/properties' || pathname.startsWith('/owner/properties/');
   if (
     !isPropertiesRoute &&
-    !['/owner', '/owner/account', '/owner/application'].includes(pathname)
+    !['/owner', '/owner/availability', '/owner/account', '/owner/application'].includes(pathname)
   ) {
     return <Redirect href="/owner/account" />;
   }
@@ -124,7 +124,6 @@ export default function OwnerLayout() {
           <Tabs.Screen
             name="availability"
             options={{
-              href: null,
               title: 'Availability',
               tabBarLabel: 'Availability',
               tabBarAccessibilityLabel: 'Owner Availability Tab',

@@ -1,119 +1,49 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type Href, useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { OwnerAccessNotice } from '../../../src/components/owner/OwnerAccessNotice';
 import { Screen } from '../../../src/components/screen';
 import { Badge, Body, Button, Card, EmptyState, Skeleton } from '../../../src/components/ui';
-import { ApiError } from '../../../src/lib/api-client';
+import { useOwnerAccess } from '../../../src/hooks/use-owner-access';
+import { useScreenFocus } from '../../../src/hooks/use-screen-focus';
+import { readOwnerData } from '../../../src/lib/owner-access';
 import {
   formatRupees,
+  isAvailabilityEditable,
   isPropertyEditable,
   listOwnerProperties,
   ownerPropertyQueryKeys,
   statusLabel,
-  type PropertyStatus,
+  statusTone,
 } from '../../../src/lib/owner-properties-api';
-import {
-  getWizardSessionState,
-  isAccountWideDenial,
-  isOperationOwned,
-  setWizardRefused,
-  useWizardSession,
-} from '../../../src/lib/owner-wizard-session';
-import { getMyProfileApi } from '../../../src/lib/profile-api';
-import { useAuth } from '../../../src/providers/auth-context';
 import { tokens as t } from '../../../src/theme';
-
-function statusTone(status: PropertyStatus): 'success' | 'warning' | 'error' | 'info' {
-  switch (status) {
-    case 'approved':
-      return 'success';
-    case 'changes_requested':
-    case 'pending_review':
-      return 'warning';
-    case 'rejected':
-    case 'suspended':
-      return 'error';
-    case 'draft':
-    case 'archived':
-      return 'info';
-  }
-}
 
 export default function OwnerPropertiesScreen() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const { status, user, sessionGeneration, credentialForUser } = useAuth();
-
-  const isAuthActive = status === 'authenticated' && user?.role === 'owner';
-  const ownerId = isAuthActive && user ? user.id : '';
-  const wizardSession = useWizardSession(ownerId, sessionGeneration);
-
-  const profileQuery = useQuery({
-    queryKey: ['owner-profile', ownerId, sessionGeneration],
-    enabled: Boolean(isAuthActive && ownerId && !wizardSession.refusedMessage),
-    retry: false,
-    queryFn: async ({ signal }) => {
-      if (!isAuthActive || !user) {
-        throw new ApiError('UNAUTHORIZED', 'Authentication required.', 401);
-      }
-      const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
-      try {
-        const res = await getMyProfileApi(credentialForUser(user.id), signal);
-        if (!isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
-          throw new ApiError('UNAUTHORIZED', 'Session invalidated.', 401);
-        }
-        return res;
-      } catch (err) {
-        if (isAccountWideDenial(err)) {
-          setWizardRefused(
-            ownerId,
-            sessionGeneration,
-            err instanceof ApiError ? err.message : 'Authorization refused.',
-          );
-          queryClient.removeQueries({
-            queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration),
-          });
-        }
-        throw err;
-      }
-    },
-  });
-
-  const isApprovedOwner = profileQuery.data?.account.owner_application_status === 'approved';
+  const access = useOwnerAccess();
+  const { ownerId, sessionGeneration, session: wizardSession, profileQuery } = access;
+  const [refreshing, setRefreshing] = useState(false);
 
   const propertiesQuery = useQuery({
     queryKey: ownerPropertyQueryKeys.list(ownerId, sessionGeneration),
-    enabled: Boolean(isAuthActive && ownerId && isApprovedOwner && !wizardSession.refusedMessage),
+    enabled: access.canRead,
     retry: false,
-    queryFn: async ({ signal }) => {
-      if (!isAuthActive || !user) {
-        throw new ApiError('UNAUTHORIZED', 'Authentication required.', 401);
-      }
-      const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
-      try {
-        const res = await listOwnerProperties(credentialForUser(user.id), signal);
-        if (!isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
-          throw new ApiError('UNAUTHORIZED', 'Session invalidated.', 401);
-        }
-        return res;
-      } catch (err) {
-        if (isAccountWideDenial(err)) {
-          setWizardRefused(
-            ownerId,
-            sessionGeneration,
-            err instanceof ApiError ? err.message : 'Authorization refused.',
-          );
-          queryClient.removeQueries({
-            queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration),
-          });
-        }
-        throw err;
-      }
-    },
+    networkMode: 'always',
+    queryFn: ({ signal }) =>
+      readOwnerData(access.scope, access.bearer, (token) =>
+        listOwnerProperties(token, ownerId, signal),
+      ),
   });
 
-  if (!isAuthActive) {
+  const reload = async () => {
+    if (access.canRead) await propertiesQuery.refetch({ cancelRefetch: false });
+    else if (access.authActive && !access.refused)
+      await profileQuery.refetch({ cancelRefetch: false });
+  };
+  useScreenFocus(() => void reload());
+
+  if (!access.authActive) {
     return (
       <Screen title="Properties" subtitle="Checking session">
         <Skeleton />
@@ -121,61 +51,28 @@ export default function OwnerPropertiesScreen() {
     );
   }
 
-  if (wizardSession.refusedMessage) {
+  if (!access.approved) {
     return (
-      <Screen title="Properties" subtitle="Access restricted">
-        <Badge label={wizardSession.refusedMessage} tone="error" />
-      </Screen>
-    );
-  }
-
-  if (profileQuery.isLoading) {
-    return (
-      <Screen title="Properties" subtitle="Checking owner approval">
-        <Skeleton />
-      </Screen>
-    );
-  }
-
-  if (profileQuery.isError) {
-    return (
-      <Screen title="Properties" subtitle="Could not verify owner status">
-        <Badge
-          label={
-            profileQuery.error instanceof Error
-              ? profileQuery.error.message
-              : 'Failed to load owner profile.'
-          }
-          tone="error"
-        />
-        <Button label="Retry" onPress={() => void profileQuery.refetch()} />
-      </Screen>
-    );
-  }
-
-  if (!isApprovedOwner) {
-    return (
-      <Screen title="Properties" subtitle="Owner approval required">
-        <Card>
-          <View style={styles.section}>
-            <Badge
-              label="Complete and obtain approval for your Owner application before creating property listings."
-              tone="warning"
-            />
-            <Button
-              label="Open Owner application"
-              onPress={() => router.push('/owner/application')}
-            />
-          </View>
-        </Card>
-      </Screen>
+      <OwnerAccessNotice
+        access={access}
+        title="Properties"
+        approvalMessage="Complete and obtain approval for your Owner application before creating property listings."
+      />
     );
   }
 
   const items = propertiesQuery.data ?? [];
 
   return (
-    <Screen title="Properties" subtitle="Create drafts, upload photos, and submit for review">
+    <Screen
+      title="Properties"
+      subtitle="Create drafts, upload photos, and submit for review"
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        void reload().finally(() => setRefreshing(false));
+      }}
+    >
       <Button
         label={
           wizardSession.createPending
@@ -260,6 +157,12 @@ export default function OwnerPropertiesScreen() {
               {item.review_notes ? (
                 <Badge label={`Note: ${item.review_notes}`} tone="warning" />
               ) : null}
+              {item.rejection_reason ? (
+                <Badge label={`Rejection reason: ${item.rejection_reason}`} tone="error" />
+              ) : null}
+              {item.suspension_reason ? (
+                <Badge label={`Suspension reason: ${item.suspension_reason}`} tone="error" />
+              ) : null}
               <Button
                 label={
                   editable
@@ -271,6 +174,18 @@ export default function OwnerPropertiesScreen() {
                 variant={editable ? 'primary' : 'secondary'}
                 onPress={() => router.push(`/owner/properties/${item.id}/edit` as Href)}
               />
+              {isAvailabilityEditable(item.status) && activeRooms.length > 0 ? (
+                <Button
+                  label="Update beds"
+                  accessibilityLabel={`Update beds for ${item.name}`}
+                  variant="secondary"
+                  onPress={() =>
+                    router.push(
+                      `/owner/availability?property=${encodeURIComponent(item.id)}` as Href,
+                    )
+                  }
+                />
+              ) : null}
             </View>
           </Card>
         );

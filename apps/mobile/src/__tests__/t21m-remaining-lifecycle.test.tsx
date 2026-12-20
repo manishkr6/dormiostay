@@ -147,7 +147,7 @@ function makeProp(overrides: Partial<OwnerPropertyDetail> = {}): OwnerPropertyDe
     updated_at: '2026-04-01T00:00:00Z',
     location: {
       id: 'loc-1',
-      property_id: '11111111-1111-4111-8111-111111111199',
+      property_id: overrides.id ?? '11111111-1111-4111-8111-111111111199',
       location_id: '22222222-2222-4222-8222-222222222222',
       private_full_address: '12 MG Marg',
       public_address_text: 'MG Marg',
@@ -162,8 +162,8 @@ function makeProp(overrides: Partial<OwnerPropertyDetail> = {}): OwnerPropertyDe
     },
     rooms: [
       {
-        id: 'room-1',
-        property_id: '11111111-1111-4111-8111-111111111199',
+        id: '00000000-0000-4000-8000-000000000101',
+        property_id: overrides.id ?? '11111111-1111-4111-8111-111111111199',
         sharing_type: 'double',
         description: null,
         monthly_rent: 9000,
@@ -449,7 +449,9 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
     } as unknown as ReturnType<typeof useAuth>);
 
     await act(async () => {
-      resolveHeldList?.([makeProp({ id: 'owner1-secret', name: 'Owner 1 Secret' })]);
+      resolveHeldList?.([
+        makeProp({ id: '00000000-0000-4000-8000-000000000001', name: 'Owner 1 Secret' }),
+      ]);
       await Promise.resolve();
     });
     expect(qc.getQueryData(['owner-properties', 'owner-1', 1, 'list'])).toBeUndefined();
@@ -471,8 +473,8 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       signature: 'sig',
       signature_algorithm: 'sha256',
       upload_url: 'https://api.cloudinary.com/v1_1/demo/image/upload',
-      folder: 'dormiostay/prop-1',
-      public_id: 'pub-reval',
+      folder: 'dormiostay/properties/11111111-1111-4111-8111-111111111199',
+      public_id: '00000000000000000000000000000003',
       allowed_formats: ['jpg', 'png', 'webp'],
       max_file_size: MAX_PROPERTY_IMAGE_BYTES,
       overwrite: false,
@@ -480,7 +482,8 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       expires_in: 300,
     });
     jest.mocked(uploadToCloudinary).mockResolvedValue({
-      public_id: 'pub-reval',
+      public_id:
+        'dormiostay/properties/11111111-1111-4111-8111-111111111199/00000000000000000000000000000003',
       secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-reval.jpg',
     });
 
@@ -541,9 +544,10 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
     liveAuth = false;
     await act(async () => {
       resolveConfirm?.({
-        id: 'img-ok',
+        id: '00000000-0000-4000-8000-000000000303',
         property_id: '11111111-1111-4111-8111-111111111199',
-        cloudinary_public_id: 'pub-reval',
+        cloudinary_public_id:
+          'dormiostay/properties/11111111-1111-4111-8111-111111111199/00000000000000000000000000000003',
         url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-reval.jpg',
         alt_text: 'Photo',
         sort_order: 0,
@@ -702,9 +706,9 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
   it('R8: settles queue item when temporary auth loading interrupts post-confirmation detail GET (initial confirm)', async () => {
     const propId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const existingImg = {
-      id: 'img-1',
+      id: '00000000-0000-4000-8000-000000000301',
       property_id: propId,
-      cloudinary_public_id: 'pub-existing',
+      cloudinary_public_id: `dormiostay/properties/${propId}/00000000000000000000000000000001`,
       url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-existing.jpg',
       alt_text: 'Existing room',
       sort_order: 0,
@@ -713,9 +717,9 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       created_at: '2026-04-01T00:00:00Z',
     };
     const confirmedImg = {
-      id: 'img-2',
+      id: '00000000-0000-4000-8000-000000000302',
       property_id: propId,
-      cloudinary_public_id: 'pub-new',
+      cloudinary_public_id: `dormiostay/properties/${propId}/00000000000000000000000000000004`,
       url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-new.jpg',
       alt_text: 'New room photo',
       sort_order: 1,
@@ -776,7 +780,7 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       timestamp: 123,
       api_key: 'k',
       folder: 'dormiostay',
-      public_id: 'pub-new',
+      public_id: '00000000000000000000000000000004',
       allowed_formats: ['jpg', 'png', 'webp'],
       cloud_name: 'demo',
       signature_algorithm: 'sha256',
@@ -785,7 +789,7 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       expires_in: 300,
     });
     jest.mocked(uploadToCloudinary).mockResolvedValue({
-      public_id: 'pub-new',
+      public_id: `dormiostay/properties/${propId}/00000000000000000000000000000004`,
       secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-new.jpg',
     });
     jest.mocked(confirmPropertyImage).mockResolvedValue(confirmedImg);
@@ -862,9 +866,9 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
   it('R8: settles queue item when temporary auth loading interrupts post-confirmation detail GET (confirm-only retry)', async () => {
     const propId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     const existingImg = {
-      id: 'img-1',
+      id: '00000000-0000-4000-8000-000000000301',
       property_id: propId,
-      cloudinary_public_id: 'pub-existing',
+      cloudinary_public_id: `dormiostay/properties/${propId}/00000000000000000000000000000001`,
       url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-existing.jpg',
       alt_text: 'Existing room',
       sort_order: 0,
@@ -873,9 +877,9 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       created_at: '2026-04-01T00:00:00Z',
     };
     const confirmedImg = {
-      id: 'img-2',
+      id: '00000000-0000-4000-8000-000000000302',
       property_id: propId,
-      cloudinary_public_id: 'pub-retry',
+      cloudinary_public_id: `dormiostay/properties/${propId}/00000000000000000000000000000005`,
       url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-retry.jpg',
       alt_text: 'Retried room photo',
       sort_order: 1,
@@ -936,7 +940,7 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       timestamp: 123,
       api_key: 'k',
       folder: 'dormiostay',
-      public_id: 'pub-retry',
+      public_id: '00000000000000000000000000000005',
       allowed_formats: ['jpg', 'png', 'webp'],
       cloud_name: 'demo',
       signature_algorithm: 'sha256',
@@ -945,7 +949,7 @@ describe('T-21M Remaining Lifecycle & R10 Coverage Regressions', () => {
       expires_in: 300,
     });
     jest.mocked(uploadToCloudinary).mockResolvedValue({
-      public_id: 'pub-retry',
+      public_id: `dormiostay/properties/${propId}/00000000000000000000000000000005`,
       secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-retry.jpg',
     });
 

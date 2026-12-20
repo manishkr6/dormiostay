@@ -1,12 +1,30 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { type Href, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOwnerAccess } from '../../../hooks/use-owner-access';
+import { useScreenFocus } from '../../../hooks/use-screen-focus';
 import { ApiError } from '../../../lib/api-client';
 import { clearGeoAutocompleteCache } from '../../../lib/geo-api';
-import { usePublicMasterData } from '../../../lib/master-data-api';
 import {
+  acceptListing,
+  acceptRooms,
+  isListingIncomplete,
+  subscribeToKnownRooms,
+} from '../../../lib/known-rooms';
+import { usePublicMasterData } from '../../../lib/master-data-api';
+import { readOwnerData, refuseIfAccountDenied, refuseOwnerAccess } from '../../../lib/owner-access';
+import { ownerDashboardQueryKeys } from '../../../lib/owner-dashboard-api';
+import {
+  checkOwnProperty,
   createOwnerProperty,
   createOwnerRoom,
   deactivateOwnerRoom,
@@ -28,6 +46,7 @@ import {
   type PropertyCreatePayload,
   type PropertyHouseRulesPayload,
   type PropertyLocationPayload,
+  type RoomConfiguration,
   type RoomConfigurationCreatePayload,
   type RoomConfigurationUpdatePayload,
 } from '../../../lib/owner-properties-api';
@@ -35,7 +54,6 @@ import {
   beginCreatePending,
   clearCreateUncertainOnRecovery,
   getWizardSessionState,
-  isAccountWideDenial,
   isOperationOwned,
   isPreDispatchLocalError,
   isUncertainWriteError,
@@ -43,13 +61,12 @@ import {
   resolveCreateOutcome,
   setRoomPending,
   setRoomUncertain,
-  setWizardRefused,
-  useWizardSession,
 } from '../../../lib/owner-wizard-session';
-import { getMyProfileApi } from '../../../lib/profile-api';
+import { canonicalId } from '../../../lib/response-validation';
 import { useAuth } from '../../../providers/auth-context';
 import { tokens as t } from '../../../theme';
 import { Screen } from '../../screen';
+import { OwnerRefusal } from '../OwnerAccessNotice';
 import { Badge, Body, Button, Card, Skeleton } from '../../ui';
 import { Step1BasicInfo } from './Step1BasicInfo';
 import { Step2AddressMap } from './Step2AddressMap';
@@ -59,11 +76,18 @@ import { Step5HouseRules } from './Step5HouseRules';
 import { Step6Photos } from './Step6Photos';
 import { Step7ReviewSubmit } from './Step7ReviewSubmit';
 
+const INCOMPLETE_LISTING =
+  'The latest listing from the server is missing a room, so the last complete copy is shown. Refresh rooms from the server before saving or submitting.';
+
+const ROOMS_STEP = WIZARD_STEPS.findIndex((step) => step.key === 'rooms');
+
 export interface OwnerWizardWorkspaceProps {
   propertyId?: string | undefined;
 }
 
-export function OwnerWizardWorkspace({ propertyId: initialPropertyId }: OwnerWizardWorkspaceProps) {
+export function OwnerWizardWorkspace({ propertyId }: OwnerWizardWorkspaceProps) {
+  // A link may write the id in another case. Locks, cached data and requests use one form.
+  const initialPropertyId = propertyId && canonicalId(propertyId);
   const { user, sessionGeneration } = useAuth();
   // Key by stable account + sessionGeneration so temporary status='loading'
   // foreground revalidation does not unmount active draft state.
@@ -107,6 +131,10 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
   const allowExitRef = useRef(false);
   const reconcileAbortRef = useRef<AbortController | null>(null);
   const roomReconcileAbortRef = useRef<AbortController | null>(null);
+  const focusReadAbortRef = useRef<AbortController | null>(null);
+  const writesInFlightRef = useRef(0);
+  const completedReadsRef = useRef(0);
+  const updatesBeforeWriteRef = useRef(0);
   const instanceId = useId();
 
   const getBearer = useCallback((): string | null => {
@@ -129,6 +157,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       writeAbortRef.current?.abort();
       reconcileAbortRef.current?.abort();
       roomReconcileAbortRef.current?.abort();
+      focusReadAbortRef.current?.abort();
       markCreateInterruptedOnUnmount(ownerId, sessionGeneration, instanceId);
       clearGeoAutocompleteCache(ownerId || undefined);
     };
@@ -146,79 +175,73 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     };
   }, [navigation]);
 
-  const wizardSession = useWizardSession(ownerId, sessionGeneration);
+  const access = useOwnerAccess();
+  const { scope, session: wizardSession, profileQuery, approved: isApprovedOwner } = access;
 
-  const profileQuery = useQuery({
-    queryKey: ['owner-profile', ownerId, sessionGeneration],
-    enabled: Boolean(isAuthAuthenticated && ownerId && !wizardSession.refusedMessage),
-    retry: false,
-    queryFn: async ({ signal }) => {
-      const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
-      const bearer = getBearer();
-      if (!bearer) throw new ApiError('UNAUTHORIZED', 'Authentication required.', 401);
-      try {
-        const res = await getMyProfileApi(bearer, signal);
-        if (!isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
-          throw new ApiError('UNAUTHORIZED', 'Session invalidated.', 401);
-        }
-        return res;
-      } catch (err) {
-        if (isAccountWideDenial(err)) {
-          setWizardRefused(
-            ownerId,
-            sessionGeneration,
-            err instanceof ApiError ? err.message : 'Authorization refused.',
-          );
-          queryClient.removeQueries({
-            queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration),
-          });
-        }
-        throw err;
-      }
-    },
-  });
-
-  const isApprovedOwner = profileQuery.data?.account.owner_application_status === 'approved';
+  // A refusal unmounts the open step, so its unsaved flag and errors describe nothing any more.
+  const [seenRefused, setSeenRefused] = useState(access.refused);
+  if (seenRefused !== access.refused) {
+    setSeenRefused(access.refused);
+    setDirty(false);
+    setServerError(null);
+  }
 
   const masterData = usePublicMasterData(['categories', 'locations', 'amenities']);
 
+  /** Reads the listing. An answer behind what any Owner screen already showed is unusable. */
+  const readListing = useCallback(
+    async (propertyId: string, signal: AbortSignal) => {
+      const detail = await readOwnerData(scope, getBearer, (token) =>
+        getOwnerProperty(token, ownerId, propertyId, signal),
+      );
+      acceptListing(scope, detail);
+      return detail;
+    },
+    [getBearer, ownerId, scope],
+  );
+
   const propertyQuery = useQuery({
     queryKey: ownerPropertyQueryKeys.detail(ownerId, sessionGeneration, activePropertyId ?? ''),
-    enabled: Boolean(
-      activePropertyId &&
-      isAuthAuthenticated &&
-      ownerId &&
-      isApprovedOwner &&
-      !wizardSession.refusedMessage,
-    ),
+    enabled: Boolean(activePropertyId && isAuthAuthenticated && ownerId && isApprovedOwner),
     retry: false,
+    networkMode: 'always',
+    // The listing may have changed in the Availability tab or on another device.
+    refetchOnMount: 'always',
     queryFn: async ({ signal }) => {
-      const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
-      const bearer = getBearer();
-      if (!bearer) throw new ApiError('UNAUTHORIZED', 'Authentication required.', 401);
-      try {
-        const detail = await getOwnerProperty(bearer, activePropertyId!, signal);
-        if (!isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
-          throw new ApiError('UNAUTHORIZED', 'Session invalidated.', 401);
-        }
-        return detail;
-      } catch (err) {
-        if (isAccountWideDenial(err)) {
-          setWizardRefused(
-            ownerId,
-            sessionGeneration,
-            err instanceof ApiError ? err.message : 'Authorization refused.',
-          );
-          queryClient.removeQueries({
-            queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration),
-          });
-        }
-        throw err;
-      }
+      const detail = await readListing(activePropertyId!, signal);
+      completedReadsRef.current += 1;
+      return detail;
     },
   });
 
+  // A saved bed count discards a listing read that is still out, and the query then reports its
+  // previous copy as a success. Join the read that replaces it, and accept only a completed one.
+  const { refetch } = propertyQuery;
+  const refetchProperty = useCallback(async () => {
+    const completed = completedReadsRef.current;
+    let result = await refetch();
+    if (result.isSuccess && completedReadsRef.current === completed)
+      result = await refetch({ cancelRefetch: false });
+    const isSuccess = result.isSuccess && completedReadsRef.current !== completed;
+    return { isSuccess, data: result.data };
+  }, [refetch]);
+
+  /** Changes whenever the loaded listing does, which shows if something overtook a request. */
+  const detailUpdates = useCallback(
+    () =>
+      activePropertyId
+        ? (queryClient.getQueryState(
+            ownerPropertyQueryKeys.detail(ownerId, sessionGeneration, activePropertyId),
+          )?.dataUpdateCount ?? 0)
+        : 0,
+    [activePropertyId, ownerId, queryClient, sessionGeneration],
+  );
+
   const property = propertyQuery.data ?? null;
+
+  const roomsIncomplete = useSyncExternalStore(subscribeToKnownRooms, () =>
+    isListingIncomplete(scope, activePropertyId),
+  );
 
   useEffect(() => {
     if (
@@ -282,30 +305,52 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     return unsubscribe;
   }, [confirmLeaveIfDirty, dirty, navigation]);
 
+  // Returning to the wizard re-reads the listing, so a room is not edited from an old copy. The
+  // result is dropped if anything newer happened meanwhile, or if it would reset a step that holds
+  // unsaved input. The rooms step keeps its own form, and warns when its room changed.
+  const keepsInputRef = useRef(true);
+  useEffect(() => {
+    keepsInputRef.current = !dirty || stepIndex === ROOMS_STEP;
+  }, [dirty, stepIndex]);
+  useScreenFocus(() => {
+    if (!activePropertyId || !isApprovedOwner || !isLiveAuthorized()) return;
+    const queryKey = ownerPropertyQueryKeys.detail(ownerId, sessionGeneration, activePropertyId);
+    const before = queryClient.getQueryState(queryKey);
+    if (!before?.data || before.fetchStatus !== 'idle' || writesInFlightRef.current > 0) return;
+    focusReadAbortRef.current?.abort();
+    const controller = new AbortController();
+    focusReadAbortRef.current = controller;
+    readListing(activePropertyId, controller.signal).then(
+      (fresh) => {
+        const now = queryClient.getQueryState(queryKey);
+        if (
+          !controller.signal.aborted &&
+          keepsInputRef.current &&
+          now?.fetchStatus === 'idle' &&
+          now.dataUpdateCount === before.dataUpdateCount
+        )
+          queryClient.setQueryData(queryKey, fresh);
+      },
+      () => {
+        // The loaded copy stays; every save still reports its own errors.
+      },
+    );
+  });
+
   const handleAuthRefused = useCallback(
-    (message: string) => {
-      if (ownerId) {
-        setWizardRefused(ownerId, sessionGeneration, message);
-      }
-      if (mountedRef.current) {
-        setServerError(message);
-      }
-      queryClient.removeQueries({
-        queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration),
-      });
-    },
-    [ownerId, queryClient, sessionGeneration],
+    (message: string, code: string | null) => refuseOwnerAccess(scope, message, code),
+    [scope],
   );
 
   const handleRefreshPhotos = useCallback(async (): Promise<OwnerPropertyDetail | null> => {
     if (!activePropertyId || !ownerId || !isLiveAuthorized()) return null;
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
-    const result = await propertyQuery.refetch();
+    const result = await refetchProperty();
     if (!isLiveAuthorized() || !isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
       return null;
     }
-    return result.isSuccess ? result.data : null;
-  }, [activePropertyId, isLiveAuthorized, ownerId, propertyQuery, sessionGeneration]);
+    return result.isSuccess ? (result.data ?? null) : null;
+  }, [activePropertyId, isLiveAuthorized, ownerId, refetchProperty, sessionGeneration]);
 
   const handleReconcileRooms = useCallback(async () => {
     if (!activePropertyId || !ownerId || !isLiveAuthorized()) return;
@@ -316,8 +361,9 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     const controller = new AbortController();
     roomReconcileAbortRef.current = controller;
     setServerError(null);
+    const updates = detailUpdates();
     try {
-      const fresh = await getOwnerProperty(bearer, activePropertyId, controller.signal);
+      const fresh = await getOwnerProperty(bearer, ownerId, activePropertyId, controller.signal);
       if (
         !mountedRef.current ||
         controller.signal.aborted ||
@@ -326,25 +372,18 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       ) {
         return;
       }
-      if (fresh.id === activePropertyId) {
-        queryClient.setQueryData(
-          ownerPropertyQueryKeys.detail(ownerId, sessionGeneration, activePropertyId),
-          fresh,
-        );
-        setRoomUncertain(ownerId, sessionGeneration, activePropertyId, null);
-      }
-    } catch (err) {
-      if (isAccountWideDenial(err)) {
-        setWizardRefused(
-          ownerId,
-          sessionGeneration,
-          err instanceof ApiError ? err.message : 'Authorization refused.',
-        );
-        queryClient.removeQueries({
-          queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration),
-        });
+      if (detailUpdates() !== updates) {
+        setServerError('This listing changed while it was loading. Refresh it again.');
         return;
       }
+      acceptListing(scope, fresh);
+      queryClient.setQueryData(
+        ownerPropertyQueryKeys.detail(ownerId, sessionGeneration, activePropertyId),
+        fresh,
+      );
+      setRoomUncertain(ownerId, sessionGeneration, activePropertyId, null);
+    } catch (err) {
+      if (refuseIfAccountDenied(scope, capturedEpoch, err)) return;
       if (mountedRef.current && !controller.signal.aborted) {
         setServerError(
           err instanceof Error
@@ -353,22 +392,53 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
         );
       }
     }
-  }, [activePropertyId, getBearer, isLiveAuthorized, ownerId, queryClient, sessionGeneration]);
+  }, [
+    activePropertyId,
+    detailUpdates,
+    getBearer,
+    isLiveAuthorized,
+    ownerId,
+    queryClient,
+    scope,
+    sessionGeneration,
+  ]);
+
+  /** Marks what other Owner screens show as outdated after a write that did or may have landed. */
+  const invalidateOwnerSummaries = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ownerDashboardQueryKeys.all(ownerId, sessionGeneration),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ownerPropertyQueryKeys.list(ownerId, sessionGeneration),
+    });
+  }, [ownerId, queryClient, sessionGeneration]);
 
   const syncPropertyDetail = useCallback(
     (next: OwnerPropertyDetail, capturedEpoch: number) => {
       if (!isLiveAuthorized() || !isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
         return;
       }
-      queryClient.setQueryData(
+      // These writes never change rooms. If the loaded listing changed while one was out, or the
+      // answer leaves out or contradicts a known room, the loaded rooms stay.
+      let overtaken = detailUpdates() !== updatesBeforeWriteRef.current;
+      try {
+        acceptListing(scope, next);
+      } catch {
+        overtaken = true;
+      }
+      queryClient.setQueryData<OwnerPropertyDetail>(
         ownerPropertyQueryKeys.detail(ownerId, sessionGeneration, next.id),
-        next,
+        (loaded) =>
+          loaded && overtaken
+            ? {
+                ...next,
+                rooms: loaded.rooms,
+                last_availability_update_at: loaded.last_availability_update_at,
+              }
+            : next,
       );
-      void queryClient.invalidateQueries({
-        queryKey: ownerPropertyQueryKeys.list(ownerId, sessionGeneration),
-      });
     },
-    [isLiveAuthorized, ownerId, queryClient, sessionGeneration],
+    [detailUpdates, isLiveAuthorized, ownerId, queryClient, scope, sessionGeneration],
   );
 
   const runWrite = useCallback(
@@ -393,6 +463,9 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       setServerError(null);
       setServerFields({});
 
+      focusReadAbortRef.current?.abort();
+      writesInFlightRef.current += 1;
+      updatesBeforeWriteRef.current = detailUpdates();
       try {
         const res = await fn(bearer, controller.signal);
         if (
@@ -406,12 +479,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
         }
         return { ok: true, data: res };
       } catch (err) {
-        if (isAccountWideDenial(err)) {
-          handleAuthRefused(
-            err instanceof ApiError
-              ? err.message
-              : 'You do not have permission to edit this listing.',
-          );
+        if (refuseIfAccountDenied(scope, capturedEpoch, err)) {
           return { ok: false, uncertain: false };
         }
         if (
@@ -433,13 +501,33 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
         }
         return { ok: false, uncertain: isUncertainWriteError(err) };
       } finally {
+        writesInFlightRef.current -= 1;
+        invalidateOwnerSummaries();
         if (mountedRef.current && scopeRef.current === boundScope) {
           setSaving(false);
         }
       }
     },
-    [getBearer, handleAuthRefused, isLiveAuthorized, ownerId, sessionGeneration],
+    [
+      detailUpdates,
+      getBearer,
+      invalidateOwnerSummaries,
+      isLiveAuthorized,
+      ownerId,
+      scope,
+      sessionGeneration,
+    ],
   );
+
+  /** The answer to a listing write, only if it is the listing that was written. */
+  const ownAnswer = (answer: OwnerPropertyDetail) =>
+    checkOwnProperty(answer, ownerId, activePropertyId ?? '');
+
+  /** The answer to a room change, only if no newer state of that room is known already. */
+  const newestAnswer = (answer: RoomConfiguration) => {
+    acceptRooms(scope, [answer]);
+    return answer;
+  };
 
   const handleSaveBasic = async (payload: PropertyCreatePayload): Promise<boolean> => {
     if (!ownerId || !isLiveAuthorized()) return false;
@@ -447,7 +535,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       if (wizardSession.createPending || wizardSession.createUncertain) return false;
       const capturedEpoch = beginCreatePending(ownerId, sessionGeneration, instanceId);
       const outcome = await runWrite(
-        (bearer, signal) => createOwnerProperty(bearer, payload, signal),
+        (bearer, signal) => createOwnerProperty(bearer, ownerId, payload, signal),
         capturedEpoch,
       );
       if (!outcome.ok) {
@@ -467,20 +555,8 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       }
 
       const created = outcome.data;
-      const isValidUuid =
-        typeof created?.id === 'string' &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(created.id);
-      if (!created || !isValidUuid || created.owner_id !== ownerId) {
-        resolveCreateOutcome(ownerId, sessionGeneration, {
-          status: 'uncertain',
-          errorMessage:
-            'Server returned an inconsistent draft identity. Reconcile your listings before creating another draft.',
-        });
-        return false;
-      }
-
       resolveCreateOutcome(ownerId, sessionGeneration, { status: 'confirmed' });
-      setActivePropertyId(created.id);
+      setActivePropertyId(canonicalId(created.id));
       syncPropertyDetail(created, capturedEpoch);
       setStepIndex(1);
       return true;
@@ -488,7 +564,8 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
 
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     const outcome = await runWrite(
-      (bearer, signal) => updateOwnerPropertyBasic(bearer, activePropertyId, payload, signal),
+      (bearer, signal) =>
+        updateOwnerPropertyBasic(bearer, activePropertyId, payload, signal).then(ownAnswer),
       capturedEpoch,
     );
     if (!outcome.ok) return false;
@@ -512,7 +589,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     setReconcilingCreate(true);
     setServerError(null);
     try {
-      const items = await listOwnerProperties(bearer, controller.signal);
+      const items = await listOwnerProperties(bearer, ownerId, controller.signal);
       if (
         !mountedRef.current ||
         controller.signal.aborted ||
@@ -524,10 +601,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       queryClient.setQueryData(ownerPropertyQueryKeys.list(ownerId, sessionGeneration), items);
       setRecoveredListings(items);
     } catch (err) {
-      if (isAccountWideDenial(err)) {
-        handleAuthRefused(err instanceof Error ? err.message : 'Authorization refused.');
-        return;
-      }
+      if (refuseIfAccountDenied(scope, capturedEpoch, err)) return;
       if (mountedRef.current && !controller.signal.aborted) {
         setServerError(err instanceof Error ? err.message : 'Could not load listings from server.');
       }
@@ -542,7 +616,8 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     if (!activePropertyId || !isLiveAuthorized()) return false;
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     const outcome = await runWrite(
-      (bearer, signal) => updateOwnerPropertyLocation(bearer, activePropertyId, payload, signal),
+      (bearer, signal) =>
+        updateOwnerPropertyLocation(bearer, activePropertyId, payload, signal).then(ownAnswer),
       capturedEpoch,
     );
     if (!outcome.ok) return false;
@@ -555,14 +630,18 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     if (!activePropertyId || !ownerId || !isLiveAuthorized()) return false;
     if (
       wizardSession.roomPendingByProperty[activePropertyId] ||
-      wizardSession.roomUncertainByProperty[activePropertyId]
+      wizardSession.roomUncertainByProperty[activePropertyId] ||
+      isListingIncomplete(scope, activePropertyId)
     ) {
       return false;
     }
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     setRoomPending(ownerId, sessionGeneration, activePropertyId, true);
     const outcome = await runWrite(
-      (bearer, signal) => createOwnerRoom(bearer, activePropertyId, payload, signal),
+      (bearer, signal) =>
+        createOwnerRoom(bearer, activePropertyId, payload, property?.rooms ?? [], signal).then(
+          newestAnswer,
+        ),
       capturedEpoch,
     );
     if (!outcome.ok) {
@@ -579,12 +658,11 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       return false;
     }
     setRoomPending(ownerId, sessionGeneration, activePropertyId, false);
-    const result = await propertyQuery.refetch();
+    const result = await refetchProperty();
     if (
       isLiveAuthorized() &&
       isOperationOwned(ownerId, sessionGeneration, capturedEpoch) &&
-      result.isSuccess &&
-      result.data?.id === activePropertyId
+      result.isSuccess
     ) {
       setRoomUncertain(ownerId, sessionGeneration, activePropertyId, null);
     }
@@ -598,14 +676,16 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     if (!activePropertyId || !ownerId || !isLiveAuthorized()) return false;
     if (
       wizardSession.roomPendingByProperty[activePropertyId] ||
-      wizardSession.roomUncertainByProperty[activePropertyId]
+      wizardSession.roomUncertainByProperty[activePropertyId] ||
+      isListingIncomplete(scope, activePropertyId)
     ) {
       return false;
     }
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     setRoomPending(ownerId, sessionGeneration, activePropertyId, true);
     const outcome = await runWrite(
-      (bearer, signal) => updateOwnerRoom(bearer, activePropertyId, roomId, payload, signal),
+      (bearer, signal) =>
+        updateOwnerRoom(bearer, activePropertyId, roomId, payload, signal).then(newestAnswer),
       capturedEpoch,
     );
     if (!outcome.ok) {
@@ -622,12 +702,11 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       return false;
     }
     setRoomPending(ownerId, sessionGeneration, activePropertyId, false);
-    const result = await propertyQuery.refetch();
+    const result = await refetchProperty();
     if (
       isLiveAuthorized() &&
       isOperationOwned(ownerId, sessionGeneration, capturedEpoch) &&
-      result.isSuccess &&
-      result.data?.id === activePropertyId
+      result.isSuccess
     ) {
       setRoomUncertain(ownerId, sessionGeneration, activePropertyId, null);
     }
@@ -638,14 +717,16 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     if (!activePropertyId || !ownerId || !isLiveAuthorized()) return false;
     if (
       wizardSession.roomPendingByProperty[activePropertyId] ||
-      wizardSession.roomUncertainByProperty[activePropertyId]
+      wizardSession.roomUncertainByProperty[activePropertyId] ||
+      isListingIncomplete(scope, activePropertyId)
     ) {
       return false;
     }
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     setRoomPending(ownerId, sessionGeneration, activePropertyId, true);
     const outcome = await runWrite(
-      (bearer, signal) => deactivateOwnerRoom(bearer, activePropertyId, roomId, signal),
+      (bearer, signal) =>
+        deactivateOwnerRoom(bearer, activePropertyId, roomId, signal).then(newestAnswer),
       capturedEpoch,
     );
     if (!outcome.ok) {
@@ -662,12 +743,11 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       return false;
     }
     setRoomPending(ownerId, sessionGeneration, activePropertyId, false);
-    const result = await propertyQuery.refetch();
+    const result = await refetchProperty();
     if (
       isLiveAuthorized() &&
       isOperationOwned(ownerId, sessionGeneration, capturedEpoch) &&
-      result.isSuccess &&
-      result.data?.id === activePropertyId
+      result.isSuccess
     ) {
       setRoomUncertain(ownerId, sessionGeneration, activePropertyId, null);
     }
@@ -679,7 +759,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     const outcome = await runWrite(
       (bearer, signal) =>
-        updateOwnerPropertyAmenities(bearer, activePropertyId, amenityIds, signal),
+        updateOwnerPropertyAmenities(bearer, activePropertyId, amenityIds, signal).then(ownAnswer),
       capturedEpoch,
     );
     if (!outcome.ok) return false;
@@ -692,7 +772,8 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     if (!activePropertyId || !isLiveAuthorized()) return false;
     const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
     const outcome = await runWrite(
-      (bearer, signal) => updateOwnerPropertyRules(bearer, activePropertyId, payload, signal),
+      (bearer, signal) =>
+        updateOwnerPropertyRules(bearer, activePropertyId, payload, signal).then(ownAnswer),
       capturedEpoch,
     );
     if (!outcome.ok) return false;
@@ -710,11 +791,18 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       setServerError('You are offline. Reconnect before submitting.');
       return;
     }
+    if (isListingIncomplete(scope, activePropertyId)) {
+      setServerError(`${INCOMPLETE_LISTING} You can do this in Rooms & Pricing.`);
+      return;
+    }
     const boundScope = scopeRef.current;
     setSubmitting(true);
     setServerError(null);
+    focusReadAbortRef.current?.abort();
+    writesInFlightRef.current += 1;
+    updatesBeforeWriteRef.current = detailUpdates();
     try {
-      const updated = await submitOwnerProperty(bearer, activePropertyId);
+      const updated = ownAnswer(await submitOwnerProperty(bearer, activePropertyId));
       if (
         !mountedRef.current ||
         scopeRef.current !== boundScope ||
@@ -727,10 +815,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       setSubmittedNotice(true);
       setDirty(false);
     } catch (err) {
-      if (isAccountWideDenial(err)) {
-        handleAuthRefused(err instanceof ApiError ? err.message : 'Submission refused.');
-        return;
-      }
+      if (refuseIfAccountDenied(scope, capturedEpoch, err)) return;
       if (
         !mountedRef.current ||
         scopeRef.current !== boundScope ||
@@ -741,6 +826,8 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
       }
       setServerError(err instanceof Error ? err.message : 'Could not submit property for review.');
     } finally {
+      writesInFlightRef.current -= 1;
+      invalidateOwnerSummaries();
       if (mountedRef.current && scopeRef.current === boundScope) {
         setSubmitting(false);
       }
@@ -763,10 +850,10 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     );
   }
 
-  if (wizardSession.refusedMessage) {
+  if (access.refused) {
     return (
       <Screen title="Property Wizard" subtitle="Access restricted">
-        <Badge label={wizardSession.refusedMessage} tone="error" />
+        <OwnerRefusal access={access} />
         <Button
           label="Back to properties"
           variant="secondary"
@@ -894,9 +981,9 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
   const roomPending = activePropertyId
     ? Boolean(wizardSession.roomPendingByProperty[activePropertyId])
     : false;
-  const roomUncertainMessage = activePropertyId
-    ? (wizardSession.roomUncertainByProperty[activePropertyId] ?? null)
-    : null;
+  const roomUncertainMessage =
+    (activePropertyId && wizardSession.roomUncertainByProperty[activePropertyId]) ||
+    (roomsIncomplete ? INCOMPLETE_LISTING : null);
 
   const categories = masterData.categories.data ?? [];
   const locations = masterData.locations.data ?? [];

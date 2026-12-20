@@ -19,6 +19,7 @@ import {
   type UserResponse,
 } from '../lib/auth-api';
 import { secureAuthStore } from '../lib/secure-auth-store';
+import { endSession } from '../lib/session-end';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'guest';
 
@@ -106,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setProfile(null);
     setStatus('guest');
+    endSession();
     queryClient.clear();
   }, [queryClient]);
 
@@ -164,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await fetchMeApi(token);
       if (epoch !== authEpochRef.current || !active.current) return null;
       if (credential.current !== token || userIdRef.current !== me.user.id) {
+        endSession();
         queryClient.clear();
         setSessionGeneration(++generation.current);
       }
@@ -248,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await logoutApi(res.token).catch(() => undefined);
           throw error;
         }
+        endSession();
         queryClient.clear();
         blockRestore.current = false;
         validated.current = active.current;

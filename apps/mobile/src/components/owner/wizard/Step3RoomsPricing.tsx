@@ -10,6 +10,7 @@ import {
   type RoomConfigurationUpdatePayload,
   type SharingType,
 } from '../../../lib/owner-properties-api';
+import { isSameId } from '../../../lib/response-validation';
 import { tokens as t } from '../../../theme';
 import { Badge, Body, Button, Card, Input, Select } from '../../ui';
 
@@ -50,6 +51,9 @@ export function Step3RoomsPricing({
   onContinue,
 }: Step3RoomsPricingProps) {
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  // The room exactly as it was loaded into the form.
+  const [loadedRoom, setLoadedRoom] = useState<RoomConfiguration | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [sharing, setSharing] = useState<SharingType>('double');
   const [description, setDescription] = useState('');
   const [monthlyRent, setMonthlyRent] = useState('');
@@ -61,6 +65,7 @@ export function Step3RoomsPricing({
 
   const resetForm = () => {
     setEditingRoomId(null);
+    setLoadedRoom(null);
     setSharing('double');
     setDescription('');
     setMonthlyRent('');
@@ -74,6 +79,7 @@ export function Step3RoomsPricing({
 
   const loadRoomIntoForm = (room: RoomConfiguration) => {
     setEditingRoomId(room.id);
+    setLoadedRoom(room);
     setSharing(room.sharing_type);
     setDescription(room.description ?? '');
     setMonthlyRent(String(room.monthly_rent));
@@ -117,9 +123,17 @@ export function Step3RoomsPricing({
       available_beds: parsed.data.available_beds,
     };
 
+    // This endpoint takes no concurrency token. Leaving out a bed count the Owner did not change
+    // keeps the server's current one instead of overwriting it with this form's older copy.
+    const { available_beds: enteredBeds, ...otherFields } = payload;
+    setSubmitting(true);
     const ok = editingRoomId
-      ? await onUpdateRoom(editingRoomId, payload)
+      ? await onUpdateRoom(
+          editingRoomId,
+          enteredBeds === loadedRoom?.available_beds ? otherFields : payload,
+        )
       : await onCreateRoom(payload);
+    setSubmitting(false);
 
     if (ok) {
       resetForm();
@@ -128,7 +142,17 @@ export function Step3RoomsPricing({
 
   const selectedSharingLabel = SHARING_OPTIONS.find((s) => s.value === sharing)?.label ?? 'Double';
   const activeRoomsCount = property.rooms.filter((r) => r.is_active).length;
-  const locked = disabled || saving || roomPending || Boolean(roomUncertainMessage);
+  const latestRoom = property.rooms.find(
+    (r) => editingRoomId !== null && isSameId(r.id, editingRoomId),
+  );
+  const outdated =
+    !submitting &&
+    loadedRoom !== null &&
+    latestRoom !== undefined &&
+    latestRoom.updated_at !== loadedRoom.updated_at;
+  // Never save a room that the listing does not show.
+  const unlisted = editingRoomId !== null && latestRoom === undefined;
+  const locked = disabled || saving || submitting || roomPending || Boolean(roomUncertainMessage);
 
   return (
     <View style={styles.section}>
@@ -203,6 +227,20 @@ export function Step3RoomsPricing({
       <Card>
         <View style={styles.section}>
           <Body>{editingRoomId ? 'Edit room configuration' : 'Add a room configuration'}</Body>
+          {outdated ? (
+            <View style={styles.section} accessibilityLiveRegion="polite">
+              <Badge
+                label={`This room changed since you opened it: ${latestRoom.available_beds} of ${latestRoom.total_beds} beds are available now. Load the latest details before saving. This replaces what you entered.`}
+                tone="warning"
+              />
+              <Button
+                label="Load latest details"
+                variant="secondary"
+                onPress={() => loadRoomIntoForm(latestRoom)}
+                disabled={locked}
+              />
+            </View>
+          ) : null}
 
           <Select
             label="Sharing type"
@@ -297,7 +335,7 @@ export function Step3RoomsPricing({
               label={editingRoomId ? 'Save room' : 'Add room'}
               onPress={handleSaveRoom}
               loading={saving || roomPending}
-              disabled={locked}
+              disabled={locked || outdated || unlisted}
             />
             {editingRoomId ? (
               <Button

@@ -370,6 +370,17 @@ class RoomConfiguration(Base):
     total_beds: Mapped[int] = mapped_column(Integer)
     available_beds: Mapped[int] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Clients use this as the room version, so it must never move back. now() is when the
+    # transaction began, which may be before another writer committed while this one waited for
+    # the lock. Same rule as the availability trigger in migration 0012.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.greatest(
+            func.clock_timestamp(),
+            text("room_configurations.updated_at + interval '1 microsecond'"),
+        ),
+    )
     property: Mapped[Property] = relationship(back_populates="rooms", lazy="raise")
 
 

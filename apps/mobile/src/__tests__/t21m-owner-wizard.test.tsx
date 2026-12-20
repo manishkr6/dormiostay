@@ -214,13 +214,13 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       if (path === '/owner/properties') {
         return [
           makeBackendProperty({
-            id: 'prop-array-1',
+            id: '00000000-0000-4000-8000-000000000002',
             name: 'North Campus PG',
             status: 'changes_requested',
             review_notes: 'Add clearer exterior photo',
             location: {
               id: 'loc-rec-1',
-              property_id: 'prop-array-1',
+              property_id: '00000000-0000-4000-8000-000000000002',
               location_id: '22222222-2222-4222-8222-222222222222',
               private_full_address: '14 Bungalow Rd',
               public_address_text: 'Kamla Nagar',
@@ -235,8 +235,8 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
             },
             rooms: [
               {
-                id: 'r1',
-                property_id: 'prop-array-1',
+                id: '00000000-0000-4000-8000-000000000101',
+                property_id: '00000000-0000-4000-8000-000000000002',
                 sharing_type: 'double',
                 description: 'Twin',
                 monthly_rent: 9500,
@@ -251,9 +251,10 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
             ],
             images: [
               {
-                id: 'img-1',
-                property_id: 'prop-array-1',
-                cloudinary_public_id: 'pub-1',
+                id: '00000000-0000-4000-8000-000000000301',
+                property_id: '00000000-0000-4000-8000-000000000002',
+                cloudinary_public_id:
+                  'dormiostay/properties/00000000-0000-4000-8000-000000000002/00000000000000000000000000000001',
                 url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-1.jpg',
                 alt_text: 'Front gate',
                 sort_order: 0,
@@ -281,7 +282,7 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
     const withLocation = makeBackendProperty({
       location: {
         id: 'l1',
-        property_id: 'prop-1',
+        property_id: '00000000-0000-4000-8000-000000000001',
         location_id: '22222222-2222-4222-8222-222222222222',
         private_full_address: '12 College Rd',
         public_address_text: 'Kamla Nagar',
@@ -300,8 +301,8 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       ...withLocation,
       rooms: [
         {
-          id: 'r1',
-          property_id: 'prop-1',
+          id: '00000000-0000-4000-8000-000000000101',
+          property_id: '00000000-0000-4000-8000-000000000001',
           sharing_type: 'four',
           description: null,
           monthly_rent: 6500,
@@ -334,8 +335,9 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       images: [
         {
           id: 'img-1',
-          property_id: 'prop-1',
-          cloudinary_public_id: 'p1',
+          property_id: '00000000-0000-4000-8000-000000000001',
+          cloudinary_public_id:
+            'dormiostay/properties/00000000-0000-4000-8000-000000000001/00000000000000000000000000000001',
           url: 'https://res.cloudinary.com/demo/image/upload/v1/p1.jpg',
           alt_text: 'Front',
           sort_order: 0,
@@ -381,7 +383,7 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
           updated_at: '2026-04-01T00:01:00Z',
           location: {
             id: 'loc-1',
-            property_id: 'prop-1',
+            property_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
             location_id: b.location_id as string,
             private_full_address: b.private_full_address as string,
             public_address_text: b.public_address_text as string,
@@ -403,8 +405,8 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       ) {
         const b = opts.body as Record<string, unknown>;
         const room = {
-          id: 'room-1',
-          property_id: 'prop-1',
+          id: '00000000-0000-4000-8000-000000000102',
+          property_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
           sharing_type: b.sharing_type as 'double',
           description: (b.description as string | null) ?? null,
           monthly_rent: b.monthly_rent as number,
@@ -496,7 +498,7 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
     createdClients.push(qc);
     qc.setQueryData(
       ['owner-properties', 'owner-1', 1, 'list'],
-      [makeBackendProperty({ id: 'existing-unrelated' })],
+      [makeBackendProperty({ id: '00000000-0000-4000-8000-000000000003' })],
     );
 
     jest.mocked(apiClient).mockImplementation(async (path, opts) => {
@@ -518,9 +520,9 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       if (path === '/owner/properties') {
         // Two new listings returned -> ambiguous, must NOT auto-pick
         return [
-          makeBackendProperty({ id: 'existing-unrelated' }),
-          makeBackendProperty({ id: 'new-1' }),
-          makeBackendProperty({ id: 'new-2' }),
+          makeBackendProperty({ id: '00000000-0000-4000-8000-000000000003' }),
+          makeBackendProperty({ id: '00000000-0000-4000-8000-000000000004' }),
+          makeBackendProperty({ id: '00000000-0000-4000-8000-000000000005' }),
         ];
       }
       throw new Error(`Unexpected call ${path}`);
@@ -555,7 +557,7 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
     const prop = makeBackendProperty({
       location: {
         id: 'l1',
-        property_id: 'prop-1',
+        property_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         location_id: '22222222-2222-4222-8222-222222222222',
         private_full_address: '12 College Rd',
         public_address_text: 'Kamla Nagar',
@@ -624,9 +626,10 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
 
   it('conceals wizard on 403 refusal, blocks subsequent reads in same session, and clears on re-login', async () => {
     const readyProp = makeBackendProperty({
+      id: '00000000-0000-4000-8000-000000000001',
       location: {
         id: 'l1',
-        property_id: 'prop-1',
+        property_id: '00000000-0000-4000-8000-000000000001',
         location_id: '22222222-2222-4222-8222-222222222222',
         private_full_address: '12 College Rd',
         public_address_text: 'Kamla Nagar',
@@ -641,8 +644,8 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       },
       rooms: [
         {
-          id: 'r1',
-          property_id: 'prop-1',
+          id: '00000000-0000-4000-8000-000000000101',
+          property_id: '00000000-0000-4000-8000-000000000001',
           sharing_type: 'double',
           description: null,
           monthly_rent: 9000,
@@ -657,9 +660,10 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       ],
       images: [
         {
-          id: 'img-1',
-          property_id: 'prop-1',
-          cloudinary_public_id: 'p1',
+          id: '00000000-0000-4000-8000-000000000301',
+          property_id: '00000000-0000-4000-8000-000000000001',
+          cloudinary_public_id:
+            'dormiostay/properties/00000000-0000-4000-8000-000000000001/00000000000000000000000000000001',
           url: 'https://res.cloudinary.com/demo/image/upload/v1/p1.jpg',
           alt_text: 'Room view',
           sort_order: 0,
@@ -686,16 +690,18 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
           profile: { full_name: 'Owner One' },
         };
       }
-      if (path === '/owner/properties/prop-1') {
+      if (path === '/owner/properties/00000000-0000-4000-8000-000000000001') {
         return readyProp;
       }
-      if (path === '/owner/properties/prop-1/submit') {
+      if (path === '/owner/properties/00000000-0000-4000-8000-000000000001/submit') {
         throw new ApiError('OWNER_NOT_APPROVED', 'Owner approval revoked.', 403);
       }
       throw new Error(`Unexpected call ${path}`);
     });
 
-    const ui = await renderWithQuery(<OwnerWizardWorkspace propertyId="prop-1" />);
+    const ui = await renderWithQuery(
+      <OwnerWizardWorkspace propertyId="00000000-0000-4000-8000-000000000001" />,
+    );
     await waitFor(() => expect(ui.getByLabelText('Submit for review')).toBeTruthy());
 
     await fireEvent.press(ui.getByLabelText('Submit for review'));
@@ -718,15 +724,18 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       credentialForUser: () => 'bearer-owner-2',
     } as unknown as ReturnType<typeof useAuth>);
 
-    const reloginUi = await renderWithQuery(<OwnerWizardWorkspace propertyId="prop-1" />);
+    const reloginUi = await renderWithQuery(
+      <OwnerWizardWorkspace propertyId="00000000-0000-4000-8000-000000000001" />,
+    );
     await waitFor(() => expect(reloginUi.getByLabelText('Submit for review')).toBeTruthy());
   });
 
   it('enforces T-22 submission completeness and parses GeoAutocompleteResponse { suggestions, cached }', async () => {
     const completeProp = makeBackendProperty({
+      id: '00000000-0000-4000-8000-000000000001',
       location: {
         id: 'l1',
-        property_id: 'prop-1',
+        property_id: '00000000-0000-4000-8000-000000000001',
         location_id: '22222222-2222-4222-8222-222222222222',
         private_full_address: '12 College Rd',
         public_address_text: 'Kamla Nagar',
@@ -741,8 +750,8 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       },
       rooms: [
         {
-          id: 'r1',
-          property_id: 'prop-1',
+          id: '00000000-0000-4000-8000-000000000101',
+          property_id: '00000000-0000-4000-8000-000000000001',
           sharing_type: 'double',
           description: null,
           monthly_rent: 9000,
@@ -757,9 +766,10 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       ],
       images: [
         {
-          id: 'img-1',
-          property_id: 'prop-1',
-          cloudinary_public_id: 'p1',
+          id: '00000000-0000-4000-8000-000000000301',
+          property_id: '00000000-0000-4000-8000-000000000001',
+          cloudinary_public_id:
+            'dormiostay/properties/00000000-0000-4000-8000-000000000001/00000000000000000000000000000001',
           url: 'https://res.cloudinary.com/demo/image/upload/v1/p1.jpg',
           alt_text: 'Room view',
           sort_order: 0,
@@ -787,7 +797,7 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
           profile: { full_name: 'Owner One' },
         };
       }
-      if (path === '/owner/properties/prop-1') return completeProp;
+      if (path === '/owner/properties/00000000-0000-4000-8000-000000000001') return completeProp;
       if (path.startsWith('/geo/autocomplete')) {
         return {
           suggestions: [
@@ -809,7 +819,9 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
       throw new Error(`Unexpected call ${path}`);
     });
 
-    const ui = await renderWithQuery(<OwnerWizardWorkspace propertyId="prop-1" />);
+    const ui = await renderWithQuery(
+      <OwnerWizardWorkspace propertyId="00000000-0000-4000-8000-000000000001" />,
+    );
     await waitFor(() =>
       expect(ui.getByText(/Set gender, food, visitor, and smoking policies/i)).toBeTruthy(),
     );

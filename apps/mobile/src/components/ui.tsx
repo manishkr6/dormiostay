@@ -32,8 +32,11 @@ export function Button({
   loading = false,
   icon,
   focused = false,
+  accessibilityLabel,
 }: {
   label: string;
+  /** Set only when the same label repeats on a screen. Keep the visible label at its start. */
+  accessibilityLabel?: string | undefined;
   onPress?: (() => void) | undefined;
   variant?: ButtonVariant | undefined;
   disabled?: boolean | undefined;
@@ -62,7 +65,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}

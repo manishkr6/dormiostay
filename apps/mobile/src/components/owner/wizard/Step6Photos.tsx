@@ -15,9 +15,11 @@ import {
   type PersistedPhotoQueueItem,
 } from '../../../lib/owner-wizard-session';
 import {
+  checkConfirmedPhoto,
   classifyPhotoApiError,
   confirmPropertyImage,
   deletePropertyImage,
+  isUploadedPhoto,
   MAX_PROPERTY_IMAGES,
   reorderPropertyImages,
   signPropertyImage,
@@ -25,6 +27,7 @@ import {
   uploadToCloudinary,
   validateSelectedPhoto,
 } from '../../../lib/property-images-api';
+import { canonicalId, isSameId } from '../../../lib/response-validation';
 import { tokens as t } from '../../../theme';
 import { Badge, Body, Button, Card, Input } from '../../ui';
 
@@ -36,9 +39,17 @@ export interface Step6PhotosProps {
   getBearer: () => string | null;
   disabled: boolean;
   onRefreshPhotos: () => Promise<OwnerPropertyDetail | null>;
-  onAuthRefused: (message: string) => void;
+  onAuthRefused: (message: string, code: string | null) => void;
   onDirtyChange: (dirty: boolean) => void;
   onContinue: () => void;
+}
+
+interface ConfirmArgs {
+  upload_token: string;
+  public_id: string;
+  secure_url: string;
+  alt_text: string;
+  is_cover: boolean;
 }
 
 function isAbortError(err: unknown): boolean {
@@ -61,11 +72,12 @@ export function Step6Photos({
   onContinue,
 }: Step6PhotosProps) {
   const wizardSession = useWizardSession(ownerId, sessionGeneration);
+  const listingKey = canonicalId(property.id);
   const queue = useMemo(
-    () => wizardSession.photoQueueByProperty[property.id] ?? [],
-    [property.id, wizardSession.photoQueueByProperty],
+    () => wizardSession.photoQueueByProperty[listingKey] ?? [],
+    [listingKey, wizardSession.photoQueueByProperty],
   );
-  const reservedSlots = wizardSession.reservedSlotsByProperty[property.id] ?? 0;
+  const reservedSlots = wizardSession.reservedSlotsByProperty[listingKey] ?? 0;
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [mutatingImageId, setMutatingImageId] = useState<string | null>(null);
@@ -135,20 +147,15 @@ export function Step6Photos({
 
   const reconcileWithFreshDetail = useCallback(
     (fresh: OwnerPropertyDetail | null) => {
-      if (!fresh || fresh.id !== property.id) return;
-      const activePublicIds = new Set(
-        fresh.images.filter((i) => i.is_active).map((i) => i.cloudinary_public_id),
-      );
+      if (!fresh || !isSameId(fresh.id, property.id)) return;
       updateQueue((prev) =>
         prev.filter((q) => {
-          if (
+          const publicId = q.confirmPayload?.public_id;
+          return !(
             (q.status === 'confirm_uncertain' || q.status === 'confirm_failed') &&
-            q.confirmPayload?.public_id &&
-            activePublicIds.has(q.confirmPayload.public_id)
-          ) {
-            return false;
-          }
-          return true;
+            publicId &&
+            fresh.images.some((image) => isUploadedPhoto(image, property.id, publicId))
+          );
         }),
       );
     },
@@ -162,17 +169,51 @@ export function Step6Photos({
     reconcileWithFreshDetail(fresh);
   }, [isLiveAuthorized, onRefreshPhotos, reconcileWithFreshDetail]);
 
-  const handleConfirmOnly = useCallback(
+  /**
+   * Confirms one finished upload. It leaves the queue only when the answer is that upload as a
+   * photo of this listing, and a fresh read of the listing shows it. Failures are thrown.
+   */
+  const confirmAndSettle = useCallback(
     async (
       localId: string,
-      confirmArgs: {
-        upload_token: string;
-        public_id: string;
-        secure_url: string;
-        alt_text: string;
-        is_cover: boolean;
-      },
+      confirmArgs: ConfirmArgs,
+      {
+        bearer,
+        signal,
+        isCurrent,
+      }: { bearer: string; signal: AbortSignal; isCurrent: () => boolean },
     ) => {
+      const confirmed = await confirmPropertyImage(bearer, property.id, confirmArgs, signal);
+      checkConfirmedPhoto(confirmed, property.id, confirmArgs.public_id);
+      if (!isCurrent()) return;
+      if (!isLiveAuthorized()) {
+        markConfirmUncertain(localId);
+        return;
+      }
+      const fresh = await onRefreshPhotos();
+      if (!isCurrent()) return;
+      if (!mountedRef.current || !isLiveAuthorized() || !fresh) {
+        markConfirmUncertain(localId);
+        return;
+      }
+      // Uncertain until the fresh listing shows it, which the next line checks.
+      markConfirmUncertain(
+        localId,
+        'The listing does not show this photo yet. Refresh the listing to check again.',
+      );
+      reconcileWithFreshDetail(fresh);
+    },
+    [
+      isLiveAuthorized,
+      markConfirmUncertain,
+      onRefreshPhotos,
+      property.id,
+      reconcileWithFreshDetail,
+    ],
+  );
+
+  const handleConfirmOnly = useCallback(
+    async (localId: string, confirmArgs: ConfirmArgs) => {
       const boundContext = contextTokenRef.current;
       const capturedEpoch = getWizardSessionState(ownerId, sessionGeneration).opEpoch;
       if (!isLiveAuthorized() || !isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
@@ -205,29 +246,19 @@ export function Step6Photos({
       );
 
       try {
-        await confirmPropertyImage(bearer, property.id, confirmArgs, controller.signal);
-        if (contextTokenRef.current !== boundContext) return;
-        if (!isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) return;
-        if (!isLiveAuthorized()) {
-          markConfirmUncertain(localId);
-          return;
-        }
-        const fresh = await onRefreshPhotos();
-        if (
-          contextTokenRef.current !== boundContext ||
-          !isOperationOwned(ownerId, sessionGeneration, capturedEpoch)
-        ) {
-          return;
-        }
-        if (!mountedRef.current || !isLiveAuthorized() || !fresh) {
-          markConfirmUncertain(localId);
-          return;
-        }
-        updateQueue((prev) => prev.filter((q) => q.localId !== localId));
-        reconcileWithFreshDetail(fresh);
+        await confirmAndSettle(localId, confirmArgs, {
+          bearer,
+          signal: controller.signal,
+          isCurrent: () =>
+            contextTokenRef.current === boundContext &&
+            isOperationOwned(ownerId, sessionGeneration, capturedEpoch),
+        });
       } catch (err) {
-        if (isAccountWideDenial(err)) {
-          onAuthRefused(err instanceof Error ? err.message : 'Authorization refused.');
+        if (
+          isAccountWideDenial(err) &&
+          isOperationOwned(ownerId, sessionGeneration, capturedEpoch)
+        ) {
+          onAuthRefused(err.message, err.code);
           return;
         }
         if (
@@ -304,14 +335,11 @@ export function Step6Photos({
       }
     },
     [
+      confirmAndSettle,
       getBearer,
       isLiveAuthorized,
-      markConfirmUncertain,
       onAuthRefused,
-      onRefreshPhotos,
       ownerId,
-      property.id,
-      reconcileWithFreshDetail,
       sessionGeneration,
       updateQueue,
     ],
@@ -414,39 +442,23 @@ export function Step6Photos({
           ),
         );
 
-        await confirmPropertyImage(
-          bearer,
-          property.id,
+        await confirmAndSettle(
+          item.localId,
+          { ...confirmedPayload, alt_text: item.altText, is_cover: item.isCover },
           {
-            ...confirmedPayload,
-            alt_text: item.altText,
-            is_cover: item.isCover,
+            bearer,
+            signal: controller.signal,
+            isCurrent: () =>
+              contextTokenRef.current === boundContext &&
+              isOperationOwned(ownerId, sessionGeneration, capturedEpoch),
           },
-          controller.signal,
         );
-        if (contextTokenRef.current !== boundContext) return;
-        if (!isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) return;
-        if (!isLiveAuthorized()) {
-          markConfirmUncertain(item.localId);
-          return;
-        }
-
-        const fresh = await onRefreshPhotos();
-        if (
-          contextTokenRef.current !== boundContext ||
-          !isOperationOwned(ownerId, sessionGeneration, capturedEpoch)
-        ) {
-          return;
-        }
-        if (!mountedRef.current || !isLiveAuthorized() || !fresh) {
-          markConfirmUncertain(item.localId);
-          return;
-        }
-        updateQueue((prev) => prev.filter((q) => q.localId !== item.localId));
-        reconcileWithFreshDetail(fresh);
       } catch (err) {
-        if (isAccountWideDenial(err)) {
-          onAuthRefused(err instanceof Error ? err.message : 'Authorization refused.');
+        if (
+          isAccountWideDenial(err) &&
+          isOperationOwned(ownerId, sessionGeneration, capturedEpoch)
+        ) {
+          onAuthRefused(err.message, err.code);
           return;
         }
         if (
@@ -542,14 +554,12 @@ export function Step6Photos({
       }
     },
     [
+      confirmAndSettle,
       getBearer,
       isLiveAuthorized,
-      markConfirmUncertain,
       onAuthRefused,
-      onRefreshPhotos,
       ownerId,
       property.id,
-      reconcileWithFreshDetail,
       sessionGeneration,
       updateQueue,
     ],
@@ -607,12 +617,12 @@ export function Step6Photos({
 
     // Recalculate authoritative capacity right before queuing & signing.
     const latestState = getWizardSessionState(ownerId, sessionGeneration);
-    const latestQueueSlots = (latestState.photoQueueByProperty[property.id] ?? []).filter(
+    const latestQueueSlots = (latestState.photoQueueByProperty[listingKey] ?? []).filter(
       (q) => q.status !== 'validation_error',
     ).length;
     const otherReserved = Math.max(
       0,
-      (latestState.reservedSlotsByProperty[property.id] ?? 0) - granted,
+      (latestState.reservedSlotsByProperty[listingKey] ?? 0) - granted,
     );
     const authoritativeAvailable = Math.max(
       0,
@@ -717,8 +727,8 @@ export function Step6Photos({
       }
       await handleRefreshAndReconcile();
     } catch (err) {
-      if (isAccountWideDenial(err)) {
-        onAuthRefused(err instanceof Error ? err.message : 'Authorization refused.');
+      if (isAccountWideDenial(err) && isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
+        onAuthRefused(err.message, err.code);
         return;
       }
       if (
