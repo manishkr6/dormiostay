@@ -71,6 +71,16 @@ it.each([
   },
 );
 
+it('opens the availability tab to a signed-in owner (T-23M)', async () => {
+  jest.mocked(usePathname).mockReturnValue('/owner/availability');
+  jest.mocked(useAuth).mockReturnValue({
+    status: 'authenticated',
+    user: { role: 'owner', email_verified: true },
+  } as ReturnType<typeof useAuth>);
+  const ui = await render(<OwnerLayout />);
+  expect(ui.getByText('Protected tabs')).toBeTruthy();
+});
+
 it('still redirects unimplemented owner visits route to /owner/account', async () => {
   jest.mocked(usePathname).mockReturnValue('/owner/visits');
   jest.mocked(useAuth).mockReturnValue({

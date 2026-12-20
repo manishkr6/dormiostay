@@ -210,7 +210,7 @@ def test_t23_pg_junit_checker_accepts_valid_and_rejects_defective(tmp_path: Path
         assert result.returncode == expected, (label, result.stdout, result.stderr)
         return result.stdout
 
-    assert total == 12
+    assert total == 13
     marker = f"T23_PG_CI_ENFORCEMENT_PASSED: total={total}, mandatory={total}"
     assert marker in check("valid suite", valid, env, 0)
     assert marker in check("valid root", root(), env, 0)

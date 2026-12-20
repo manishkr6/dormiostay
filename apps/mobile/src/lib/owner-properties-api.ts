@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import { apiClient } from './client';
+import {
+  apiId,
+  apiTimestamp,
+  bedCounts,
+  canonicalId,
+  checkResponse,
+  haveUniqueIds,
+  isSameId,
+  withinCapacity,
+} from './response-validation';
 
 export type PropertyStatus =
   | 'draft'
@@ -307,7 +317,7 @@ export const ownerPropertyQueryKeys = {
   list: (ownerId: string, sessionGeneration: number) =>
     ['owner-properties', ownerId, sessionGeneration, 'list'] as const,
   detail: (ownerId: string, sessionGeneration: number, propertyId: string) =>
-    ['owner-properties', ownerId, sessionGeneration, 'detail', propertyId] as const,
+    ['owner-properties', ownerId, sessionGeneration, 'detail', canonicalId(propertyId)] as const,
 };
 
 export function formatRupees(rupees: number | null): string {
@@ -347,38 +357,159 @@ export function statusLabel(status: PropertyStatus): string {
   }
 }
 
+export function statusTone(status: PropertyStatus): 'success' | 'warning' | 'error' | 'info' {
+  switch (status) {
+    case 'approved':
+      return 'success';
+    case 'changes_requested':
+    case 'pending_review':
+      return 'warning';
+    case 'rejected':
+    case 'suspended':
+      return 'error';
+    case 'draft':
+    case 'archived':
+      return 'info';
+  }
+}
+
+/** Statuses whose bed counts can change through the T-23 availability endpoint. */
+export function isAvailabilityEditable(status: PropertyStatus): boolean {
+  return status === 'approved' || isPropertyEditable(status);
+}
+
+export const propertyStatusSchema = z.enum([
+  'draft',
+  'pending_review',
+  'changes_requested',
+  'approved',
+  'rejected',
+  'suspended',
+  'archived',
+]);
+
+const identity = z.string().min(1);
+
+export const roomSchema = z
+  .object({
+    id: apiId,
+    property_id: apiId,
+    sharing_type: z.enum(['single', 'double', 'triple', 'four']),
+    description: z.string().nullable(),
+    monthly_rent: z.number(),
+    security_deposit: z.number(),
+    additional_charges: z.string().nullable(),
+    ...bedCounts,
+    is_active: z.boolean(),
+    created_at: apiTimestamp,
+    updated_at: apiTimestamp,
+  })
+  .refine(withinCapacity);
+
+export const propertyImageSchema = z.object({
+  id: apiId,
+  property_id: apiId,
+  cloudinary_public_id: identity,
+  url: z.string(),
+  is_cover: z.boolean(),
+  is_active: z.boolean(),
+});
+
+/**
+ * Where the server stores a photo of a listing. An upload may be named by this full path or by its
+ * leaf alone. Anything else, including another listing's path or a listing id that is not a UUID,
+ * gives null.
+ */
+export function listingPhotoPath(propertyId: string, publicId: string): string | null {
+  if (!apiId.safeParse(propertyId).success) return null;
+  const folder = `dormiostay/properties/${canonicalId(propertyId)}/`;
+  const leaf = publicId.startsWith(folder) ? publicId.slice(folder.length) : publicId;
+  return /^[0-9a-f]{32}$/.test(leaf) ? folder + leaf : null;
+}
+
+/** A listing of `ownerId` whose rooms, photos and location are all its own. The location may be null. */
+const ownPropertySchema = (ownerId: string) =>
+  z
+    .object({
+      id: apiId,
+      owner_id: z.string().refine((id) => isSameId(id, ownerId)),
+      name: z.string(),
+      status: propertyStatusSchema,
+      review_notes: z.string().nullable(),
+      rejection_reason: z.string().nullable(),
+      suspension_reason: z.string().nullable(),
+      last_availability_update_at: apiTimestamp.nullable(),
+      created_at: apiTimestamp,
+      updated_at: apiTimestamp,
+      location: z.object({ property_id: identity, public_address_text: z.string() }).nullable(),
+      rooms: z.array(roomSchema),
+      images: z.array(propertyImageSchema),
+      amenity_ids: z.array(identity),
+    })
+    .refine(
+      ({ id, rooms, images, location }) =>
+        rooms.every((room) => isSameId(room.property_id, id)) &&
+        haveUniqueIds(rooms) &&
+        images.every(
+          (image) =>
+            isSameId(image.property_id, id) &&
+            image.cloudinary_public_id === listingPhotoPath(id, image.cloudinary_public_id),
+        ) &&
+        (location === null || isSameId(location.property_id, id)),
+    );
+
+/** Returns `data` itself if it is the requested listing of this Owner; otherwise it is unusable. */
+export function checkOwnProperty(
+  data: OwnerPropertyDetail,
+  ownerId: string,
+  propertyId: string,
+): OwnerPropertyDetail {
+  return checkResponse(
+    ownPropertySchema(ownerId).refine((property) => isSameId(property.id, propertyId)),
+    data,
+  );
+}
+
+/** The listings of `ownerId`. An answer that holds any other listing is rejected as a whole. */
 export async function listOwnerProperties(
   bearer: string,
+  ownerId: string,
   signal?: AbortSignal,
 ): Promise<OwnerPropertyDetail[]> {
-  return apiClient<OwnerPropertyDetail[]>('/owner/properties', {
+  const data = await apiClient<OwnerPropertyDetail[]>('/owner/properties', {
     bearer,
     ...(signal ? { signal } : {}),
   });
+  return checkResponse(z.array(ownPropertySchema(ownerId)), data);
 }
 
+/** Creates a draft. Never retried: an unusable success leaves the creation unconfirmed. */
 export async function createOwnerProperty(
   bearer: string,
+  ownerId: string,
   payload: PropertyCreatePayload,
   signal?: AbortSignal,
 ): Promise<OwnerPropertyDetail> {
-  return apiClient<OwnerPropertyDetail>('/owner/properties', {
+  const data = await apiClient<OwnerPropertyDetail>('/owner/properties', {
     method: 'POST',
     bearer,
     body: payload,
     ...(signal ? { signal } : {}),
   });
+  return checkResponse(ownPropertySchema(ownerId), data);
 }
 
 export async function getOwnerProperty(
   bearer: string,
+  ownerId: string,
   propertyId: string,
   signal?: AbortSignal,
 ): Promise<OwnerPropertyDetail> {
-  return apiClient<OwnerPropertyDetail>(`/owner/properties/${propertyId}`, {
+  const data = await apiClient<OwnerPropertyDetail>(`/owner/properties/${propertyId}`, {
     bearer,
     ...(signal ? { signal } : {}),
   });
+  return checkOwnProperty(data, ownerId, propertyId);
 }
 
 export async function updateOwnerPropertyBasic(
@@ -437,18 +568,53 @@ export async function updateOwnerPropertyRules(
   });
 }
 
+/**
+ * Returns the answer to a room change only if it is a room of `propertyId` that shows what was
+ * requested. Anything else, including an empty success, leaves the change unconfirmed.
+ */
+function checkRoomAnswer(
+  data: RoomConfiguration,
+  propertyId: string,
+  matches: (room: RoomConfiguration) => boolean,
+): RoomConfiguration {
+  return checkResponse(
+    roomSchema.refine(
+      (room) => isSameId(room.property_id, propertyId) && matches(room as RoomConfiguration),
+    ),
+    data,
+  );
+}
+
+/** Whether the room holds every submitted value. The server stores blank text as null. */
+function holdsSubmitted(room: RoomConfiguration, payload: RoomConfigurationUpdatePayload): boolean {
+  const stored = (value: unknown) => (typeof value === 'string' ? value.trim() || null : value);
+  return (Object.keys(payload) as (keyof RoomConfigurationUpdatePayload)[]).every(
+    (field) => payload[field] === undefined || stored(payload[field]) === room[field],
+  );
+}
+
+/** `existing` are the rooms the listing already had: a new room cannot be one of them. */
 export async function createOwnerRoom(
   bearer: string,
   propertyId: string,
   payload: RoomConfigurationCreatePayload,
+  existing: readonly { id: string }[],
   signal?: AbortSignal,
 ): Promise<RoomConfiguration> {
-  return apiClient<RoomConfiguration>(`/owner/properties/${propertyId}/rooms`, {
+  const data = await apiClient<RoomConfiguration>(`/owner/properties/${propertyId}/rooms`, {
     method: 'POST',
     bearer,
     body: payload,
     ...(signal ? { signal } : {}),
   });
+  return checkRoomAnswer(
+    data,
+    propertyId,
+    (room) =>
+      room.is_active &&
+      !existing.some(({ id }) => isSameId(id, room.id)) &&
+      holdsSubmitted(room, payload),
+  );
 }
 
 export async function updateOwnerRoom(
@@ -458,12 +624,15 @@ export async function updateOwnerRoom(
   payload: RoomConfigurationUpdatePayload,
   signal?: AbortSignal,
 ): Promise<RoomConfiguration> {
-  return apiClient<RoomConfiguration>(`/owner/properties/${propertyId}/rooms/${roomId}`, {
-    method: 'PATCH',
-    bearer,
-    body: payload,
-    ...(signal ? { signal } : {}),
-  });
+  const data = await apiClient<RoomConfiguration>(
+    `/owner/properties/${propertyId}/rooms/${roomId}`,
+    { method: 'PATCH', bearer, body: payload, ...(signal ? { signal } : {}) },
+  );
+  return checkRoomAnswer(
+    data,
+    propertyId,
+    (room) => isSameId(room.id, roomId) && holdsSubmitted(room, payload),
+  );
 }
 
 export async function deactivateOwnerRoom(
@@ -472,11 +641,16 @@ export async function deactivateOwnerRoom(
   roomId: string,
   signal?: AbortSignal,
 ): Promise<RoomConfiguration> {
-  return apiClient<RoomConfiguration>(`/owner/properties/${propertyId}/rooms/${roomId}`, {
-    method: 'DELETE',
-    bearer,
-    ...(signal ? { signal } : {}),
-  });
+  const data = await apiClient<RoomConfiguration>(
+    `/owner/properties/${propertyId}/rooms/${roomId}`,
+    { method: 'DELETE', bearer, ...(signal ? { signal } : {}) },
+  );
+  // The server also empties a room that it deactivates.
+  return checkRoomAnswer(
+    data,
+    propertyId,
+    (room) => isSameId(room.id, roomId) && !room.is_active && room.available_beds === 0,
+  );
 }
 
 export async function submitOwnerProperty(

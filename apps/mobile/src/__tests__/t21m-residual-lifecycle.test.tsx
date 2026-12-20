@@ -116,7 +116,7 @@ jest.mock('../lib/property-images-api', () => {
 
 function makeProp(overrides: Partial<OwnerPropertyDetail> = {}): OwnerPropertyDetail {
   return {
-    id: 'prop-1',
+    id: '00000000-0000-4000-8000-000000000001',
     owner_id: 'owner-1',
     name: 'Sunrise Residency',
     slug: 'sunrise-residency',
@@ -142,7 +142,7 @@ function makeProp(overrides: Partial<OwnerPropertyDetail> = {}): OwnerPropertyDe
     updated_at: '2026-04-01T00:00:00Z',
     location: {
       id: 'loc-1',
-      property_id: 'prop-1',
+      property_id: overrides.id ?? '00000000-0000-4000-8000-000000000001',
       location_id: '22222222-2222-4222-8222-222222222222',
       private_full_address: '12 College Rd',
       public_address_text: 'Kamla Nagar',
@@ -157,8 +157,8 @@ function makeProp(overrides: Partial<OwnerPropertyDetail> = {}): OwnerPropertyDe
     },
     rooms: [
       {
-        id: 'room-1',
-        property_id: 'prop-1',
+        id: '00000000-0000-4000-8000-000000000101',
+        property_id: overrides.id ?? '00000000-0000-4000-8000-000000000001',
         sharing_type: 'double',
         description: null,
         monthly_rent: 9000,
@@ -173,9 +173,9 @@ function makeProp(overrides: Partial<OwnerPropertyDetail> = {}): OwnerPropertyDe
     ],
     images: [
       {
-        id: 'img-1',
-        property_id: 'prop-1',
-        cloudinary_public_id: 'pub-1',
+        id: '00000000-0000-4000-8000-000000000301',
+        property_id: overrides.id ?? '00000000-0000-4000-8000-000000000001',
+        cloudinary_public_id: `dormiostay/properties/${overrides.id ?? '00000000-0000-4000-8000-000000000001'}/00000000000000000000000000000001`,
         url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-1.jpg',
         alt_text: 'Front gate',
         sort_order: 0,
@@ -267,10 +267,10 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
         if (postMode === 'timeout') throw new ApiError('TIMEOUT', 'Timed out', 0);
         if (postMode === 'invalid_response')
           throw new ApiError('INVALID_RESPONSE', 'Unreadable 201', 201);
-        return makeProp({ id: 'prop-wrong', owner_id: 'other-owner' });
+        return makeProp({ id: '00000000-0000-4000-8000-000000000002', owner_id: 'other-owner' });
       }
       if (path === '/owner/properties') {
-        return [makeProp({ id: 'unrelated-1', name: 'Unrelated New PG' })];
+        return [makeProp({ id: '00000000-0000-4000-8000-000000000003', name: 'Unrelated New PG' })];
       }
       throw new Error(`Unexpected ${path}`);
     });
@@ -358,17 +358,22 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
           profile: { full_name: 'Owner One' },
         };
       }
-      if (path === '/owner/properties/prop-1' && !opts?.method) {
+      if (path === '/owner/properties/00000000-0000-4000-8000-000000000001' && !opts?.method) {
         if (failRefetch) throw new ApiError('NETWORK_ERROR', 'Offline refetch', 0);
         return base;
       }
-      if (path === '/owner/properties/prop-1/rooms' && opts?.method === 'POST') {
+      if (
+        path === '/owner/properties/00000000-0000-4000-8000-000000000001/rooms' &&
+        opts?.method === 'POST'
+      ) {
         throw new ApiError('TIMEOUT', 'Room create timed out', 0);
       }
       throw new Error(`Unexpected ${path}`);
     });
 
-    const ui = await renderWithQuery(<OwnerWizardWorkspace propertyId="prop-1" />);
+    const ui = await renderWithQuery(
+      <OwnerWizardWorkspace propertyId="00000000-0000-4000-8000-000000000001" />,
+    );
     await waitFor(() => expect(ui.getByLabelText('Step 3: Rooms & Pricing')).toBeTruthy());
     await fireEvent.press(ui.getByLabelText('Step 3: Rooms & Pricing'));
     await waitFor(() => expect(ui.getByLabelText('Monthly rent (₹)')).toBeTruthy());
@@ -383,7 +388,11 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
     failRefetch = true;
     await fireEvent.press(ui.getByLabelText('Refresh rooms from server'));
     await waitFor(() => expect(ui.getByText('Offline refetch')).toBeTruthy());
-    expect(getWizardSessionState('owner-1', 1).roomUncertainByProperty['prop-1']).toBeTruthy();
+    expect(
+      getWizardSessionState('owner-1', 1).roomUncertainByProperty[
+        '00000000-0000-4000-8000-000000000001'
+      ],
+    ).toBeTruthy();
     expect(ui.getByLabelText('Monthly rent (₹)').props.value).toBe('11500');
 
     // Explicit room reconciliation succeeds once connectivity returns
@@ -435,10 +444,18 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
 
     // Delayed create resolves after refusal -> must NOT populate cache or restore UI
     await act(async () => {
-      resolveDelayedCreate?.(makeProp({ id: 'prop-delayed', name: 'Delayed PG' }));
+      resolveDelayedCreate?.(
+        makeProp({ id: '00000000-0000-4000-8000-000000000004', name: 'Delayed PG' }),
+      );
     });
     expect(
-      qc.getQueryData(['owner-properties', 'owner-1', 1, 'detail', 'prop-delayed']),
+      qc.getQueryData([
+        'owner-properties',
+        'owner-1',
+        1,
+        'detail',
+        '00000000-0000-4000-8000-000000000004',
+      ]),
     ).toBeUndefined();
     expect(wiz.queryByText(/Step 2 of 7/)).toBeNull();
   });
@@ -574,7 +591,7 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
             Array.from({ length: 10 }, (_, i) => ({
               ...makeProp().images[0]!,
               id: `extra-${i}`,
-              cloudinary_public_id: `extra-${i}`,
+              cloudinary_public_id: `dormiostay/properties/00000000-0000-4000-8000-000000000001/${String(i + 10).padStart(32, '0')}`,
             })),
           ),
         })}
@@ -599,7 +616,7 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
     const fullImages = Array.from({ length: 12 }, (_, i) => ({
       ...makeProp().images[0]!,
       id: `full-${i}`,
-      cloudinary_public_id: `full-${i}`,
+      cloudinary_public_id: `dormiostay/properties/00000000-0000-4000-8000-000000000001/${String(i + 30).padStart(32, '0')}`,
     }));
     await ui2.rerender(
       <Step6Photos
@@ -642,8 +659,8 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
       signature: 'sig',
       signature_algorithm: 'sha256',
       upload_url: 'https://api.cloudinary.com/v1_1/demo/image/upload',
-      folder: 'dormiostay/prop-1',
-      public_id: 'pub-reconciled',
+      folder: 'dormiostay/properties/00000000-0000-4000-8000-000000000001',
+      public_id: '00000000000000000000000000000006',
       allowed_formats: ['jpg', 'png', 'webp'],
       max_file_size: MAX_PROPERTY_IMAGE_BYTES,
       overwrite: false,
@@ -651,7 +668,8 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
       expires_in: 300,
     });
     jest.mocked(uploadToCloudinary).mockResolvedValue({
-      public_id: 'pub-reconciled',
+      public_id:
+        'dormiostay/properties/00000000-0000-4000-8000-000000000001/00000000000000000000000000000006',
       secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-reconciled.jpg',
     });
     jest
@@ -662,8 +680,9 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
       images: [
         {
           id: 'img-rec',
-          property_id: 'prop-1',
-          cloudinary_public_id: 'pub-reconciled',
+          property_id: '00000000-0000-4000-8000-000000000001',
+          cloudinary_public_id:
+            'dormiostay/properties/00000000-0000-4000-8000-000000000001/00000000000000000000000000000006',
           url: 'https://res.cloudinary.com/demo/image/upload/v1/pub-reconciled.jpg',
           alt_text: 'Reconciled',
           sort_order: 0,
@@ -712,7 +731,11 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
     await waitFor(() => expect(ui3.getByLabelText('Refresh listing to verify')).toBeTruthy());
     await fireEvent.press(ui3.getByLabelText('Refresh listing to verify'));
     await waitFor(() => expect(ui3.queryByLabelText('Refresh listing to verify')).toBeNull());
-    expect(getWizardSessionState('owner-1', 1).photoQueueByProperty['prop-1']).toEqual([]);
+    expect(
+      getWizardSessionState('owner-1', 1).photoQueueByProperty[
+        '00000000-0000-4000-8000-000000000001'
+      ],
+    ).toEqual([]);
     await ui3.unmount();
   });
 
@@ -743,11 +766,13 @@ describe('T-21M Residual Lifecycle & Recovery Regressions (R1–R11)', () => {
           profile: { full_name: 'Owner One' },
         };
       }
-      if (path === '/owner/properties/prop-1') return makeProp();
+      if (path === '/owner/properties/00000000-0000-4000-8000-000000000001') return makeProp();
       throw new Error(`Unexpected ${path}`);
     });
 
-    const ui = await renderWithQuery(<OwnerWizardWorkspace propertyId="prop-1" />);
+    const ui = await renderWithQuery(
+      <OwnerWizardWorkspace propertyId="00000000-0000-4000-8000-000000000001" />,
+    );
     await waitFor(() => expect(ui.getByLabelText('Submit for review')).toBeTruthy());
     expect(ui.getByLabelText('Retry catalog check')).toBeTruthy();
     expect(ui.getByLabelText('Submit for review').props.accessibilityState.disabled).toBe(true);

@@ -5,7 +5,8 @@ eligibility, context consumption), precise direct-SQL denials, dashboard counts 
 traversal and nested cross-owner isolation, editable/locked/inactive rooms, endpoint
 authorization denials without side effects, deterministic lock contention between availability
 updates, T-22 moderation and Owner suspension, unchanged-value confirmations, failure-injection
-rollback, the separate wizard edit path, and T-24/T-27 public projections.
+rollback, the separate wizard edit path, monotonic room versions across both writers, and
+T-24/T-27 public projections.
 
 Writes go only to the validated disposable database through `dormiostay_app`.
 """
@@ -21,6 +22,7 @@ import warnings
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -61,7 +63,11 @@ from app.schemas.owner_dashboard import (
     RoomAvailabilityUpdateRequest,
     RoomAvailabilityUpdateResponse,
 )
-from app.schemas.property import AdminPropertyModerationRequest
+from app.schemas.property import (
+    AdminPropertyModerationRequest,
+    RoomConfigurationResponse,
+    RoomConfigurationUpdateRequest,
+)
 from app.services import host_application_service, owner_dashboard_service, property_service
 
 pytestmark = pytest.mark.anyio
@@ -1677,3 +1683,94 @@ async def test_t23_12_wizard_edit_path_and_unrelated_audits_are_unaffected() -> 
             )
         assert len(await _audits(factory, admin.id, room.id)) == 3
         assert (await _state(factory, room.id))["room"] == wizard_state["room"]
+
+
+async def test_t23_13_wizard_edit_waiting_on_availability_keeps_versions_monotonic() -> None:
+    """A wizard transaction that began first but commits last must not move the version back."""
+    async with _scenario(status_val="draft") as (factory, app, _cfg, _admin, owner, tok, room):
+        detail = f"/api/v1/owner/properties/{room.property_id}"
+
+        async def edit(wizard: AsyncSession) -> RoomConfigurationResponse:
+            return await property_service.update_room_configuration(
+                wizard,
+                owner,
+                room.property_id,
+                room.id,
+                RoomConfigurationUpdateRequest(monthly_rent=7100),
+            )
+
+        async def remove(wizard: AsyncSession) -> RoomConfigurationResponse:
+            return await property_service.remove_room_configuration(
+                wizard, owner, room.property_id, room.id
+            )
+
+        async with _client(app) as client:
+
+            async def refreshed() -> tuple[Any, list[Any]]:
+                """The room as the wizard and the availability client read it."""
+                listing = await client.get(detail, headers=_native(tok))
+                board = await client.get("/api/v1/owner/dashboard", headers=_native(tok))
+                assert (listing.status_code, board.status_code) == (200, 200)
+                return listing.json()["rooms"][0], board.json()["properties"][0]["rooms"]
+
+            for beds, change in ((1, edit), (2, remove)):
+                before = await _state(factory, room.id)
+                async with verified_transaction(factory, owner.id, "owner") as wizard:
+                    # 2. The wizard transaction begins, and its now() is fixed, ...
+                    began = await wizard.scalar(text("SELECT now()"))
+                    committed: list[RoomAvailabilityUpdateResponse] = []
+
+                    async def save(
+                        s: AsyncSession,
+                        beds: int = beds,
+                        token: datetime = before["token"],
+                        committed: list[RoomAvailabilityUpdateResponse] = committed,
+                    ) -> None:
+                        committed.append(
+                            await owner_dashboard_service.update_room_availability(
+                                s,
+                                owner,
+                                room.id,
+                                RoomAvailabilityUpdateRequest(
+                                    available_beds=beds, expected_updated_at=token
+                                ),
+                            )
+                        )
+
+                    # 1. ... then an availability update writes a newer version and commits while
+                    # the wizard waits for its lock. 3. The wizard completes afterwards.
+                    (answer,) = await _race(
+                        factory,
+                        f"T23_13 {change.__name__}",
+                        save,
+                        partial(change, wizard),
+                        user_id=owner.id,
+                        role="owner",
+                    )
+                saved = committed[0].room.updated_at
+                assert isinstance(answer, RoomConfigurationResponse), answer
+                assert began is not None and before["token"] < saved
+                assert began < saved, "the wizard transaction did not begin first"
+
+                # 4. The persisted version moved forward, and so did the answer to the wizard.
+                after = await _state(factory, room.id)
+                assert after["token"] > saved
+                assert answer.updated_at == after["token"]
+
+                # Both clients then read that same version.
+                listed, active = await refreshed()
+                assert datetime.fromisoformat(listed["updated_at"]) == after["token"]
+                if change is edit:
+                    # The committed bed count survives an edit that did not send one.
+                    assert (listed["available_beds"], listed["monthly_rent"]) == (beds, 7100)
+                    assert [r["updated_at"] for r in active] == [listed["updated_at"]]
+                    # The refreshed version is accepted by the next availability update.
+                    confirmed = await client.patch(
+                        _url(room.id),
+                        headers=_native(tok),
+                        json=_body(beds, active[0]["updated_at"]),
+                    )
+                    assert confirmed.status_code == 200
+                else:
+                    assert (listed["is_active"], listed["available_beds"]) == (False, 0)
+                    assert active == []

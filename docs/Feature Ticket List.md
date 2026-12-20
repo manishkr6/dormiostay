@@ -497,7 +497,7 @@ Do not add:
 
 ### T-21M · Native Owner property wizard and photo uploads
 
-**Status:** Implementation complete and independently accepted on `feat/t21m-owner-wizard` from `main` `8e8a73772717bb1e3dea6341915dc8269b9b06dc` (`507/507` Mobile tests across `40` suites). Owner visual approval granted within the observed simulator/emulator scope; published for PR CI, awaiting merge authorization and post-merge CI (not formally closed). Remaining simulator journeys, live uploads, older Android picker compatibility, physical-device and spoken accessibility verification are deferred pre-release gates, as recorded in `docs/T-21M Verification Report.md` §3.
+**Status:** Merged and closed on `main`. PR #54 merged by the owner on 2026-12-19: head `ba1cf876d3ee6ee6e1a036038fcd8e194e181bdd`, merge `22c9d3e80af6a69c3b45e26c22174811c6f5d91e`. Push CI `50473371766`, PR CI `50473376053` and post-merge CI `50474015072` passed (API 920 passed / 87 skipped; Web 565 passed; Mobile 507 passed; all mandatory PostgreSQL and Redis gates passed). Independently accepted, with owner visual approval within the observed simulator/emulator scope. Remaining simulator journeys, live uploads, older Android picker compatibility, fresh iOS `Info.plist` verification, physical-device and spoken accessibility verification, hosted gates and AUTH-02 activation remain open, as recorded in `docs/T-21M Verification Report.md` §3.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -545,7 +545,7 @@ Do not add:
 
 ### T-23M · Native Owner overview, properties and availability
 
-**Status:** Planned; not implemented.
+**Status:** Implementation complete, developed on `feat/t23m-owner-dashboard` from `main` `22c9d3e80af6a69c3b45e26c22174811c6f5d91e`. The uncommitted work is now in the working tree of `main` `d9be14e5fe0d4ff0b752035651d5eec8eecfc0db`; B1–B4, M1–M3, M3.1–M3.3, photo-confirmation, photo-identity, provider-identity, listing-UUID, R1–R4, F1–F4 and F2-A/F2-B review corrections complete, awaiting focused independent re-verification. Not committed, not merged and not closed. Simulator, emulator, physical-device and spoken accessibility checks have not been run for this ticket. See `docs/T-23M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

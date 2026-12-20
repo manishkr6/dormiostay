@@ -1,6 +1,12 @@
+import { z } from 'zod';
 import { ApiError } from './api-client';
 import { apiClient } from './client';
-import type { PropertyImageRecord } from './owner-properties-api';
+import {
+  listingPhotoPath,
+  propertyImageSchema,
+  type PropertyImageRecord,
+} from './owner-properties-api';
+import { checkResponse, isSameId } from './response-validation';
 
 export const MAX_PROPERTY_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MIN_PROPERTY_IMAGE_LONG_SIDE_PX = 800;
@@ -170,7 +176,8 @@ export function classifyPhotoApiError(err: unknown): {
       err.status >= 500 ||
       err.code === 'TIMEOUT' ||
       err.code === 'REQUEST_TIMEOUT' ||
-      err.code === 'NETWORK_ERROR'
+      err.code === 'NETWORK_ERROR' ||
+      err.code === 'INVALID_RESPONSE'
     ) {
       return {
         kind: 'uncertain',
@@ -307,6 +314,40 @@ export async function confirmPropertyImage(
     body: payload,
     ...(signal ? { signal } : {}),
   });
+}
+
+/**
+ * Whether `image` is the visible photo of this listing made from the upload `publicId`, which may be
+ * a full path or a leaf. Either way the stored path must be this listing's own, in full.
+ */
+export function isUploadedPhoto(
+  image: PropertyImageRecord,
+  propertyId: string,
+  publicId: string,
+): boolean {
+  return (
+    image.is_active &&
+    isSameId(image.property_id, propertyId) &&
+    image.cloudinary_public_id === listingPhotoPath(propertyId, publicId)
+  );
+}
+
+const confirmedPhotoSchema = propertyImageSchema.extend({
+  url: z.string().trim().min(1),
+  alt_text: z.string(),
+  sort_order: z.number().int().min(0),
+});
+
+/** Rejects a confirmation answer that is not the submitted upload as a photo of this listing. */
+export function checkConfirmedPhoto(
+  image: PropertyImageRecord,
+  propertyId: string,
+  publicId: string,
+): PropertyImageRecord {
+  return checkResponse(
+    confirmedPhotoSchema.refine(() => isUploadedPhoto(image, propertyId, publicId)),
+    image,
+  );
 }
 
 export async function reorderPropertyImages(
