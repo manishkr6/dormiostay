@@ -38,8 +38,8 @@ export default function TenantLayout() {
   if (user.role === 'owner') {
     return <Redirect href="/owner" />;
   }
-  // Owner decision D1: any active tenant may access /tenant/saved, verified or not.
-  if (!user.email_verified && pathname !== '/tenant/saved') {
+  // Owner decision D1 & T-30M D3: any active tenant may access /tenant/saved and /tenant/visits, verified or not.
+  if (!user.email_verified && pathname !== '/tenant/saved' && pathname !== '/tenant/visits') {
     return <Redirect href="/auth/verify-email" />;
   }
 

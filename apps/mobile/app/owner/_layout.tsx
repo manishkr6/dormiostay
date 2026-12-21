@@ -43,12 +43,17 @@ export default function OwnerLayout() {
   }
 
   // /auth/me has no owner approval field, so each listing screen checks approval itself.
-  // Visits stays unreachable until T-30M.
   const isPropertiesRoute =
     pathname === '/owner/properties' || pathname.startsWith('/owner/properties/');
   if (
     !isPropertiesRoute &&
-    !['/owner', '/owner/availability', '/owner/account', '/owner/application'].includes(pathname)
+    ![
+      '/owner',
+      '/owner/visits',
+      '/owner/availability',
+      '/owner/account',
+      '/owner/application',
+    ].includes(pathname)
   ) {
     return <Redirect href="/owner/account" />;
   }
@@ -112,7 +117,6 @@ export default function OwnerLayout() {
           <Tabs.Screen
             name="visits"
             options={{
-              href: null,
               title: 'Visits',
               tabBarLabel: 'Visits',
               tabBarAccessibilityLabel: 'Owner Visits Tab',

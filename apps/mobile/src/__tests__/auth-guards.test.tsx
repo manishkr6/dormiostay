@@ -34,7 +34,7 @@ it.each([
   async (layout, status, role, email_verified, expected) => {
     jest
       .mocked(usePathname)
-      .mockReturnValue(layout === 'owner' ? '/owner/properties' : '/tenant/visits');
+      .mockReturnValue(layout === 'owner' ? '/owner/properties' : '/tenant/notifications');
     jest
       .mocked(useAuth)
       .mockReturnValue({ status, user: role ? { role, email_verified } : null } as ReturnType<
@@ -81,13 +81,13 @@ it('opens the availability tab to a signed-in owner (T-23M)', async () => {
   expect(ui.getByText('Protected tabs')).toBeTruthy();
 });
 
-it('still redirects unimplemented owner visits route to /owner/account', async () => {
+it('allows verified owner to access the owner visits route', async () => {
   jest.mocked(usePathname).mockReturnValue('/owner/visits');
   jest.mocked(useAuth).mockReturnValue({
     status: 'authenticated',
     user: { role: 'owner', email_verified: true },
   } as ReturnType<typeof useAuth>);
   const ui = await render(<OwnerLayout />);
-  expect(ui.getByText(/\/owner\/account/)).toBeTruthy();
-  expect(ui.queryByText('Protected tabs')).toBeNull();
+  expect(ui.getByText('Protected tabs')).toBeTruthy();
+  expect(ui.queryByText(/\/owner\/account/)).toBeNull();
 });
