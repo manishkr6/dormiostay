@@ -1,6 +1,6 @@
 # T-30 Verification Report — Visit request screens (Web)
 
-**Status:** Final independent technical acceptance granted (2026-12-21, including §3d announcement privacy correction). Verified: 858 Web tests in 48 files, 293 T-30 focused tests, real API compatibility across all 15 legal paths, and 34/34 browser verification (with documented qualifications in §4). Owner visual approval granted on 2026-12-21, from the existing browser verification screenshots. The owner authorized commit, push and pull request creation, not merge. CI, merge and post-merge CI are pending. Not merged, deployed, released or closed.
+**Status:** Final independent technical acceptance granted (2026-12-21, including §3d announcement privacy correction). Verified: 858 Web tests in 48 files, 293 T-30 focused tests, real API compatibility across all 15 legal paths, and 34/34 browser verification (with documented qualifications in §4). Owner visual approval granted on 2026-12-21, from the existing browser verification screenshots. The owner authorized publication and merged the pull request. **Merged and closed on 2026-12-21** by PR #59, with successful post-merge CI (§9). Not released: the gates in §9 remain open.
 **Branch:** `feat/t30-visit-screens`, from `main` at `0f17b8ec4f2bada08bd3d2851cd92d93e86af32f`. **Date:** 2026-12-20.
 
 ## 1. Scope
@@ -175,7 +175,7 @@ The disposable database was dropped, and the cluster's databases and roles match
 
 ## 6. Open gates
 
-CI on the PR revision; merge and post-merge CI; physical phones, Safari and Firefox; spoken screen readers; hosted migrations and grants (DB-02, DB-06/DB-07); `AUTH-02` activation. Visit notifications belong to T-31.
+CI, merge and post-merge CI are complete (§9). Still open: physical phones, Safari and Firefox; spoken screen readers; hosted migrations and grants (DB-02, DB-06/DB-07); `AUTH-02` activation. Visit notifications belong to T-31.
 
 ## 7. Files
 
@@ -232,7 +232,7 @@ f67f4bc2fec2274a8b7bd94aba05376446e4414c81d6249da90741a59b58f6ab  docs/Feature T
 
 The report itself had SHA-256 `d1b485aac31efde6df2882858878e2fcbf229a35e87989c91ee054e31ecb0a52` at that point.
 
-### Publication candidate (owner visual approval recorded)
+### Publication candidate (owner visual approval recorded; the revision merged by PR #59)
 
 Only this report and the two files below changed again, to record the owner's visual approval, the publication authorization and the expected deployment. The 26 implementation/test files and `docs/Frontend Specification Document.md` still match the accepted candidate.
 
@@ -240,3 +240,43 @@ Only this report and the two files below changed again, to record the owner's vi
 3f59ab5c6beef2d53c3801297a5f0538d3909ec8c1b7378b0524a863eff1dc58  docs/Feature Ticket List.md
 e6b3928bea825457f947fc5d6b7b69262531c4d41619e610b50a0646017a1c64  docs/Operational Readiness Checklist.md
 ```
+
+These are the published versions. The closure recorded in §9 changes both files and this report again.
+
+## 9. Publication and closure
+
+Recorded on 2026-12-21. This closure changes documentation only. §1 to §5 stay as dated evidence.
+
+| Item | Value |
+| --- | --- |
+| Pull request | #59, from `feat/t30-visit-screens`, merged by the owner at 2026-12-21 05:13:38 UTC |
+| Commits | `ae5eff7f10c2cb5579e6eb8f4997e319083f7648` (T-21M closure and DB-07 prerequisites, 2 files) and `1c641ffd43b3d8a934cf31b41aab89fd24bb2867` (T-30, 30 files); 31 unique paths |
+| Merge | `08d3280e750f4274c8069c375180bcc78efe4677`, parents `0f17b8ec4f2bada08bd3d2851cd92d93e86af32f` and `1c641ffd43b3d8a934cf31b41aab89fd24bb2867`. Its tree `a9bad56616a72a2327eec58614f1e0050cbeddec` is identical to that of the head commit |
+| Report as published | SHA-256 `bd43fa39590153b5e93c0daed8fa149ccee8bf60c9fd014cabf6cbf22455e5f7` |
+
+### CI
+
+| Run | Revision | Result |
+| --- | --- | --- |
+| Push `50731024072` | `1c641ff` | Passed on attempt 1 |
+| Pull request `50731031444` | `1c641ff` | Passed on attempt 2. One API unit test failed on attempt 1. The owner authorized running only that job again, without code changes |
+| Post-merge `50733585061` | `08d3280` | Passed on attempt 1 |
+
+Post-merge results: API unit tests 1,092 passed and 199 skipped; Web 858 passed in 48 files; Mobile 1,064 passed in 41 suites; all 24 mandatory PostgreSQL checks (82 tests, including T-29 10/10 and T-23 13/13) and all 4 Redis checks (10 tests) passed; the DB-07 guard passed 112/112 on each of PostgreSQL 16, 17 and 18.
+
+The test that failed is `test_astra_sigint_blocker_single_sigint_blocked_worker_reports_critical_uncertainty`. It exceeded its own 3-second limit. T-30 changes neither the test nor the script it runs, and earlier failures are recorded in `docs/T-23M Verification Report.md` §20. It was also reproduced locally, once in 541 runs. The cause is not proven and is not fixed. It is tracked as **OPS-07** in the readiness checklist, to be resolved before any further real staging provisioning.
+
+### Deployment
+
+Render deployed `dormiostay-web` automatically from the merge (GitHub deployment `8718084173`, success at 2026-12-21 05:14:37 UTC). No `dormiostay-api` deployment was recorded for this merge, because `apps/api` did not change. **The hosted site was not live-checked:** no hosted endpoint was called and no live setting was read. `AUTH_ENDPOINTS_ENABLED` is `'false'` in `render.yaml`, so the visit screens cannot be used there yet. No hosted migration or grant was applied as part of T-30.
+
+### Open release gates
+
+The ticket is closed for implementation, merge and CI. It is not released. These remain pending:
+
+- physical phones, Safari and Firefox, and spoken screen readers;
+- a live check of the hosted site;
+- hosted migrations, including `0011_visits` and `0012_owner_availability` (DB-02), and runtime grants (DB-06, DB-07);
+- AUTH-02 activation.
+
+Visit emails and notifications belong to T-31. The native companion is T-30M.
