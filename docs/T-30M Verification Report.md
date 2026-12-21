@@ -1,6 +1,6 @@
 # T-30M Verification Report — Native Tenant and Owner visits
 
-**Status:** **T-30M INDEPENDENTLY ACCEPTED** (2026-12-21), after the B1–B10 re-review corrections. The owner gave visual sign-off for the merge bar and authorized commit, push and pull request creation, not merge. CI, merge and post-merge CI are pending. Not merged, closed or released: the gates in §5 remain open.
+**Status:** **T-30M INDEPENDENTLY ACCEPTED** (2026-12-21), after the B1–B10 re-review corrections. The owner gave visual sign-off for the merge bar, authorized publication and merged the pull request. **Merged and closed on 2026-12-21** by PR #60, with successful post-merge CI (§6). Not released: the gates in §5 remain open.
 **Branch:** `feat/t30m-native-visits`, from `main` at `08d3280e750f4274c8069c375180bcc78efe4677`. **Date:** 2026-12-21.
 
 ## 1. Scope
@@ -50,8 +50,35 @@ Approved decisions applied:
 
 ## 5. Remaining Pre-Release Gates
 
-- PR CI, separately authorized merge, and post-merge CI. Independent acceptance and owner visual sign-off for the merge bar are complete (2026-12-21).
+Independent acceptance, owner visual sign-off for the merge bar, PR CI, merge and post-merge CI are complete (§6). Still open:
+
 - Local Docker containers and PostgreSQL 18 databases, roles and grants were **not checked** for leftovers before publication: Docker was not running and PostgreSQL 18 requires a password. The owner deferred this check. It concerns the local host only; this ticket changes no API, migration or grant.
 - Physical iOS and Android device verification (including owner-authorized pre-release deferrals for interactive iOS simulator visit flows and Android live completed 65-second default timeout recovery — timing change only, not a waiver).
 - Spoken VoiceOver and TalkBack accessibility checks.
 - Hosted migrations (`0011_visits`, `0012_owner_availability`), runtime privilege verification (`DB-06/DB-07`), and `AUTH_ENDPOINTS_ENABLED` (`AUTH-02`) activation.
+
+## 6. Publication and closure
+
+Recorded on 2026-12-21. This closure changes documentation only. §1 to §4 stay as dated evidence.
+
+| Item | Value |
+| --- | --- |
+| Pull request | #60, from `feat/t30m-native-visits`, merged by the owner at 2026-12-21 15:19:03 UTC |
+| Commits | `4cc060f` (T-30 closure and OPS-07, 3 files) and `9cacdb38a449d88870d371b50a0e37b945f8698d` (T-30M, 27 files); 28 unique paths |
+| Merge | `67c201d38b2f079ca31c6da3ea8086f653957e30`, parents `08d3280e750f4274c8069c375180bcc78efe4677` and `9cacdb38a449d88870d371b50a0e37b945f8698d`. Its tree is identical to that of the head commit |
+
+### CI
+
+| Run | Revision | Result |
+| --- | --- | --- |
+| Push `50829841682` | `9cacdb3` | All 6 jobs passed on attempt 1 |
+| Pull request `50829860161` | `9cacdb3` | All 6 jobs passed on attempt 1 |
+| Post-merge `50832370800` | `67c201d` | All 6 jobs passed on attempt 1 |
+
+Post-merge results: Mobile 1,092 passed in 43 suites; Web 858 passed in 48 files; API unit tests 1,092 passed and 199 skipped; every mandatory PostgreSQL and Redis gate passed; the DB-07 guard passed 112/112 on each of PostgreSQL 16, 17 and 18.
+
+### Deployment
+
+Render deployed `dormiostay-web` automatically from the merge (GitHub deployment `8730702802`, success at 2026-12-21 15:21:49 UTC). No `dormiostay-api` deployment was recorded for this merge. **The hosted site was not live-checked.** `AUTH_ENDPOINTS_ENABLED` is `'false'` in `render.yaml`, so the visit endpoints are not mounted there. No mobile build was distributed, and no hosted migration or grant was applied as part of T-30M.
+
+The ticket is closed for implementation, merge and CI. It is not released: every gate in §5 remains open.

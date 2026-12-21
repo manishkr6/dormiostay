@@ -741,7 +741,7 @@ Do not add:
 
 ### T-30M · Native Tenant and Owner visits
 
-**Status:** Independently accepted, with owner visual sign-off for the merge bar (2026-12-21); publication authorized, CI and merge pending (not merged, closed or released). Pre-release device and accessibility gates remain open. See `docs/T-30M Verification Report.md` §5.
+**Status:** Merged and closed on `main`. PR #60 merged by the owner on 2026-12-21: head `9cacdb38a449d88870d371b50a0e37b945f8698d`, merge `67c201d38b2f079ca31c6da3ea8086f653957e30`. Post-merge CI `50832370800` passed all 6 jobs (Mobile 1,092 passed; Web 858 passed; API 1,092 passed / 199 skipped; all mandatory PostgreSQL and Redis gates passed). Independently accepted, with owner visual sign-off for the merge bar. Render reported a successful automatic Web deployment, but the hosted site was not live-checked, and `AUTH_ENDPOINTS_ENABLED` remains `false` in `render.yaml`. Not released: interactive iOS simulator flows, Android live 65-second timeout recovery, physical phones, spoken VoiceOver and TalkBack, hosted migrations and grants and AUTH-02 activation remain open, as recorded in `docs/T-30M Verification Report.md` §5.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
