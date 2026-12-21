@@ -1,11 +1,15 @@
 // T-27 public property details page (/property/:slug). Public-safe data only: the API returns the
 // same projection to everyone, and an authorised Owner/Admin preview (?preview=true) is marked,
 // noindex, never shared, never counted and never cached beyond the open page.
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, EyeOff } from 'lucide-react';
 import { PageHead } from '../../components/seo/PageHead';
 import { AuthGateModal } from '../../components/property/AuthGateModal';
+import {
+  RequestVisitDialog,
+  type VisitRequestTarget,
+} from '../../components/visits/RequestVisitDialog';
 import { PropertyGallery } from '../../components/property/detail/PropertyGallery';
 import {
   AmenitiesSection,
@@ -117,6 +121,32 @@ function DetailSkeleton({ isDesktop }: { isDesktop: boolean }) {
 
 export function PropertyDetailPage() {
   const { slug = '' } = useParams();
+  // T-30: the request dialog sits beside the page content, which is replaced by its loading
+  // state whenever the session is re-checked, so the dialog and its input stay.
+  const [request, setRequest] = useState<(VisitRequestTarget & { slug: string }) | null>(null);
+  const closeRequest = useCallback(() => {
+    const opener = request?.opener;
+    setRequest(null);
+    // After the dialog has released focus.
+    setTimeout(() => {
+      const main = document.getElementById('main-content');
+      (opener?.isConnected ? opener : main)?.focus({ preventScroll: true });
+    }, 0);
+  }, [request]);
+  return (
+    <>
+      <PropertyDetailView onRequestVisit={(target) => setRequest({ ...target, slug })} />
+      {request?.slug === slug && <RequestVisitDialog target={request} onClose={closeRequest} />}
+    </>
+  );
+}
+
+function PropertyDetailView({
+  onRequestVisit,
+}: {
+  onRequestVisit: (target: VisitRequestTarget) => void;
+}) {
+  const { slug = '' } = useParams();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const auth = useOptionalAuth();
@@ -187,15 +217,18 @@ export function PropertyDetailPage() {
     if (signedIn || !auth || auth.authDisabled) setNotice(next);
     else setGate({ description: gateDescription });
   };
-  const requestVisit = () =>
-    gateOrNotice(
-      'Sign in or create a free student account to request a visit. Visit requests open in an upcoming release.',
-      {
-        title: 'Visit requests are coming soon',
-        description:
-          'You’ll be able to request a visit to this stay in an upcoming release. Nothing has been sent to the owner.',
-      },
-    );
+  const requestVisit = () => {
+    if (!detail) return;
+    onRequestVisit({
+      propertyId: detail.id,
+      propertyName: detail.name,
+      rooms: detail.rooms,
+      returnTo,
+      isPreview,
+      openedBy: auth?.user?.id ?? null,
+      opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    });
+  };
   const report = () =>
     gateOrNotice('Sign in to report a listing. Reporting opens in an upcoming release.', {
       title: 'Reporting is coming soon',

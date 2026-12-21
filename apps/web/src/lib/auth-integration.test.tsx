@@ -36,6 +36,11 @@ describe('T-14 Web Auth Security & Route Integration', () => {
   it('rejects external or protocol-relative return URLs', () => {
     expect(getSafeReturnTo('https://evil.example/phish', '/')).toBe('/');
     expect(getSafeReturnTo('//evil.example/phish', '/')).toBe('/');
+    // T-30: both Visits pages, exactly.
+    expect(getSafeReturnTo('/tenant/visits', '/')).toBe('/tenant/visits');
+    expect(getSafeReturnTo('/owner/visits', '/')).toBe('/owner/visits');
+    expect(getSafeReturnTo('/tenant/visits?next=//evil.example', '/')).toBe('/');
+    expect(getSafeReturnTo('/owner/visits/../account', '/')).toBe('/');
     expect(getSafeReturnTo('/\\evil.example', '/')).toBe('/');
     for (const unsafe of ['/login', '/signup', '/admin/mfa', '/%2f/tenant', '/tenant/../login']) {
       expect(getSafeReturnTo(unsafe)).toBe('/');

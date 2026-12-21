@@ -3,7 +3,7 @@
 **Date:** 2026-12-19
 **Branch:** `feat/t21m-owner-wizard`
 **Base (`main` / `origin/main`):** `8e8a73772717bb1e3dea6341915dc8269b9b06dc`
-**Status:** Independent technical acceptance granted; owner visual approval granted within the observed simulator/emulator scope (§3); owner-authorized for commit, push and PR creation on 2026-12-19. Not merged and not formally closed: closure requires explicit merge authorization and successful post-merge CI. The pre-release gates in §3 remain open.
+**Status:** MERGED AND CLOSED (2026-12-19). PR #54 was merged by the owner as `22c9d3e80af6a69c3b45e26c22174811c6f5d91e`; post-merge CI passed (§5). Independent technical acceptance and owner visual approval within the observed simulator/emulator scope (§3) are recorded. The pre-release gates in §3 remain open.
 
 > **Handoff Note:** The prior 63-character full fingerprint typo in the handoff record is corrected to `b9411ee74c4c82ef3d34ab8ebdb6291cf4d82f02ed91b30f7ae3d853f976e3c6` (64 hex chars). All fingerprints below are verified to be 64 hexadecimal characters.
 
@@ -132,3 +132,28 @@ The owner approved the T-21M visual design within the simulator and emulator sco
 **Aggregate Payload Fingerprint (SHA-256):** `317fdf799ce341091d3b82266d0212ac62117b213dc1e0fbcaf181c36edac3a4`
 
 The aggregate is the SHA-256 of the sorted `<sha256>  <path>` lines, each newline-terminated. The report and full fingerprints are recorded in the pull request, since this file cannot contain its own hash.
+
+These fingerprints describe the published revision `ba1cf876d3ee6ee6e1a036038fcd8e194e181bdd`, not the later closure documentation.
+
+---
+
+## 5. Publication and Closure
+
+- **PR:** [#54](https://github.com/manishkr6/dormiostay/pull/54), merged 2026-12-19T10:03:30Z by the owner, who confirmed the merge was intentional and authorized.
+- **Publication commit:** `ba1cf876d3ee6ee6e1a036038fcd8e194e181bdd`
+- **Merge commit:** `22c9d3e80af6a69c3b45e26c22174811c6f5d91e`, with parents `8e8a73772717bb1e3dea6341915dc8269b9b06dc` and `ba1cf876d3ee6ee6e1a036038fcd8e194e181bdd`. Its tree `0f83f70cd907bc87cb6f7f15c6c6bf434797e0ca` is identical to the publication commit's tree.
+- **Committed scope:** exactly 33 paths (22 added, 10 modified, 1 deleted).
+- **Published fingerprints, reproduced from the merged blobs (SHA-256):**
+  - Payload (31 files): `317fdf799ce341091d3b82266d0212ac62117b213dc1e0fbcaf181c36edac3a4`
+  - Report: `8b14c673a91a438ec59bf8532e501ce7028fc27a47c440c6300962c9025a14bb`
+  - Full (32 files): `6d15483ed738f8ccf19840e49b15f9981ad1e4bea4002b7f647aeafa4724bedb`
+
+| CI run | API | Web | Mobile | Mandatory gate checks |
+| --- | --- | --- | --- | --- |
+| Push `50473371766` | 920 passed, 87 skipped | 565 passed (44 files) | 507 passed (40 suites) | 24 PostgreSQL, 4 Redis passed |
+| PR `50473376053` | 920 passed, 87 skipped | 565 passed (44 files) | 507 passed (40 suites) | 24 PostgreSQL, 4 Redis passed |
+| Post-merge `50474015072` | 920 passed, 87 skipped | 565 passed (44 files) | 507 passed (40 suites) | 24 PostgreSQL, 4 Redis passed |
+
+The 24 PostgreSQL checks include the second run of T-17, T-18, T-20 and T-22 against the `0009` schema. The 87 skips are in the API baseline run.
+
+**Open release gates:** closure does not change any gate in §3. Fresh effective iOS `Info.plist` verification, remaining simulator and physical-device checks, spoken accessibility, live provider checks, hosted configuration, migrations, runtime grants, orphaned-asset cleanup and `AUTH_ENDPOINTS_ENABLED` activation remain open.

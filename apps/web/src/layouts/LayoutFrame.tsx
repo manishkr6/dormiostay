@@ -63,6 +63,13 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             Saved
           </Link>
           <Link
+            to="/tenant/visits"
+            className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+            onClick={(event) => handleDrawerLinkClick(event, '/tenant/visits')}
+          >
+            Visits
+          </Link>
+          <Link
             to="/tenant/profile"
             className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
             onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
@@ -161,6 +168,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           Saved
                         </NavLink>
                         <NavLink
+                          to="/tenant/visits"
+                          onClick={(event) => handleDrawerLinkClick(event, '/tenant/visits')}
+                        >
+                          Visits
+                        </NavLink>
+                        <NavLink
                           to="/tenant/profile"
                           onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
                         >
@@ -182,6 +195,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           onClick={(event) => handleDrawerLinkClick(event, '/owner/properties')}
                         >
                           Properties
+                        </NavLink>
+                        <NavLink
+                          to="/owner/visits"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/visits')}
+                        >
+                          Visits
                         </NavLink>
                         <NavLink
                           to="/owner/availability"
@@ -269,6 +288,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                   Overview
                 </NavLink>
                 <NavLink to="/owner/properties">Properties</NavLink>
+                <NavLink to="/owner/visits">Visits</NavLink>
                 <NavLink to="/owner/availability">Availability</NavLink>
                 <NavLink to="/owner/application">Host application</NavLink>
                 <NavLink to="/owner/account">Account</NavLink>

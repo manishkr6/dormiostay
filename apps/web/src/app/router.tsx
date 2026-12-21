@@ -14,6 +14,7 @@ import { GuestOnly, RequireAuth } from '../components/auth/RouteGuards';
 import { Button } from '../components/ui/button';
 import { initialRoutes } from './route-preload';
 import { SavedPropertiesProvider } from '../lib/saved-properties-context';
+import { VisitsSessionGuard } from '../components/visits/VisitsSessionGuard';
 const LoginPage = lazy(() =>
   import('../pages/auth/AuthPages').then((m) => ({ default: m.LoginPage })),
 );
@@ -58,6 +59,12 @@ const TenantProfilePage = lazy(() =>
 );
 const SavedPropertiesPage = lazy(() =>
   import('../pages/tenant/SavedPropertiesPage').then((m) => ({ default: m.SavedPropertiesPage })),
+);
+const TenantVisitsPage = lazy(() =>
+  import('../pages/tenant/TenantVisitsPage').then((m) => ({ default: m.TenantVisitsPage })),
+);
+const OwnerVisitsPage = lazy(() =>
+  import('../pages/owner/OwnerVisitsPage').then((m) => ({ default: m.OwnerVisitsPage })),
 );
 const OwnerAccountPage = lazy(() =>
   import('../pages/profile/ProfilePages').then((m) => ({ default: m.OwnerAccountPage })),
@@ -124,6 +131,7 @@ export function AppRoutes() {
   }, [pathname]);
   return (
     <SavedPropertiesProvider>
+      <VisitsSessionGuard />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="welcome" element={<Welcome />} />
@@ -186,6 +194,7 @@ export function AppRoutes() {
           >
             <Route index element={<LayoutPreview name="Tenant" />} />
             <Route path="profile" element={<TenantProfilePage />} />
+            <Route path="visits" element={<TenantVisitsPage />} />
           </Route>
           {/* T-28 (owner decision D1): any active tenant may use Saved, verified or not. This is
             the only tenant route without the verified-email requirement. */}
@@ -215,6 +224,7 @@ export function AppRoutes() {
             <Route path="account" element={<OwnerAccountPage />} />
             <Route path="application" element={<HostApplicationPage />} />
             <Route path="properties" element={<OwnerPropertiesPage />} />
+            <Route path="visits" element={<OwnerVisitsPage />} />
           </Route>
           <Route
             path="owner/properties/new"
