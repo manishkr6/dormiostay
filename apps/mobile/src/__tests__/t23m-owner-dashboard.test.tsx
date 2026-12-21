@@ -543,7 +543,7 @@ describe('Overview', () => {
       );
     const ui = await open('/owner');
     expect(ui.getByText('2 visit requests waiting')).toBeTruthy();
-    expect(ui.queryByLabelText(/Visit PG/)).toBeNull();
+    expect(ui.getByLabelText('Review visit requests for Visit PG')).toBeTruthy();
 
     await press(ui.getByLabelText('Update beds for Sunrise PG'));
     expect(ui.getByLabelText('Close selected listing')).toBeTruthy();
@@ -573,14 +573,13 @@ describe('Overview', () => {
 });
 
 describe('Navigation', () => {
-  it('offers four tabs and keeps Visits closed', async () => {
+  it('offers five tabs including Visits', async () => {
+    routes['GET /visits'] = () => ok({ items: [], total: 0 });
     const ui = await open('/owner');
-    for (const tab of ['Overview', 'Properties', 'Availability', 'Account'])
+    for (const tab of ['Overview', 'Properties', 'Visits', 'Availability', 'Account'])
       expect(ui.getByLabelText(`Owner ${tab} Tab`)).toBeTruthy();
-    expect(ui.queryByLabelText('Owner Visits Tab')).toBeNull();
     await go('/owner/visits');
-    expect(text(ui, 'No pending visit requests')).toBe(false);
-    expect(ui.getByLabelText('Host Verification Application')).toBeTruthy();
+    expect(ui.getByRole('header', { name: 'Visits' })).toBeTruthy();
   });
 
   it('loads a selected listing from another page, and reports one that is not found', async () => {

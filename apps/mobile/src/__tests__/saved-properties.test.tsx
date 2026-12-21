@@ -691,7 +691,7 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
     view1.unmount();
   });
 
-  it('keeps /tenant/visits gated for unverified tenants', async () => {
+  it('keeps /tenant/notifications gated for unverified tenants', async () => {
     global.fetch = jest.fn(async (url: string) => {
       if (url.endsWith('/api/v1/auth/me')) {
         return jsonResponse(200, {
@@ -705,7 +705,7 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
       return jsonResponse(404, {});
     }) as unknown as typeof fetch;
 
-    mockPathname = '/tenant/visits';
+    mockPathname = '/tenant/notifications';
     const view2 = await renderWithRealProviders(<TenantLayout />);
     await waitFor(() =>
       expect(view2.getByTestId('redirect').props.children).toBe(

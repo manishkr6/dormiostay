@@ -48,15 +48,49 @@ export class OwnerCredentialUnavailableError extends Error {
   }
 }
 
+type OwnerAccessClearedListener = (
+  scope: OwnerScope,
+  refusal?: { message: string; code: string | null },
+) => void;
+
+const clearedListeners = new Set<OwnerAccessClearedListener>();
+
+/** Subscribes to Owner protected-data clear or account-wide refusal events. */
+export function onOwnerAccessCleared(listener: OwnerAccessClearedListener): () => void {
+  clearedListeners.add(listener);
+  return () => {
+    clearedListeners.delete(listener);
+  };
+}
+
 export function removeProtectedOwnerData({ client, ownerId, sessionGeneration }: OwnerScope) {
   client.removeQueries({ queryKey: ownerPropertyQueryKeys.all(ownerId, sessionGeneration) });
   client.removeQueries({ queryKey: ownerDashboardQueryKeys.all(ownerId, sessionGeneration) });
+  const scope = { client, ownerId, sessionGeneration };
+  for (const listener of clearedListeners) {
+    listener(scope);
+  }
 }
 
 export function refuseOwnerAccess(scope: OwnerScope, message: string, code: string | null = null) {
   if (!scope.ownerId) return;
   setWizardRefused(scope.ownerId, scope.sessionGeneration, message || REFUSED_MESSAGE, code);
-  removeProtectedOwnerData(scope);
+  clientRemoveAndNotify(scope, { message: message || REFUSED_MESSAGE, code });
+}
+
+function clientRemoveAndNotify(
+  scope: OwnerScope,
+  refusal: { message: string; code: string | null },
+) {
+  scope.client.removeQueries({
+    queryKey: ownerPropertyQueryKeys.all(scope.ownerId, scope.sessionGeneration),
+  });
+  scope.client.removeQueries({
+    queryKey: ownerDashboardQueryKeys.all(scope.ownerId, scope.sessionGeneration),
+  });
+  for (const listener of clearedListeners) {
+    listener(scope, refusal);
+  }
 }
 
 /**

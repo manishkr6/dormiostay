@@ -368,7 +368,7 @@ describe('native property details', () => {
     expect(await screen.findByText('Sign in to report this listing')).toBeTruthy();
   });
 
-  it('tells signed-in users that visits and reports are coming, without faking them', async () => {
+  it('opens Request a visit sheet for signed-in users while keeping reports coming soon', async () => {
     mockAuth = {
       status: 'authenticated',
       user: { id: 'u1', role: 'tenant', email: 's@example.com', email_verified: true },
@@ -377,7 +377,9 @@ describe('native property details', () => {
     await renderScreen();
     await screen.findByRole('header', { name: 'Hilltop Residency' });
     await fireEvent.press(screen.getByRole('button', { name: 'Request a visit' }));
-    expect(await screen.findByText('Visit requests are coming soon.')).toBeTruthy();
+    expect(await screen.findByText('Request a visit')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send visit request' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close visit request sheet' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Report this listing' }));
     expect(await screen.findByText('Reporting listings is coming soon.')).toBeTruthy();
     expect(

@@ -741,7 +741,7 @@ Do not add:
 
 ### T-30M · Native Tenant and Owner visits
 
-**Status:** Planned; not implemented.
+**Status:** Independently accepted, with owner visual sign-off for the merge bar (2026-12-21); publication authorized, CI and merge pending (not merged, closed or released). Pre-release device and accessibility gates remain open. See `docs/T-30M Verification Report.md` §5.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

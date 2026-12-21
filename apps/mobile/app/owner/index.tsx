@@ -105,8 +105,15 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
             value={String(data.pending_visit_requests_count)}
             note={
               data.pending_visit_requests_count > 0
-                ? 'Responding to visits in the app is not available yet.'
+                ? 'Students are waiting for a confirmation or new time.'
                 : 'No visit requests are waiting right now.'
+            }
+            action={
+              <Button
+                label="Review visits"
+                variant="secondary"
+                onPress={() => router.push('/owner/visits' as Href)}
+              />
             }
           />
           <Stat
@@ -126,7 +133,17 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
   );
 }
 
-function Stat({ title, value, note }: { title: string; value: string; note: string }) {
+function Stat({
+  title,
+  value,
+  note,
+  action,
+}: {
+  title: string;
+  value: string;
+  note: string;
+  action?: ReactNode;
+}) {
   return (
     <Card>
       <View accessible accessibilityLabel={`${title}: ${value}`}>
@@ -134,6 +151,7 @@ function Stat({ title, value, note }: { title: string; value: string; note: stri
         <Text style={styles.value}>{value}</Text>
       </View>
       <Body muted>{note}</Body>
+      {action}
     </Card>
   );
 }
@@ -218,6 +236,12 @@ function NeedsAttention({
           <Badge
             label={`${item.pending_count} ${item.pending_count === 1 ? 'visit request' : 'visit requests'} waiting`}
             tone="info"
+          />
+          <Button
+            label="Review visits"
+            accessibilityLabel={`Review visit requests for ${item.property_name}`}
+            variant="secondary"
+            onPress={() => router.push('/owner/visits' as Href)}
           />
         </AttentionCard>
       ))}

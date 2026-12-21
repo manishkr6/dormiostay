@@ -77,8 +77,8 @@ export function useOwnerAccess() {
     retryAccess,
     profileQuery,
     approved,
-    /** Protected reads may start: signed in, approved and not refused. */
-    canRead: authActive && approved,
+    /** Protected reads may start: signed in, approved, not refused, and not in profile error. */
+    canRead: authActive && approved && !profileQuery.isError,
     bearer,
   };
 }

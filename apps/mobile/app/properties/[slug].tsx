@@ -39,7 +39,10 @@ import {
   PropertyGallery,
 } from '../../src/components/property-detail/property-gallery';
 import { AuthGateModal } from '../../src/components/auth-gate-modal';
+import { RequestVisitSheet } from '../../src/components/visits/RequestVisitSheet';
 import { Button } from '../../src/components/ui';
+import { useNow } from '../../src/lib/visit-form';
+import { useVisitsSession } from '../../src/lib/visits-session';
 import { useSaveAttempt } from '../../src/hooks/use-save-attempt';
 import { propertyRoute } from '../../src/lib/linking';
 import { resolveNativeMapConfiguration } from '../../src/lib/map-config';
@@ -102,6 +105,14 @@ export default function PropertyDetailScreen() {
   // section text.
   const [solidHeader, setSolidHeader] = useState(false);
   const [gate, setGate] = useState<Gate>(null);
+  const [visitSheetOpen, setVisitSheetOpen] = useState(false);
+  const now = useNow();
+  const [visitsSession, visitsSnapshot] = useVisitsSession(
+    auth.user
+      ? { role: auth.user.role === 'owner' ? 'owner' : 'tenant', userId: auth.user.id }
+      : null,
+    auth.sessionGeneration,
+  );
   const [campusNotice, setCampusNotice] = useState<string | null>(null);
   const {
     canSave,
@@ -181,7 +192,7 @@ export default function PropertyDetailScreen() {
 
   const onRequestVisit = () => {
     if (isGuest) setGate('visit');
-    else showFeedback({ message: 'Visit requests are coming soon.', tone: 'info' });
+    else setVisitSheetOpen(true);
   };
   const onReport = () => {
     if (isGuest) setGate('report');
@@ -385,6 +396,23 @@ export default function PropertyDetailScreen() {
         featureContext={gate === 'visit' ? 'visits' : 'action'}
         intendedAction={propertyRoute({ slug: detail.slug, institutionId })}
         onClose={() => setGate(null)}
+      />
+      <RequestVisitSheet
+        visible={visitSheetOpen}
+        propertyId={detail.id}
+        propertyName={detail.name}
+        rooms={(detail.rooms ?? []).map((room) => ({
+          id: room.id,
+          sharing_type: room.sharing_type,
+          monthly_rent: room.monthly_rent,
+          available_beds: room.available_beds,
+          is_active: true,
+        }))}
+        session={visitsSession}
+        snapshot={visitsSnapshot}
+        now={now}
+        onClose={() => setVisitSheetOpen(false)}
+        onViewMyVisits={() => router.push('/tenant/visits' as Href)}
       />
       {saveGate}
     </View>
