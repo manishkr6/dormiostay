@@ -15,7 +15,6 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 import { ownerPropertyCardId } from '../../components/owner/owner-property-card-id';
 import { OwnerPropertyCard } from '../../components/owner/OwnerPropertyCard';
 import { PageHead } from '../../components/seo/PageHead';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { EmptyState } from '../../components/ui/empty-state';
@@ -313,9 +312,16 @@ function OwnerDashboardContent({
               </div>
               <p className="mt-3 text-xs text-[#64748B]">
                 {data.pending_visit_requests_count > 0
-                  ? 'Visit response actions arrive in T-30.'
+                  ? 'Students are waiting for your reply.'
                   : 'No pending visit requests right now.'}
               </p>
+              <Link
+                to="/owner/visits"
+                className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl text-xs font-semibold text-[#312E81] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]"
+              >
+                Open visits
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             </Card>
 
             <Card className="border border-[#E5E2DA] bg-white p-5">
@@ -438,11 +444,18 @@ function OwnerDashboardContent({
                           for {item.property_name}
                         </p>
                         <p className="text-xs text-[#64748B]">
-                          Visit acceptance and scheduling controls will open in T-30.
+                          Accept, reject or suggest another time.
                         </p>
                       </div>
                     </div>
-                    <Badge tone="info">{item.pending_count} pending</Badge>
+                    <Link
+                      to="/owner/visits"
+                      aria-label={`Review visit requests for ${item.property_name}`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#312E81] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#43309F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]"
+                    >
+                      Review requests
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
                   </Card>
                 ))}
               </div>

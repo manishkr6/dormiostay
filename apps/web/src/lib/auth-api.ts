@@ -171,6 +171,8 @@ export function getSafeReturnTo(raw: string | null | undefined, fallback = '/'):
   // the Saved page is a destination of its own.
   if (path === '/search' && !/[\\\s#]/.test(raw)) return raw;
   if (path === '/tenant/saved' && raw === path) return raw;
+  // T-30: both Visits pages, without a query string.
+  if ((path === '/tenant/visits' || path === '/owner/visits') && raw === path) return raw;
   // Only accept concrete application destinations. Encoded separators, dot
   // segments and auth routes have no place in a post-login destination.
   if (

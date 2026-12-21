@@ -727,7 +727,7 @@ Do not add:
 
 ### T-30 · Visit request screens (tenant and owner)
 
-**Platforms:** Web — native companion T-30M
+**Status:** Independent technical acceptance granted on `feat/t30-visit-screens` (858 Web tests, 293 focused tests, real API compatibility across 15 legal paths, 34/34 browser run) and owner visual approval granted (2026-12-21, from the browser verification screenshots); publication authorized, CI and merge pending (not merged, deployed, released or closed). See `docs/T-30 Verification Report.md`. **Platforms:** Web — native companion T-30M
 
 **Priority:** Must-have | **Depends on:** T-29, T-23, T-28
 
