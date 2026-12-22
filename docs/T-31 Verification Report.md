@@ -4,7 +4,15 @@
 
 **Branch:** `feat/t31-notifications` (from `main` at `4fbc0d4`)
 
-**Status:** Implementation complete; all unit, DB-07, T-31, and neighboring PostgreSQL integration suites pass. **Pending:** Web fixture screenshots for `/tenant/notifications` and `/admin/email-status` (headless Chrome hit auth-session routing on the local Vite proxy), PR CI, merge, and deployment.
+**Status:** Implementation complete; all unit, DB-07, T-31, and neighboring PostgreSQL integration suites pass locally. **Pending:** PR #63 CI (re-triggered for the `T-23` CI-ordering fix), authenticated Web fixture screenshots for `/tenant/notifications` and `/admin/email-status`, merge, and deployment.
+
+---
+
+### CI Run `50986624157` (Historical PR #63 Failure & Fix)
+
+- **Result (`5/6` jobs passed):** Web, Mobile, and DB-07 (PG 16, 17, 18) passed; API baseline (including `OPS-07` Linux run #3), `T-18`, and `T-20` passed.
+- **Failure:** `T-23` (`test_t23_05_moderation_and_owner_suspension_races`, 12 passed / 1 failed) ran on `0012_owner_availability` before `0014_notifications` and failed with `relation "notifications" does not exist` because `property_service.moderate_admin_property` now writes to `public.notifications`. `T-17`, `T-22`, `T-29`, and `T-31` were not reached in that run.
+- **Correction:** Moved `T-23` verification after `Upgrade to T-31 notifications schema and apply grants` (`0014_notifications` + `0014` grants) in `.github/workflows/ci.yml` (the earlier local PG 16 run had upgraded all databases to `0014` before running `T-23`, which masked the `ci.yml` ordering).
 
 ---
 
@@ -73,4 +81,4 @@ Step 5 re-review passed. The local PostgreSQL 16 replay followed CI order, with 
 ## 4. Pending Gates
 
 - **Web fixture screenshots:** Authenticated `/tenant/notifications` and `/admin/email-status` browser captures remain pending (the headless Chrome capture hit `/login` / `/admin/mfa` session routing on the local Vite proxy).
-- **PR CI (including PG 17/18 matrix runs), merge, and hosted deployment (`DB-09`, `EMAIL-05`, `AUTH-02`)** remain pending. `OPS-07` remains open.
+- **PR #63 CI (including PG 17/18 matrix runs), merge, and hosted deployment (`DB-09`, `EMAIL-05`, `AUTH-02`)** remain pending. `OPS-07` remains open.
