@@ -67,6 +67,7 @@ def _settings(redis_url: str) -> Settings:
 
 async def test_t27_redis_01_view_claim_atomicity_ttl_expiry_release_and_outage(
     redis_target: tuple[str, aioredis.Redis, set[str]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     url, redis, owned = redis_target
     cfg = _settings(url)
@@ -126,14 +127,18 @@ async def test_t27_redis_01_view_claim_atomicity_ttl_expiry_release_and_outage(
     again, again_claim = await property_view_service.claim_view(cfg, pid, token)
     assert again is True and again_claim != winner
 
-    # Expiry of the record is bounded by the session (here shortened to one second).
+    # Expiry of the record is bounded by the session (here shortened to one second). The service
+    # clock is pinned for this block only, so a second that passes meanwhile cannot end the
+    # session early. Redis still counts the record's TTL on its own clock.
     short_token = property_view_service.new_visitor_token(cfg, now - 86_399)
     short = property_view_service.view_dedup_key(uuid4(), short_token)
     owned.add(short)
     short_pid = UUID(short.split(":")[3])
-    assert (await property_view_service.claim_view(cfg, short_pid, short_token))[0] is True
-    assert (await property_view_service.claim_view(cfg, short_pid, short_token))[0] is False
-    assert await redis.ttl(short) <= 1
+    with monkeypatch.context() as pinned:
+        pinned.setattr(property_view_service, "_now", lambda: now)
+        assert (await property_view_service.claim_view(cfg, short_pid, short_token))[0] is True
+        assert (await property_view_service.claim_view(cfg, short_pid, short_token))[0] is False
+        assert await redis.ttl(short) <= 1
 
     # Outage: an unreachable Redis means "cannot deduplicate" (never counted), then recovery.
     down = _settings("redis://127.0.0.1:6398/15")
