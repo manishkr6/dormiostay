@@ -24,7 +24,7 @@ Any other value of `MIGRATION_MODE`, including an empty one, is rejected.
 - The command is `alembic upgrade` with one full revision name. `head`, relative steps, ranges, abbreviations, downgrades, stamping, offline SQL and every other command are rejected.
 - The confirmation names the exact current and next revisions, so a skipped step cannot be confirmed.
 - `TEST_DATABASE_NAME` is unset, so a disposable target cannot be substituted.
-- The migration files are exactly the reviewed chain `0001` to `0013`: every revision and its predecessor, with no extra head, branch, dependency or inserted revision, whichever step is requested. A new migration stays blocked until it is added to the chain and the inventory.
+- The migration files are exactly the reviewed chain `0001` to `0015`: every revision and its predecessor, with no extra head, branch, dependency or inserted revision, whichever step is requested. A new migration stays blocked until it is added to the chain and the inventory.
 - The URL names the approved direct endpoint, `neondb` and `neondb_owner`, with `sslmode=verify-full`. Pooled endpoints and production are rejected.
 - The authenticated Neon API confirms the project, branch and endpoint.
 
@@ -120,8 +120,12 @@ If the connection drops during the run, read the revision before doing anything 
 | `public_owner_set` | `0009` | EXECUTE on `dormiostay_public_listing_owner_ids()` | T-24 |
 | `saved_properties` | `0010` | SELECT, DELETE; INSERT on `user_id`, `property_id` | T-28 |
 | `visits` | `0011` | SELECT on `visits`, `visit_events`; INSERT on `visits` (`id`, `property_id`, `room_configuration_id`, `tenant_id`, `requested_datetime`, `message`); UPDATE on `visits` (`status`, `proposed_datetime`, `owner_response_note`, `tenant_confirmed_completed_at`, `updated_at`); EXECUTE on `dormiostay_visit_participants(uuid)` | T-29 |
+| `notifications` | `0014` | SELECT, INSERT; UPDATE on `read_at`, `updated_at` of `notifications`; SELECT on `admin_email_outbox_summary` | T-31, DB-09 |
+| `reports_moderation` | `0015` | SELECT on `reports`, `moderation_actions`; INSERT on `reports` (`id`, `reporter_id`, `target_type`, `target_id`, `visit_id`, `reason`, `details`); UPDATE on `reports` (`status`, `review_version`, `updated_at`); INSERT on `moderation_actions` (`id`, `report_id`, `admin_id`, `action`, `target_type`, `target_id`, `internal_note`, `user_facing_reason`); EXECUTE on `dormiostay_visit_counterparty(uuid)` | T-32, DB-10 |
 
 `0012_owner_availability` (T23-D6) and `0013_lookup_function_context` need no grant.
+
+`0015` and its grants are implemented on `feat/t32-reports-moderation` and cleared by independent review for PR publication; PR CI and merge are pending. `DB-09` (`0014`) and `DB-10` (`0015`) have not been applied to a hosted database, and both are required before `AUTH-02`.
 
 Grants are built from structured entries, not from SQL. Schema-wide grants, PUBLIC, ownership changes, DDL, GRANT OPTION, functions that are not listed, and writes to `visit_events` cannot be expressed. No grant is available before `0003`, because forced row-level security does not protect the tables until then.
 
@@ -185,8 +189,8 @@ CI applies exactly these privileges to its disposable database, and a unit test 
 
 - Independent review, then commit, push, PR and merge of this work.
 - A staging snapshot and a practised restore.
-- Each of the 12 migrations, `0002` to `0013`, separately.
-- Each of the 16 grant deltas, separately, and the procedure for applying them.
+- Each of the 14 migrations, `0002` to `0015`, separately.
+- Each of the 18 grant deltas, separately, and the procedure for applying them.
 - Verification on staging as the restricted pooled role after each step.
 - Authentication activation (AUTH-02). Production remains blocked in code.
 

@@ -42,6 +42,9 @@ afterEach(async () => {
 const isPost = (call: Call) => call.method === 'POST' && call.path === '/visits';
 const isPatch = (call: Call) => call.method === 'PATCH';
 const isList = (call: Call) => call.method === 'GET' && call.path === '/visits';
+/** Visit actions only: “Report this user” is offered in every state and is checked separately. */
+const visitActionButtons = (article: { queryAllByRole: (role: 'button') => HTMLElement[] }) =>
+  article.queryAllByRole('button').filter((b) => b.textContent !== 'Report this user');
 const failed = () => Promise.reject(new TypeError('Failed to fetch'));
 
 describe('requesting a visit', () => {
@@ -415,7 +418,8 @@ describe('My visits', () => {
     });
     openPage();
     const article = within(await findCard('Stay 1'));
-    expect(article.queryAllByRole('button').map((b) => b.textContent)).toEqual(actions);
+    expect(visitActionButtons(article).map((b) => b.textContent)).toEqual(actions);
+    expect(article.getByRole('button', { name: 'Report this user: Stay 1' })).toBeEnabled();
     expect(article.queryByText(new RegExp('98765'))).toEqual(phone ? expect.anything() : null);
     // Finished visits of a listed stay can lead back to it, never to a new request by itself.
     expect(article.queryByRole('link', { name: /Request again/ }) !== null).toBe(
@@ -476,7 +480,7 @@ describe('My visits', () => {
     expect(article.getByText('Confirmed')).toBeVisible();
     expect(article.getByText(/isn’t confirmed yet/)).toBeVisible();
     expect(article.queryByText(/98765/)).toBeNull();
-    expect(article.queryAllByRole('button')).toHaveLength(0);
+    expect(visitActionButtons(article)).toHaveLength(0);
     expect(card('Stay 1')).toHaveFocus();
     await answer.release(commit());
     expect(server.writes).toHaveLength(1);

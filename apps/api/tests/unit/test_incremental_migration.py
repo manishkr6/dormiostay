@@ -330,9 +330,9 @@ def test_an_unexpected_intermediate_revision_blocks_every_other_step(
 @pytest.mark.parametrize(
     ("name", "predecessor", "extra"),
     [
-        ("0014_unreviewed", REVISION_CHAIN[-1], ""),
+        ("0016_unreviewed", REVISION_CHAIN[-1], ""),
         ("0007a_branch", "0007_property_moderation", ""),
-        ("0014_dependent", REVISION_CHAIN[-1], f'depends_on = "{FIRST}"'),
+        ("0016_dependent", REVISION_CHAIN[-1], f'depends_on = "{FIRST}"'),
     ],
     ids=["new_head", "second_head", "dependency"],
 )
@@ -345,7 +345,7 @@ def test_an_unreviewed_migration_file_blocks_every_step(
 def test_a_missing_or_unreadable_history_is_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    script = _changed_script(tmp_path, "0014_unreviewed", REVISION_CHAIN[-1])
+    script = _changed_script(tmp_path, "0016_unreviewed", REVISION_CHAIN[-1])
     (tmp_path / "alembic" / "versions" / "0006_properties.py").unlink()
     broken = ScriptDirectory(script.dir)
     with warnings.catch_warnings():
@@ -782,6 +782,18 @@ def test_visit_history_and_availability_privileges() -> None:
     assert {token for token in final if "admin_email_outbox_summary" in token} == {
         "table:admin_email_outbox_summary:SELECT"
     }
+    # T-32: no DELETE, no whole-table write, and no change to a recorded moderation action.
+    t32 = {token for token in final if ":reports:" in token or ":moderation_actions:" in token}
+    assert {token for token in t32 if token.startswith("table:")} == {
+        "table:reports:SELECT",
+        "table:moderation_actions:SELECT",
+    }
+    assert {token for token in t32 if ":UPDATE:" in token} == {
+        "column:reports:UPDATE:status",
+        "column:reports:UPDATE:review_version",
+        "column:reports:UPDATE:updated_at",
+    }
+    assert "function:dormiostay_visit_counterparty(uuid)" in final
 
 
 def test_unexpected_privileges_are_reported_per_revision() -> None:

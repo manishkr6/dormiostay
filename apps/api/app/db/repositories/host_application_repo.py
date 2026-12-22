@@ -224,12 +224,18 @@ async def get_admin_application_by_id(
     return cast(HostApplication, row[0]), cast(User, row[1])
 
 
-async def get_owner_user_for_update(session: AsyncSession, owner_id: UUID) -> User | None:
-    """Lock an owner user row for suspension or reactivation."""
+async def get_account_for_update(
+    session: AsyncSession, user_id: UUID, *, roles: tuple[str, ...]
+) -> User | None:
+    """Lock a Tenant or Owner row for suspension or reactivation.
+
+    NO KEY UPDATE still serializes with login (FOR UPDATE) and other status changes, but lets a
+    concurrent decision insert a notification for this user without a deadlock.
+    """
     stmt = (
         select(User)
-        .where(User.id == owner_id, User.role == "owner")
-        .with_for_update()
+        .where(User.id == user_id, User.role.in_(roles))
+        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )
     return cast(User | None, await session.scalar(stmt))

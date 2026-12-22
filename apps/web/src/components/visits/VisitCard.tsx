@@ -1,6 +1,6 @@
 import { CalendarClock, ChevronDown, MessageSquareText, Phone } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import {
   formatVisitTime,
   isActiveVisitStatus,
@@ -15,6 +15,7 @@ import {
 } from '../../../../visits';
 import { visitTextCount, visitTextError } from '../../lib/visit-form';
 import type { VisitDraft, VisitsSession, VisitWrite } from '../../lib/visits-session';
+import { ReportDialog } from '../reports/ReportDialog';
 import { Button, type ButtonVariant } from '../ui/button';
 import { Textarea } from '../ui/textarea';
 import { VISIT_NEXT_STEPS, visitCardId } from './visit-status';
@@ -70,6 +71,8 @@ export function VisitCard({
   const { role } = session.viewer;
   // A note restored after a remount is shown, not hidden behind its toggle.
   const [noteOpen, setNoteOpen] = useState(draft.note !== '');
+  const [reporting, setReporting] = useState(false);
+  const { pathname } = useLocation();
   const saving = write !== undefined && write.problem === null;
   const locked = write?.problem?.locked === true;
   const status = saving ? write.target : visit.status;
@@ -315,8 +318,29 @@ export function VisitCard({
             </ol>
           )}
         </details>
+        <Button
+          variant="ghost"
+          size="small"
+          className="min-h-11"
+          aria-label={`Report this user: ${subject}`}
+          onClick={() => setReporting(true)}
+        >
+          Report this user
+        </Button>
       </div>
 
+      {reporting && (
+        <ReportDialog
+          target={{
+            kind: 'user',
+            visitId: visit.id,
+            label: role === 'owner' ? title : `The owner of: ${listing}`,
+            returnTo: pathname,
+            openedBy: session.viewer.userId,
+          }}
+          onClose={() => setReporting(false)}
+        />
+      )}
       <VisitActionDialog
         visit={visit}
         draft={draft}

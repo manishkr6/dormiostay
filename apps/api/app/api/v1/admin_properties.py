@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import reject_ambiguous_credentials
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_admin
+from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session
 from app.schemas.property import (
@@ -26,10 +27,6 @@ admin_properties_router = APIRouter(
     tags=["admin-properties"],
     dependencies=[Depends(reject_ambiguous_credentials), Depends(verify_csrf)],
 )
-
-
-def _client_ip(request: Request) -> str | None:
-    return getattr(request.state, "client_ip", None)
 
 
 def _no_store(response: Response) -> None:
@@ -87,7 +84,7 @@ async def moderate_admin_property(
         admin_user=admin,
         property_id=property_id,
         payload=payload,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )
 
 
@@ -110,5 +107,5 @@ async def update_admin_property_verification(
         admin_user=admin,
         property_id=property_id,
         payload=payload,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )

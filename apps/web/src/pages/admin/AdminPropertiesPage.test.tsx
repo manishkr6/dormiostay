@@ -229,6 +229,41 @@ describe('AdminPropertiesPage', () => {
     });
   });
 
+  it('restores a suspended listing with a separate internal note (T-32)', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail({ status: 'suspended', review_version: 5 });
+    mockApiClient.mockImplementation(
+      async (path: string, init?: { method?: string; body?: unknown }) => {
+        if (path.startsWith('/admin/properties?'))
+          return {
+            items: [{ ...detail, room_count: 1, image_count: 0 }],
+            total: 1,
+            page: 1,
+            page_size: 20,
+          };
+        return init?.method === 'PATCH'
+          ? makeDetail({ status: 'changes_requested', review_version: 6 })
+          : detail;
+      },
+    );
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Review listing' }));
+    await user.type(await screen.findByLabelText('Moderator notes / reason'), 'Replace photos');
+    await user.type(screen.getByLabelText('Internal note (optional)'), 'Owner called support');
+    expect(screen.queryByRole('button', { name: 'Suspend listing' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Restore to changes requested' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText(/updated to "changes requested"/)).toBeInTheDocument();
+    const patch = mockApiClient.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    expect(patch[0]).toBe('/admin/properties/prop-1/moderation');
+    expect(patch[1].body).toEqual({
+      action: 'restore',
+      notes: 'Replace photos',
+      internal_note: 'Owner called support',
+      expected_review_version: 5,
+    });
+  });
+
   it('previews a queued listing on its private route without changing review actions (C5)', async () => {
     const user = userEvent.setup();
     const detail = makeDetail();

@@ -2,6 +2,7 @@
 
 ## 1. Scope & Branch
 
+- **Status:** Merged and closed on `main` via PR #64 (`c49d3e513fa35ac721cabcf2c35f71f99f8d5355`, merged `2026-12-22T08:08:45Z`; PR CI `51005456389` on `f00ed13` and post-merge CI `51007315157` passed `6/6` jobs; Render Web deployment `dep-dcl303jbc2fs73and93g`, GitHub deployment `8751700774`, succeeded). No `dormiostay-api` deployment ran because `apps/api/` was unchanged.
 - **Branch:** `feat/t31m-native-notifications` from `main` (`8d9624083ffb09bd0c622e29c37936b9cbd2ff78`)
 - **Backend / Web / Migration / Dependency delta:** None (`apps/api/`, `apps/web/`, `package.json`, lockfiles, `.env*`, and `apps/api/scripts/provision_neon_staging_role.py` untouched).
 - **Approved Decisions:**
@@ -37,7 +38,6 @@
 
 ## 4. Pending / Deferred Gates
 
-- **Independent Review (Step 5):** Pending Astra's targeted re-review of `B1.1`, `S4.1`, `S5.1` and `S5.2` before staging/committing/pushing.
-- **PR CI, Merge & Hosted Deployment:** Pending.
+- **PR CI, Merge & Hosted Deployment:** Completed via PR #64 (`c49d3e513fa35ac721cabcf2c35f71f99f8d5355`, merged `2026-12-22T08:08:45Z`; PR CI `51005456389` on `f00ed13` and post-merge CI `51007315157` passed `6/6` jobs; Render Web deployment `dep-dcl303jbc2fs73and93g`, GitHub deployment `8751700774`, succeeded). No `dormiostay-api` deployment ran because `apps/api/` was unchanged.
 - **Push Delivery Channel:** Intentionally deferred/disabled/not shipped per D1.
 - **Live / Visual Web + iOS / Android Verification & Screenshots:** Explicitly **deferred until after project completion** (not in progress or passed), alongside physical-device, spoken screen-reader, hosted `DB-09`, and `AUTH-02` activation gates.

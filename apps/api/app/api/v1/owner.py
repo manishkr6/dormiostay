@@ -11,6 +11,7 @@ from app.api.deps import reject_ambiguous_credentials
 from app.core.config import Settings, get_settings
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_role, require_verified
+from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session
 from app.schemas.host_application import (
@@ -28,10 +29,6 @@ owner_router = APIRouter(
     tags=["owner"],
     dependencies=[Depends(reject_ambiguous_credentials)],
 )
-
-
-def _client_ip(request: Request) -> str | None:
-    return getattr(request.state, "client_ip", None)
 
 
 def _no_store(response: Response) -> None:
@@ -68,7 +65,7 @@ async def upsert_owner_application(
         user,
         payload,
         settings,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )
 
 
@@ -108,5 +105,5 @@ async def confirm_owner_document(
         user,
         payload,
         settings,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )

@@ -519,38 +519,28 @@ def build_host_application_decision_email(
     return subject, html_content, text_content
 
 
-def build_owner_account_status_email(
-    *,
-    recipient_name: str | None,
-    action: str,
-    reason: str,
-) -> tuple[str, str, str]:
-    """Build subject, HTML, and plaintext bodies for owner suspension/reactivation (T-17)."""
-    display_name = recipient_name.strip() if recipient_name and recipient_name.strip() else "Owner"
-    escaped_name = html.escape(display_name)
+def build_account_status_email(*, role: str, action: str, reason: str) -> tuple[str, str, str]:
+    """Build bodies for a Tenant or Owner suspension/reactivation (T-17, T-32).
+
+    `reason` is the user-facing reason; callers never pass an internal note or a report.
+    """
+    greeting = "Hello Owner," if role == "owner" else "Hello,"
+    account = f"DormioStay {'owner' if role == 'owner' else 'student'} account"
     clean_reason = reason.strip()
-    escaped_reason = html.escape(clean_reason)
 
     if action == "suspend":
-        subject = "Your DormioStay owner account has been suspended"
-        headline = "Owner account suspended"
-        summary = (
-            "Your DormioStay owner account has been suspended "
-            "and active sessions have been revoked."
-        )
+        subject = f"Your {account} has been suspended"
+        summary = f"Your {account} has been suspended and active sessions have been revoked."
     else:
-        subject = "Your DormioStay owner account has been reactivated"
-        headline = "Owner account reactivated"
-        summary = "Your DormioStay owner account has been reactivated. You may sign in again."
+        subject = f"Your {account} has been reactivated"
+        summary = f"Your {account} has been reactivated. You may sign in again."
 
-    text_content = (
-        f"Hello {display_name},\n\n{summary}\n\nReason: {clean_reason}\n\nDormioStay Trust & Safety"
-    )
+    text_content = f"{greeting}\n\n{summary}\n\nReason: {clean_reason}\n\nDormioStay Trust & Safety"
     html_content = (
-        f"<p>Hello {escaped_name},</p>"
-        f"<h2>{html.escape(headline)}</h2>"
+        f"<p>{greeting}</p>"
+        f"<h2>{html.escape(subject)}</h2>"
         f"<p>{html.escape(summary)}</p>"
-        f"<p><strong>Reason:</strong> {escaped_reason}</p>"
+        f"<p><strong>Reason:</strong> {html.escape(clean_reason)}</p>"
         "<p>DormioStay Trust &amp; Safety</p>"
     )
     return subject, html_content, text_content
@@ -596,6 +586,13 @@ def build_property_moderation_email(
         headline = f"Verified badge {change}"
         subject = f"{headline} for your DormioStay listing"
         summary = f"The Verified badge for '{clean_prop}' has been {change}."
+    elif decision == "restored":
+        subject = f"Your DormioStay listing '{clean_prop}' can be edited again"
+        headline = "Listing suspension lifted"
+        summary = (
+            f"The suspension of '{clean_prop}' has been lifted. It is not public yet: "
+            "make the changes below and submit it for review."
+        )
     else:
         subject = f"Your DormioStay listing '{clean_prop}' has been suspended"
         headline = "Listing suspended"

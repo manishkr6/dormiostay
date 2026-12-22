@@ -47,6 +47,12 @@ const AdminEmailStatusPage = lazy(() =>
     default: m.AdminEmailStatusPage,
   })),
 );
+const AdminReportsPage = lazy(() =>
+  import('../pages/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage })),
+);
+const ReportsPage = lazy(() =>
+  import('../pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+);
 const NotificationsPage = lazy(() =>
   import('../pages/notifications/NotificationsPage').then((m) => ({
     default: m.NotificationsPage,
@@ -209,8 +215,8 @@ export function AppRoutes() {
               <Route path="visits" element={<TenantVisitsPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
             </Route>
-            {/* T-28 (owner decision D1): any active tenant may use Saved, verified or not. This is
-            the only tenant route without the verified-email requirement. */}
+            {/* Any active tenant may use Saved (T-28) and My reports (T-32), verified or not. The
+            other tenant routes require a verified email. */}
             <Route
               path="tenant/saved"
               element={
@@ -220,6 +226,26 @@ export function AppRoutes() {
               }
             >
               <Route index element={<SavedPropertiesPage />} />
+            </Route>
+            <Route
+              path="tenant/reports"
+              element={
+                <RequireAuth allowedRoles={['tenant']}>
+                  <TenantLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<ReportsPage />} />
+            </Route>
+            <Route
+              path="owner/reports"
+              element={
+                <RequireAuth allowedRoles={['owner']}>
+                  <OwnerLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<ReportsPage />} />
             </Route>
             <Route
               path="owner"
@@ -268,6 +294,7 @@ export function AppRoutes() {
               <Route path="hosts" element={<AdminHostsPage />} />
               <Route path="properties" element={<AdminPropertiesPage />} />
               <Route path="locations" element={<AdminMasterDataPage />} />
+              <Route path="reports" element={<AdminReportsPage />} />
               <Route path="email-status" element={<AdminEmailStatusPage />} />
             </Route>
           </Routes>

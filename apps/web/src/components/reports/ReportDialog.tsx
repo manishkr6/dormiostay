@@ -1,0 +1,275 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { ApiError } from '../../lib/api-client';
+import type { UserResponse } from '../../lib/auth-api';
+import { useOptionalAuth } from '../../lib/auth-store';
+import {
+  createReport,
+  REPORT_DETAILS_MAX,
+  REPORT_DETAILS_MIN,
+  REPORT_REASON_LABELS,
+  REPORT_REASONS,
+  type ReportReason,
+} from '../../lib/reports-api';
+import { useMediaQuery } from '../../lib/use-media-query';
+import { AuthGateModal } from '../property/AuthGateModal';
+import { Button } from '../ui/button';
+import { ErrorState } from '../ui/error-state';
+import { Modal } from '../ui/modal';
+import { Select } from '../ui/select';
+import { Skeleton } from '../ui/skeleton';
+import { Textarea } from '../ui/textarea';
+
+/** A listing by its id, or the other person in one of the caller's visits. */
+export type ReportTarget = {
+  label: string;
+  returnTo: string;
+  /** The account that opened the dialog, if known. The form never carries over to another. */
+  openedBy: string | null;
+} & ({ kind: 'listing'; propertyId: string } | { kind: 'user'; visitId: string });
+
+type FrameProps = { target: ReportTarget; onClose: () => void };
+
+function ReportFrame({
+  target,
+  onClose,
+  footer,
+  children,
+}: FrameProps & { footer?: ReactNode; children: ReactNode }) {
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  return (
+    <Modal
+      variant={isDesktop ? 'modal' : 'sheet'}
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      trigger={<span className="hidden" aria-hidden="true" />}
+      title={target.kind === 'listing' ? 'Report this listing' : 'Report this user'}
+      description={target.label}
+      footer={footer ?? <Button onClick={onClose}>Close</Button>}
+    >
+      {children}
+    </Modal>
+  );
+}
+
+/** Decides who may see the report form. Any active Tenant or Owner may, verified or not. */
+export function ReportDialog(frame: FrameProps) {
+  const { target, onClose } = frame;
+  const auth = useOptionalAuth();
+  const status = auth?.status;
+  const user = auth?.user ?? null;
+  // The form and its input stay while the same session is being re-checked.
+  const [held, setHeld] = useState<UserResponse | null>(user);
+  const settled = status !== undefined && status !== 'loading';
+  if (settled && held !== user) setHeld(user);
+  const reporter = settled ? user : held;
+
+  const otherAccount =
+    settled && user !== null && target.openedBy !== null && target.openedBy !== user.id;
+  useEffect(() => {
+    if (otherAccount) onClose();
+  }, [otherAccount, onClose]);
+  if (otherAccount) return null;
+
+  if (!auth || auth.authDisabled)
+    return (
+      <ReportFrame {...frame}>
+        <p className="text-sm text-ink">
+          Reporting isn’t available right now. Nothing has been sent.
+        </p>
+      </ReportFrame>
+    );
+  if (status === 'guest' || status === 'expired')
+    return (
+      <AuthGateModal
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        propertyName={target.label}
+        description="Sign in or create a free account to send a report. You’ll come back here afterwards; nothing is sent until you submit it."
+        returnTo={target.returnTo}
+      />
+    );
+  if (status === 'error')
+    return (
+      <ReportFrame {...frame}>
+        <ErrorState
+          title="We couldn’t check your session"
+          description="Nothing has been sent. Check your connection and try again."
+          onRetry={() => void auth.refreshSession()}
+        />
+      </ReportFrame>
+    );
+  if (!reporter)
+    return (
+      <ReportFrame {...frame}>
+        <Skeleton label="Checking your session" className="h-40 w-full rounded-xl" />
+      </ReportFrame>
+    );
+  if (reporter.role === 'admin')
+    return (
+      <ReportFrame {...frame}>
+        <p className="text-sm text-ink">
+          Admins don’t send reports. Use the moderation pages to act on a listing or an account.
+        </p>
+      </ReportFrame>
+    );
+  return <ReportForm key={reporter.id} {...frame} reporter={reporter} ready={settled} />;
+}
+
+function describeFailure(error: unknown): string {
+  if (!(error instanceof ApiError))
+    return 'We couldn’t confirm that your report was sent. Check your connection and try again.';
+  if (error.status === 429) {
+    const seconds = Number(error.retryAfter);
+    const hours = seconds > 0 ? Math.ceil(seconds / 3600) : null;
+    return `You’ve reached today’s report limit. ${
+      hours ? `Try again in about ${hours} hour${hours === 1 ? '' : 's'}.` : 'Try again later.'
+    } Your text is kept here until you close this window.`;
+  }
+  if (error.code === 'PROPERTY_NOT_FOUND')
+    return 'This listing isn’t available any more, so it can’t be reported.';
+  if (error.code === 'VISIT_NOT_FOUND')
+    return 'This visit isn’t available any more, so the report can’t be sent.';
+  return error.message;
+}
+
+function ReportForm({
+  target,
+  onClose,
+  reporter,
+  ready,
+}: FrameProps & { reporter: UserResponse; ready: boolean }) {
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const [reason, setReason] = useState<ReportReason | ''>('');
+  const [details, setDetails] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
+  const reportsPath = reporter.role === 'owner' ? '/owner/reports' : '/tenant/reports';
+
+  const send = useMutation({
+    mutationFn: createReport,
+    retry: false,
+    networkMode: 'always',
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reports', reporter.id] }),
+  });
+  const failure = send.error;
+  const fields = failure instanceof ApiError ? failure.fields : undefined;
+  const alreadyOpen = failure instanceof ApiError && failure.code === 'REPORT_ALREADY_OPEN';
+  const text = details.trim();
+  const reasonError = reason === '' ? 'Choose a reason.' : undefined;
+  const detailsError =
+    text.length < REPORT_DETAILS_MIN || text.length > REPORT_DETAILS_MAX
+      ? `Describe what happened in ${REPORT_DETAILS_MIN}–${REPORT_DETAILS_MAX.toLocaleString('en-IN')} characters.`
+      : undefined;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setShowErrors(true);
+    if (!ready || send.isPending || reason === '' || detailsError) return;
+    send.mutate({
+      reason,
+      details: text,
+      ...(target.kind === 'listing'
+        ? { target_type: 'listing', property_id: target.propertyId }
+        : { target_type: 'user', visit_id: target.visitId }),
+    });
+  };
+
+  const reportsLink = (
+    <Link
+      to={reportsPath}
+      onClick={onClose}
+      className="inline-flex min-h-12 items-center justify-center rounded-full bg-primary-600 px-6 text-sm font-semibold text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-600/40"
+    >
+      View my reports
+    </Link>
+  );
+  if (send.isSuccess || alreadyOpen)
+    return (
+      <ReportFrame
+        target={target}
+        onClose={onClose}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+            {reportsLink}
+          </>
+        }
+      >
+        <div role="status" className="space-y-2 text-sm text-ink">
+          <h3 className="font-heading text-lg font-semibold text-primary-900">
+            {alreadyOpen ? 'You already have an open report about this' : 'Your report was sent'}
+          </h3>
+          <p>
+            {alreadyOpen
+              ? 'Our team will review it. You can send a new one after it is closed.'
+              : 'Our team will review it and let you know in your notifications when it is closed. We don’t tell the other person who reported them.'}
+          </p>
+        </div>
+      </ReportFrame>
+    );
+
+  const shownReasonError = (showErrors ? reasonError : undefined) ?? fields?.reason;
+  const shownDetailsError = (showErrors ? detailsError : undefined) ?? fields?.details;
+  return (
+    <ReportFrame
+      target={target}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} loading={send.isPending} disabled={!ready}>
+            Send report
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} noValidate onSubmit={submit} className="space-y-4">
+        {failure && (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-warning-bg px-3.5 py-2.5 text-sm text-warning-text"
+          >
+            {describeFailure(failure)}
+          </p>
+        )}
+        <Select
+          label="What’s wrong?"
+          value={reason}
+          disabled={send.isPending}
+          onChange={(event) => setReason(event.target.value as ReportReason | '')}
+          {...(shownReasonError ? { error: shownReasonError } : {})}
+        >
+          <option value="">Choose a reason</option>
+          {REPORT_REASONS[target.kind].map((value) => (
+            <option key={value} value={value}>
+              {REPORT_REASON_LABELS[value]}
+            </option>
+          ))}
+        </Select>
+        <Textarea
+          label="What happened?"
+          rows={5}
+          value={details}
+          maxLength={REPORT_DETAILS_MAX}
+          disabled={send.isPending}
+          onChange={(event) => setDetails(event.target.value)}
+          helper="Only the DormioStay team reads this. Don’t include passwords or ID numbers."
+          {...(shownDetailsError ? { error: shownDetailsError } : {})}
+        />
+        <p className="text-xs text-muted">
+          In an emergency, call 112. You can send up to 10 reports a day.
+        </p>
+      </form>
+    </ReportFrame>
+  );
+}

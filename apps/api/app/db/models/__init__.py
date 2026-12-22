@@ -527,3 +527,87 @@ class Notification(Base):
     email_outbox_id: Mapped[UUID | None]
     dedupe_key: Mapped[str | None] = mapped_column(Text)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Report(Base):
+    """T-32 complaint. Handler, notes and sanctions live only in `moderation_actions`."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        CheckConstraint("target_type IN ('listing', 'user')", name="target"),
+        CheckConstraint("(target_type = 'user') = (visit_id IS NOT NULL)", name="visit"),
+        CheckConstraint(
+            "(target_type = 'listing' AND reason IN ('inaccurate_details', 'fake_or_scam', "
+            "'wrong_price_or_availability', 'unsafe', 'inappropriate_content', 'other')) "
+            "OR (target_type = 'user' AND reason IN ('harassment', 'fraud', "
+            "'no_show_or_misconduct', 'other'))",
+            name="reason",
+        ),
+        CheckConstraint(
+            "char_length(details) <= 1000 AND char_length(btrim(details)) >= 10", name="details"
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'under_investigation', 'action_required', 'resolved', "
+            "'dismissed')",
+            name="status",
+        ),
+        CheckConstraint("reporter_id <> target_id", name="not_self"),
+        CheckConstraint("review_version >= 1", name="review_version"),
+        Index("ix_reports_status_created_at", "status", "created_at"),
+        Index("ix_reports_reporter_id_created_at", "reporter_id", "created_at"),
+        Index("ix_reports_target", "target_type", "target_id"),
+        Index(
+            "uq_reports_open_reporter_target",
+            "reporter_id",
+            "target_type",
+            "target_id",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('pending', 'under_investigation', 'action_required')"
+            ),
+        ),
+    )
+    reporter_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    target_type: Mapped[str] = mapped_column(Text)
+    target_id: Mapped[UUID]
+    visit_id: Mapped[UUID | None] = mapped_column(ForeignKey("visits.id"))
+    reason: Mapped[str] = mapped_column(Text)
+    details: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")
+    review_version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+
+
+class ModerationAction(Base):
+    """T-32 append-only, Admin-only record of each moderation action and its reasons."""
+
+    __tablename__ = "moderation_actions"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('investigate', 'require_action', 'resolve', 'dismiss', 'hide_listing', "
+            "'suspend_user', 'restore_listing', 'reactivate_user')",
+            name="action",
+        ),
+        CheckConstraint("target_type IN ('listing', 'user')", name="target"),
+        CheckConstraint(
+            "(report_id IS NULL OR internal_note IS NOT NULL) "
+            "AND coalesce(btrim(internal_note), btrim(user_facing_reason), '') <> '' "
+            "AND (action NOT IN ('hide_listing', 'suspend_user', 'restore_listing', "
+            "'reactivate_user') OR user_facing_reason IS NOT NULL)",
+            name="recorded_reason",
+        ),
+        CheckConstraint(
+            "coalesce(char_length(internal_note), 0) <= 2000 "
+            "AND coalesce(char_length(user_facing_reason), 0) <= 2000",
+            name="length",
+        ),
+        Index("ix_moderation_actions_report_id_created_at", "report_id", "created_at"),
+        Index("ix_moderation_actions_target", "target_type", "target_id"),
+    )
+    updated_at = None  # type: ignore[assignment]
+    report_id: Mapped[UUID | None] = mapped_column(ForeignKey("reports.id"))
+    admin_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(Text)
+    target_type: Mapped[str] = mapped_column(Text)
+    target_id: Mapped[UUID]
+    internal_note: Mapped[str | None] = mapped_column(Text)
+    user_facing_reason: Mapped[str | None] = mapped_column(Text)

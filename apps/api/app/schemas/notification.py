@@ -30,6 +30,8 @@ NotificationEventType = Literal[
     "visit_mark_no_show",
     "new_message",
     "report_outcome",
+    "account_suspended",
+    "account_reactivated",
 ]
 
 

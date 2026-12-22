@@ -44,6 +44,9 @@ const button = (label: string, stay = 'Stay 1') =>
   screen.getByRole('button', { name: `${label}: Asha Rai, ${stay}` });
 const findButton = (label: string, stay = 'Stay 1') =>
   screen.findByRole('button', { name: `${label}: Asha Rai, ${stay}` });
+/** Visit actions only: “Report this user” is offered in every state and is checked separately. */
+const visitActionButtons = (article: { queryAllByRole: (role: 'button') => HTMLElement[] }) =>
+  article.queryAllByRole('button').filter((b) => b.textContent !== 'Report this user');
 const inDialog = (name: string) => within(screen.getByRole('dialog')).getByRole('button', { name });
 
 /** Holds the next action; `commit` applies it on the server. */
@@ -163,7 +166,7 @@ describe('OwnerVisitsPage', () => {
       action: 'propose-new-time',
       proposed_datetime: new Date(`${date}T03:15:00+05:30`).toISOString(),
     });
-    expect(within(card('Stay 1')).queryAllByRole('button')).toHaveLength(0);
+    expect(visitActionButtons(within(card('Stay 1')))).toHaveLength(0);
     expect(within(card('Stay 1')).getByText(/First requested for/)).toBeVisible();
   });
 
@@ -215,11 +218,7 @@ describe('OwnerVisitsPage', () => {
     });
     openPage();
     await screen.findByText('Stay 1');
-    expect(
-      within(card('Stay 1'))
-        .queryAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(actions);
+    expect(visitActionButtons(within(card('Stay 1'))).map((b) => b.textContent)).toEqual(actions);
   });
 
   it('marks a no-show and cancels with confirmation', async () => {
@@ -230,11 +229,9 @@ describe('OwnerVisitsPage', () => {
     await userEvent.click(inDialog('Mark no-show'));
     expect(await screen.findByText('Saved. Status: No-show.')).toBeVisible();
     // The other visit is still ahead, so it can only be cancelled.
-    expect(
-      within(card('Stay 2'))
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Cancel visit']);
+    expect(visitActionButtons(within(card('Stay 2'))).map((b) => b.textContent)).toEqual([
+      'Cancel visit',
+    ]);
     await userEvent.click(button('Cancel visit', 'Stay 2'));
     await userEvent.click(inDialog('Cancel visit'));
     expect(await screen.findByText('Saved. Status: Cancelled.')).toBeVisible();
@@ -256,7 +253,7 @@ describe('OwnerVisitsPage', () => {
       ),
     ).toBeVisible();
     expect(server.writes).toHaveLength(1);
-    expect(within(card('Stay 1')).queryAllByRole('button')).toHaveLength(0);
+    expect(visitActionButtons(within(card('Stay 1')))).toHaveLength(0);
     expect(screen.queryByText('Accepted')).toBeNull();
   });
 

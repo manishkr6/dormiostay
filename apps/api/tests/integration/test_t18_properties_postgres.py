@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import os
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -26,6 +27,7 @@ from app.db.models import (
     User,
     UserSession,
 )
+from app.db.repositories import report_repo
 from app.db.session import (
     Role,
     create_engine,
@@ -36,9 +38,20 @@ from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
 from app.schemas.host_application import AdminOwnerAccountStatusRequest
 from app.schemas.property import PropertyCreateRequest
-from app.services import host_application_service, property_service
+from app.services import host_application_service, notification_service, property_service
 
 pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture(autouse=True)
+def _suspension_before_later_schemas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI runs this suite before 0014/0015, whose tables a suspension also writes to.
+
+    Only those two writes are stubbed. The account status, session revocation and audit row stay
+    real here; the T-32 PostgreSQL suite covers the stubbed writes against 0015.
+    """
+    monkeypatch.setattr(report_repo, "insert_moderation_action", AsyncMock())
+    monkeypatch.setattr(notification_service, "notify_account_status", AsyncMock())
 
 
 def _postgres_env_or_skip() -> tuple[str, str]:

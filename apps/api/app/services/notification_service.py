@@ -248,6 +248,11 @@ async def notify_listing_decision(
         event_type = "listing_verification_remove"
         title = "Verified badge removed"
         body = f"The Verified badge was removed from '{clean_name}'."
+    elif decision == "restored":
+        # Same client-facing type as any other listing that is back with its Owner for changes.
+        event_type = "listing_changes_requested"
+        title = "Listing suspension lifted"
+        body = f"'{clean_name}' can be edited again. Update it and submit it for review."
     else:
         event_type = "listing_suspended"
         title = "Listing suspended"
@@ -266,6 +271,62 @@ async def notify_listing_decision(
         property_id=property_id,
         email_outbox_id=email_outbox_id,
         dedupe_key=dedupe_key,
+    )
+
+
+async def notify_report_outcome(
+    session: AsyncSession,
+    *,
+    admin_id: UUID,
+    reporter_id: UUID,
+    reporter_role: str,
+    report_id: UUID,
+    outcome: Literal["resolved", "dismissed"],
+) -> None:
+    """Tell the reporter, in-app only, that their report was closed (T-32 decision D7).
+
+    It names no target, sanction, note or Admin, and queues no email.
+    """
+    await create_notification(
+        session,
+        actor_id=admin_id,
+        restore_role="admin",
+        user_id=reporter_id,
+        event_type="report_outcome",
+        title="Your report was reviewed",
+        body=(
+            "We reviewed your report and marked it resolved. Thank you for telling us."
+            if outcome == "resolved"
+            else "We reviewed your report and closed it. Thank you for telling us."
+        ),
+        link="/owner/reports" if reporter_role == "owner" else "/tenant/reports",
+        dedupe_key=f"report:{report_id}:{outcome}",
+    )
+
+
+async def notify_account_status(
+    session: AsyncSession,
+    *,
+    admin_id: UUID,
+    user_id: UUID,
+    action: Literal["suspend", "reactivate"],
+    reason: str,
+    action_id: UUID,
+    email_outbox_id: UUID | None,
+) -> None:
+    """Record an account decision in-app; a suspended user can read it after reactivation."""
+    suspended = action == "suspend"
+    await create_notification(
+        session,
+        actor_id=admin_id,
+        restore_role="admin",
+        user_id=user_id,
+        event_type="account_suspended" if suspended else "account_reactivated",
+        title="Account suspended" if suspended else "Account reactivated",
+        body=f"Your DormioStay account was {'suspended' if suspended else 'reactivated'}. "
+        f"Reason: {reason}",
+        email_outbox_id=email_outbox_id,
+        dedupe_key=f"account:{action_id}",
     )
 
 

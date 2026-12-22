@@ -24,7 +24,7 @@ from app.db.models import (
     RoomConfiguration,
     User,
 )
-from app.db.repositories import host_application_repo, property_repo
+from app.db.repositories import host_application_repo, property_repo, report_repo
 from app.schemas.property import (
     AdminPropertyDetailResponse,
     AdminPropertyModerationRequest,
@@ -1129,8 +1129,13 @@ async def moderate_admin_property(
     property_id: UUID,
     payload: AdminPropertyModerationRequest,
     client_ip: str | None = None,
+    report_id: UUID | None = None,
 ) -> AdminPropertyDetailResponse:
-    """Apply an Admin moderation decision with concurrency version guard, audit, and email."""
+    """Apply an Admin moderation decision with concurrency version guard, audit, and email.
+
+    Suspend (hide) and restore also append a T-32 moderation_actions row; `report_id` links a hide
+    to the report it resolves. Nothing sent to the Owner mentions a report.
+    """
     await property_repo.acquire_property_moderation_lock(session, property_id)
     loaded = await property_repo.get_admin_property_detail(session, property_id, for_update=True)
     if loaded is None:
@@ -1205,6 +1210,18 @@ async def moderate_admin_property(
         prop.rejection_reason = payload.notes
         prop.review_notes = payload.notes
         prop.suspension_reason = None
+    elif payload.action == "restore":
+        # Back to the Owner for edits; publication still needs a new submission and approval.
+        if prop.status != "suspended":
+            raise AppError(
+                code="INVALID_PROPERTY_STATUS_TRANSITION",
+                message="Only suspended listings can be restored.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        prop.status = "changes_requested"
+        prop.review_notes = payload.notes
+        prop.rejection_reason = None
+        prop.suspension_reason = None
     else:
         if prop.status != "approved":
             raise AppError(
@@ -1246,8 +1263,21 @@ async def moderate_admin_property(
         restore_role="admin",
     )
 
+    if payload.action in ("suspend", "restore"):
+        await report_repo.insert_moderation_action(
+            session,
+            admin_id=admin_user.id,
+            report_id=report_id,
+            action="hide_listing" if payload.action == "suspend" else "restore_listing",
+            target_type="listing",
+            target_id=prop.id,
+            internal_note=payload.internal_note,
+            user_facing_reason=payload.notes,
+        )
+
+    decision = "restored" if payload.action == "restore" else prop.status
     await _queue_listing_decision(
-        session, prop, owner, host_app, admin_user, prop.status, payload.notes
+        session, prop, owner, host_app, admin_user, decision, payload.notes
     )
     return _to_admin_detail_response(prop, owner, host_app)
 
