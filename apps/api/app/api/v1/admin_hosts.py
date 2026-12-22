@@ -12,6 +12,7 @@ from app.api.deps import reject_ambiguous_credentials
 from app.core.config import Settings, get_settings
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_admin
+from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session
 from app.schemas.host_application import (
@@ -29,10 +30,6 @@ admin_hosts_router = APIRouter(
     tags=["admin-hosts"],
     dependencies=[Depends(reject_ambiguous_credentials), Depends(verify_csrf)],
 )
-
-
-def _client_ip(request: Request) -> str | None:
-    return getattr(request.state, "client_ip", None)
 
 
 def _no_store(response: Response) -> None:
@@ -86,7 +83,7 @@ async def review_host_application(
         admin_user=admin,
         application_id=application_id,
         payload=payload,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )
 
 
@@ -109,7 +106,7 @@ async def update_owner_account_status(
         admin_user=admin,
         owner_id=owner_id,
         payload=payload,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )
 
 
@@ -129,5 +126,5 @@ async def get_admin_document_link(
         settings,
         admin_user=admin,
         document_id=document_id,
-        client_ip=_client_ip(request),
+        client_ip=get_audit_client_ip(request),
     )

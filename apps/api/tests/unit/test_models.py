@@ -28,17 +28,21 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
         "visits",
         "visit_events",
         "notifications",
+        "reports",
+        "moderation_actions",
         admin_mfa.AdminMfa.__tablename__,
         admin_mfa.AdminRecoveryCode.__tablename__,
         admin_mfa.AdminMfaChallenge.__tablename__,
     }
+    # Append-only records are never updated, so they carry no updated_at.
+    append_only = {"visit_events", "moderation_actions"}
     for name, table in Base.metadata.tables.items():
         expected_cols = (
-            {"id", "created_at"} if name == "visit_events" else {"id", "created_at", "updated_at"}
+            {"id", "created_at"} if name in append_only else {"id", "created_at", "updated_at"}
         )
         assert expected_cols <= set(table.c.keys())
         assert isinstance(table.c.created_at.type, DateTime) and table.c.created_at.type.timezone
-        if name != "visit_events":
+        if name not in append_only:
             assert (
                 isinstance(table.c.updated_at.type, DateTime) and table.c.updated_at.type.timezone
             )

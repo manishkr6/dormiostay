@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import reject_ambiguous_credentials
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_admin
+from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session
 from app.schemas.master_data import (
@@ -46,10 +47,6 @@ admin_router = APIRouter(
         Depends(verify_csrf),
     ],
 )
-
-
-def _client_ip(request: Request) -> str | None:
-    return getattr(request.state, "client_ip", None)
 
 
 def _no_store(response: Response) -> None:
@@ -119,7 +116,7 @@ async def admin_create_location(
 ) -> LocationAdminResponse:
     _no_store(response)
     return await master_data_service.create_location(
-        db_session, actor_id=admin.id, payload=payload, ip=_client_ip(request)
+        db_session, actor_id=admin.id, payload=payload, ip=get_audit_client_ip(request)
     )
 
 
@@ -138,7 +135,7 @@ async def admin_update_location(
         actor_id=admin.id,
         location_id=location_id,
         payload=payload,
-        ip=_client_ip(request),
+        ip=get_audit_client_ip(request),
     )
 
 
@@ -168,7 +165,7 @@ async def admin_create_institution(
 ) -> InstitutionAdminResponse:
     _no_store(response)
     return await master_data_service.create_institution(
-        db_session, actor_id=admin.id, payload=payload, ip=_client_ip(request)
+        db_session, actor_id=admin.id, payload=payload, ip=get_audit_client_ip(request)
     )
 
 
@@ -187,7 +184,7 @@ async def admin_update_institution(
         actor_id=admin.id,
         institution_id=institution_id,
         payload=payload,
-        ip=_client_ip(request),
+        ip=get_audit_client_ip(request),
     )
 
 
@@ -217,7 +214,7 @@ async def admin_create_amenity(
 ) -> AmenityAdminResponse:
     _no_store(response)
     return await master_data_service.create_amenity(
-        db_session, actor_id=admin.id, payload=payload, ip=_client_ip(request)
+        db_session, actor_id=admin.id, payload=payload, ip=get_audit_client_ip(request)
     )
 
 
@@ -236,7 +233,7 @@ async def admin_update_amenity(
         actor_id=admin.id,
         amenity_id=amenity_id,
         payload=payload,
-        ip=_client_ip(request),
+        ip=get_audit_client_ip(request),
     )
 
 
@@ -266,7 +263,7 @@ async def admin_create_property_category(
 ) -> PropertyCategoryAdminResponse:
     _no_store(response)
     return await master_data_service.create_property_category(
-        db_session, actor_id=admin.id, payload=payload, ip=_client_ip(request)
+        db_session, actor_id=admin.id, payload=payload, ip=get_audit_client_ip(request)
     )
 
 
@@ -287,5 +284,5 @@ async def admin_update_property_category(
         actor_id=admin.id,
         category_id=category_id,
         payload=payload,
-        ip=_client_ip(request),
+        ip=get_audit_client_ip(request),
     )

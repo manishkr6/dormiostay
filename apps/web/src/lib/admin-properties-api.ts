@@ -11,7 +11,8 @@ import type {
 } from './properties-api';
 import type { PropertyImageRecord } from './property-images-api';
 
-export type AdminPropertyModerationAction = 'approve' | 'request_changes' | 'reject' | 'suspend';
+export type AdminPropertyModerationAction =
+  'approve' | 'request_changes' | 'reject' | 'suspend' | 'restore';
 export type AdminPropertyVerificationAction = 'award' | 'remove';
 
 export interface AdminPropertyQueueSummary {
@@ -80,6 +81,8 @@ export interface AdminPropertyDetail {
 export interface AdminPropertyModerationPayload {
   action: AdminPropertyModerationAction;
   notes?: string | null;
+  /** Admin-only; recorded for suspend and restore. */
+  internal_note?: string;
   expected_review_version: number;
 }
 

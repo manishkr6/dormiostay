@@ -336,5 +336,28 @@
       "trigger:notifications:protect_notification_columns:dormiostay_protect_notification_columns:O"
     ],
     "removed": []
+  },
+  "0015_reports_moderation": {
+    "removed": [],
+    "added": [
+      "columns:moderation_actions:id,report_id,admin_id,action,target_type,target_id,internal_note,user_facing_reason,created_at",
+      "columns:reports:id,reporter_id,target_type,target_id,visit_id,reason,details,status,review_version,created_at,updated_at",
+      "constraints:moderation_actions:ck_moderation_actions_action,ck_moderation_actions_length,ck_moderation_actions_recorded_reason,ck_moderation_actions_target,fk_moderation_actions_admin_id_users,fk_moderation_actions_report_id_reports,pk_moderation_actions",
+      "constraints:reports:ck_reports_details,ck_reports_not_self,ck_reports_reason,ck_reports_review_version,ck_reports_status,ck_reports_target,ck_reports_visit,fk_reports_reporter_id_users,fk_reports_visit_id_visits,pk_reports",
+      "function:dormiostay_moderation_actions_append_only():invoker:search_path=pg_catalog:9806541ecd461d945818ca34560d1e2a",
+      "function:dormiostay_protect_report_columns():invoker:search_path=pg_catalog:abdc0730260ac0339d9dbbd659cc6069",
+      "function:dormiostay_visit_counterparty(uuid):definer:search_path=pg_catalog:2d02dc23064b13e5d7945c927fff7c5f",
+      "indexes:moderation_actions:ix_moderation_actions_report_id_created_at,ix_moderation_actions_target,pk_moderation_actions",
+      "indexes:reports:ix_reports_reporter_id_created_at,ix_reports_status_created_at,ix_reports_target,pk_reports,uq_reports_open_reporter_target",
+      "policy:moderation_actions:moderation_actions_insert:a:permissive:PUBLIC",
+      "policy:moderation_actions:moderation_actions_select:r:permissive:PUBLIC",
+      "policy:reports:reports_insert:a:permissive:PUBLIC",
+      "policy:reports:reports_select:r:permissive:PUBLIC",
+      "policy:reports:reports_update:w:permissive:PUBLIC",
+      "relation:moderation_actions:r:rls_forced:",
+      "relation:reports:r:rls_forced:",
+      "trigger:moderation_actions:moderation_actions_append_only:dormiostay_moderation_actions_append_only:O",
+      "trigger:reports:protect_report_columns:dormiostay_protect_report_columns:O"
+    ]
   }
 }

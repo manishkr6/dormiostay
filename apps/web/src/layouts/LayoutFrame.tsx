@@ -72,6 +72,13 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             Visits
           </Link>
           <Link
+            to="/tenant/reports"
+            className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+            onClick={(event) => handleDrawerLinkClick(event, '/tenant/reports')}
+          >
+            Reports
+          </Link>
+          <Link
             to="/tenant/profile"
             className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
             onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
@@ -182,6 +189,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           Notifications
                         </NavLink>
                         <NavLink
+                          to="/tenant/reports"
+                          onClick={(event) => handleDrawerLinkClick(event, '/tenant/reports')}
+                        >
+                          My reports
+                        </NavLink>
+                        <NavLink
                           to="/tenant/profile"
                           onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
                         >
@@ -217,6 +230,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           Notifications
                         </NavLink>
                         <NavLink
+                          to="/owner/reports"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/reports')}
+                        >
+                          My reports
+                        </NavLink>
+                        <NavLink
                           to="/owner/availability"
                           onClick={(event) => handleDrawerLinkClick(event, '/owner/availability')}
                         >
@@ -249,6 +268,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           onClick={(event) => handleDrawerLinkClick(event, '/admin/properties')}
                         >
                           Property moderation
+                        </NavLink>
+                        <NavLink
+                          to="/admin/reports"
+                          onClick={(event) => handleDrawerLinkClick(event, '/admin/reports')}
+                        >
+                          Reports
                         </NavLink>
                         <NavLink
                           to="/admin/locations"
@@ -310,6 +335,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                 <NavLink to="/owner/properties">Properties</NavLink>
                 <NavLink to="/owner/visits">Visits</NavLink>
                 <NavLink to="/owner/notifications">Notifications</NavLink>
+                <NavLink to="/owner/reports">My reports</NavLink>
                 <NavLink to="/owner/availability">Availability</NavLink>
                 <NavLink to="/owner/application">Host application</NavLink>
                 <NavLink to="/owner/account">Account</NavLink>
@@ -319,6 +345,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
               <nav aria-label="Admin management" className="preview-nav">
                 <NavLink to="/admin/hosts">Host applications</NavLink>
                 <NavLink to="/admin/properties">Property moderation</NavLink>
+                <NavLink to="/admin/reports">Reports</NavLink>
                 <NavLink to="/admin/locations">Master data</NavLink>
                 <NavLink to="/admin/email-status">Email status</NavLink>
               </nav>

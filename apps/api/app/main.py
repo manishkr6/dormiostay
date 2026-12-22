@@ -9,6 +9,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.v1.admin_hosts import admin_hosts_router
 from app.api.v1.admin_properties import admin_properties_router
+from app.api.v1.admin_reports import admin_reports_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.geo import geo_router
 from app.api.v1.health import router as health_router
@@ -20,6 +21,7 @@ from app.api.v1.owner_dashboard import owner_dashboard_router
 from app.api.v1.owner_properties import owner_properties_router
 from app.api.v1.owner_property_images import owner_property_images_router
 from app.api.v1.public_properties import public_properties_router
+from app.api.v1.reports import reports_router
 from app.api.v1.router import router as api_router
 from app.api.v1.saved import saved_router
 from app.api.v1.users import router as users_router
@@ -84,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(admin_hosts_router, prefix="/api/v1/admin")
         application.include_router(admin_properties_router, prefix="/api/v1/admin")
         application.include_router(admin_email_status_router, prefix="/api/v1/admin")
+        application.include_router(admin_reports_router, prefix="/api/v1/admin")
         application.include_router(owner_router, prefix="/api/v1/owner")
         application.include_router(owner_dashboard_router, prefix="/api/v1/owner")
         application.include_router(owner_properties_router, prefix="/api/v1/owner")
@@ -94,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(saved_router, prefix="/api/v1")
         application.include_router(visits_router, prefix="/api/v1")
         application.include_router(notifications_router, prefix="/api/v1")
+        application.include_router(reports_router, prefix="/api/v1")
     return application
 
 

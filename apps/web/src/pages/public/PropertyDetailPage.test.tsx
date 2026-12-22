@@ -414,7 +414,7 @@ describe('PropertyDetailPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep browsing' }));
     await userEvent.click(screen.getByRole('button', { name: /Report this listing/ }));
     expect(await screen.findByRole('dialog', { name: 'Sign in to continue' })).toHaveTextContent(
-      /report a listing/i,
+      /send a report.*nothing is sent until you submit it/i,
     );
     const writes = calls.filter((c) => c.method !== 'GET' && !c.url.pathname.endsWith('/views'));
     expect(writes).toHaveLength(0);

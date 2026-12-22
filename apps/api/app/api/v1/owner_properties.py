@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import reject_ambiguous_credentials
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_approved_owner, require_verified
+from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session
 from app.schemas.property import (
@@ -213,5 +214,5 @@ async def submit_owner_property(
         db_session,
         user,
         property_id,
-        client_ip=getattr(request.state, "client_ip", None),
+        client_ip=get_audit_client_ip(request),
     )

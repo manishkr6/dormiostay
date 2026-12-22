@@ -78,6 +78,9 @@ class RateLimitRule:
     window_seconds: int
     fallback_max_requests: int
     fallback_window_seconds: int
+    # The in-memory fallback slides by default. When set, it opens a fixed window at the first
+    # counted request and resets as a whole, as the Redis script does.
+    fallback_fixed_window: bool = False
 
 
 @dataclass(frozen=True)
@@ -192,6 +195,18 @@ RULE_VISIT_REQUESTS = RateLimitRule(
     window_seconds=24 * 60 * 60,
     fallback_max_requests=5,
     fallback_window_seconds=24 * 60 * 60,
+)
+
+# Reports (T-32): 10 per day per reporter. The fixed 24-hour window opens at the reporter's first
+# counted report. Stricter fallback: 5 per fixed 24 hours while Redis is unavailable. The fallback
+# is local to this process and does not know how many reports Redis has already counted.
+RULE_REPORTS = RateLimitRule(
+    name="reports",
+    max_requests=10,
+    window_seconds=24 * 60 * 60,
+    fallback_max_requests=5,
+    fallback_window_seconds=24 * 60 * 60,
+    fallback_fixed_window=True,
 )
 
 # AI search daily quotas: 20/day per signed-in user, 5/day per guest (UTC midnight rollover).
@@ -379,6 +394,15 @@ def get_client_ip(request: Request, settings: Settings) -> str:
     )
 
 
+def get_audit_client_ip(request: Request) -> str | None:
+    """Return the trusted-proxy-resolved client IP for `audit_logs.ip` (INET), or None.
+
+    A peer that is not an IP address (for example a Unix socket) is recorded as NULL.
+    """
+    resolved = getattr(request.state, "resolved_client_ip", None)
+    return _canonicalize_ip(resolved) if isinstance(resolved, str) else None
+
+
 # =============================================================================
 # Privacy-Preserving Key Hashing & Disposable Redis URL Validation
 # =============================================================================
@@ -500,7 +524,10 @@ class InMemoryRateLimiter:
         expires_at_epoch: float,
         now_epoch: float,
     ) -> tuple[bool, int, int]:
-        """Evaluate fixed-deadline daily quota so earlier hits persist until boundary."""
+        """Evaluate a fixed-deadline quota so earlier hits persist until the boundary.
+
+        An open window keeps its own deadline; `expires_at_epoch` applies only to a new one.
+        """
         if max_requests <= 0 or expires_at_epoch <= now_epoch:
             return False, 0, 1
 
@@ -766,6 +793,9 @@ async def evaluate_rate_limit(
                     },
                 )
 
+    if fallback_deadline_epoch is None and rule.fallback_fixed_window:
+        opened = time.time()
+        fallback_deadline_epoch = (opened + fallback_window, opened)
     if fallback_deadline_epoch is not None:
         exp_epoch, now_epoch = fallback_deadline_epoch
         allowed, remaining, retry_after = await _in_memory_limiter.check_fixed_deadline(

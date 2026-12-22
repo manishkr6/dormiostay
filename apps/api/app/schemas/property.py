@@ -8,7 +8,14 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 PropertyStatus = Literal[
     "draft",
@@ -389,7 +396,9 @@ class PublicPropertyDetailResponse(BaseModel):
     is_preview: bool = False
 
 
-AdminPropertyModerationAction = Literal["approve", "request_changes", "reject", "suspend"]
+AdminPropertyModerationAction = Literal[
+    "approve", "request_changes", "reject", "suspend", "restore"
+]
 AdminPropertyVerificationAction = Literal["award", "remove"]
 
 
@@ -460,7 +469,10 @@ class AdminPropertyModerationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: AdminPropertyModerationAction
+    # Sent to the Owner. Admin-only context belongs in `internal_note`.
     notes: str = Field(min_length=5, max_length=2000)
+    # T-32: stored only in moderation_actions, which records suspend and restore.
+    internal_note: str | None = Field(default=None, max_length=2000)
     expected_review_version: int = Field(ge=1)
 
     @field_validator("notes")
@@ -470,6 +482,14 @@ class AdminPropertyModerationRequest(BaseModel):
         if len(value) < 5:
             raise ValueError("Record a decision reason of at least 5 characters.")
         return value
+
+    @field_validator("internal_note")
+    @classmethod
+    def clean_internal_note(cls, value: str | None, info: ValidationInfo) -> str | None:
+        cleaned = _clean_optional_text(value)
+        if cleaned is not None and info.data.get("action") not in {"suspend", "restore"}:
+            raise ValueError("An internal note is recorded only when suspending or restoring.")
+        return cleaned
 
 
 class AdminPropertyVerificationRequest(BaseModel):

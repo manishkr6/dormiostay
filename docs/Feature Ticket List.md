@@ -763,6 +763,8 @@ Do not add:
 
 **Prompt:** Create `notifications` and `services/notification_service.py` that, for each event, writes an in-app notification and queues an email through the outbox. Events: email verification, host approved/rejected/needs info, listing approved/rejected/changes requested, visit requested/accepted/rejected/rescheduled/cancelled, new message (when enabled), report outcome. Build the bell with unread count, a notifications page, mark as read, and short email templates with plain-text versions.
 
+_T-32 amendment (D7): the report-outcome event is an in-app notification only. No email is sent to the reporter._
+
 **Shared API ownership:** implement recipient-scoped list/unread/mark-read endpoints and event creation once for both clients. T-31M builds the native inbox and, when enabled, adds push delivery registration/dispatch to this same service/outbox rather than duplicating it. Core inbox/email work without push permission or configuration.
 
 **Acceptance criteria:**
@@ -773,7 +775,7 @@ Do not add:
 
 ### T-31M · Native notification inbox and optional push delivery
 
-**Status:** Implemented on `feat/t31m-native-notifications` from `main` (`8d96240`). Mobile lint, typecheck, config verification and root format, whitespace and environment checks passed. Mobile Jest reported 1,132/1,132 passing tests across 44/44 suites. An earlier full run stayed open after passing and was canceled. The recheck exited 0, and the targeted 63-test run exited 0 without reporting an open handle. The earlier exit warning remains unattributed. Optional push delivery is deferred/disabled/not shipped per D1, and live/visual Web + iOS/Android verification is deferred until after project completion. Independent review, PR CI, merge, and hosted deployment remain pending. See `docs/T-31M Verification Report.md`.
+**Status:** Merged and closed on `main` via PR #64 (`c49d3e513fa35ac721cabcf2c35f71f99f8d5355`, merged `2026-12-22T08:08:45Z`; PR CI `51005456389` on `f00ed13` and post-merge CI `51007315157` passed `6/6` jobs; Render Web deployment `dep-dcl303jbc2fs73and93g`, GitHub deployment `8751700774`, succeeded). No `dormiostay-api` deployment ran because `apps/api/` was unchanged. Mobile Jest passed 1,132/1,132 tests across 44/44 suites. Optional push delivery is deferred/disabled/not shipped per D1. Live/visual Web + iOS/Android verification and screenshots are deferred until after project completion; `DB-09`, `EMAIL-01`–`05` and `AUTH-02` remain pending/deferred. See `docs/T-31M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -789,6 +791,8 @@ Do not add:
 - Push configuration/rollout decision is recorded; a disabled optional delivery channel is not represented as tested or shipped.
 
 ### T-32 · Reports and moderation workflow
+
+**Status:** Implemented on `feat/t32-reports-moderation` from `main` (`c49d3e5`) and cleared by independent review (Step 5) for PR publication. PR CI, merge, hosted deployment, `DB-09` and `DB-10` (both required before `AUTH-02`), `EMAIL-01`–`05`, `AUTH-02`, live/visual Web and Mobile checks with screenshots, T-31M push delivery and T-32M are pending/deferred. Approved scope: active Tenants and Owners report listings and users (users only through a visit they took part in); Admins are excluded; `review` and `message` targets wait for T-39/T-40; suspension and reactivation cover Tenants and Owners, with no bans yet; the reporter's outcome is in-app only. See `docs/T-32 Verification Report.md`.
 
 **Platforms:** Shared report/moderation API + Web reporter UI; Web-only Admin investigation; native reporter companion T-32M
 

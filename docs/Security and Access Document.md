@@ -128,7 +128,7 @@ There are five access states. Each person has exactly one at a time. These are b
 | Request a visit                                             | ❌        | ◐ verified email                         | ❌                            | ❌                                         | ❌                                           |
 | Message an owner                                            | ❌        | ◐ after a visit request                  | ❌                            | ◐ reply only to tenants who contacted them | ❌                                           |
 | Write a review                                              | ❌        | ◐ only after a confirmed completed visit | ❌                            | ❌                                         | ❌                                           |
-| Report a listing, user or review                            | ❌        | ✅                                       | ✅                            | ✅                                         | ✅                                           |
+| Report a listing or user (reviews: T-39, messages: T-40)    | ❌        | ✅                                       | ✅                            | ✅                                         | ❌                                           |
 | Apply as an owner / upload documents                        | ❌        | ❌                                       | ✅                            | ✅ (view only)                             | ❌                                           |
 | Create and edit own listings                                | ❌        | ❌                                       | ◐ drafts only, cannot publish | ✅ own only                                | ✅ any (logged)                              |
 | Submit a listing for review                                 | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
@@ -206,7 +206,7 @@ Normally, the backend checks 'is this person allowed to see this row?' before as
 | **visits**                                                                | The tenant who made it; the owner of that property; admin                        | Verified tenant for self only                                   | Tenant (cancel); owner (accept/reject/reschedule); status moves follow allowed steps | Nobody                        |
 | **messages / conversations**                                              | Only the two participants                                                        | A participant                                                   | Nobody (read status only)                                                            | Nobody                        |
 | **reviews**                                                               | Published ones: everyone; pending: author and admin                              | Tenant with a completed, tenant-confirmed visit, once per visit | Author (limited time); admin (hide); owner can only add a response                   | Nobody                        |
-| **reports**                                                               | Reporter (own); admin                                                            | Any logged-in user                                              | Admin only                                                                           | Nobody                        |
+| **reports**                                                               | Reporter (own); admin                                                            | Active tenant or owner for self (never admin)                   | Admin only                                                                           | Nobody                        |
 | **notifications**                                                         | Only the recipient                                                               | Backend                                                         | Recipient (mark read)                                                                | Recipient                     |
 | **email\_outbox**                                                         | Admin (status only)                                                              | Backend                                                         | Backend worker                                                                       | Backend cleanup               |
 | **locations, institutions, amenities, homepage\_sections, announcements** | Active/published ones: everyone; all: admin                                      | Admin                                                           | Admin                                                                                | Admin (soft)                  |
@@ -241,6 +241,20 @@ CREATE POLICY saved_own ON saved_properties
 ### 4.5 How to confirm it works
 
 For each table, write an automated test that logs in as User A and tries to read, change and delete User B's rows. Every attempt must fail. Also test: a request with no user context, a banned user, and an admin acting on their own behalf.
+
+### 4.6 Reports and moderation (T-32)
+
+Implemented and cleared by independent review for PR publication. PR CI, merge, deployment, `DB-09` and `DB-10` (both required before `AUTH-02`) are pending.
+
+- **Who.** Active Tenants and Owners, verified or not. Guests are asked to sign in. Admins are excluded (`403 FORBIDDEN_ROLE`) because they act directly. Suspended users are refused by the session layer.
+- **User reports** name a visit, never a user. The server finds the other participant. A visit that does not exist and one the caller did not take part in return the same `404 VISIT_NOT_FOUND`.
+- **Own reports only.** `GET /reports` returns the reporter's own rows, without the Admin's identity, the internal note or any sanction. A listing that is no longer public has `property_name: null`.
+- **Outcome notice.** The reporter gets an in-app notice only, with no email, when the report is resolved or dismissed. It carries no sanction, internal note or Admin identity.
+- **The reported person** is never told that a report exists. In-app listing notices are general; in-app account notices and the sanction emails contain the Admin's `user_facing_reason`, which the Owner also sees on the listing.
+- **Separate notes.** `internal_note` is stored only in `moderation_actions`, which only Admins can read. It is not copied to `audit_logs`, notifications or emails.
+- **Append-only history.** `moderation_actions` has no UPDATE or DELETE policy or grant, and a trigger rejects both for every role, including the table owner.
+- **No automatic sanctions.** An Admin hides a listing or suspends an account explicitly. That resolves the one report acted on; other open reports on the same target stay open.
+- **Suspension** covers Tenants and Owners. It revokes every session in the same transaction, so Web cookies and native Bearer sessions fail on their next request, and login is refused. An Admin cannot suspend an Admin.
 
 ## 5. Error handling guide
 

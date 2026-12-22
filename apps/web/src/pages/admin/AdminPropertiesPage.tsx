@@ -72,6 +72,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [moderationNotes, setModerationNotes] = useState('');
+  const [internalNote, setInternalNote] = useState('');
   const [badgeReason, setBadgeReason] = useState('');
   const [pendingConfirm, setPendingConfirm] = useState<
     | { kind: 'moderation'; action: AdminPropertyModerationAction; version: number }
@@ -105,6 +106,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
     triggerRef.current = button;
     setSelectedId(id);
     setModerationNotes('');
+    setInternalNote('');
     setBadgeReason('');
     setActionError(null);
     setActionSuccess(null);
@@ -166,6 +168,10 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
               {
                 action: pendingConfirm.action,
                 notes: trimmedNotes || null,
+                ...((pendingConfirm.action === 'suspend' || pendingConfirm.action === 'restore') &&
+                internalNote.trim()
+                  ? { internal_note: internalNote.trim() }
+                  : {}),
                 expected_review_version: pendingConfirm.version,
               },
               controller.signal,
@@ -186,6 +192,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
       if (controller.signal.aborted) return;
       setPendingConfirm(null);
       setModerationNotes('');
+      setInternalNote('');
       setBadgeReason('');
       setActionSuccess(
         pendingConfirm.kind === 'moderation'
@@ -475,8 +482,19 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
                 value={moderationNotes}
                 onChange={(e) => setModerationNotes(e.target.value)}
                 placeholder="Owner-visible reason for this decision (at least 5 characters)"
+                helper="Shown to the owner. Don’t identify anyone who reported the listing."
                 rows={3}
               />
+              {detail.status === 'approved' || detail.status === 'suspended' ? (
+                <Textarea
+                  label="Internal note (optional)"
+                  value={internalNote}
+                  onChange={(e) => setInternalNote(e.target.value)}
+                  helper="Admins only. Recorded when suspending or restoring."
+                  maxLength={2000}
+                  rows={2}
+                />
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 {detail.status === 'pending_review' ? (
                   <Button
@@ -516,6 +534,16 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
                     onClick={(e) => requestModeration('suspend', e.currentTarget)}
                   >
                     Suspend listing
+                  </Button>
+                ) : null}
+                {detail.status === 'suspended' ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={isMutating}
+                    onClick={(e) => requestModeration('restore', e.currentTarget)}
+                  >
+                    Restore to changes requested
                   </Button>
                 ) : null}
               </div>

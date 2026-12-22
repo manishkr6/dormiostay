@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, EyeOff } from 'lucide-react';
 import { PageHead } from '../../components/seo/PageHead';
-import { AuthGateModal } from '../../components/property/AuthGateModal';
+import { ReportDialog, type ReportTarget } from '../../components/reports/ReportDialog';
 import {
   RequestVisitDialog,
   type VisitRequestTarget,
@@ -31,7 +31,6 @@ import {
   type PropertySummary,
 } from '../../lib/property-detail-format';
 import { Modal } from '../../components/ui/modal';
-import { Button } from '../../components/ui/button';
 import { EmptyState } from '../../components/ui/empty-state';
 import { ErrorState } from '../../components/ui/error-state';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -53,8 +52,6 @@ import { ToastContext } from '../../lib/toast-context';
 import { useMediaQuery } from '../../lib/use-media-query';
 
 const CONTAINER = 'mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8';
-
-type Notice = { title: string; description: string } | null;
 
 /** Legacy /properties/:slug links (T-25/T-26) land on the canonical route, keeping the query. */
 export function LegacyPropertyRedirect() {
@@ -119,32 +116,48 @@ function DetailSkeleton({ isDesktop }: { isDesktop: boolean }) {
   );
 }
 
+type ListingReport = ReportTarget & { opener: HTMLElement | null };
+
 export function PropertyDetailPage() {
   const { slug = '' } = useParams();
   // T-30: the request dialog sits beside the page content, which is replaced by its loading
   // state whenever the session is re-checked, so the dialog and its input stay.
   const [request, setRequest] = useState<(VisitRequestTarget & { slug: string }) | null>(null);
-  const closeRequest = useCallback(() => {
-    const opener = request?.opener;
-    setRequest(null);
+  // T-32: the report dialog follows the same rule.
+  const [report, setReport] = useState<(ListingReport & { slug: string }) | null>(null);
+  const restoreFocus = (opener: HTMLElement | null | undefined) => {
     // After the dialog has released focus.
     setTimeout(() => {
       const main = document.getElementById('main-content');
       (opener?.isConnected ? opener : main)?.focus({ preventScroll: true });
     }, 0);
+  };
+  const closeRequest = useCallback(() => {
+    setRequest(null);
+    restoreFocus(request?.opener);
   }, [request]);
+  const closeReport = useCallback(() => {
+    setReport(null);
+    restoreFocus(report?.opener);
+  }, [report]);
   return (
     <>
-      <PropertyDetailView onRequestVisit={(target) => setRequest({ ...target, slug })} />
+      <PropertyDetailView
+        onRequestVisit={(target) => setRequest({ ...target, slug })}
+        onReport={(target) => setReport({ ...target, slug })}
+      />
       {request?.slug === slug && <RequestVisitDialog target={request} onClose={closeRequest} />}
+      {report?.slug === slug && <ReportDialog target={report} onClose={closeReport} />}
     </>
   );
 }
 
 function PropertyDetailView({
   onRequestVisit,
+  onReport,
 }: {
   onRequestVisit: (target: VisitRequestTarget) => void;
+  onReport: (target: ListingReport) => void;
 }) {
   const { slug = '' } = useParams();
   const location = useLocation();
@@ -166,8 +179,6 @@ function PropertyDetailView({
   const detail = detailQuery.visibleData;
   const isPreview = detail?.is_preview === true;
 
-  const [gate, setGate] = useState<{ description: string } | null>(null);
-  const [notice, setNotice] = useState<Notice>(null);
   const [shareFallbackUrl, setShareFallbackUrl] = useState<string | null>(null);
 
   // An institution that is no longer in the catalog is dropped instead of failing the page.
@@ -211,12 +222,7 @@ function PropertyDetailView({
   const summary = useMemo(() => (detail ? summarizeProperty(detail) : null), [detail]);
   const canonicalUrl = propertyCanonicalUrl(detail?.slug ?? slug);
   const returnTo = `${location.pathname}${institutionId ? `?institution_id=${institutionId}` : ''}`;
-  const signedIn = auth?.status === 'authenticated' && auth.user !== null;
 
-  const gateOrNotice = (gateDescription: string, next: NonNullable<Notice>) => {
-    if (signedIn || !auth || auth.authDisabled) setNotice(next);
-    else setGate({ description: gateDescription });
-  };
   const requestVisit = () => {
     if (!detail) return;
     onRequestVisit({
@@ -229,12 +235,17 @@ function PropertyDetailView({
       opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
     });
   };
-  const report = () =>
-    gateOrNotice('Sign in to report a listing. Reporting opens in an upcoming release.', {
-      title: 'Reporting is coming soon',
-      description:
-        'Listing reports open in an upcoming release. Nothing has been submitted. For urgent concerns, contact DormioStay support.',
+  const report = () => {
+    if (!detail) return;
+    onReport({
+      kind: 'listing',
+      propertyId: detail.id,
+      label: detail.name,
+      returnTo,
+      openedBy: auth?.user?.id ?? null,
+      opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
     });
+  };
   const share =
     detail && !isPreview
       ? async () => {
@@ -455,33 +466,6 @@ function PropertyDetailView({
         )}
       </div>
 
-      <AuthGateModal
-        open={gate !== null}
-        onOpenChange={(open) => {
-          if (!open) setGate(null);
-        }}
-        propertyName={detail.name}
-        {...(gate ? { description: gate.description } : {})}
-        {...(isPreview ? {} : { returnTo })}
-      />
-      <Modal
-        open={notice !== null}
-        onOpenChange={(open) => {
-          if (!open) setNotice(null);
-        }}
-        trigger={<span className="hidden" aria-hidden="true" />}
-        title={notice?.title ?? ''}
-        description={notice?.description ?? ''}
-        footer={
-          <Button type="button" onClick={() => setNotice(null)}>
-            Got it
-          </Button>
-        }
-      >
-        <p className="text-sm text-muted">
-          Meanwhile you can keep comparing stays, rooms and distances on DormioStay.
-        </p>
-      </Modal>
       <Modal
         open={shareFallbackUrl !== null}
         onOpenChange={(open) => {

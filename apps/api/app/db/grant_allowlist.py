@@ -39,6 +39,7 @@ _RUNTIME_FUNCTIONS = frozenset(
         "dormiostay_public_location(uuid)",
         "dormiostay_is_eligible_owner(uuid)",
         "dormiostay_public_listing_owner_ids()",
+        "dormiostay_visit_counterparty(uuid)",
         "dormiostay_visit_participants(uuid)",
     }
 )
@@ -371,6 +372,43 @@ GRANT_DELTAS: tuple[GrantDelta, ...] = (
             *_tables(("SELECT",), "admin_email_outbox_summary"),
         ),
     ),
+    GrantDelta(
+        "reports_moderation",
+        "0015_reports_moderation",
+        "T-32 report",
+        (
+            *_tables(("SELECT",), "reports", "moderation_actions"),
+            ObjectGrant(
+                "reports",
+                ("INSERT",),
+                (
+                    "id",
+                    "reporter_id",
+                    "target_type",
+                    "target_id",
+                    "visit_id",
+                    "reason",
+                    "details",
+                ),
+            ),
+            ObjectGrant("reports", ("UPDATE",), ("status", "review_version", "updated_at")),
+            ObjectGrant(
+                "moderation_actions",
+                ("INSERT",),
+                (
+                    "id",
+                    "report_id",
+                    "admin_id",
+                    "action",
+                    "target_type",
+                    "target_id",
+                    "internal_note",
+                    "user_facing_reason",
+                ),
+            ),
+            *_execute("dormiostay_visit_counterparty(uuid)"),
+        ),
+    ),
 )
 
 
@@ -402,6 +440,7 @@ BOUNDARY_GRANTS: dict[str, BoundaryGrants] = {
     "0012_owner_availability": BoundaryGrants("0011_visits"),
     "0013_lookup_function_context": BoundaryGrants("0012_owner_availability"),
     "0014_notifications": BoundaryGrants("0013_lookup_function_context"),
+    "0015_reports_moderation": BoundaryGrants("0014_notifications"),
 }
 
 

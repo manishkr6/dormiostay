@@ -20,7 +20,7 @@ from app.core.r2 import (
     verify_upload_token,
 )
 from app.db.models import HostApplication, User, VerificationDocument
-from app.db.repositories import host_application_repo
+from app.db.repositories import host_application_repo, report_repo
 from app.db.session import set_session_identity
 from app.schemas.host_application import (
     AdminDocumentLinkResponse,
@@ -40,6 +40,7 @@ from app.schemas.host_application import (
     HostApplicationResponse,
     HostApplicationStatus,
     OwnerAccountStatus,
+    OwnerAccountStatusAction,
     OwnerApplicationEnvelopeResponse,
     VerificationDocumentResponse,
 )
@@ -616,6 +617,109 @@ async def review_host_application(
     return _to_admin_detail(app, owner, docs)
 
 
+async def update_account_status(
+    session: AsyncSession,
+    *,
+    admin_user: User,
+    user_id: UUID,
+    action: OwnerAccountStatusAction,
+    user_facing_reason: str,
+    internal_note: str | None = None,
+    client_ip: str | None = None,
+    report_id: UUID | None = None,
+    roles: tuple[str, ...] = ("tenant", "owner"),
+) -> tuple[User, int]:
+    """Suspend or reactivate one account and return it with the number of revoked sessions.
+
+    Suspension revokes every Web and native session in the same transaction. The email is queued
+    in a savepoint, so its failure never undoes the decision. The user receives only
+    `user_facing_reason`; the internal note and any report stay in moderation_actions.
+    """
+    if user_id == admin_user.id:
+        raise AppError(
+            code="SELF_MODIFICATION_FORBIDDEN",
+            message="Administrators cannot suspend or reactivate their own account.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    await host_application_repo.acquire_owner_application_lock(session, user_id)
+    user = await host_application_repo.get_account_for_update(session, user_id, roles=roles)
+    if user is None:
+        owner_only = roles == ("owner",)
+        raise AppError(
+            code="OWNER_NOT_FOUND" if owner_only else "USER_NOT_FOUND",
+            message=f"{'Owner' if owner_only else 'User'} account not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    prev_status = user.status
+    required, target = ("active", "suspended") if action == "suspend" else ("suspended", "active")
+    if prev_status != required:
+        raise AppError(
+            code="INVALID_ACCOUNT_TRANSITION",
+            message=f"Only {required} {user.role} accounts can be "
+            f"{'suspended' if action == 'suspend' else 'reactivated'}.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    user.status = target
+    await session.flush()
+    sessions_revoked = 0
+    if action == "suspend":
+        sessions_revoked = await host_application_repo.revoke_sessions_as_system(
+            session, actor_id=admin_user.id, owner_id=user.id, restore_role="admin"
+        )
+    await session.refresh(user)
+
+    await host_application_repo.insert_audit_as_system(
+        session,
+        actor_id=admin_user.id,
+        action=f"{user.role}.{'suspended' if action == 'suspend' else 'reactivated'}",
+        target_type="user",
+        target_id=user.id,
+        before={"status": prev_status},
+        after={"status": user.status, "sessions_revoked": sessions_revoked},
+        reason=user_facing_reason,
+        ip=client_ip,
+        restore_role="admin",
+    )
+    action_id = await report_repo.insert_moderation_action(
+        session,
+        admin_id=admin_user.id,
+        report_id=report_id,
+        action=f"{action}_user",
+        target_type="user",
+        target_id=user.id,
+        internal_note=internal_note,
+        user_facing_reason=user_facing_reason,
+    )
+
+    subject, html_body, text_body = email_service.build_account_status_email(
+        role=user.role, action=action, reason=user_facing_reason
+    )
+    outbox_id = await notification_service._try_queue_email_in_savepoint(
+        session,
+        actor_id=admin_user.id,
+        restore_role="admin",
+        recipient=user.email,
+        recipient_name=None,
+        subject=subject,
+        html_content=html_body,
+        text_content=text_body,
+        tags=[f"{user.role}_account", f"{user.role}_{action}"],
+        metadata={f"{user.role}_id": str(user.id), "action": action},
+    )
+    await notification_service.notify_account_status(
+        session,
+        admin_id=admin_user.id,
+        user_id=user.id,
+        action=action,
+        reason=user_facing_reason,
+        action_id=action_id,
+        email_outbox_id=outbox_id,
+    )
+    return user, sessions_revoked
+
+
 async def update_owner_account_status(
     session: AsyncSession,
     *,
@@ -624,82 +728,17 @@ async def update_owner_account_status(
     payload: AdminOwnerAccountStatusRequest,
     client_ip: str | None = None,
 ) -> AdminOwnerAccountStatusResponse:
-    if owner_id == admin_user.id:
-        raise AppError(
-            code="SELF_MODIFICATION_FORBIDDEN",
-            message="Administrators cannot suspend or reactivate their own account.",
-            status_code=status.HTTP_403_FORBIDDEN,
-        )
-
-    await host_application_repo.acquire_owner_application_lock(session, owner_id)
-    owner = await host_application_repo.get_owner_user_for_update(session, owner_id)
-    if owner is None:
-        raise AppError(
-            code="OWNER_NOT_FOUND",
-            message="Owner account not found.",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-
-    prev_status = owner.status
-    if payload.action == "suspend":
-        if owner.status != "active":
-            raise AppError(
-                code="INVALID_ACCOUNT_TRANSITION",
-                message="Only active owner accounts can be suspended.",
-                status_code=status.HTTP_409_CONFLICT,
-            )
-        owner.status = "suspended"
-        await session.flush()
-        sessions_revoked = await host_application_repo.revoke_sessions_as_system(
-            session, actor_id=admin_user.id, owner_id=owner.id, restore_role="admin"
-        )
-        audit_action = "owner.suspended"
-    else:
-        if owner.status != "suspended":
-            raise AppError(
-                code="INVALID_ACCOUNT_TRANSITION",
-                message="Only suspended owner accounts can be reactivated.",
-                status_code=status.HTTP_409_CONFLICT,
-            )
-        owner.status = "active"
-        sessions_revoked = 0
-        audit_action = "owner.reactivated"
-
-    await session.flush()
-    await session.refresh(owner)
-
-    app_status = await host_application_repo.get_status_by_owner_id(session, owner.id)
-
-    await host_application_repo.insert_audit_as_system(
+    """T-17 host-review entry point; `reason` is the one sent to the Owner."""
+    owner, sessions_revoked = await update_account_status(
         session,
-        actor_id=admin_user.id,
-        action=audit_action,
-        target_type="user",
-        target_id=owner.id,
-        before={"status": prev_status},
-        after={"status": owner.status, "sessions_revoked": sessions_revoked},
-        reason=payload.reason,
-        ip=client_ip,
-        restore_role="admin",
-    )
-
-    subject, html_body, text_body = email_service.build_owner_account_status_email(
-        recipient_name=None,
+        admin_user=admin_user,
+        user_id=owner_id,
         action=payload.action,
-        reason=payload.reason,
+        user_facing_reason=payload.reason,
+        client_ip=client_ip,
+        roles=("owner",),
     )
-    await host_application_repo.queue_email_as_system(
-        session,
-        actor_id=admin_user.id,
-        recipient=owner.email,
-        subject=subject,
-        html_content=html_body,
-        text_content=text_body,
-        tags=["owner_account", f"owner_{payload.action}"],
-        metadata={"owner_id": str(owner.id), "action": payload.action},
-        restore_role="admin",
-    )
-
+    app_status = await host_application_repo.get_status_by_owner_id(session, owner.id)
     return AdminOwnerAccountStatusResponse(
         owner_id=owner.id,
         owner_account_status=cast(OwnerAccountStatus, owner.status),

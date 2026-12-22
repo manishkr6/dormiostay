@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.api.deps import reject_ambiguous_credentials
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_role, require_verified
+from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session_factory, verified_read_snapshot, verified_transaction
 from app.schemas.owner_dashboard import (
@@ -79,7 +80,7 @@ async def update_owner_room_availability(
             owner,
             target_room_id,
             payload,
-            client_ip=getattr(request.state, "client_ip", None),
+            client_ip=get_audit_client_ip(request),
         )
     response.headers["Cache-Control"] = PRIVATE_NO_STORE
     return result

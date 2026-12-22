@@ -37,6 +37,7 @@ REVISION_CHAIN: tuple[str, ...] = (
     "0012_owner_availability",
     "0013_lookup_function_context",
     "0014_notifications",
+    "0015_reports_moderation",
 )
 
 # Catalog rows that belong to an extension (for example pg_trgm) are not application objects.
