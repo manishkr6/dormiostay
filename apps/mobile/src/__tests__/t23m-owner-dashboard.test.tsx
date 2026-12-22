@@ -64,6 +64,7 @@ import OverviewScreen from '../../app/owner/index';
 import AvailabilityScreen from '../../app/owner/availability';
 import AccountScreen from '../../app/owner/account';
 import ApplicationScreen from '../../app/owner/application';
+import NotificationsScreen from '../../app/owner/notifications';
 import VisitsScreen from '../../app/owner/visits';
 import PropertiesLayout from '../../app/owner/properties/_layout';
 import PropertiesScreen from '../../app/owner/properties/index';
@@ -399,6 +400,7 @@ async function open(initialUrl: string) {
     'owner/account': AccountScreen,
     'owner/application': ApplicationScreen,
     'owner/visits': VisitsScreen,
+    'owner/notifications': NotificationsScreen,
     'owner/properties/_layout': PropertiesLayout,
     'owner/properties/index': PropertiesScreen,
     'owner/properties/new': NewPropertyScreen,

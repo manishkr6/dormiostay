@@ -22,6 +22,7 @@ import {
 } from '../../src/lib/owner-dashboard-api';
 import { statusLabel, type PropertyStatus } from '../../src/lib/owner-properties-api';
 import { useAuth } from '../../src/providers/auth-context';
+import { useOptionalNotifications } from '../../src/providers/notifications-context';
 import { tokens as t } from '../../src/theme';
 
 const STATUSES: readonly PropertyStatus[] = [
@@ -45,6 +46,36 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const access = useOwnerAccess();
   const dashboard = useOwnerDashboard(access, accountStatus);
+  const notifications = useOptionalNotifications();
+  const unreadNotifications = notifications?.unreadCount ?? null;
+  const notificationsError = notifications?.error ?? null;
+
+  const notificationsStat = (
+    <Stat
+      title="Notifications"
+      value={unreadNotifications === null ? '—' : String(unreadNotifications)}
+      note={
+        unreadNotifications === null
+          ? notificationsError
+            ? 'Notifications could not be loaded right now.'
+            : 'Checking for unread notifications…'
+          : unreadNotifications > 0
+            ? 'Unread updates on your listings, visits, or application.'
+            : 'No unread notifications right now.'
+      }
+      action={
+        <Button
+          label={
+            unreadNotifications !== null && unreadNotifications > 0
+              ? `Notifications (${unreadNotifications})`
+              : 'Notifications'
+          }
+          variant="secondary"
+          onPress={() => router.push('/owner/notifications' as Href)}
+        />
+      }
+    />
+  );
 
   const reload = async () => {
     if (access.canRead) await dashboard.refetch({ cancelRefetch: false });
@@ -59,6 +90,7 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
         access={access}
         title="Overview"
         approvalMessage="Once your Owner application is approved, you can list properties and follow them here."
+        footer={notificationsStat}
       />
     );
 
@@ -76,9 +108,15 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
     >
       {!data ? (
         dashboard.isError ? (
-          <ErrorState message={dashboard.error.message} onRetry={() => void reload()} />
+          <>
+            <ErrorState message={dashboard.error.message} onRetry={() => void reload()} />
+            {notificationsStat}
+          </>
         ) : (
-          <Skeleton />
+          <>
+            <Skeleton />
+            {notificationsStat}
+          </>
         )
       ) : (
         <>
@@ -116,6 +154,7 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
               />
             }
           />
+          {notificationsStat}
           <Stat
             title="Enquiries"
             value="Not available yet"

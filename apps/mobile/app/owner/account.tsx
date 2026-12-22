@@ -4,9 +4,13 @@ import { Screen } from '../../src/components/screen';
 import { Button, Card, Heading } from '../../src/components/ui';
 import { OwnProfileSection } from '../../src/components/own-profile-section';
 import { isDevelopment } from '../../src/lib/config';
+import { useOptionalNotifications } from '../../src/providers/notifications-context';
 
 export default function OwnerAccountScreen() {
   const router = useRouter();
+  const notifications = useOptionalNotifications();
+  const unreadCount = notifications?.unreadCount ?? null;
+  const showUnread = unreadCount !== null && unreadCount > 0;
 
   return (
     <Screen title="Owner Account" subtitle="Your DormioStay account" safeBottom={false}>
@@ -19,6 +23,14 @@ export default function OwnerAccountScreen() {
             label="Host Verification Application"
             variant="primary"
             onPress={() => router.push('/owner/application' as Href)}
+          />
+          <Button
+            label={showUnread ? `Notifications (${unreadCount})` : 'Notifications'}
+            accessibilityLabel={
+              showUnread ? `Notifications, ${unreadCount} unread` : 'Notifications'
+            }
+            variant="secondary"
+            onPress={() => router.push('/owner/notifications' as Href)}
           />
           {isDevelopment() && (
             <Button

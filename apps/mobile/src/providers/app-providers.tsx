@@ -4,6 +4,7 @@ import * as Network from 'expo-network';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from './feedback';
 import { AuthProvider } from './auth-context';
+import { NotificationsProvider } from './notifications-context';
 import { SavedPropertiesProvider } from './saved-properties-context';
 import { SessionProvider } from './session-context';
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -41,11 +42,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <SafeAreaProvider>
       <QueryClientProvider client={client}>
         <AuthProvider>
-          <SessionProvider>
-            <FeedbackProvider>
-              <SavedPropertiesProvider>{children}</SavedPropertiesProvider>
-            </FeedbackProvider>
-          </SessionProvider>
+          <NotificationsProvider>
+            <SessionProvider>
+              <FeedbackProvider>
+                <SavedPropertiesProvider>{children}</SavedPropertiesProvider>
+              </FeedbackProvider>
+            </SessionProvider>
+          </NotificationsProvider>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

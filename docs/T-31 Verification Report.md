@@ -4,7 +4,7 @@
 
 **Branch:** `feat/t31-notifications` (from `main` at `4fbc0d4`)
 
-**Status:** Implementation complete on PR #63; CI run `50988590931` passed `6/6` jobs on `fab9933`. **Pending:** CI run for the new head commit (`test_t31_02` persistence assertions + doc reconciliation), authenticated Web fixture screenshots for `/tenant/notifications` and `/admin/email-status`, merge, and deployment.
+**Status:** Merged and closed on `main` via PR #63 (`8d9624083ffb09bd0c622e29c37936b9cbd2ff78`, head `7aada28`). Final PR CI `50990781827` (`7aada28`, `6/6` jobs) and post-merge `main` CI `50992972346` (`6/6` jobs) passed; Render automatic deployments succeeded (`dep-dcl1o0rbc2fs73alnn40` for `dormiostay-api`, `dep-dcl1o0rbc2fs73alnn20` for `dormiostay-web`). **Pending / Deferred:** Authenticated Web fixture screenshots for `/tenant/notifications` and `/admin/email-status`, hosted `DB-09` (`0014_notifications` migration and `dormiostay_app` grants), `EMAIL-01`–`05`, and `AUTH-02` activation.
 
 ---
 
@@ -81,4 +81,5 @@ The literal `.github/workflows/ci.yml` order (with `T-16` at `0005`, `T-18`/`T-2
 ## 4. Pending Gates
 
 - **Web fixture screenshots:** Authenticated `/tenant/notifications` and `/admin/email-status` browser captures remain pending (the headless Chrome capture hit `/login` / `/admin/mfa` session routing on the local Vite proxy).
-- **PR #63 CI (for the new head commit, including PG 16/17/18 matrix runs), merge, and hosted deployment (`DB-09`, `EMAIL-05`, `AUTH-02`)** remain pending. `OPS-07` remains open.
+- **PR #63 CI, merge, and automatic Render deployment:** Completed (`50990781827` on `7aada28` `6/6` passed; merged at `8d9624083ffb09bd0c622e29c37936b9cbd2ff78`; post-merge CI `50992972346` `6/6` passed; Render deployments `dep-dcl1o0rbc2fs73alnn40` and `dep-dcl1o0rbc2fs73alnn20` succeeded).
+- **Hosted pre-release gates:** `DB-09` (`0014_notifications` hosted migration and `dormiostay_app` grants), `EMAIL-01`–`05`, and `AUTH-02` activation remain pending/deferred. (`OPS-07` was closed separately in `docs/Operational Readiness Checklist.md` during T-31M.)

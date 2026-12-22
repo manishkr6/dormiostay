@@ -691,7 +691,7 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
     view1.unmount();
   });
 
-  it('keeps /tenant/notifications gated for unverified tenants', async () => {
+  it('keeps /tenant/profile gated for unverified tenants while allowing /tenant/notifications', async () => {
     global.fetch = jest.fn(async (url: string) => {
       if (url.endsWith('/api/v1/auth/me')) {
         return jsonResponse(200, {
@@ -702,10 +702,18 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
       if (url.endsWith('/api/v1/saved')) {
         return jsonResponse(200, { items: [], total: 0, limit: 200 });
       }
+      if (url.endsWith('/api/v1/notifications?limit=50&offset=0')) {
+        return jsonResponse(200, { items: [], total: 0, unread_count: 0 });
+      }
       return jsonResponse(404, {});
     }) as unknown as typeof fetch;
 
     mockPathname = '/tenant/notifications';
+    const notifView = await renderWithRealProviders(<TenantLayout />);
+    await waitFor(() => expect(notifView.getByTestId('tenant-tabs')).toBeTruthy());
+    await notifView.unmount();
+
+    mockPathname = '/tenant/profile';
     const view2 = await renderWithRealProviders(<TenantLayout />);
     await waitFor(() =>
       expect(view2.getByTestId('redirect').props.children).toBe(

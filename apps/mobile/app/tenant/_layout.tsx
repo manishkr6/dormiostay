@@ -4,6 +4,7 @@ import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Bookmark, Calendar, Compass, User } from 'lucide-react-native';
 import { useAuth } from '../../src/providers/auth-context';
+import { useOptionalNotifications } from '../../src/providers/notifications-context';
 import { tokens as t } from '../../src/theme';
 
 export default function TenantLayout() {
@@ -11,6 +12,9 @@ export default function TenantLayout() {
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
   const { status, user } = useAuth();
+  const notifications = useOptionalNotifications();
+  const unreadCount = notifications?.unreadCount ?? null;
+  const showBadge = unreadCount !== null && unreadCount > 0;
 
   const revalidating = status === 'loading';
   useLayoutEffect(() => {
@@ -38,8 +42,13 @@ export default function TenantLayout() {
   if (user.role === 'owner') {
     return <Redirect href="/owner" />;
   }
-  // Owner decision D1 & T-30M D3: any active tenant may access /tenant/saved and /tenant/visits, verified or not.
-  if (!user.email_verified && pathname !== '/tenant/saved' && pathname !== '/tenant/visits') {
+  // Owner decision D1, T-30M D3, and T-31M D2: any active tenant may access saved, visits, and notifications, verified or not.
+  if (
+    !user.email_verified &&
+    pathname !== '/tenant/saved' &&
+    pathname !== '/tenant/visits' &&
+    pathname !== '/tenant/notifications'
+  ) {
     return <Redirect href="/auth/verify-email" />;
   }
 
@@ -117,7 +126,18 @@ export default function TenantLayout() {
             options={{
               title: 'Notifications',
               tabBarLabel: 'Notifications',
-              tabBarAccessibilityLabel: 'Tenant Notifications Tab',
+              ...(showBadge
+                ? {
+                    tabBarBadge: unreadCount > 99 ? '99+' : unreadCount,
+                    tabBarBadgeStyle: {
+                      backgroundColor: t.colors.violet,
+                      color: t.colors.surface,
+                    },
+                  }
+                : {}),
+              tabBarAccessibilityLabel: showBadge
+                ? `Tenant Notifications Tab, ${unreadCount} unread`
+                : 'Tenant Notifications Tab',
               tabBarIcon: ({ color, size }) => (
                 <Bell size={size} color={color} accessible={false} />
               ),
