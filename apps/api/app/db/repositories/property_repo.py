@@ -564,52 +564,41 @@ async def list_admin_properties(
     page_size: int,
 ) -> tuple[list[tuple[Property, User, HostApplication | None, int, int]], int]:
     """List properties for Admin moderation queue with owner & counts."""
+    order = (
+        Property.submitted_at.desc().nulls_last(),
+        Property.updated_at.desc(),
+        Property.id.desc(),
+    )
     count_stmt = select(func.count(Property.id))
+    page_stmt = select(Property.id)
     if status_filter is not None:
         count_stmt = count_stmt.where(Property.status == status_filter)
+        page_stmt = page_stmt.where(Property.status == status_filter)
     total = int((await session.scalar(count_stmt)) or 0)
 
-    room_count_sq = (
-        select(
-            RoomConfiguration.property_id.label("property_id"),
-            func.count(RoomConfiguration.id).label("room_count"),
+    # Choose the page first, so that rooms and images are counted only for its listings. Joining
+    # grouped counts instead made PostgreSQL recount both tables for every matching listing.
+    page_ids = page_stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size).subquery()
+    room_count = (
+        select(func.count(RoomConfiguration.id))
+        .where(
+            RoomConfiguration.property_id == Property.id,
+            RoomConfiguration.is_active.is_(True),
         )
-        .where(RoomConfiguration.is_active.is_(True))
-        .group_by(RoomConfiguration.property_id)
-        .subquery()
+        .scalar_subquery()
     )
-    image_count_sq = (
-        select(
-            PropertyImage.property_id.label("property_id"),
-            func.count(PropertyImage.id).label("image_count"),
-        )
-        .where(PropertyImage.is_active.is_(True))
-        .group_by(PropertyImage.property_id)
-        .subquery()
+    image_count = (
+        select(func.count(PropertyImage.id))
+        .where(PropertyImage.property_id == Property.id, PropertyImage.is_active.is_(True))
+        .scalar_subquery()
     )
-
     stmt = (
-        select(
-            Property,
-            User,
-            HostApplication,
-            func.coalesce(room_count_sq.c.room_count, 0),
-            func.coalesce(image_count_sq.c.image_count, 0),
-        )
+        select(Property, User, HostApplication, room_count, image_count)
+        .join(page_ids, page_ids.c.id == Property.id)
         .join(User, User.id == Property.owner_id)
         .outerjoin(HostApplication, HostApplication.owner_id == User.id)
-        .outerjoin(room_count_sq, room_count_sq.c.property_id == Property.id)
-        .outerjoin(image_count_sq, image_count_sq.c.property_id == Property.id)
-        .order_by(
-            Property.submitted_at.desc().nulls_last(),
-            Property.updated_at.desc(),
-            Property.id.desc(),
-        )
-        .offset((page - 1) * page_size)
-        .limit(page_size)
+        .order_by(*order)
     )
-    if status_filter is not None:
-        stmt = stmt.where(Property.status == status_filter)
 
     rows = (await session.execute(stmt)).all()
     items = [

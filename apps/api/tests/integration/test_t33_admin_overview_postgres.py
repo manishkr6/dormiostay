@@ -23,12 +23,12 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import Settings, get_settings
-from app.db.models import HostApplication, Property, UserProfile
+from app.db.models import HostApplication, Property, PropertyImage, RoomConfiguration, UserProfile
 from app.db.session import (
     Role,
     create_engine,
@@ -190,6 +190,141 @@ async def _visit(
                 {**changes, "id": visit_id},
             )
             assert updated.scalar_one() == visit_id
+
+
+async def _rooms_and_images(
+    h: Harness, prop: Property, rooms: tuple[int, int], images: tuple[int, int]
+) -> None:
+    """Give a new listing, which has one active room, these (active, inactive) rows."""
+    await _system(
+        h,
+        "UPDATE public.room_configurations SET is_active = false WHERE property_id = :prop",
+        prop=prop.id,
+    )
+    async with system_transaction(h.factory) as session:
+        for active, count in ((True, rooms[0]), (False, rooms[1])):
+            for _ in range(count):
+                session.add(
+                    RoomConfiguration(
+                        id=uuid4(),
+                        property_id=prop.id,
+                        sharing_type="single",
+                        monthly_rent=7500,
+                        total_beds=2,
+                        available_beds=1,
+                        is_active=active,
+                    )
+                )
+        for active, count in ((True, images[0]), (False, images[1])):
+            for order in range(count):
+                name = f"t33/{uuid4().hex}"
+                session.add(
+                    PropertyImage(
+                        id=uuid4(),
+                        property_id=prop.id,
+                        cloudinary_public_id=name,
+                        url=f"https://images.example.test/{name}.jpg",
+                        alt_text="Room",
+                        sort_order=order,
+                        is_active=active,
+                    )
+                )
+
+
+async def _check_approved_queue(h: Harness, admin: Account, owner: Account) -> None:
+    """The Approved queue: exact counts, order and pages, and counting for one page only."""
+    # Active rooms and active images; inactive ones exist too and must not be counted.
+    wanted = [(0, 0), (1, 0), (0, 2), (3, 1), (2, 4)]
+    created: dict[str, tuple[int, int]] = {}
+    for rooms, images in wanted:
+        prop = await h.listing(owner)
+        await _rooms_and_images(h, prop, (rooms, 1), (images, 1))
+        created[str(prop.id)] = (rooms, images)
+
+    # An independent answer: the whole order, and each table counted once.
+    async with verified_transaction(h.factory, admin.id, "admin") as session:
+        ordered = [
+            str(value)
+            for value in await session.scalars(
+                text(
+                    "SELECT id FROM public.properties WHERE status = 'approved' "
+                    "ORDER BY submitted_at DESC NULLS LAST, updated_at DESC, id DESC"
+                )
+            )
+        ]
+        counted = []
+        for table in ("room_configurations", "property_images"):
+            rows = await session.execute(
+                text(
+                    f"SELECT property_id, count(*) FROM public.{table} "
+                    "WHERE is_active GROUP BY property_id"
+                )
+            )
+            counted.append({str(key): int(value) for key, value in rows})
+    expected = [(key, counted[0].get(key, 0), counted[1].get(key, 0)) for key in ordered]
+    assert {key: (rooms, images) for key, rooms, images in expected if key in created} == created
+
+    async def queue(page: int, size: int) -> list[tuple[str, int, int]]:
+        path = f"/admin/properties?status=approved&page={page}&page_size={size}"
+        body = await _get(h, admin, path)
+        assert body["total"] == len(expected)
+        return [(item["id"], item["room_count"], item["image_count"]) for item in body["items"]]
+
+    # Every page that holds a new listing, then larger pages, including a last or empty one.
+    pages = {(ordered.index(key) // 2 + 1, 2) for key in created}
+    for page, size in sorted(
+        pages | {(1, 2), (2, 2), (1, 20), (3, 20), (len(ordered) // 20 + 1, 20)}
+    ):
+        assert await queue(page, size) == expected[(page - 1) * size : page * size], (page, size)
+
+    engine = h.factory.kw["bind"].sync_engine
+    sent: list[tuple[str, Any]] = []
+
+    def record(_c: Any, _cur: Any, sql: str, params: Any, _ctx: Any, _many: bool) -> None:
+        if "room_configurations" in sql:
+            sent.append((sql, params))
+
+    for page, size in ((1, 2), (2, 2), (1, 20), (3, 20)):
+        shown = len(expected[(page - 1) * size : page * size])
+        sent.clear()
+        event.listen(engine, "before_cursor_execute", record)
+        times = []
+        try:
+            for _ in range(5):
+                begun = time.perf_counter()
+                await queue(page, size)
+                times.append(time.perf_counter() - begun)
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+        assert len(sent) == 5
+
+        # The plan of the statement that the route really sent.
+        async with verified_transaction(h.factory, admin.id, "admin") as session:
+            result = await (await session.connection()).exec_driver_sql(
+                f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sent[0][0]}", sent[0][1]
+            )
+            raw = result.scalar_one()
+        explained = (json.loads(raw) if isinstance(raw, str) else raw)[0]
+        scans: dict[str, tuple[str, int]] = {}
+        nodes = [explained["Plan"]]
+        while nodes:
+            node = nodes.pop()
+            nodes += node.get("Plans", [])
+            if node.get("Relation Name") in ("room_configurations", "property_images"):
+                how = node.get("Index Name", node["Node Type"])
+                scans[node["Relation Name"]] = (how, node["Actual Loops"])
+        buffers = explained["Plan"]["Shared Hit Blocks"] + explained["Plan"]["Shared Read Blocks"]
+        print(
+            f"\nT33_QUEUE approved={len(expected)} page={page} size={size} rows={shown} "
+            + " ".join(f"{t * 1000:.1f}ms" for t in times)
+            + f" | explain={explained['Execution Time']:.1f}ms buffers={buffers} {scans}"
+        )
+        # Counted once for each listing on the page: never for a skipped or a later one.
+        assert {name: loops for name, (_, loops) in scans.items()} == {
+            "room_configurations": shown,
+            "property_images": shown,
+        }
+        assert statistics.median(times) < _LIMIT_SECONDS
 
 
 async def test_t33_01_routes_need_a_web_admin_with_mfa_and_are_read_only() -> None:
@@ -371,6 +506,7 @@ async def test_t33_04_live_listings_follow_public_visibility() -> None:
             owner=owner.id,
         )
         assert await seen() == (live, approved + 1)
+        await _check_approved_queue(h, admin, owner)
 
 
 async def test_t33_05_audit_filters_and_pages() -> None:
