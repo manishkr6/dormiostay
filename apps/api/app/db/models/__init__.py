@@ -502,3 +502,28 @@ class VisitEvent(Base):
     note: Mapped[str | None] = mapped_column(Text)
     scheduled_datetime: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     visit: Mapped[Visit] = relationship(back_populates="events", lazy="raise")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "link IS NULL OR ("
+            "left(link, 1) = '/' AND left(link, 2) <> '//' AND position('\\\\' in link) = 0"
+            ")",
+            name="link_relative",
+        ),
+        Index("ix_notifications_user_created", "user_id", "created_at", "id"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    type: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(Text)
+    property_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("properties.id", ondelete="SET NULL")
+    )
+    email_outbox_id: Mapped[UUID | None]
+    dedupe_key: Mapped[str | None] = mapped_column(Text)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

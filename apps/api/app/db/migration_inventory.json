@@ -320,5 +320,21 @@
   "0013_lookup_function_context": {
     "removed": [],
     "added": []
+  },
+  "0014_notifications": {
+    "added": [
+      "columns:admin_email_outbox_summary:id,status,created_at,tags",
+      "columns:notifications:id,user_id,type,title,body,link,property_id,email_outbox_id,dedupe_key,read_at,created_at,updated_at",
+      "constraints:notifications:ck_notifications_link_relative,fk_notifications_email_outbox_id_email_outbox,fk_notifications_property_id_properties,fk_notifications_user_id_users,pk_notifications",
+      "function:dormiostay_protect_notification_columns():invoker:search_path=pg_catalog:e4e7f5cd34088f6a57ec378765fb563e",
+      "indexes:notifications:ix_notifications_user_created,ix_notifications_user_unread,pk_notifications,uq_notifications_dedupe_key",
+      "policy:notifications:notifications_insert:a:permissive:PUBLIC",
+      "policy:notifications:notifications_select:r:permissive:PUBLIC",
+      "policy:notifications:notifications_update:w:permissive:PUBLIC",
+      "relation:admin_email_outbox_summary:v:rls_off:security_barrier=true",
+      "relation:notifications:r:rls_forced:",
+      "trigger:notifications:protect_notification_columns:dormiostay_protect_notification_columns:O"
+    ],
+    "removed": []
   }
 }

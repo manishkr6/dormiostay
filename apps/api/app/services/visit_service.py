@@ -25,6 +25,7 @@ from app.schemas.visit import (
     VisitResponse,
     VisitStatus,
 )
+from app.services import notification_service
 
 PRIVATE_NO_STORE = "private, no-store"
 MAX_ADVANCE_DAYS = 30
@@ -273,6 +274,15 @@ async def create_visit(
             raise _property_not_found() from None
         raise
 
+    await notification_service.notify_visit_requested(
+        session,
+        tenant_id=tenant.id,
+        visit_id=visit.id,
+        property_id=visit.property_id,
+        scheduled_datetime=visit.requested_datetime,
+        note=visit.message,
+    )
+
     details = await visit_repo.fetch_visit_details_by_ids(session, [visit.id])
     return _build_visit_response(visit, details[visit.id])
 
@@ -373,6 +383,20 @@ async def transition_visit(
         if payload.action in _NOT_YET_DUE_MESSAGES and _is_rls_violation(exc):
             raise _visit_not_yet_due(payload.action) from None
         raise
+
+    effective_dt = visit.proposed_datetime or visit.requested_datetime
+    await notification_service.notify_visit_transition(
+        session,
+        actor_id=actor.id,
+        actor_role=actor.role,  # type: ignore[arg-type]
+        event_action=spec.event_action,
+        visit_id=visit.id,
+        property_id=visit.property_id,
+        tenant_id=visit.tenant_id,
+        scheduled_datetime=effective_dt,
+        updated_at=visit.updated_at,
+        note=payload.note,
+    )
 
     details = await visit_repo.fetch_visit_details_by_ids(session, [visit.id])
     return _build_visit_response(visit, details[visit.id])

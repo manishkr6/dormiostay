@@ -6,6 +6,7 @@ import { Menu, ArrowUpRight } from 'lucide-react';
 import { Drawer } from '../components/ui/drawer';
 import { Button } from '../components/ui/button';
 import { BrandWordmark } from '../components/brand/BrandWordmark';
+import { NotificationBell } from '../components/navigation/NotificationBell';
 
 const previews = [
   { to: '/showcase', label: 'UI kit' },
@@ -44,6 +45,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
 
   const accountActions = auth?.user ? (
     <div className="flex items-center gap-3 whitespace-nowrap">
+      <NotificationBell />
       <Link
         to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
         className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
@@ -174,6 +176,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           Visits
                         </NavLink>
                         <NavLink
+                          to="/tenant/notifications"
+                          onClick={(event) => handleDrawerLinkClick(event, '/tenant/notifications')}
+                        >
+                          Notifications
+                        </NavLink>
+                        <NavLink
                           to="/tenant/profile"
                           onClick={(event) => handleDrawerLinkClick(event, '/tenant/profile')}
                         >
@@ -201,6 +209,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           onClick={(event) => handleDrawerLinkClick(event, '/owner/visits')}
                         >
                           Visits
+                        </NavLink>
+                        <NavLink
+                          to="/owner/notifications"
+                          onClick={(event) => handleDrawerLinkClick(event, '/owner/notifications')}
+                        >
+                          Notifications
                         </NavLink>
                         <NavLink
                           to="/owner/availability"
@@ -241,6 +255,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                           onClick={(event) => handleDrawerLinkClick(event, '/admin/locations')}
                         >
                           Master data
+                        </NavLink>
+                        <NavLink
+                          to="/admin/email-status"
+                          onClick={(event) => handleDrawerLinkClick(event, '/admin/email-status')}
+                        >
+                          Email status
                         </NavLink>
                       </>
                     )}
@@ -289,6 +309,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                 </NavLink>
                 <NavLink to="/owner/properties">Properties</NavLink>
                 <NavLink to="/owner/visits">Visits</NavLink>
+                <NavLink to="/owner/notifications">Notifications</NavLink>
                 <NavLink to="/owner/availability">Availability</NavLink>
                 <NavLink to="/owner/application">Host application</NavLink>
                 <NavLink to="/owner/account">Account</NavLink>
@@ -299,6 +320,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                 <NavLink to="/admin/hosts">Host applications</NavLink>
                 <NavLink to="/admin/properties">Property moderation</NavLink>
                 <NavLink to="/admin/locations">Master data</NavLink>
+                <NavLink to="/admin/email-status">Email status</NavLink>
               </nav>
             )}
             <span className="sidebar-note">

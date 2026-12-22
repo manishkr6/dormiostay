@@ -14,6 +14,7 @@ from app.api.v1.geo import geo_router
 from app.api.v1.health import router as health_router
 from app.api.v1.homepage import public_homepage_router
 from app.api.v1.master_data import admin_router as admin_master_data_router
+from app.api.v1.notifications import admin_email_status_router, notifications_router
 from app.api.v1.owner import owner_router
 from app.api.v1.owner_dashboard import owner_dashboard_router
 from app.api.v1.owner_properties import owner_properties_router
@@ -82,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(admin_master_data_router, prefix="/api/v1/admin")
         application.include_router(admin_hosts_router, prefix="/api/v1/admin")
         application.include_router(admin_properties_router, prefix="/api/v1/admin")
+        application.include_router(admin_email_status_router, prefix="/api/v1/admin")
         application.include_router(owner_router, prefix="/api/v1/owner")
         application.include_router(owner_dashboard_router, prefix="/api/v1/owner")
         application.include_router(owner_properties_router, prefix="/api/v1/owner")
@@ -91,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(geo_router, prefix="/api/v1")
         application.include_router(saved_router, prefix="/api/v1")
         application.include_router(visits_router, prefix="/api/v1")
+        application.include_router(notifications_router, prefix="/api/v1")
     return application
 
 

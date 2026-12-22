@@ -152,7 +152,7 @@ _REPO_ROOT = _API_ROOT.parents[1]
 def test_t23_ci_upgrades_with_the_migration_owner_and_adds_no_grant() -> None:
     ci = (_REPO_ROOT / ".github/workflows/ci.yml").read_text()
     markers = [
-        "--suite t29 /tmp/t29-pg-junit.xml",
+        "alembic upgrade 0011_visits",
         "- name: Upgrade to T-23 owner availability schema",
         "alembic upgrade 0012_owner_availability",
         "tests/integration/test_t23_owner_availability_postgres.py",
@@ -165,7 +165,9 @@ def test_t23_ci_upgrades_with_the_migration_owner_and_adds_no_grant() -> None:
     login = ci.split("POSTGRES_USER: ", 1)[1].split()[0]
     assert f"DATABASE_URL_DIRECT: postgresql+asyncpg://{login}:" in step
     assert "TEST_DATABASE_NAME: dormiostay_t03_test_ci" in step
-    assert "GRANT" not in ci[positions[1] : positions[4]]
+    t31_step = ci.index("- name: Upgrade to T-31 notifications schema and apply grants")
+    assert "GRANT" not in ci[positions[1] : t31_step]
+    assert "GRANT" not in ci[positions[3] : positions[4]]
 
 
 def test_t23_pg_junit_checker_accepts_valid_and_rejects_defective(tmp_path: Path) -> None:

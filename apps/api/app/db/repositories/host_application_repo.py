@@ -113,27 +113,23 @@ async def queue_email_as_system(
     recipient_name: str | None = None,
     tags: list[str] | None = None,
     metadata: dict[str, Any] | None = None,
-    restore_role: Literal["owner", "admin"] = "admin",
-) -> None:
+    restore_role: Literal["tenant", "owner", "admin"] = "admin",
+) -> UUID:
     """Queue a transactional outbox email under system RLS context inside the transaction."""
     await set_session_identity(session, role="system", user_id=None)
-    try:
-        email_service.queue_email(
-            session,
-            recipient=recipient,
-            subject=subject,
-            html_content=html_content,
-            text_content=text_content,
-            recipient_name=recipient_name,
-            tags=tags,
-            metadata=metadata,
-        )
-        await session.flush()
-    except BaseException:
-        await session.rollback()
-        raise
-    else:
-        await set_session_identity(session, role=restore_role, user_id=actor_id)
+    item = email_service.queue_email(
+        session,
+        recipient=recipient,
+        subject=subject,
+        html_content=html_content,
+        text_content=text_content,
+        recipient_name=recipient_name,
+        tags=tags,
+        metadata=metadata,
+    )
+    await session.flush()
+    await set_session_identity(session, role=restore_role, user_id=actor_id)
+    return item.id
 
 
 async def revoke_sessions_as_system(

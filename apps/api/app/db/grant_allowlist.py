@@ -361,6 +361,16 @@ GRANT_DELTAS: tuple[GrantDelta, ...] = (
         ),
     ),
     # 0012_owner_availability (T-23) adds no delta: its trigger uses the privileges above.
+    GrantDelta(
+        "notifications",
+        "0014_notifications",
+        "T-31 report",
+        (
+            *_tables(("SELECT", "INSERT"), "notifications"),
+            ObjectGrant("notifications", ("UPDATE",), ("read_at", "updated_at")),
+            *_tables(("SELECT",), "admin_email_outbox_summary"),
+        ),
+    ),
 )
 
 
@@ -391,6 +401,7 @@ BOUNDARY_GRANTS: dict[str, BoundaryGrants] = {
     ),
     "0012_owner_availability": BoundaryGrants("0011_visits"),
     "0013_lookup_function_context": BoundaryGrants("0012_owner_availability"),
+    "0014_notifications": BoundaryGrants("0013_lookup_function_context"),
 }
 
 

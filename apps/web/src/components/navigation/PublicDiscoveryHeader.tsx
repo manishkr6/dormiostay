@@ -12,6 +12,7 @@ import {
   User,
 } from 'lucide-react';
 import { BrandWordmark } from '../brand/BrandWordmark';
+import { NotificationBell } from './NotificationBell';
 import { Button } from '../ui/button';
 import { Drawer } from '../ui/drawer';
 import { useOptionalAuth } from '../../lib/auth-store';
@@ -179,6 +180,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 Sign out
               </Button>
+              <NotificationBell variant="dark" />
             </>
           ) : (
             <>
@@ -200,6 +202,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
         </div>
 
         <div className="flex min-w-0 max-w-full flex-wrap lg:hidden items-center gap-2">
+          <NotificationBell variant="dark" />
           <Link
             to="/search"
             className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4B5FD]"

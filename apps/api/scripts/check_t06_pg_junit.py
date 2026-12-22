@@ -36,6 +36,7 @@ EXPECTED_T24_POSTGRES_MODULE = "tests.integration.test_t24_property_search_postg
 EXPECTED_T27_POSTGRES_MODULE = "tests.integration.test_t27_property_details_postgres"
 EXPECTED_T28_POSTGRES_MODULE = "tests.integration.test_t28_saved_properties_postgres"
 EXPECTED_T29_POSTGRES_MODULE = "tests.integration.test_t29_visits_postgres"
+EXPECTED_T31_POSTGRES_MODULE = "tests.integration.test_t31_notifications_postgres"
 EXPECTED_DB07_POSTGRES_MODULE = "tests.integration.test_db07_incremental_migration_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
@@ -172,6 +173,12 @@ EXPECTED_T29_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t29_08_suspended_listing_keeps_visits_consistent_and_cancellable[asyncio]",
     "test_t29_09_suspended_owner_listing_allows_every_tenant_transition_atomically[asyncio]",
     "test_t29_10_owner_phone_requires_both_a_revealing_status_and_a_visible_listing[asyncio]",
+)
+
+EXPECTED_T31_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t31_01_schema_rls_grants_and_immutability[asyncio]",
+    "test_t31_02_same_tx_writes_left_join_dedupe_and_pr55[asyncio]",
+    "test_t31_03_admin_email_status_and_role_boundaries[asyncio]",
 )
 
 EXPECTED_DB07_POSTGRES_TESTS: tuple[str, ...] = (
@@ -923,6 +930,31 @@ def validate_t29_pg_junit(
     )
 
 
+def validate_t31_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-31 notifications & event emails: restricted runtime role on disposable PostgreSQL."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-31 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T31_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T31_POSTGRES_TESTS,
+        suite_label="T-31",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def validate_db07_pg_junit(
     xml_path: Path,
     *,
@@ -977,6 +1009,7 @@ def main(argv: list[str] | None = None) -> int:
             "t27",
             "t28",
             "t29",
+            "t31",
             "db07",
         ),
         default="t06",
@@ -1028,6 +1061,8 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t28_pg_junit, "T28"
     elif parsed.suite == "t29":
         validator, prefix = validate_t29_pg_junit, "T29"
+    elif parsed.suite == "t31":
+        validator, prefix = validate_t31_pg_junit, "T31"
     else:
         validator, prefix = validate_db07_pg_junit, "DB07"
     try:

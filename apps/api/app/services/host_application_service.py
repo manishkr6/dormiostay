@@ -43,7 +43,7 @@ from app.schemas.host_application import (
     OwnerApplicationEnvelopeResponse,
     VerificationDocumentResponse,
 )
-from app.services import email_service
+from app.services import email_service, notification_service
 
 _EXT_BY_CONTENT_TYPE: dict[str, str] = {
     "application/pdf": "pdf",
@@ -591,9 +591,10 @@ async def review_host_application(
         decision=app.status,
         review_notes=app.review_notes,
     )
-    await host_application_repo.queue_email_as_system(
+    outbox_id = await notification_service._try_queue_email_in_savepoint(
         session,
         actor_id=admin_user.id,
+        restore_role="admin",
         recipient=owner.email,
         recipient_name=app.legal_name,
         subject=subject,
@@ -601,7 +602,15 @@ async def review_host_application(
         text_content=text_body,
         tags=["host_application", f"host_application_{app.status}"],
         metadata={"application_id": str(app.id), "decision": app.status},
-        restore_role="admin",
+    )
+    await notification_service.notify_host_application_decision(
+        session,
+        admin_id=admin_user.id,
+        owner_id=owner.id,
+        application_id=app.id,
+        decision=app.status,
+        review_version=app.reviewed_at or app.updated_at,
+        email_outbox_id=outbox_id,
     )
 
     return _to_admin_detail(app, owner, docs)

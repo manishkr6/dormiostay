@@ -7,7 +7,7 @@ import hashlib
 import os
 from datetime import UTC, datetime, timedelta
 from typing import cast
-from unittest.mock import AsyncMock
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -45,7 +45,7 @@ from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
 from app.schemas.host_application import AdminOwnerAccountStatusRequest
 from app.schemas.property import AdminPropertyModerationRequest
-from app.services import host_application_service, property_service
+from app.services import email_service, host_application_service, property_service
 
 pytestmark = pytest.mark.anyio
 
@@ -530,23 +530,32 @@ async def test_t22_property_moderation_rls_concurrency_and_public_visibility(
             owner_tok = uuid4().hex
             await _seed_session(factory, user_id=owner.id, raw_token=owner_tok)
 
-            # Fail the required outbox operation after audit insertion and decision flush.
-            failed_mail = AsyncMock(side_effect=RuntimeError("outbox fixture failure"))
+            # T-31 AC2 / B1: exercise the real queue_email_as_system inside session.begin_nested()
+            # so an outbox failure rolls back only the savepoint without nuking the outer tx.
+            failed_queue = MagicMock(side_effect=RuntimeError("outbox fixture failure"))
             with monkeypatch.context() as patch:
-                patch.setattr(host_application_repo, "queue_email_as_system", failed_mail)
-                with pytest.raises(RuntimeError, match="outbox fixture failure"):
-                    async with verified_transaction(
-                        factory, role="admin", user_id=admin1.id
-                    ) as failed:
-                        await property_service.moderate_admin_property(
-                            failed,
-                            admin_user=admin1,
-                            property_id=prop.id,
-                            payload=AdminPropertyModerationRequest(
-                                action="approve", notes="Review complete", expected_review_version=2
-                            ),
-                        )
-            failed_mail.assert_awaited_once()
+                patch.setattr(email_service, "queue_email", failed_queue)
+                async with verified_transaction(factory, role="admin", user_id=admin1.id) as failed:
+                    res = await property_service.moderate_admin_property(
+                        failed,
+                        admin_user=admin1,
+                        property_id=prop.id,
+                        payload=AdminPropertyModerationRequest(
+                            action="approve", notes="Review complete", expected_review_version=2
+                        ),
+                    )
+                    assert res.status == "approved"
+                    assert res.review_version == 3
+                    # Verify caller identity survived savepoint rollback
+                    assert (
+                        await failed.scalar(text("SELECT current_setting('app.role')")) == "admin"
+                    )
+                    assert await failed.scalar(
+                        text("SELECT current_setting('app.user_id')")
+                    ) == str(admin1.id)
+                    # Roll back the fixture transaction so the concurrency test below starts at v2.
+                    await failed.rollback()
+            failed_queue.assert_called_once()
             async with verified_transaction(factory, role="admin", user_id=admin1.id) as check:
                 item = await check.get(Property, prop.id)
                 assert item and (item.status, item.review_version) == ("pending_review", 2)

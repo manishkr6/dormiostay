@@ -1202,7 +1202,9 @@ def test_0013_repairs_a_database_with_the_first_lookup_functions(
     async def lookups(connection: AsyncConnection) -> list[tuple[Any, ...]]:
         return [tuple(row) for row in (await connection.execute(text(_LOOKUPS))).all()]
 
-    _disposable_upgrade(staging, ordinary_owner, BEFORE_LAST)
+    rev_0012 = "0012_owner_availability"
+    rev_0013 = "0013_lookup_function_context"
+    _disposable_upgrade(staging, ordinary_owner, rev_0012)
     corrected = asyncio.run(_with_connection(lookups))
     # Only the superuser can install the first version, as local and CI owners did.
     with pytest.raises(DBAPIError, match="permission denied to set parameter"):
@@ -1219,15 +1221,15 @@ def test_0013_repairs_a_database_with_the_first_lookup_functions(
     ]
     # The staging mode refuses the unreviewed definitions; it never repairs them itself.
     before = _state()
-    assert _upgrade(staging, LAST) == _failed("object_inventory_mismatch")
+    assert _upgrade(staging, rev_0013) == _failed("object_inventory_mismatch")
     assert _state() == before
 
-    _disposable_upgrade(staging, ordinary_owner, LAST)
+    _disposable_upgrade(staging, ordinary_owner, rev_0013)
     assert asyncio.run(_with_connection(lookups)) == corrected
     # Read as the owner, because policy roles are recorded relative to the reader.
     objects = asyncio.run(_with_connection(read_inventory, ordinary_owner))
-    assert objects == expected_inventory(LAST)
-    assert (_state()[0], _state()[2]) == (LAST, before[2])
+    assert objects == expected_inventory(rev_0013)
+    assert (_state()[0], _state()[2]) == (rev_0013, before[2])
 
 
 def test_array_types_are_counted_unless_their_element_belongs_to_an_extension(

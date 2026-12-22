@@ -59,7 +59,7 @@ from app.schemas.property import (
     SmokingPolicy,
     VisitorPolicy,
 )
-from app.services import email_service
+from app.services import email_service, notification_service
 from app.services.geo_service import haversine_distance_km
 
 _EDITABLE_STATUSES = frozenset({"draft", "changes_requested"})
@@ -1372,9 +1372,10 @@ async def _queue_listing_decision(
         decision=decision,
         notes=notes,
     )
-    await host_application_repo.queue_email_as_system(
+    outbox_id = await notification_service._try_queue_email_in_savepoint(
         session,
         actor_id=admin_user.id,
+        restore_role="admin",
         recipient=owner.email,
         recipient_name=recipient_name,
         subject=subject,
@@ -1384,8 +1385,17 @@ async def _queue_listing_decision(
         metadata={
             "property_id": str(prop.id),
             "decision": decision,
-            "review_version": prop.review_version,
+            "review_version": str(prop.review_version),
             "owner_id": str(owner.id),
         },
-        restore_role="admin",
+    )
+    await notification_service.notify_listing_decision(
+        session,
+        admin_id=admin_user.id,
+        owner_id=owner.id,
+        property_id=prop.id,
+        property_name=prop.name,
+        decision=decision,
+        review_version=prop.review_version,
+        email_outbox_id=outbox_id,
     )
