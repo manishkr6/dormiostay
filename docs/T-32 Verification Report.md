@@ -4,7 +4,7 @@
 
 **Branch:** `feat/t32-reports-moderation` from `main` (`c49d3e513fa35ac721cabcf2c35f71f99f8d5355`)
 
-**Status (2026-12-22):** Implemented and tested locally. The first independent review returned HOLD; its findings were fixed (section 7), and the focused re-review returned `CLEAR TO PUBLISH` with no blockers. PR CI, merge, deployment, `DB-09`, `DB-10` and live/visual checks are pending (section 6).
+**Status (2026-12-22):** Implemented and tested locally. The first independent review returned HOLD; its findings were fixed (section 7), and the focused re-review returned `CLEAR TO PUBLISH` with no blockers. Merged to `main` through PR #65, with CI and both Render deployments successful (section 6). `DB-09`, `DB-10` and live/visual checks are pending.
 
 This branch also carries the T-31M post-merge documentation reconciliation (PR #64).
 
@@ -67,7 +67,7 @@ The service and a database trigger both enforce this. A stale report or listing 
 ## 3. Privacy and the email deferral
 
 - **The reporter gets an in-app notice only, with no email,** when a report is resolved or dismissed. It carries no sanction, internal note or Admin identity. This narrows T-31, whose event list mentions a report outcome among the emailed events.
-- Links are `/tenant/reports` and `/owner/reports`. Mobile ignores these routes safely until T-32M.
+- Links are `/tenant/reports` and `/owner/reports`. Mobile ignored these routes safely until T-32M, which adds the native screens (`docs/T-32M Verification Report.md`).
 - `internal_note` is stored only in `moderation_actions`. `user_facing_reason` goes to the reported Owner or Tenant and is also the `reason` on the sanction's audit row. The Owner's in-app listing notice is general and leaves the reason out; the reason is on their listing. The in-app account notice includes it, but a suspended user can read it only after reactivation. The Admin dialog states this and warns against naming the reporter.
 - The reported person is never told that a report exists.
 - `GET /reports` returns `id`, `target_type`, `target_label`, `property_name`, `reason`, `status`, `created_at` and `updated_at`. For a listing that is no longer public, `property_name` is null and the label is generic.
@@ -108,11 +108,15 @@ All commands below exited `0`. PostgreSQL and Redis ran in disposable containers
 
 ## 6. Pending / deferred
 
-- **Independent review (Step 5):** cleared for PR publication. **PR CI, merge and hosted deployment:** pending.
+- **Independent review (Step 5):** cleared for PR publication.
+- **PR and merge:** PR #65, head `16eb5072f6cf19217afd734f54919c79008c63d7`, merged at `81b354874591504c86440eac558bc0a445edc1e2` on `2026-12-22T12:56:01Z`.
+- **PR CI `51058145361`:** 6/6 jobs passed on attempt 2. Attempt 1 failed only at `test_t27_redis_01`. The likely cause is a second boundary passing while the test used a token with one second left. The failed job was rerun with no code change, and the test clock is fixed on the T-32M branch.
+- **Post-merge CI `51062952348`:** 6/6 jobs passed on attempt 1.
+- **Render:** API `dep-dcl76ojbc2fs73au4ttg` (GitHub deployment `8758632462`) and Web `dep-dcl76ojbc2fs73au4trg` (GitHub deployment `8758632447`) succeeded. The routes stay off, because `AUTH_ENDPOINTS_ENABLED` is unchanged.
 - **`DB-09`** (hosted `0014` and grants) and **`DB-10`** (hosted `0015` and grants): pending, and both required before `AUTH-02`.
 - **`EMAIL-01`–`05`, `AUTH-02`** and **T-31M push delivery:** pending/deferred. No hosted database was touched.
 - **Live/visual Web, iOS and Android checks and screenshots:** deferred until after project completion. None were run.
-- **T-32M** (native reporting), **T-39/T-40** (review and message reports) and account bans: outside this ticket.
+- **T-32M** (native reporting, see its own report), **T-39/T-40** (review and message reports) and account bans: outside this ticket.
 
 ## 7. Independent review fixes (HOLD, 2026-12-22)
 

@@ -1,6 +1,6 @@
 # DB-07 — Incremental staging migration guard
 
-**Status:** implemented and tested on local disposable databases; awaiting independent review.
+**Status:** implemented and tested on local disposable databases; merged in PR #56 (`d9be14e`).
 
 **No hosted migration or grant has been executed.** A read-only Neon API check on 20 December 2026 found staging with exactly the objects of `0001_foundation`, and production never used. DB-02, DB-06 and DB-07 remain pending.
 
@@ -125,7 +125,7 @@ If the connection drops during the run, read the revision before doing anything 
 
 `0012_owner_availability` (T23-D6) and `0013_lookup_function_context` need no grant.
 
-`0015` and its grants are implemented on `feat/t32-reports-moderation` and cleared by independent review for PR publication; PR CI and merge are pending. `DB-09` (`0014`) and `DB-10` (`0015`) have not been applied to a hosted database, and both are required before `AUTH-02`.
+`0015` and its grants were merged in PR #65 (`81b3548`). `DB-09` (`0014`) and `DB-10` (`0015`) have not been applied to a hosted database, and both are required before `AUTH-02`.
 
 Grants are built from structured entries, not from SQL. Schema-wide grants, PUBLIC, ownership changes, DDL, GRANT OPTION, functions that are not listed, and writes to `visit_events` cannot be expressed. No grant is available before `0003`, because forced row-level security does not protect the tables until then.
 

@@ -3,7 +3,7 @@ import { Linking, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { Visit } from '../../../visits';
+import { VISIT_STATUSES, type Visit } from '../../../visits';
 import { ApiError } from '../lib/api-client';
 import { clearWizardSessionStore } from '../lib/owner-wizard-session';
 import { clearVisitsSessionStore, useVisitsSession } from '../lib/visits-session';
@@ -269,6 +269,109 @@ beforeEach(() => {
     credentialForUser: jest.fn(() => 'bearer-token'),
     refreshSession: mockRefreshSession,
   };
+});
+
+describe('T-32M Report this user', () => {
+  const signInAs = (role: 'tenant' | 'owner') => {
+    mockAuth = {
+      status: 'authenticated',
+      user: {
+        id: role === 'tenant' ? TENANT_ID : OWNER_ID,
+        role,
+        email: `${role}@example.com`,
+        email_verified: true,
+        status: 'active',
+      },
+      sessionGeneration: ++nextGen,
+      credentialForUser: jest.fn(() => `${role}-bearer`),
+      refreshSession: mockRefreshSession,
+    };
+  };
+
+  it.each(VISIT_STATUSES)('is offered to both sides of a visit that is %s', async (status) => {
+    for (const [role, extra, label] of [
+      ['owner', {}, 'Aarav Sharma'],
+      ['owner', { tenant_name: null }, 'Prospective student'],
+      ['tenant', {}, 'The owner of: Sunrise PG'],
+      ['tenant', { property_name: null }, 'The owner of: Stay not listed right now'],
+    ] as const) {
+      const onReport = jest.fn();
+      const visit = makeVisit({ status, ...extra }, role);
+      const Wrapper = createWrapper();
+      const ui = await render(
+        <Wrapper>
+          <VisitCard
+            visit={visit}
+            role={role}
+            now={Date.parse('2026-12-22T00:00:00Z')}
+            write={undefined}
+            checking={false}
+            onAction={jest.fn()}
+            onCheckStatus={jest.fn()}
+            onReport={onReport}
+          />
+        </Wrapper>,
+      );
+      await fireEvent.press(screen.getByRole('button', { name: `Report this user: ${label}` }));
+      expect(onReport).toHaveBeenCalledWith({ kind: 'user', visitId: visit.id, label });
+      await ui.unmount();
+    }
+  });
+
+  it.each([
+    ['tenant', 'The owner of: Sunrise PG'],
+    ['owner', 'Aarav Sharma'],
+  ] as const)('keeps a %s’s draft through a recheck and reports by visit', async (role, label) => {
+    signInAs(role);
+    const visit = makeVisit({}, role);
+    mockApiClient.mockImplementation(async (path: string) => {
+      if (path === '/users/me/profile')
+        return {
+          account: {
+            id: OWNER_ID,
+            email: 'owner@example.com',
+            role: 'owner',
+            status: 'active',
+            email_verified: true,
+            created_at: '2026-12-21T04:00:00Z',
+            owner_application_status: 'approved',
+          },
+          profile: { full_name: 'Owner One', preferred_areas: [] },
+        };
+      if (path.startsWith('/visits?')) return { items: [visit], total: 1 };
+      if (path === '/reports') throw new ApiError('REPORT_ALREADY_OPEN', 'x', 409);
+      return [];
+    });
+    const Wrapper = createWrapper();
+    const tree = () => (
+      <Wrapper>{role === 'tenant' ? <TenantVisitsScreen /> : <OwnerVisitsScreen />}</Wrapper>
+    );
+    const ui = await render(tree());
+    await fireEvent.press(
+      await screen.findByRole('button', { name: `Report this user: ${label}` }),
+    );
+    await fireEvent.press(screen.getByRole('radio', { name: 'Harassment or abuse' }));
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Rude during the visit');
+    for (const status of ['loading', 'authenticated'] as const) {
+      mockAuth = { ...mockAuth, status };
+      await ui.rerender(tree());
+    }
+    expect(screen.getByLabelText('What happened?').props.value).toBe('Rude during the visit');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText('You already have an open report about this')).toBeTruthy();
+    expect(mockApiClient).toHaveBeenCalledWith(
+      '/reports',
+      expect.objectContaining({
+        bearer: `${role}-bearer`,
+        body: {
+          target_type: 'user',
+          visit_id: visit.id,
+          reason: 'harassment',
+          details: 'Rude during the visit',
+        },
+      }),
+    );
+  });
 });
 
 describe('T-30M RequestVisitSheet', () => {

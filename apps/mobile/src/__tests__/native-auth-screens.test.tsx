@@ -98,6 +98,59 @@ describe('Native Auth Screens & Deep-Link Security (T-14M)', () => {
     expect(getByLabelText('Password').props.secureTextEntry).toBe(false);
   });
 
+  // T-32M D3: only an account's own exact report path skips the email verification redirect.
+  it.each([
+    ['tenant', '/tenant/reports', '/tenant/reports'],
+    ['owner', '/owner/reports', '/owner/reports'],
+    ['tenant', '/owner/reports', '/auth/verify-email'],
+    ['owner', '/tenant/reports', '/auth/verify-email'],
+    ['tenant', '/tenant/profile', '/auth/verify-email'],
+    ['tenant', '/tenant/visits', '/auth/verify-email'],
+    ['owner', '/owner/account', '/auth/verify-email'],
+    ['owner', '/owner/notifications', '/auth/verify-email'],
+    ['tenant', '/tenant/reports/', '/auth/verify-email'],
+    ['tenant', '/tenant//reports', '/auth/verify-email'],
+    ['owner', '/owner/reports?', '/auth/verify-email'],
+    ['owner', '/owner/reports#', '/auth/verify-email'],
+    ['owner', 'https://dormiostay.com/owner/reports', '/auth/verify-email'],
+    ['tenant', ' /tenant/reports', '/auth/verify-email'],
+    ['owner', '/owner/reports ', '/auth/verify-email'],
+    ['tenant', '/TENANT/REPORTS', '/auth/verify-email'],
+    ['owner', '/Owner/Reports', '/auth/verify-email'],
+    ['tenant', '/tenant/%72eports', '/auth/verify-email'],
+    ['owner', '/owner/reports%2F', '/auth/verify-email'],
+    ['admin', '/admin/reports', '/auth/verify-email'],
+    ['admin', '/tenant/reports', '/auth/verify-email'],
+    ['tenant', '/tenant/reports', '/auth/verify-email', 'suspended'],
+    ['owner', '/owner/reports', '/auth/verify-email', 'suspended'],
+  ])(
+    'after an unverified %s signs in with returnTo %s, opens %s',
+    async (role, returnTo, destination, accountStatus = 'active') => {
+      mockedUseParams.mockReturnValue({ returnTo });
+      const ui = await renderScreen(<LoginScreen />);
+      await fireEvent.changeText(ui.getByLabelText('Email address'), 'user@dormiostay.in');
+      await fireEvent.changeText(ui.getByLabelText('Password'), 'StrongPass#2026');
+      mockLogin.mockImplementationOnce(async () => {
+        mockedUseAuth.mockReturnValue({
+          ...mockedUseAuth(),
+          status: 'authenticated',
+          user: {
+            id: 'u1',
+            email: 'user@dormiostay.in',
+            role: role as authApi.UserRole,
+            status: accountStatus,
+            email_verified: false,
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        });
+      });
+      await fireEvent.press(ui.getByLabelText('Sign in to DormioStay'));
+      await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+      expect(mockLogin).toHaveBeenCalledTimes(1);
+      expect(mockReplace.mock.calls).toEqual([[destination]]);
+    },
+  );
+
   it('blocks Admin native login error cleanly on LoginScreen', async () => {
     mockLogin.mockRejectedValueOnce(
       new ApiError('ADMIN_NATIVE_ACCESS_DISALLOWED', 'Admin denied', 403),

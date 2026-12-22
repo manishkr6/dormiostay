@@ -2,7 +2,7 @@
 // public projection, never requests an Owner/Admin preview, and counts at most one best-effort
 // view per screen visit, only from fresh, publicly visible details. Links navigate but never
 // authorize: visibility is always decided by the API for the current viewer.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -38,6 +38,7 @@ import {
   PhotoViewer,
   PropertyGallery,
 } from '../../src/components/property-detail/property-gallery';
+import { ReportSheet, type ReportTarget } from '../../src/components/reports/ReportSheet';
 import { AuthGateModal } from '../../src/components/auth-gate-modal';
 import { RequestVisitSheet } from '../../src/components/visits/RequestVisitSheet';
 import { Button } from '../../src/components/ui';
@@ -67,7 +68,19 @@ const INVALID_CAMPUS_NOTICE = 'That campus is no longer listed, so no distance i
 
 type Gate = 'visit' | 'report' | null;
 
+/** Holds the report sheet above the details, so a report being written outlives a refetch. */
 export default function PropertyDetailScreen() {
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const closeReport = useCallback(() => setReportTarget(null), []);
+  return (
+    <>
+      <PropertyDetails onReportListing={setReportTarget} />
+      <ReportSheet target={reportTarget} onClose={closeReport} />
+    </>
+  );
+}
+
+function PropertyDetails({ onReportListing }: { onReportListing: (target: ReportTarget) => void }) {
   const router = useRouter();
   const params = useLocalSearchParams<{
     slug?: string | string[];
@@ -196,7 +209,11 @@ export default function PropertyDetailScreen() {
   };
   const onReport = () => {
     if (isGuest) setGate('report');
-    else showFeedback({ message: 'Reporting listings is coming soon.', tone: 'info' });
+    else if (auth.user?.role === 'admin')
+      showFeedback({ message: 'Admins don’t send reports.', tone: 'info' });
+    // The public details never say who owns the listing, so the API refuses an owner's own one.
+    else if (detail)
+      onReportListing({ kind: 'listing', propertyId: detail.id, label: detail.name });
   };
 
   // Denied, missing or malformed: one safe answer that reveals nothing about the listing.

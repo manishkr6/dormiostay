@@ -81,6 +81,21 @@ it('opens the availability tab to a signed-in owner (T-23M)', async () => {
   expect(ui.getByText('Protected tabs')).toBeTruthy();
 });
 
+it.each([
+  ['tenant', '/tenant/reports', 'Protected tabs'],
+  ['tenant', '/tenant/profile', '/auth/verify-email'],
+  ['owner', '/owner/reports', 'Protected tabs'],
+  ['owner', '/owner/notifications', '/auth/verify-email'],
+] as const)('sends an unverified %s at %s to %s (T-32M D3)', async (role, pathname, expected) => {
+  jest.mocked(usePathname).mockReturnValue(pathname);
+  jest.mocked(useAuth).mockReturnValue({
+    status: 'authenticated',
+    user: { role, email_verified: false },
+  } as ReturnType<typeof useAuth>);
+  const ui = await render(role === 'owner' ? <OwnerLayout /> : <TenantLayout />);
+  expect(ui.getByText(new RegExp(expected))).toBeTruthy();
+});
+
 it('allows verified owner to access the owner visits route', async () => {
   jest.mocked(usePathname).mockReturnValue('/owner/visits');
   jest.mocked(useAuth).mockReturnValue({

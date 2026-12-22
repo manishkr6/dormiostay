@@ -50,8 +50,10 @@ export default function LoginScreen() {
         router.replace(safeReturn as Href);
         return;
       }
+      // T-32M D3: an active account may return to its own reports, verified or not.
+      const isOwnReports = user.status === 'active' && safeReturn === `/${user.role}/reports`;
       const target =
-        safeReturn.startsWith('/' + user.role + '/') && user.email_verified
+        isOwnReports || (safeReturn.startsWith('/' + user.role + '/') && user.email_verified)
           ? safeReturn
           : roleHomePath(user);
       router.replace(target as Href);

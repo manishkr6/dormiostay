@@ -197,7 +197,10 @@ async function renderScreen(params: Params = { slug: 'hilltop-residency' }) {
   mockParams = params;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
-  return render(
+  return render(tree(client));
+}
+function tree(client: QueryClient) {
+  return (
     <QueryClientProvider client={client}>
       <SafeAreaProvider
         initialMetrics={{
@@ -211,7 +214,7 @@ async function renderScreen(params: Params = { slug: 'hilltop-residency' }) {
           </FeedbackProvider>
         </SessionProvider>
       </SafeAreaProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -368,7 +371,7 @@ describe('native property details', () => {
     expect(await screen.findByText('Sign in to report this listing')).toBeTruthy();
   });
 
-  it('opens Request a visit sheet for signed-in users while keeping reports coming soon', async () => {
+  it('opens the visit and report sheets for signed-in users', async () => {
     mockAuth = {
       status: 'authenticated',
       user: { id: 'u1', role: 'tenant', email: 's@example.com', email_verified: true },
@@ -381,10 +384,54 @@ describe('native property details', () => {
     expect(screen.getByRole('button', { name: 'Send visit request' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close visit request sheet' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Report this listing' }));
-    expect(await screen.findByText('Reporting listings is coming soon.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Send report' })).toBeTruthy();
     expect(
       mockApiClient.mock.calls.every(([, o]) => (o as { method?: string })?.method !== 'POST'),
     ).toBe(true);
+  });
+
+  it('keeps a report draft through a session recheck and shows the refusal of an own listing', async () => {
+    mockAuth = {
+      status: 'authenticated',
+      user: { id: 'u1', role: 'owner', email: 'o@example.com', email_verified: false },
+      sessionGeneration: 1,
+    };
+    await renderScreen();
+    await screen.findByRole('header', { name: 'Hilltop Residency' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Report this listing' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Something else' }));
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'This is my own listing');
+    for (const status of ['loading', 'authenticated'] as const) {
+      mockAuth = { ...mockAuth, status };
+      await act(async () => mockSetParams({}));
+      await screen.rerender(tree(clients[0]!));
+      expect(screen.queryAllByDisplayValue('This is my own listing')).toHaveLength(
+        status === 'loading' ? 0 : 1,
+      );
+    }
+    mockApiClient.mockRejectedValueOnce(new ApiError('SELF_REPORT_FORBIDDEN', 'x', 403));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText('You can’t report your own listing.')).toBeTruthy();
+    expect(mockApiClient).toHaveBeenLastCalledWith(
+      '/reports',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({ target_type: 'listing', property_id: 'p1' }),
+      }),
+    );
+  });
+
+  it('tells an Admin that Admins don’t send reports', async () => {
+    mockAuth = {
+      status: 'authenticated',
+      user: { id: 'u1', role: 'admin', email: 'a@example.com', email_verified: true },
+      sessionGeneration: 1,
+    };
+    await renderScreen();
+    await screen.findByRole('header', { name: 'Hilltop Residency' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Report this listing' }));
+    expect(await screen.findByText('Admins don’t send reports.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send report' })).toBeNull();
   });
 
   it('counts one view per visit from fresh public details, with the Bearer when signed in', async () => {

@@ -15,6 +15,7 @@ import {
 } from '../../../../visits';
 import { visibleOwnerPhone, type VisitWrite } from '../../lib/visits-session';
 import { tokens as t } from '../../theme';
+import type { ReportTarget } from '../reports/ReportSheet';
 import { Badge, Body, Button, Card } from '../ui';
 import { VisitStatusBadge } from './VisitStatusBadge';
 import PLACEHOLDER_LOGO from '../../../assets/dormiostay-logo.png';
@@ -31,6 +32,8 @@ export interface VisitCardProps {
   onAction: (visit: Visit, action: VisitAction) => void;
   onCheckStatus: (visitId: string) => void;
   onRequestAgain?: (slug: string) => void;
+  /** Reports the other person in this visit, whatever its status (T-32M D4). */
+  onReport?: (target: ReportTarget) => void;
 }
 
 const ACTION_LABELS: Record<VisitAction, string> = {
@@ -54,6 +57,7 @@ export function VisitCard({
   onAction,
   onCheckStatus,
   onRequestAgain,
+  onReport,
 }: VisitCardProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -70,6 +74,8 @@ export function VisitCard({
       : visit.room_sharing_type
         ? VISIT_SHARING_LABELS[visit.room_sharing_type]
         : null;
+
+  const reportLabel = role === 'owner' ? title : `The owner of: ${title}`;
 
   const effectiveIso =
     isBusy && write.proposedAt ? write.proposedAt : visit.effective_scheduled_datetime;
@@ -255,6 +261,15 @@ export function VisitCard({
               </View>
             ) : null}
           </View>
+        ) : null}
+
+        {onReport ? (
+          <Button
+            label="Report this user"
+            accessibilityLabel={`Report this user: ${reportLabel}`}
+            variant="ghost"
+            onPress={() => onReport({ kind: 'user', visitId: visit.id, label: reportLabel })}
+          />
         ) : null}
       </View>
     </Card>

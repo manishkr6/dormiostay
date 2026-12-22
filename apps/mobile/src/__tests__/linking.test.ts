@@ -1,3 +1,4 @@
+import { mapNotificationLinkForRole } from '../lib/notifications-api';
 import { extractAuthActionLink, isAllowedRoute, safeIncomingPath } from '../lib/linking';
 
 describe('Deep Linking and Safe Path Redirection', () => {
@@ -18,6 +19,7 @@ describe('Deep Linking and Safe Path Redirection', () => {
     expect(safeIncomingPath('/tenant/saved')).toBe('/tenant/saved');
     expect(safeIncomingPath('/tenant/visits')).toBe('/tenant/visits');
     expect(safeIncomingPath('/tenant/notifications')).toBe('/tenant/notifications');
+    expect(safeIncomingPath('/tenant/reports')).toBe('/tenant/reports');
     expect(safeIncomingPath('/tenant/profile')).toBe('/tenant/profile');
   });
 
@@ -27,6 +29,7 @@ describe('Deep Linking and Safe Path Redirection', () => {
     expect(safeIncomingPath('/owner/visits')).toBe('/owner/visits');
     expect(safeIncomingPath('/owner/availability')).toBe('/owner/availability');
     expect(safeIncomingPath('/owner/account')).toBe('/owner/account');
+    expect(safeIncomingPath('/owner/reports')).toBe('/owner/reports');
   });
 
   it('allows custom scheme deep links matching valid routes', () => {
@@ -63,6 +66,117 @@ describe('Deep Linking and Safe Path Redirection', () => {
     expect(safeIncomingPath('https://user:pass@dormiostay.com/help')).toBe('/');
     expect(safeIncomingPath('https://dormiostay.com/help?token=secret')).toBe('/');
     expect(safeIncomingPath('https://dormiostay.com/help#section')).toBe('/');
+  });
+});
+
+describe('Report links are accepted only in their exact form (T-32M)', () => {
+  const FORMS = [
+    ['relative', '/'],
+    ['HTTPS', 'https://dormiostay.com/'],
+    ['staging HTTPS', 'https://staging.dormiostay.com/'],
+    ['custom scheme', 'dormiostay://'],
+    ['preview scheme', 'dormiostay-preview://'],
+  ] as const;
+  const CASES = (['tenant', 'owner'] as const).flatMap((role) =>
+    FORMS.map(([form, prefix]) => [role, form, prefix] as const),
+  );
+
+  it.each(CASES)('accepts the exact %s path as a %s link', (role, _form, prefix) => {
+    expect(safeIncomingPath(`${prefix}${role}/reports`)).toBe(`/${role}/reports`);
+  });
+
+  it.each(CASES)('rejects malformed %s paths as a %s link', (role, _form, prefix) => {
+    for (const malformed of [
+      `${role}/reports/`,
+      `${role}/reports//`,
+      `${role}//reports`,
+      `/${role}/reports`,
+      `${role}/reports?`,
+      `${role}/reports?foo=1`,
+      `${role}/reports/?`,
+      `${role}/reports#`,
+      `${role}/reports#x`,
+      `${role}/reports?#`,
+      `${role}/reports/123`,
+      `${role}/reports/../saved`,
+      `${role}/saved/../reports`,
+      `${role}/./reports`,
+      `${role}/%72eports`,
+      `${role}/reports%2F`,
+      `${role}%2Freports`,
+      `${role}/reports%3F`,
+      `${role}/reports\u0001`,
+      `${role}\\reports`,
+      `${role}/Reports`,
+    ])
+      expect([malformed, safeIncomingPath(prefix + malformed)]).toEqual([malformed, '/']);
+  });
+
+  it.each(CASES)('rejects dot segments under %s reports as a %s link', (role, _form, prefix) => {
+    const dots = ['..', '.', '%2e%2e', '%2E%2E', '.%2e', '%2e', '..%2f', '..%2F', '..%5c', '..%5C'];
+    for (const dot of [...dots, '..\\', '../visits', '%2e%2e/visits', 'x/../..'])
+      for (const end of ['', '?', '#', '?a=1', '#x', '/', '/?']) {
+        const link = `${prefix}${role}/reports/${dot}${end}`;
+        expect([link, safeIncomingPath(link)]).toEqual([link, '/']);
+        expect(mapNotificationLinkForRole(link, role)).toBeNull();
+      }
+  });
+
+  it.each(CASES)('rejects control characters in %s report %ss', (role, _form, prefix) => {
+    for (const control of ['\t', '\r', '\n', '\u0000', '\u0001', '\u001f', '\u007f'])
+      for (const link of [
+        `${control}${prefix}${role}/reports`,
+        `${prefix}${role}${control}/reports`,
+        `${prefix}${role}/rep${control}orts`,
+        `${prefix}${role}/reports${control}`,
+      ]) {
+        expect([link, safeIncomingPath(link)]).toEqual([link, '/']);
+        expect(mapNotificationLinkForRole(link, role)).toBeNull();
+      }
+  });
+
+  it('applies the raw path check to other routes and keeps their valid queries', () => {
+    for (const link of [
+      'https://dormiostay.com/tenant/visits/..?',
+      'dormiostay://owner/visits/..?',
+      'dormiostay://../tenant/visits',
+      'https://dormiostay.com/tenant/./visits',
+      // `new URL` would drop these control characters.
+      'https://dormiostay.com/tenant/visits\u0001',
+      '\u0000dormiostay://owner/visits',
+      'dormiostay://owner/visits\u001f',
+    ])
+      expect(safeIncomingPath(link)).toBe('/');
+    const institution = '0d7f3a52-0f5e-4c1b-9a43-5a1c2d3e4f50';
+    for (const prefix of ['/', 'https://dormiostay.com/', 'dormiostay://']) {
+      expect(safeIncomingPath(`${prefix}property/green-stay?institution_id=${institution}`)).toBe(
+        `/properties/green-stay?institution_id=${institution}`,
+      );
+      expect(safeIncomingPath(`${prefix}search?location_query=St.%20Mary`)).toBe(
+        '/search?location_query=St.+Mary',
+      );
+      // Already refused before T-32M: these routes take no other parameters.
+      expect(safeIncomingPath(`${prefix}properties/green-stay?source=share`)).toBe('/');
+      expect(safeIncomingPath(`${prefix}auth/login?returnTo=%2Ftenant%2Freports`)).toBe('/');
+    }
+  });
+
+  it('still refuses other hosts, ports and credentials, and treats the host as case-insensitive', () => {
+    for (const link of [
+      'https://evil.com/tenant/reports',
+      'https://dormiostay.com:8443/tenant/reports',
+      'https://user@dormiostay.com/tenant/reports',
+      'https:///dormiostay.com/tenant/reports',
+      'http://dormiostay.com/tenant/reports',
+      'other://tenant/reports',
+    ])
+      expect(safeIncomingPath(link)).toBe('/');
+    expect(safeIncomingPath('HTTPS://DormioStay.com/tenant/reports')).toBe('/tenant/reports');
+  });
+
+  it('leaves the clean-up of other routes unchanged', () => {
+    expect(safeIncomingPath('https://dormiostay.com/tenant/visits/')).toBe('/tenant/visits');
+    expect(safeIncomingPath('dormiostay://owner/visits/')).toBe('/owner/visits');
   });
 });
 

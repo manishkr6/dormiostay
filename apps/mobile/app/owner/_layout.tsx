@@ -35,7 +35,9 @@ export default function OwnerLayout() {
   if ((!revalidating && status !== 'authenticated') || !user || user.role === 'admin') {
     return <Redirect href={{ pathname: '/auth/login', params: { returnTo: pathname } }} />;
   }
-  if (!user.email_verified) {
+  // T-32M D3: own reports are open to any active owner, as in the API. Nothing else here is.
+  const isOwnReportsRoute = user.role === 'owner' && pathname === '/owner/reports';
+  if (!user.email_verified && !isOwnReportsRoute) {
     return <Redirect href="/auth/verify-email" />;
   }
   if (user.role === 'tenant') {
@@ -47,6 +49,7 @@ export default function OwnerLayout() {
     pathname === '/owner/properties' || pathname.startsWith('/owner/properties/');
   if (
     !isPropertiesRoute &&
+    !isOwnReportsRoute &&
     ![
       '/owner',
       '/owner/visits',
@@ -139,6 +142,7 @@ export default function OwnerLayout() {
           />
           <Tabs.Screen name="application" options={{ href: null, headerShown: false }} />
           <Tabs.Screen name="notifications" options={{ href: null, title: 'Notifications' }} />
+          <Tabs.Screen name="reports" options={{ href: null, title: 'My reports' }} />
           <Tabs.Screen
             name="account"
             options={{

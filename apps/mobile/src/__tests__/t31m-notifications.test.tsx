@@ -454,6 +454,11 @@ describe('T-31M Native notification inbox', () => {
       '/properties/green-stay',
     );
 
+    expect(mapNotificationLinkForRole('/tenant/reports', 'tenant')).toBe('/tenant/reports');
+    expect(mapNotificationLinkForRole('/owner/reports', 'owner')).toBe('/owner/reports');
+    expect(mapNotificationLinkForRole('/owner/reports', 'tenant')).toBeNull();
+    expect(mapNotificationLinkForRole('/tenant/reports', 'owner')).toBeNull();
+
     expect(mapNotificationLinkForRole('/owner/visits', 'tenant')).toBeNull();
     expect(mapNotificationLinkForRole('/tenant/visits', 'owner')).toBeNull();
     expect(mapNotificationLinkForRole('/admin/email-status', 'owner')).toBeNull();
@@ -649,6 +654,8 @@ describe('T-31M Native notification inbox', () => {
     await fireEvent.press(view.getByRole('button', { name: 'Notifications (1)' }));
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith('/owner/notifications');
+    await fireEvent.press(view.getByRole('button', { name: 'My reports' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/owner/reports');
     await view.unmount();
   });
 
