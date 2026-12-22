@@ -1,8 +1,9 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { VISIT_MAX_OFFSET, type Visit, type VisitAction } from '../../../visits';
 import { OwnerAccessNotice } from '../../src/components/owner/OwnerAccessNotice';
+import { ReportSheet, type ReportTarget } from '../../src/components/reports/ReportSheet';
 import { Screen } from '../../src/components/screen';
 import { Button, EmptyState, Heading, Skeleton } from '../../src/components/ui';
 import { VisitActionDialog } from '../../src/components/visits/VisitActionDialog';
@@ -25,7 +26,19 @@ import { tokens as t } from '../../src/theme';
 
 const OTHER_VISITS_PAGE_SIZE = 50;
 
+/** Holds the report sheet above the visits, which other views replace while access is rechecked. */
 export default function OwnerVisitsScreen() {
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const closeReport = useCallback(() => setReportTarget(null), []);
+  return (
+    <>
+      <OwnerVisits onReport={setReportTarget} />
+      <ReportSheet target={reportTarget} onClose={closeReport} />
+    </>
+  );
+}
+
+function OwnerVisits({ onReport }: { onReport: (target: ReportTarget) => void }) {
   const { user, status: authStatus, sessionGeneration, credentialForUser } = useAuth();
   const access = useOwnerAccess();
 
@@ -394,6 +407,7 @@ export default function OwnerVisitsScreen() {
                         checking={snapshot.checking === visit.id}
                         onAction={(v, a) => void handleActionPress(v, a)}
                         onCheckStatus={(id) => void handleCheckStatus(id)}
+                        onReport={onReport}
                       />
                     ))
                   )}
@@ -417,6 +431,7 @@ export default function OwnerVisitsScreen() {
                         checking={snapshot.checking === visit.id}
                         onAction={(v, a) => void handleActionPress(v, a)}
                         onCheckStatus={(id) => void handleCheckStatus(id)}
+                        onReport={onReport}
                       />
                     ))}
                     {historyQuery.hasNextPage ? (

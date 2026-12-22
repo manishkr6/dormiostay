@@ -42,12 +42,14 @@ export default function TenantLayout() {
   if (user.role === 'owner') {
     return <Redirect href="/owner" />;
   }
-  // Owner decision D1, T-30M D3, and T-31M D2: any active tenant may access saved, visits, and notifications, verified or not.
+  // Owner decision D1, T-30M D3, T-31M D2 and T-32M D3: any active tenant may access saved, visits,
+  // notifications and own reports, verified or not.
   if (
     !user.email_verified &&
     pathname !== '/tenant/saved' &&
     pathname !== '/tenant/visits' &&
-    pathname !== '/tenant/notifications'
+    pathname !== '/tenant/notifications' &&
+    pathname !== '/tenant/reports'
   ) {
     return <Redirect href="/auth/verify-email" />;
   }
@@ -143,6 +145,7 @@ export default function TenantLayout() {
               ),
             }}
           />
+          <Tabs.Screen name="reports" options={{ href: null, title: 'My reports' }} />
           <Tabs.Screen
             name="profile"
             options={{

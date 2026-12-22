@@ -16,6 +16,7 @@ const baseRoutes = new Set([
   '/tenant/saved',
   '/tenant/visits',
   '/tenant/notifications',
+  '/tenant/reports',
   '/tenant/profile',
   '/owner',
   '/owner/properties',
@@ -23,7 +24,31 @@ const baseRoutes = new Set([
   '/owner/availability',
   '/owner/account',
   '/owner/notifications',
+  '/owner/reports',
 ]);
+
+/** Report routes (T-32M) are links only in their exact form, which URL parsing would hide. */
+const exactRoutes = new Set(['/tenant/reports', '/owner/reports']);
+
+/** Whether an absolute link is written exactly as its host and route, with nothing cleaned up. */
+function isExactLink(link: string, url: URL, route: string): boolean {
+  const written = link
+    .slice(link.indexOf('://') + 3)
+    .replace(/^[^/]*/, (host) => host.toLowerCase());
+  return written === (url.protocol === 'https:' ? url.hostname + route : route.slice(1));
+}
+
+/**
+ * Whether the path of a link, as written, holds a percent-encoded character (which could hide a
+ * dot or a slash) or a dot segment. `new URL` resolves `/reports/..?` to its parent, so this looks
+ * at the raw text, up to the first `?` or `#`. A custom scheme's host is the first segment.
+ */
+function hasUnsafeRawPath(link: string): boolean {
+  const rawPath = (link.split(/[?#]/)[0] ?? '').replace(/^[a-z-]+:\/\//i, '');
+  return (
+    rawPath.includes('%') || rawPath.split(/[\\/]/).some((part) => part === '.' || part === '..')
+  );
+}
 
 const ALLOWED_HTTPS_HOSTS = new Set([
   'dormiostay.com',
@@ -133,21 +158,19 @@ export function propertyLinkTarget(path: string): PropertyLinkTarget | null {
  */
 export function safeIncomingPath(path: string, isDev: boolean = isDevelopment()): string {
   try {
-    if (/[\s#\\]/.test(path)) return '/';
+    // Checked before `new URL`, which drops some control characters. \p{Cc} is all of them.
+    if (/[\s#\\\p{Cc}]/u.test(path) || hasUnsafeRawPath(path)) return '/';
     if (path.startsWith('/') && !path.startsWith('//')) {
       const queryAt = path.indexOf('?');
       const pathname = queryAt < 0 ? path : path.slice(0, queryAt);
       const search = queryAt < 0 ? '' : path.slice(queryAt);
-      if (/%/.test(pathname) || pathname.split('/').some((part) => part === '.' || part === '..')) {
-        return '/';
-      }
       const property = parsePropertyLink(pathname, search);
       if (property !== null) return property ? propertyRoute(property) : '/';
       if (pathname === '/search') return sanitizeSearchRoute(search);
       if (search || /%/.test(path)) return '/';
       return isAllowedRoute(pathname, isDev) ? pathname : '/';
     }
-    if (/%/.test(path.split('?')[0] ?? '')) return '/';
+    // An absolute link may not hold a dot segment in its query either.
     if (path.split('/').some((part) => part === '.' || part === '..')) return '/';
     if (!/^[a-z-]+:\/\//i.test(path)) return '/';
     const url = new URL(path);
@@ -168,6 +191,7 @@ export function safeIncomingPath(path: string, isDev: boolean = isDevelopment())
     } else {
       return '/';
     }
+    if (exactRoutes.has(route) && !isExactLink(path, url, route)) return '/';
     const property = parsePropertyLink(route, url.search);
     if (property !== null) return property ? propertyRoute(property) : '/';
     if (route === '/search') return sanitizeSearchRoute(url.search);

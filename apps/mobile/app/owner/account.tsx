@@ -32,6 +32,11 @@ export default function OwnerAccountScreen() {
             variant="secondary"
             onPress={() => router.push('/owner/notifications' as Href)}
           />
+          <Button
+            label="My reports"
+            variant="secondary"
+            onPress={() => router.push('/owner/reports' as Href)}
+          />
           {isDevelopment() && (
             <Button
               label="Component Showcase"

@@ -792,7 +792,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-32 · Reports and moderation workflow
 
-**Status:** Implemented on `feat/t32-reports-moderation` from `main` (`c49d3e5`) and cleared by independent review (Step 5) for PR publication. PR CI, merge, hosted deployment, `DB-09` and `DB-10` (both required before `AUTH-02`), `EMAIL-01`–`05`, `AUTH-02`, live/visual Web and Mobile checks with screenshots, T-31M push delivery and T-32M are pending/deferred. Approved scope: active Tenants and Owners report listings and users (users only through a visit they took part in); Admins are excluded; `review` and `message` targets wait for T-39/T-40; suspension and reactivation cover Tenants and Owners, with no bans yet; the reporter's outcome is in-app only. See `docs/T-32 Verification Report.md`.
+**Status:** Merged and closed on `main` via PR #65 (`81b354874591504c86440eac558bc0a445edc1e2`, merged `2026-12-22T12:56:01Z`). PR CI `51058145361` on `16eb507` passed `6/6` jobs on attempt 2 (attempt 1 failed only at `test_t27_redis_01`) and post-merge CI `51062952348` passed `6/6` on attempt 1. Render deployments `dep-dcl76ojbc2fs73au4ttg` (API) and `dep-dcl76ojbc2fs73au4trg` (Web) succeeded. `DB-09` and `DB-10` (both required before `AUTH-02`), `EMAIL-01`–`05`, `AUTH-02`, live/visual Web and Mobile checks with screenshots, and T-31M push delivery are pending/deferred. Approved scope: active Tenants and Owners report listings and users (users only through a visit they took part in); Admins are excluded; `review` and `message` targets wait for T-39/T-40; suspension and reactivation cover Tenants and Owners, with no bans yet; the reporter's outcome is in-app only. See `docs/T-32 Verification Report.md`.
 
 **Platforms:** Shared report/moderation API + Web reporter UI; Web-only Admin investigation; native reporter companion T-32M
 
@@ -808,7 +808,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-32M · Native reporting and own report status
 
-**Status:** Planned; not implemented.
+**Status:** Implemented and cleared by independent review (Step 5, `CLEAR TO PUBLISH`) on `feat/t32m-native-reports` from `main` (`81b3548`) for PR publication. PR CI, merge and deployment are pending. Approved scope: active Tenants and Owners report listings and, through a shared visit, users, and see their own report status; `review` and `message` targets wait for T-39/T-40. `DB-09`, `DB-10`, `EMAIL-01`–`05`, `AUTH-02`, T-31M push delivery, and live/visual Web, iOS and Android checks with screenshots are pending/deferred. See `docs/T-32M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

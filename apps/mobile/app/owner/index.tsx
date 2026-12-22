@@ -90,7 +90,16 @@ function OwnerOverview({ accountStatus }: { accountStatus: string }) {
         access={access}
         title="Overview"
         approvalMessage="Once your Owner application is approved, you can list properties and follow them here."
-        footer={notificationsStat}
+        footer={
+          <>
+            {notificationsStat}
+            <Button
+              label="My reports"
+              variant="secondary"
+              onPress={() => router.push('/owner/reports' as Href)}
+            />
+          </>
+        }
       />
     );
 

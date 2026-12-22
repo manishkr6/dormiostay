@@ -1,10 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { Calendar, Mail } from 'lucide-react-native';
 import { isActiveVisitStatus, type Visit, type VisitAction } from '../../../visits';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
+import { ReportSheet, type ReportTarget } from '../../src/components/reports/ReportSheet';
 import { Screen } from '../../src/components/screen';
 import { Button, EmptyState, Tabs } from '../../src/components/ui';
 import { VisitActionDialog } from '../../src/components/visits/VisitActionDialog';
@@ -26,7 +27,22 @@ import { tokens as t } from '../../src/theme';
 
 type TabKey = 'Upcoming and open' | 'Past';
 
+/**
+ * Holds the report sheet above the signed-in view, which is unmounted while the session is
+ * rechecked, so a report being written is kept.
+ */
 export default function TenantVisitsScreen() {
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const closeReport = useCallback(() => setReportTarget(null), []);
+  return (
+    <>
+      <TenantVisits onReport={setReportTarget} />
+      <ReportSheet target={reportTarget} onClose={closeReport} />
+    </>
+  );
+}
+
+function TenantVisits({ onReport }: { onReport: (target: ReportTarget) => void }) {
   const router = useRouter();
   const auth = useOptionalAuth();
   const { isGuest, setIntendedDestination } = useSession();
@@ -74,10 +90,10 @@ export default function TenantVisitsScreen() {
     );
   }
 
-  return <AuthenticatedTenantVisits />;
+  return <AuthenticatedTenantVisits onReport={onReport} />;
 }
 
-function AuthenticatedTenantVisits() {
+function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarget) => void }) {
   const router = useRouter();
   const auth = useOptionalAuth();
   const user = auth?.user ?? null;
@@ -327,6 +343,7 @@ function AuthenticatedTenantVisits() {
                     canRequestAgain={!hasActiveVisitForProperty(snapshot.known, visit.property_id)}
                     onAction={handleActionPress}
                     onCheckStatus={(id) => void handleCheckStatus(id)}
+                    onReport={onReport}
                     onRequestAgain={(slug) =>
                       router.push(propertyRoute({ slug, institutionId: null }) as Href)
                     }

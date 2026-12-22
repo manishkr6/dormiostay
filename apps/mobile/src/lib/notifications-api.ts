@@ -171,6 +171,10 @@ export function mapNotificationLinkForRole(
     return `/properties/${slug}`;
   }
 
+  // Report outcomes (T-32M): only the role's own, exact path, with no query or fragment.
+  if (pathOnly === '/tenant/reports' || pathOnly === '/owner/reports')
+    return safe === `/${role}/reports` ? safe : null;
+
   if (role === 'tenant') {
     return TENANT_ALLOWED_EXACT.has(pathOnly) ? pathOnly : null;
   }

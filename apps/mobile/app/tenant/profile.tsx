@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { User, ShieldCheck, HelpCircle, MapPin, ChevronRight, Sparkles } from 'lucide-react-native';
 import { Screen } from '../../src/components/screen';
 import { Body, Button, Card, Heading } from '../../src/components/ui';
@@ -54,7 +54,14 @@ export default function TenantProfileScreen() {
             </View>
           </View>
         ) : (
-          <OwnProfileSection expectedRole="tenant" />
+          <>
+            <OwnProfileSection expectedRole="tenant" />
+            <Button
+              label="My reports"
+              variant="secondary"
+              onPress={() => router.push('/tenant/reports' as Href)}
+            />
+          </>
         )}
 
         {/* Public Information, Help & Resources */}

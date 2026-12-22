@@ -244,7 +244,7 @@ For each table, write an automated test that logs in as User A and tries to read
 
 ### 4.6 Reports and moderation (T-32)
 
-Implemented and cleared by independent review for PR publication. PR CI, merge, deployment, `DB-09` and `DB-10` (both required before `AUTH-02`) are pending.
+Merged in PR #65 (`81b3548`) with CI and deployment successful. `DB-09` and `DB-10` (both required before `AUTH-02`) are pending.
 
 - **Who.** Active Tenants and Owners, verified or not. Guests are asked to sign in. Admins are excluded (`403 FORBIDDEN_ROLE`) because they act directly. Suspended users are refused by the session layer.
 - **User reports** name a visit, never a user. The server finds the other participant. A visit that does not exist and one the caller did not take part in return the same `404 VISIT_NOT_FOUND`.
