@@ -757,7 +757,7 @@ Do not add:
 
 ### T-31 · In-app notifications and event emails
 
-**Status:** Implemented on `feat/t31-notifications` from `main` (`4fbc0d4`); local unit, `DB-07` PG 16, `T-31`, neighboring PG suites (`T-16`, `T-17`, `T-22`, `T-23`, `T-28`, `T-29`), Web Vitest/typecheck/lint, and Mobile Jest pass. Authenticated Web fixture screenshots, PG 17/18 CI matrix runs, PR CI, merge, and deployment remain pending. See `docs/T-31 Verification Report.md`. **Platforms:** Shared Backend/inbox/email + Web UI; native companion T-31M
+**Status:** Merged and closed on `main` via PR #63 (`8d9624083ffb09bd0c622e29c37936b9cbd2ff78`; PR CI `50990781827` and post-merge CI `50992972346` passed `6/6` jobs; Render deployments `dep-dcl1o0rbc2fs73alnn40` and `dep-dcl1o0rbc2fs73alnn20` succeeded). Authenticated Web fixture screenshots, hosted `DB-09`, `EMAIL-01`–`05`, and `AUTH-02` remain pending/deferred. See `docs/T-31 Verification Report.md`. **Platforms:** Shared Backend/inbox/email + Web UI; native companion T-31M
 
 **Priority:** Must-have | **Depends on:** T-09, T-29, T-22
 
@@ -773,7 +773,7 @@ Do not add:
 
 ### T-31M · Native notification inbox and optional push delivery
 
-**Status:** Planned; not implemented.
+**Status:** Implemented on `feat/t31m-native-notifications` from `main` (`8d96240`). Mobile lint, typecheck, config verification and root format, whitespace and environment checks passed. Mobile Jest reported 1,132/1,132 passing tests across 44/44 suites. An earlier full run stayed open after passing and was canceled. The recheck exited 0, and the targeted 63-test run exited 0 without reporting an open handle. The earlier exit warning remains unattributed. Optional push delivery is deferred/disabled/not shipped per D1, and live/visual Web + iOS/Android verification is deferred until after project completion. Independent review, PR CI, merge, and hosted deployment remain pending. See `docs/T-31M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

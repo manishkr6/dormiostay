@@ -53,6 +53,7 @@ export default function OwnerLayout() {
       '/owner/availability',
       '/owner/account',
       '/owner/application',
+      '/owner/notifications',
     ].includes(pathname)
   ) {
     return <Redirect href="/owner/account" />;
@@ -137,6 +138,7 @@ export default function OwnerLayout() {
             }}
           />
           <Tabs.Screen name="application" options={{ href: null, headerShown: false }} />
+          <Tabs.Screen name="notifications" options={{ href: null, title: 'Notifications' }} />
           <Tabs.Screen
             name="account"
             options={{

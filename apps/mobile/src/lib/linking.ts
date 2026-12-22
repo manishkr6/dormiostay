@@ -22,6 +22,7 @@ const baseRoutes = new Set([
   '/owner/visits',
   '/owner/availability',
   '/owner/account',
+  '/owner/notifications',
 ]);
 
 const ALLOWED_HTTPS_HOSTS = new Set([

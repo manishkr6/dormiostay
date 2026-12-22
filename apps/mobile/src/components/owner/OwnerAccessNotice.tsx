@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { type Href, useRouter } from 'expo-router';
 import type { OwnerAccess } from '../../hooks/use-owner-access';
 import { Screen } from '../screen';
@@ -38,10 +38,12 @@ export function OwnerAccessNotice({
   access,
   title,
   approvalMessage,
+  footer,
 }: {
   access: OwnerAccess;
   title: string;
   approvalMessage: string;
+  footer?: ReactNode;
 }) {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
@@ -51,6 +53,7 @@ export function OwnerAccessNotice({
     return (
       <Screen title={title} subtitle="Access restricted" safeBottom={false}>
         <OwnerRefusal access={access} />
+        {footer}
       </Screen>
     );
 
@@ -63,6 +66,7 @@ export function OwnerAccessNotice({
           loading={profileQuery.isFetching}
           onPress={() => void profileQuery.refetch()}
         />
+        {footer}
       </Screen>
     );
 
@@ -70,6 +74,7 @@ export function OwnerAccessNotice({
     return (
       <Screen title={title} subtitle="Checking owner approval" safeBottom={false}>
         <Skeleton />
+        {footer}
       </Screen>
     );
 
@@ -91,6 +96,7 @@ export function OwnerAccessNotice({
           onPress={() => router.push('/owner/application' as Href)}
         />
       </Card>
+      {footer}
     </Screen>
   );
 }
