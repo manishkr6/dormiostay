@@ -710,7 +710,7 @@ Do not add:
 
 ### T-29 · Visit request API and status machine
 
-**Status:** Final independent technical acceptance complete on `feat/t29-visit-requests` (D1–D7, room-ownership correlation, concurrency, full `mypy`, and cancellation-cleanup findings closed); owner-authorized for controlled commit, push, and PR creation (merge, hosted migration, production activation, and T-30 remain unapproved). **Platforms:** Backend-only — shared visit API/status machine
+**Status:** Merged to `main` on 2026-12-19 by PR #52 (merge `3c4873be8c2d3eb351ef285eebe9cb5c685fbc93`, post-merge CI `50435045277` passed), with the unavailable-listing and phone-privacy corrections in PR #55 (merge `9509bbbf74dc4fbc12a4e37f756f1b1d5a8cc49d`, post-merge CI `50500251589` passed). Final independent technical acceptance complete (D1–D7, room-ownership correlation, concurrency, full `mypy`, and cancellation-cleanup findings closed). Not production-ready: hosted migration and grants, AUTH-02 activation and T-31 remain open. See `docs/T-29 Verification Report.md`. **Platforms:** Backend-only — shared visit API/status machine
 
 **Priority:** Must-have | **Depends on:** T-18, T-22, T-10, T-08, T-12
 

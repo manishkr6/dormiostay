@@ -26,7 +26,9 @@ All future DormioStay Web and native Mobile implementations must follow the auth
 4. **Complete self-review and documentation.** Inspect the entire patch, collection and commit manifest. Map every criterion to source, test and observed result in the ticket report. Record prior evidence, new runs, skips, pending CI and deferred work separately. Check formatting and whitespace.
 5. **Focused independent review.** Review the changed behavior and its evidence against the criteria. Consolidate mandatory findings. After correction, verify the affected paths and regressions without repeating unchanged audits or full suites.
 6. **Controlled publication and CI.** Apply the owner approval boundaries below. Stage the explicit path allowlist, inspect the staged diff, and publish one scoped PR. Verify applicable checks from `.github/workflows/ci.yml` on the final PR revision before merging.
-7. **Ticket closure.** Implementation-ready work may still await mandatory CI. Record formal completion only after acceptance evidence, independent review, merge, successful post-merge CI and any applicable staging verification. Record the PR, merge SHA and outstanding release gates. Start another ticket only with explicit owner authorization.
+7. **Ticket closure.** Implementation-ready work may still await mandatory CI. Treat a ticket as closed only after acceptance evidence, independent review, merge, successful post-merge CI and any applicable staging verification. Report the PR, merge SHA, CI result and outstanding release gates to the owner. Start another ticket only with explicit owner authorization.
+
+**One PR per ticket, including documentation.** Update all ticket verification, status, checklist and specification documents on the feature branch before pushing, opening the PR and merging. Record CI, merge and deployment as pending until they happen. Do not open a separate post-merge closure PR just to record merge SHAs or CI and deployment IDs: leave them in GitHub history, or fold them into the next ticket's PR if needed.
 
 ## Authentication and public release
 

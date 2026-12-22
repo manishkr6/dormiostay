@@ -3529,6 +3529,14 @@ def _run_with_bounded_sigint_handling[T](coro: Coroutine[Any, Any, T]) -> T:
     6. Strictly bounds auxiliary task cancellation and async generator shutdown so that
        uncooperative tasks cannot hang shutdown indefinitely.
     7. Reliably restores original signal handlers and releases event loop resources.
+
+    A SIGINT can reach any thread. Its Python handler runs only when the main thread
+    executes bytecode, so a signal taken by a worker thread, or arriving just before the
+    loop blocks in select(), would wait for the loop's next wakeup (OPS-07). Registering
+    a no-op loop signal handler installs the loop's wakeup fd, which the C-level handler
+    writes to, so the loop wakes and the handler below runs promptly. The handler below
+    then replaces the loop's Python-level handler: it runs in signal context so that
+    cancellation and the emergency exit do not depend on the loop running callbacks.
     """
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -3536,6 +3544,9 @@ def _run_with_bounded_sigint_handling[T](coro: Coroutine[Any, Any, T]) -> T:
 
     orig_handler = signal.getsignal(signal.SIGINT)
     sigint_count = 0
+    on_main_thread = threading.current_thread() is threading.main_thread()
+    prev_wakeup_fd = -1
+    loop_handler_installed = False
 
     def _sigint_handler(signum: int, frame: Any) -> None:
         nonlocal sigint_count
@@ -3552,25 +3563,45 @@ def _run_with_bounded_sigint_handling[T](coro: Coroutine[Any, Any, T]) -> T:
                 )
                 sys.exit(1)
 
-    if threading.current_thread() is threading.main_thread():
-        try:
-            signal.signal(signal.SIGINT, _sigint_handler)
-        except (ValueError, OSError):
-            pass
-
     main_task_exc: BaseException | None = None
     try:
+        if on_main_thread:
+            try:
+                prev_wakeup_fd = signal.set_wakeup_fd(-1)
+                signal.set_wakeup_fd(prev_wakeup_fd)
+                loop.add_signal_handler(signal.SIGINT, lambda: None)
+                loop_handler_installed = True
+            except (NotImplementedError, RuntimeError, ValueError, OSError):
+                # No wakeup fd (e.g. a loop without signal support): keep the
+                # raw handler alone, which still acts on the loop's next wakeup.
+                pass
+            try:
+                signal.signal(signal.SIGINT, _sigint_handler)
+            except (ValueError, OSError):
+                pass
         try:
             return loop.run_until_complete(main_task)
         except BaseException as exc:
             main_task_exc = exc
             raise
     finally:
-        # Step 1: Restore original signal handler immediately
-        if threading.current_thread() is threading.main_thread():
+        # Step 1: Restore original signal handler immediately. Remove the loop
+        # handler first: it resets SIGINT to the default handler and clears the
+        # wakeup fd, and loop.close() would otherwise do so after the restore.
+        if on_main_thread:
+            if loop_handler_installed:
+                try:
+                    loop.remove_signal_handler(signal.SIGINT)
+                except (RuntimeError, ValueError, OSError):
+                    pass
+                if prev_wakeup_fd != -1:
+                    try:
+                        signal.set_wakeup_fd(prev_wakeup_fd)
+                    except (ValueError, OSError):
+                        pass
             try:
                 signal.signal(signal.SIGINT, orig_handler)
-            except (ValueError, OSError):
+            except (ValueError, OSError, TypeError):
                 pass
 
         # Step 2: If main_task is not yet done (e.g. if interrupted early),

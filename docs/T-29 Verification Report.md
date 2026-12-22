@@ -3,7 +3,7 @@
 **Date:** 2026-12-19<br>
 **Branch:** `feat/t29-visit-requests`, based on `origin/main` `a5e1a79bd133205808b15ca40a97d8b8b5a5a1fb` (PR #51 merge).<br>
 **Correction (2026-12-19):** visits with an unavailable listing, on `fix/t29-unavailable-property-visits`; see §16 and, for Owner phone privacy and the current results, §17. It awaits focused independent re-verification.<br>
-**Status:** FINAL INDEPENDENT TECHNICAL ACCEPTANCE COMPLETE — OWNER-AUTHORIZED FOR CONTROLLED COMMIT, PUSH, AND PR CREATION. Not merged, not formally closed, and not production-ready; PR CI, merge authorization, hosted migration/grants, `AUTH-02` activation, and T-30/T-31 remain open.
+**Status:** FINAL INDEPENDENT TECHNICAL ACCEPTANCE COMPLETE. Merged to `main` on 2026-12-19 by PR #52 (head `e2bd613df592f468956791c9850b1e1e47ea3384`, merge `3c4873be8c2d3eb351ef285eebe9cb5c685fbc93`, post-merge CI `50435045277` passed). The corrections in §16 and §17 were merged the same day by PR #55 (head `bf7c6f11c0c816e09d5070cc80066676982cf10a`, merge `9509bbbf74dc4fbc12a4e37f756f1b1d5a8cc49d`, post-merge CI `50500251589` passed). Not production-ready: hosted migration/grants, `AUTH-02` activation and T-31 remain open. Later sections are dated evidence and keep their original wording.
 
 > Sections 3–8 record the first integration verification round (before D6/D7). Section 12 records the D6/D7 corrections. Section 13 records the final room-policy and concurrency-evidence corrections and the verification of the current candidate, which supersedes earlier figures where they differ.
 
