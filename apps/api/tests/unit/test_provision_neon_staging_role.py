@@ -6649,6 +6649,102 @@ def test_astra_sigint_blocker_signal_handler_restoration() -> None:
     assert signal.getsignal(signal.SIGINT) is orig_handler
 
 
+def _current_wakeup_fd() -> int:
+    fd = signal.set_wakeup_fd(-1)
+    signal.set_wakeup_fd(fd)
+    return fd
+
+
+@pytest.mark.skipif(not hasattr(signal, "pthread_kill"), reason="needs pthread_kill")
+def test_ops07_sigint_taken_by_worker_thread_wakes_blocked_loop() -> None:
+    """OPS-07: a SIGINT taken by a non-main thread must wake the blocked loop promptly.
+
+    The signal is aimed at a worker thread, so it can never interrupt the main
+    thread's select() directly; without a wakeup fd the handler would run only
+    when the 3 s sleep ends. The worker fires only after the loop has entered
+    its blocking sleep, which forces the lost-wakeup ordering every run.
+    """
+    orig_handler = signal.getsignal(signal.SIGINT)
+    assert _current_wakeup_fd() == -1
+    in_sleep = threading.Event()
+    fired = threading.Event()
+    wakeup_fd_during_run: list[int] = []
+
+    def worker() -> None:
+        assert in_sleep.wait(2.0)
+        time.sleep(0.05)
+        signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+        fired.set()
+
+    async def blocked() -> None:
+        wakeup_fd_during_run.append(_current_wakeup_fd())
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        asyncio.get_running_loop().call_soon(in_sleep.set)
+        await asyncio.sleep(3.0)
+
+    started = time.monotonic()
+    with pytest.raises(asyncio.CancelledError):
+        _run_with_bounded_sigint_handling(blocked())
+    elapsed = time.monotonic() - started
+
+    assert fired.is_set(), "the SIGINT was never delivered"
+    assert wakeup_fd_during_run and wakeup_fd_during_run[0] != -1
+    assert elapsed < 1.0, f"SIGINT acted on only after {elapsed:.2f}s"
+    assert signal.getsignal(signal.SIGINT) is orig_handler
+    assert _current_wakeup_fd() == -1
+
+
+def test_ops07_runner_restores_handler_and_previous_wakeup_fd() -> None:
+    """OPS-07: cleanup restores the original handler and any earlier wakeup fd."""
+    reader, writer = socket.socketpair()
+    writer.setblocking(False)
+    orig_handler = signal.getsignal(signal.SIGINT)
+    previous = signal.set_wakeup_fd(writer.fileno())
+    try:
+
+        async def fail() -> None:
+            raise ValueError("boom")
+
+        _run_with_bounded_sigint_handling(asyncio.sleep(0))
+        assert _current_wakeup_fd() == writer.fileno()
+        assert signal.getsignal(signal.SIGINT) is orig_handler
+
+        with pytest.raises(ValueError, match="boom"):
+            _run_with_bounded_sigint_handling(fail())
+        assert _current_wakeup_fd() == writer.fileno()
+        assert signal.getsignal(signal.SIGINT) is orig_handler
+    finally:
+        signal.set_wakeup_fd(previous)
+        reader.close()
+        writer.close()
+
+
+def test_ops07_runner_falls_back_when_loop_lacks_signal_support(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OPS-07: a loop without add_signal_handler keeps the raw handler and still runs."""
+    orig_handler = signal.getsignal(signal.SIGINT)
+    seen: list[object] = []
+
+    def unsupported(self: object, *args: object) -> None:
+        raise NotImplementedError
+
+    probe_loop = asyncio.new_event_loop()
+    loop_cls = type(probe_loop)
+    probe_loop.close()
+    monkeypatch.setattr(loop_cls, "add_signal_handler", unsupported)
+
+    async def probe() -> str:
+        seen.append(signal.getsignal(signal.SIGINT))
+        return "ok"
+
+    assert _run_with_bounded_sigint_handling(probe()) == "ok"
+    assert seen and seen[0] is not orig_handler and callable(seen[0])
+    assert signal.getsignal(signal.SIGINT) is orig_handler
+    assert _current_wakeup_fd() == -1
+
+
 def test_astra_sigint_blocker_run_with_bounded_sigint_handling_resource_hygiene() -> None:
     """Category 17.13: Resource hygiene verifying zero leaked tasks or unhandled generators."""
 
