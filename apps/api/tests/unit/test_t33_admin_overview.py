@@ -1,0 +1,513 @@
+"""Unit tests for the T-33 Admin overview, audit redaction and `status=open` reports."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import subprocess
+import sys
+from datetime import UTC, date, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, get_args
+from unittest.mock import AsyncMock, patch
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.dialects import postgresql
+
+from app.api.deps import get_current_session_and_user
+from app.core.config import Settings
+from app.core.permissions import require_admin
+from app.db.repositories import admin_overview_repo, report_repo
+from app.db.session import get_session
+from app.main import create_app
+from app.schemas.admin_overview import AuditAction, AuditTargetType
+from app.schemas.host_application import AdminReviewAction
+from app.schemas.property import AdminPropertyModerationAction, AdminPropertyVerificationAction
+from app.services import admin_overview_service, report_service
+from scripts import check_t06_pg_junit as checker
+
+_API_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = _API_ROOT.parents[1]
+_ROUTES = ("/api/v1/admin/overview", "/api/v1/admin/audit")
+_NO_STORE = "no-store, no-cache, must-revalidate"
+_COUNTS = {
+    "pending_hosts": 1,
+    "pending_listings": 2,
+    "open_reports": 3,
+    "visits_this_week": 4,
+    "live_listings": 5,
+    "failed_emails": 6,
+}
+_ACTOR = UUID("11111111-1111-4111-8111-111111111111")
+
+
+def _settings(*, auth_enabled: bool = True) -> Settings:
+    return Settings.model_validate(
+        {
+            "app_env": "development",
+            "database_url": "postgresql+asyncpg://dormiostay_app:pw@localhost:5432/dormiostay_test",
+            "frontend_origin": "http://localhost:5173",
+            "auth_endpoints_enabled": auth_enabled,
+            "csrf_secret_key": "k9vP2mX7qL4nR8wZ1cB5tY3hJ6fN0dG8",
+        }
+    )
+
+
+def _row(**changes: Any) -> dict[str, Any]:
+    return {
+        "id": uuid4(),
+        "created_at": datetime(2026, 12, 22, 6, tzinfo=UTC),
+        "actor_id": _ACTOR,
+        "actor_role": "admin",
+        "actor_name": "Pema Lhamo",
+        "action": "property.approve",
+        "target_type": "property",
+        "target_id": uuid4(),
+        "reason": "Photos match the rooms",
+        "before": {"status": "pending_review"},
+        "after": {"status": "approved"},
+        **changes,
+    }
+
+
+def _admin_app() -> Any:
+    app = create_app(_settings())
+    user = SimpleNamespace(id=uuid4(), role="admin", status="active")
+
+    async def fake_session() -> Any:
+        yield AsyncMock()
+
+    app.dependency_overrides[get_session] = fake_session
+    app.dependency_overrides[require_admin] = lambda: user
+    return app
+
+
+# ------------------------------------------------------------------------- routes
+
+
+def test_routes_are_absent_when_auth_is_disabled() -> None:
+    app = create_app(_settings(auth_enabled=False))
+    paths = app.openapi()["paths"]
+    with TestClient(app) as client:
+        for path in _ROUTES:
+            assert path not in paths
+            assert client.get(path).status_code == 404
+
+
+def test_routes_are_get_only() -> None:
+    app = _admin_app()
+    paths = app.openapi()["paths"]
+    assert not [path for path in paths if path.startswith("/api/v1/admin/audit/")]
+    with TestClient(app) as client:
+        for path in _ROUTES:
+            assert set(paths[path]) == {"get"}
+            for method in ("POST", "PUT", "PATCH", "DELETE"):
+                response = client.request(method, path, json={})
+                assert response.status_code == 405, (method, path)
+
+
+def test_only_a_web_admin_with_mfa_is_allowed() -> None:
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        for path in _ROUTES:
+            assert client.get(path).status_code == 401
+        for role, transport, code in (
+            ("tenant", "web", "FORBIDDEN_ROLE"),
+            ("owner", "web", "FORBIDDEN_ROLE"),
+            ("admin", "web", "MFA_REQUIRED"),
+            ("admin", "native", "ADMIN_NATIVE_ACCESS_DISALLOWED"),
+        ):
+
+            async def identity(
+                request: Any, role: str = role, transport: str = transport
+            ) -> tuple[Any, Any]:
+                request.state.auth_transport = transport
+                user = SimpleNamespace(id=uuid4(), role=role, status="active")
+                return SimpleNamespace(mfa_verified_at=None), user
+
+            from fastapi import Request
+
+            identity.__annotations__["request"] = Request
+            app.dependency_overrides[get_current_session_and_user] = identity
+            for path in _ROUTES:
+                response = client.get(path)
+                assert (response.status_code, response.json()["error"]["code"]) == (403, code)
+
+
+def test_overview_returns_the_counts_the_week_and_ten_recent_entries() -> None:
+    listed = AsyncMock(return_value=[_row()])
+    with (
+        patch.object(admin_overview_repo, "get_overview_counts", AsyncMock(return_value=_COUNTS)),
+        patch.object(admin_overview_repo, "list_audit_entries", listed),
+        TestClient(_admin_app()) as client,
+    ):
+        response = client.get("/api/v1/admin/overview")
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == _NO_STORE
+    body = response.json()
+    assert body["counts"] == _COUNTS
+    start, end = date.fromisoformat(body["week_start"]), date.fromisoformat(body["week_end"])
+    assert (start.weekday(), (end - start).days) == (0, 6)
+    assert len(body["recent_activity"]) == 1
+    assert listed.await_args is not None and listed.await_args.kwargs == {"limit": 10}
+
+
+# ------------------------------------------------------------------------- audit filters
+
+
+def _get_audit(params: Any) -> tuple[Any, AsyncMock]:
+    listed = AsyncMock(return_value=[])
+    with (
+        patch.object(admin_overview_repo, "list_audit_entries", listed),
+        patch.object(admin_overview_repo, "count_audit_entries", AsyncMock(return_value=0)),
+        TestClient(_admin_app()) as client,
+    ):
+        return client.get("/api/v1/admin/audit", params=params), listed
+
+
+def test_audit_filters_reach_the_query_as_whole_ist_days() -> None:
+    target = uuid4()
+    response, listed = _get_audit(
+        {
+            "actor_role": "owner",
+            "actor_id": str(_ACTOR),
+            "action": "property.submitted",
+            "target_type": "property",
+            "target_id": str(target),
+            "date_from": "2026-12-21",
+            "date_to": "2026-12-21",
+            "limit": 50,
+            "offset": 10000,
+        }
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == _NO_STORE
+    assert response.json() == {"items": [], "total": 0, "limit": 50, "offset": 10000}
+    assert listed.await_args is not None and listed.await_args.kwargs == {
+        "limit": 50,
+        "offset": 10000,
+        "actor_role": "owner",
+        "actor_id": _ACTOR,
+        "action": "property.submitted",
+        "target_type": "property",
+        "target_id": target,
+        "created_from": datetime(2026, 12, 20, 18, 30, tzinfo=UTC),
+        "created_before": datetime(2026, 12, 21, 18, 30, tzinfo=UTC),
+    }
+
+
+@pytest.mark.parametrize(
+    ("params", "field"),
+    [
+        ({"actor_role": "guest"}, "actor_role"),
+        ({"actor_id": "admin@example.com"}, "actor_id"),
+        ({"action": "property.delete"}, "action"),
+        ({"target_type": "session"}, "target_type"),
+        ({"target_id": "42"}, "target_id"),
+        ({"date_from": "2026-12-22", "date_to": "2026-12-21"}, "date_to"),
+        ({"date_from": "22/12/2026"}, "date_from"),
+        ({"date_from": "1766361600"}, "date_from"),
+        ({"date_from": "2026-02-30"}, "date_from"),
+        ({"date_to": "9999-12-31"}, "date_to"),
+        ({"date_from": "0001-01-01"}, "date_from"),
+        ({"limit": 0}, "limit"),
+        ({"limit": 51}, "limit"),
+        ({"offset": -1}, "offset"),
+        ({"offset": 10001}, "offset"),
+        ({"email": "admin@example.com"}, "email"),
+    ],
+)
+def test_invalid_audit_filters_are_rejected(params: dict[str, Any], field: str) -> None:
+    response, listed = _get_audit(params)
+    assert response.status_code == 422
+    assert list(response.json()["error"]["fields"]) == [f"query.{field}"]
+    listed.assert_not_awaited()
+
+
+def test_every_action_the_code_writes_can_be_filtered() -> None:
+    known = set(get_args(AuditAction))
+    written = {
+        *(f"property.{name}" for name in get_args(AdminPropertyModerationAction)),
+        *(f"property.verification_{name}" for name in get_args(AdminPropertyVerificationAction)),
+        *(f"host_application.{name}" for name in get_args(AdminReviewAction)),
+        *report_service._AUDIT_ACTION.values(),
+    }
+    targets: set[str] = set()
+    for folder in ("app/services", "app/db/repositories", "scripts"):
+        for path in (_API_ROOT / folder).glob("*.py"):
+            source = path.read_text(encoding="utf-8")
+            targets |= set(re.findall(r'target_type="(\w+)"', source))
+            # Dotted names and the T-13 names; moderation_actions uses plain verbs.
+            written |= set(
+                re.findall(r'"((?:[a-z_]+\.)+[a-z_]+|admin_\w+ed|admin_\w+_used)"', source)
+            )
+    catalog = ("location", "institution", "amenity", "property_category")
+    changes = ("create", "update", "deactivate", "reactivate", "seed")
+    written |= {f"{kind}.{change}" for kind in catalog for change in changes}
+    written |= {f"{role}.{change}" for role in ("tenant", "owner") for change in _SANCTIONS}
+    assert {name for name in written if name.split(".")[0] in _prefixes(known)} == known
+    assert targets - {"listing"} == set(get_args(AuditTargetType))
+    assert set(admin_overview_service.AUDIT_SNAPSHOT_FIELDS) == set(get_args(AuditTargetType))
+
+
+_SANCTIONS = ("suspended", "reactivated")
+
+
+def _prefixes(names: set[str]) -> set[str]:
+    return {name.split(".")[0] for name in names}
+
+
+def test_the_web_filter_lists_match_the_api() -> None:
+    source = (_REPO_ROOT / "apps/web/src/lib/admin-overview-api.ts").read_text(encoding="utf-8")
+    for constant, literal in (
+        ("AUDIT_ACTIONS", AuditAction),
+        ("AUDIT_TARGET_TYPES", AuditTargetType),
+    ):
+        block = re.search(rf"export const {constant} = \[(.*?)\] as const", source, re.S)
+        assert block is not None
+        assert re.findall(r"'([\w.]+)'", block.group(1)) == list(get_args(literal))
+
+
+# ------------------------------------------------------------------------- redaction
+
+
+def test_only_allowlisted_fields_survive_at_every_level() -> None:
+    hidden = {
+        "ip": "203.0.113.9",
+        "ip_address": "203.0.113.9",
+        "user_agent": "Mozilla",
+        "email": "tenant@example.com",
+        "phone": "+919800000000",
+        "password_hash": "HIDDEN-hash",
+        "token": "HIDDEN-token",
+        "token_hash": "HIDDEN-digest",
+        "totp_secret": "HIDDEN-totp",
+        "otp": "HIDDEN-otp",
+        "cookie": "HIDDEN-cookie",
+        "review_notes": "HIDDEN-note",
+        "something_new": "HIDDEN-new",
+    }
+    snapshot = {
+        **hidden,
+        "status": "approved",
+        "review_version": 2,
+        "verified_by": {"status": "kept", **hidden, "verified_by": [{**hidden, "status": 1}, "x"]},
+    }
+    kept = admin_overview_service.redact_snapshot("property", snapshot)
+    assert kept == {
+        "status": "approved",
+        "review_version": 2,
+        "verified_by": {"status": "kept", "verified_by": [{"status": 1}, "x"]},
+    }
+    assert admin_overview_service.redact_snapshot("payment", snapshot) == {}
+    for empty in (None, [snapshot], "text"):
+        assert admin_overview_service.redact_snapshot("property", empty) is None
+
+
+def test_no_allowlisted_field_is_sensitive() -> None:
+    sensitive = re.compile(
+        r"(^|_)ip($|_)|agent|email|phone|pass|token|hash|secret|otp|mfa|cookie|key|note|address|url"
+    )
+    for fields in admin_overview_service.AUDIT_SNAPSHOT_FIELDS.values():
+        assert not [name for name in fields if sensitive.search(name)]
+
+
+def test_entries_never_select_an_ip_or_an_email() -> None:
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(mappings=lambda: SimpleNamespace(all=list))
+    asyncio.run(admin_overview_repo.list_audit_entries(session, limit=1))
+    selected = {item["name"] for item in session.execute.await_args.args[0].column_descriptions}
+    assert "actor_name" in selected and not selected & {"ip", "email"}
+
+
+_UNSAFE_NAMES = [
+    None,
+    "  ",
+    "\u200b",
+    "-",
+    "owner@example.test",
+    "Pema \uff20pema",
+    "+91 98000 00033",
+    "9800000033",
+    "Pema (98000) 00033 Lhamo",
+    "Pema 98-000-00033",
+    "\uff19\uff18\uff10\uff10\uff10\uff10\uff10\uff10\uff13\uff13",
+    "\u096f\u096e\u0966\u0966\u0966\u0966\u0966\u0966\u0969\u0969",
+    "Pema 98000\u200b00033",
+    "tel: Pema",
+    "TEL:12345",
+    "203.0.113.77",
+    "Pema 203.0.113.77 Lhamo",
+    "1.1.1.1",
+    "Pema 1.1.1.1",
+    "2001:db8::1",
+    "Pema 2001:db8::1",
+    "::1",
+    "fe80:0:0:0:a:b:c:d",
+    "::ffff:1.2.3.4",
+    "https://example.test/pema",
+    "http://pema",
+    "www.pema.example",
+    "pema.com",
+    "Pema at pema-stays.in",
+    "t.me/pema",
+]
+_HUMAN_NAMES = [
+    "Manish Kumar",
+    "Dr. Rohit Rathi",
+    "Dr.Rohit Rathi",
+    "A. K. Sharma",
+    "A.K.Sharma",
+    "M.K. Indira",
+    "O'Connor",
+    "O\u2019Connor",
+    "Jean-Luc Picard",
+    "Priya Devi",
+    "Jos\u00e9 \u00c1lvarez",
+    "John Smith 3rd",
+    "Fatima D/o Md.Ali",
+    "\u092a\u094d\u0930\u093f\u092f\u093e \u0926\u0947\u0935\u0940",
+    "\u0915\u094d\u200d\u0937\u092e\u093e",
+    "\u0f54\u0f51\u0f0b\u0f58\u0f0b",
+    "\u674e\u5c0f\u9f99",
+]
+
+
+def _names_from_both_routes(names: list[str | None], role: str) -> list[list[str]]:
+    rows = [_row(actor_name=name, actor_role=role) for name in names]
+    with (
+        patch.object(admin_overview_repo, "get_overview_counts", AsyncMock(return_value=_COUNTS)),
+        patch.object(admin_overview_repo, "list_audit_entries", AsyncMock(return_value=rows)),
+        patch.object(admin_overview_repo, "count_audit_entries", AsyncMock(return_value=len(rows))),
+        TestClient(_admin_app()) as client,
+    ):
+        recent = client.get("/api/v1/admin/overview").json()["recent_activity"]
+        listed = client.get("/api/v1/admin/audit").json()["items"]
+    return [[item["actor"]["display_name"] for item in items] for items in (recent, listed)]
+
+
+@pytest.mark.parametrize(
+    ("role", "label"),
+    [("tenant", "Tenant"), ("owner", "Owner"), ("admin", "Admin"), ("other", "Account")],
+)
+def test_contact_like_actor_names_become_the_role_on_both_routes(role: str, label: str) -> None:
+    for shown in _names_from_both_routes(list(_UNSAFE_NAMES), role):
+        assert dict(zip(_UNSAFE_NAMES, shown, strict=True)) == dict.fromkeys(_UNSAFE_NAMES, label)
+
+
+def test_human_actor_names_are_kept_unchanged_on_both_routes() -> None:
+    for shown in _names_from_both_routes(list(_HUMAN_NAMES), "owner"):
+        assert shown == _HUMAN_NAMES
+
+
+def test_an_entry_without_an_actor_stays_without_one() -> None:
+    entry = _row(actor_id=None, actor_role=None, actor_name=None)
+    assert admin_overview_service._entry(entry).actor is None
+
+
+# ------------------------------------------------------------------------- week and reports
+
+
+@pytest.mark.parametrize(
+    ("now", "monday"),
+    [
+        (datetime(2026, 12, 20, 18, 29, 59, tzinfo=UTC), date(2026, 12, 14)),
+        (datetime(2026, 12, 20, 18, 30, tzinfo=UTC), date(2026, 12, 21)),
+        (datetime(2026, 12, 27, 18, 29, 59, tzinfo=UTC), date(2026, 12, 21)),
+        (datetime(2027, 1, 1, 0, tzinfo=UTC), date(2026, 12, 28)),
+    ],
+)
+def test_the_week_rolls_over_at_midnight_on_monday_in_ist(now: datetime, monday: date) -> None:
+    start, end, first_day = admin_overview_service.ist_week(now)
+    assert first_day == monday
+    assert (start.hour, start.minute, start.weekday()) == (18, 30, 6)
+    assert (end - start).days == 7 and start <= now < end
+
+
+@pytest.mark.parametrize(
+    ("status_filter", "expected"),
+    [
+        ("open", ["pending", "under_investigation", "action_required"]),
+        ("resolved", ["resolved"]),
+        (None, []),
+    ],
+)
+@pytest.mark.anyio
+async def test_open_reports_filter(status_filter: str | None, expected: list[str]) -> None:
+    session = AsyncMock()
+    session.scalar.return_value = 0
+    session.execute.return_value = SimpleNamespace(mappings=lambda: [])
+    await report_repo.list_admin_reports(
+        session, status_filter=status_filter, target_type=None, page=1, page_size=20
+    )
+    counted: Any = session.scalar.await_args.args[0].compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
+    values = [
+        item
+        for value in counted.params.values()
+        for item in (value if isinstance(value, list | tuple) else [value])
+    ]
+    assert values == expected
+
+
+def test_reports_route_accepts_open_and_still_rejects_unknown_statuses() -> None:
+    listed = AsyncMock(return_value=([], 0))
+    with (
+        patch.object(report_repo, "list_admin_reports", listed),
+        TestClient(_admin_app()) as client,
+    ):
+        for value in ("open", "pending", "under_investigation", "action_required", "resolved"):
+            assert client.get(f"/api/v1/admin/reports?status={value}").status_code == 200
+            assert listed.await_args is not None
+            assert listed.await_args.kwargs["status_filter"] == value
+        for value in ("closed", "OPEN", ""):
+            assert client.get(f"/api/v1/admin/reports?status={value}").status_code == 422
+
+
+# ------------------------------------------------------------------------- CI
+
+
+def test_ci_runs_t33_right_after_t32_without_a_new_grant_or_migration() -> None:
+    ci = (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    steps = re.split(r"^      - name: ", ci, flags=re.M)
+    index = next(i for i, step in enumerate(steps) if "--suite t33" in step)
+    assert "--suite t32 /tmp/t32-pg-junit.xml" in steps[index - 1]
+    assert "T-08 Redis" in steps[index + 1].splitlines()[0]
+    assert "GRANT" not in steps[index] and "alembic" not in steps[index]
+    assert sorted((_API_ROOT / "alembic/versions").glob("0*.py"))[-1].name.startswith("0015_")
+
+
+def test_t33_junit_enforcement(tmp_path: Path) -> None:
+    module, names = checker.EXPECTED_T33_POSTGRES_MODULE, checker.EXPECTED_T33_POSTGRES_TESTS
+    source = (_API_ROOT / f"{module.replace('.', '/')}.py").read_text(encoding="utf-8")
+    defined = re.findall(r"^async def (test_\w+)", source, re.M)
+    assert [f"{name}[asyncio]" for name in defined] == list(names) and len(names) == 8
+    env = {
+        **os.environ,
+        "T06_POSTGRES_TEST": "1",
+        "TEST_DATABASE_NAME": "dormiostay_t03_test_ci",
+        "TEST_DATABASE_URL": "postgresql://dormiostay_app@localhost/dormiostay_t03_test_ci",
+    }
+    cases = [f'<testcase classname="{module}" name="{name}"/>' for name in names]
+
+    def suite(records: list[str]) -> str:
+        attrs = f'tests="{len(records)}" skipped="0" failures="0" errors="0"'
+        return f"<testsuite {attrs}>{''.join(records)}</testsuite>"
+
+    def run(data: str, config: dict[str, str]) -> int:
+        xml = tmp_path / "t33.xml"
+        xml.write_text(data)
+        command = [sys.executable, "scripts/check_t06_pg_junit.py", "--suite", "t33", str(xml)]
+        return subprocess.run(
+            command, cwd=_API_ROOT, env=config, capture_output=True, timeout=20
+        ).returncode
+
+    valid = suite(cases)
+    assert run(valid, env) == 0
+    skipped = valid.replace("/>", "><skipped/></testcase>", 1)
+    for invalid in (suite(cases[:-1]), suite([*cases, cases[0]]), skipped, "<bad"):
+        assert run(invalid, env) == 1
+    assert run(valid, {**env, "T06_POSTGRES_TEST": ""}) == 1

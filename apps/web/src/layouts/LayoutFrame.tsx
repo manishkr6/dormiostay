@@ -15,6 +15,15 @@ const previews = [
   { to: '/owner', label: 'Owner' },
   { to: '/admin', label: 'Admin' },
 ];
+const adminLinks = [
+  { to: '/admin', label: 'Dashboard' },
+  { to: '/admin/hosts', label: 'Hosts' },
+  { to: '/admin/properties', label: 'Listings' },
+  { to: '/admin/reports', label: 'Reports' },
+  { to: '/admin/locations', label: 'Locations' },
+  { to: '/admin/email-status', label: 'Email status' },
+  { to: '/admin/audit', label: 'Audit log' },
+];
 export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Owner' | 'Admin' }) {
   const auth = useOptionalAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -29,32 +38,49 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
     setMenuOpen(false);
   };
 
-  const navigation = (
-    <nav aria-label="Foundation previews" className="preview-nav">
-      {previews.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          onClick={(event) => handleDrawerLinkClick(event, item.to)}
-        >
-          {item.label}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  // The Admin console shows its own routes only, never the developer previews.
+  const navigation =
+    kind === 'Admin' ? null : (
+      <nav aria-label="Foundation previews" className="preview-nav">
+        {previews.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            onClick={(event) => handleDrawerLinkClick(event, item.to)}
+          >
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+    );
+
+  const adminNavigation = adminLinks.map((item) => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      end={item.to === '/admin'}
+      onClick={(event) => handleDrawerLinkClick(event, item.to)}
+    >
+      {item.label}
+    </NavLink>
+  ));
 
   const accountActions = auth?.user ? (
     <div className="flex items-center gap-3 whitespace-nowrap">
       <NotificationBell />
-      <Link
-        to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
-        className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
-        onClick={(event) =>
-          handleDrawerLinkClick(event, roleHomePath(auth.user!.role, auth.adminMfaVerified))
-        }
-      >
-        My workspace
-      </Link>
+      {kind === 'Admin' ? (
+        <span className="max-w-64 truncate text-sm text-muted">{auth.user.email}</span>
+      ) : (
+        <Link
+          to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
+          className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
+          onClick={(event) =>
+            handleDrawerLinkClick(event, roleHomePath(auth.user!.role, auth.adminMfaVerified))
+          }
+        >
+          My workspace
+        </Link>
+      )}
       {auth.user.role === 'tenant' && (
         <>
           <Link
@@ -137,8 +163,12 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
           </div>
           <div className="mobile-menu">
             <Drawer
-              title="Layout previews"
-              description="Explore the DormioStay frontend foundation."
+              title={kind === 'Admin' ? 'Admin console' : 'Layout previews'}
+              description={
+                kind === 'Admin'
+                  ? 'Go to a queue, the dashboard or the audit log.'
+                  : 'Explore the DormioStay frontend foundation.'
+              }
               open={menuOpen}
               onOpenChange={setMenuOpen}
               onCloseAutoFocus={(event) => {
@@ -157,17 +187,19 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
               <div className="mt-4 border-t border-[#E5E2DA] pt-4">
                 {auth?.user ? (
                   <nav aria-label="Workspace navigation" className="preview-nav flex-col">
-                    <NavLink
-                      to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
-                      onClick={(event) =>
-                        handleDrawerLinkClick(
-                          event,
-                          roleHomePath(auth.user!.role, auth.adminMfaVerified),
-                        )
-                      }
-                    >
-                      My workspace
-                    </NavLink>
+                    {kind !== 'Admin' && (
+                      <NavLink
+                        to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
+                        onClick={(event) =>
+                          handleDrawerLinkClick(
+                            event,
+                            roleHomePath(auth.user!.role, auth.adminMfaVerified),
+                          )
+                        }
+                      >
+                        My workspace
+                      </NavLink>
+                    )}
                     {auth.user.role === 'tenant' && (
                       <>
                         <NavLink
@@ -255,40 +287,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                         </NavLink>
                       </>
                     )}
-                    {auth.user.role === 'admin' && (
-                      <>
-                        <NavLink
-                          to="/admin/hosts"
-                          onClick={(event) => handleDrawerLinkClick(event, '/admin/hosts')}
-                        >
-                          Host applications
-                        </NavLink>
-                        <NavLink
-                          to="/admin/properties"
-                          onClick={(event) => handleDrawerLinkClick(event, '/admin/properties')}
-                        >
-                          Property moderation
-                        </NavLink>
-                        <NavLink
-                          to="/admin/reports"
-                          onClick={(event) => handleDrawerLinkClick(event, '/admin/reports')}
-                        >
-                          Reports
-                        </NavLink>
-                        <NavLink
-                          to="/admin/locations"
-                          onClick={(event) => handleDrawerLinkClick(event, '/admin/locations')}
-                        >
-                          Master data
-                        </NavLink>
-                        <NavLink
-                          to="/admin/email-status"
-                          onClick={(event) => handleDrawerLinkClick(event, '/admin/email-status')}
-                        >
-                          Email status
-                        </NavLink>
-                      </>
-                    )}
+                    {auth.user.role === 'admin' && adminNavigation}
                     <div className="pt-2">
                       <Button
                         onClick={() => {
@@ -319,13 +318,19 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
       <div className={dashboard ? 'dashboard-frame' : undefined}>
         {dashboard && (
           <aside className="sidebar">
-            <p className="eyebrow">{kind} workspace</p>
-            <h2>
-              A place for
-              <br />
-              everything.
-            </h2>
-            <p>Shared layout preview</p>
+            {kind === 'Admin' ? (
+              <p className="eyebrow">Admin console</p>
+            ) : (
+              <>
+                <p className="eyebrow">{kind} workspace</p>
+                <h2>
+                  A place for
+                  <br />
+                  everything.
+                </h2>
+                <p>Shared layout preview</p>
+              </>
+            )}
             {navigation}
             {kind === 'Owner' && (
               <nav aria-label="Owner management" className="preview-nav">
@@ -343,17 +348,15 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             )}
             {kind === 'Admin' && (
               <nav aria-label="Admin management" className="preview-nav">
-                <NavLink to="/admin/hosts">Host applications</NavLink>
-                <NavLink to="/admin/properties">Property moderation</NavLink>
-                <NavLink to="/admin/reports">Reports</NavLink>
-                <NavLink to="/admin/locations">Master data</NavLink>
-                <NavLink to="/admin/email-status">Email status</NavLink>
+                {adminNavigation}
               </nav>
             )}
-            <span className="sidebar-note">
-              DormioStay foundation
-              <ArrowUpRight aria-hidden="true" />
-            </span>
+            {kind !== 'Admin' && (
+              <span className="sidebar-note">
+                DormioStay foundation
+                <ArrowUpRight aria-hidden="true" />
+              </span>
+            )}
           </aside>
         )}
         <main
@@ -380,7 +383,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             <p>Find your stay. Live with confidence.</p>
           </div>
           <a href="mailto:dormiostay@gmail.com">dormiostay@gmail.com</a>
-          <span>Frontend foundation</span>
+          {kind !== 'Admin' && <span>Frontend foundation</span>}
         </div>
       </footer>
     </div>

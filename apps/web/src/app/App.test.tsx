@@ -29,6 +29,26 @@ function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
         ),
       );
     }
+    if (url.includes('/api/v1/admin/overview')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            counts: {
+              pending_hosts: 0,
+              pending_listings: 0,
+              open_reports: 0,
+              visits_this_week: 0,
+              live_listings: 0,
+              failed_emails: 0,
+            },
+            week_start: '2026-12-21',
+            week_end: '2026-12-27',
+            recent_activity: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }
     if (url.includes('/api/v1/auth/admin/session')) {
       return Promise.resolve(
         new Response(
@@ -104,10 +124,9 @@ it('renders the component showcase with all button variants and states', () => {
   expect(document.querySelectorAll('.button-matrix-row button')).toHaveLength(36);
   expect(screen.getByText('Skip to content')).toHaveAttribute('href', '#main-content');
 });
-it.each(['Auth', 'Tenant', 'Admin'])('renders the nested %s layout', async (name) => {
-  const role = name === 'Admin' ? 'admin' : 'tenant';
+it.each(['Auth', 'Tenant'])('renders the nested %s layout', async (name) => {
   vi.restoreAllMocks();
-  mockAuthenticatedFetch(role);
+  mockAuthenticatedFetch('tenant');
   render(
     <Providers>
       <MemoryRouter initialEntries={[`/${name.toLowerCase()}`]}>
@@ -118,6 +137,45 @@ it.each(['Auth', 'Tenant', 'Admin'])('renders the nested %s layout', async (name
   expect(await screen.findByRole('heading', { level: 1, name: `${name} workspace` })).toBeVisible();
   expect(document.querySelector(`.layout-${name.toLowerCase()}`)).toBeInTheDocument();
   expect(document.title).toBe(`${name} layout preview | DormioStay`);
+});
+
+it('renders the Admin console with its own routes and no developer previews', async () => {
+  vi.restoreAllMocks();
+  mockAuthenticatedFetch('admin');
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={['/admin']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  );
+  expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  expect(document.title).toBe('Admin dashboard | DormioStay');
+  const expected = [
+    ['Dashboard', '/admin'],
+    ['Hosts', '/admin/hosts'],
+    ['Listings', '/admin/properties'],
+    ['Reports', '/admin/reports'],
+    ['Locations', '/admin/locations'],
+    ['Email status', '/admin/email-status'],
+    ['Audit log', '/admin/audit'],
+  ];
+  const linksIn = (element: HTMLElement) =>
+    within(element)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]);
+  const sidebar = document.querySelector<HTMLElement>('.sidebar')!;
+  expect(linksIn(sidebar)).toEqual(expected);
+  expect(within(sidebar).getByText('Dashboard')).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByText(/preview|foundation|workspace/i)).not.toBeInTheDocument();
+  expect(within(screen.getByRole('banner')).getByText('admin@dormiostay.in')).toBeInTheDocument();
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Open navigation' }));
+  const drawer = screen.getByRole('dialog', { name: 'Admin console' });
+  expect(linksIn(drawer)).toEqual(expected);
+  await user.click(within(drawer).getByRole('link', { name: 'Audit log' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
 });
 
 it('renders the nested Owner layout with OwnerDashboardPage', async () => {

@@ -102,8 +102,10 @@ describe('AdminReportsPage', () => {
     expect(api.mock.calls[0]![0]).toBe('/admin/reports?page=1&page_size=20&status=pending');
     await userEvent.selectOptions(screen.getByLabelText('Target'), 'user');
     await waitFor(() => expect(last()).toContain('status=pending&target_type=user'));
-    await userEvent.selectOptions(screen.getByLabelText('Status'), '');
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'all');
     await waitFor(() => expect(last()).not.toContain('status='));
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'open');
+    await waitFor(() => expect(last()).toContain('status=open&target_type=user'));
   });
 
   it('shows plain text and the separate notes in the history', async () => {

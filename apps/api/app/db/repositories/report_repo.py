@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, insert, or_, select, text
+from sqlalchemy import ColumnElement, func, insert, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ModerationAction, Property, Report, User, UserProfile
@@ -120,8 +120,10 @@ async def list_admin_reports(
     page_size: int,
 ) -> tuple[list[dict[str, Any]], int]:
     """Admin queue, oldest first so that waiting reports are handled in order."""
-    where = []
-    if status_filter is not None:
+    where: list[ColumnElement[bool]] = []
+    if status_filter == "open":
+        where.append(Report.status.in_(OPEN_STATUSES))
+    elif status_filter is not None:
         where.append(Report.status == status_filter)
     if target_type is not None:
         where.append(Report.target_type == target_type)

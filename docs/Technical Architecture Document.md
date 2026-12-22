@@ -305,7 +305,7 @@ Only tables needed for v1 are listed. Later-phase tables are at the end.
 - **platform\_settings** — a key/value table for safe, editable settings (AI on/off, daily AI limits, contact email). Never secrets.
 - **ai\_usage\_records** — every AI call. Fields: user\_id (nullable), feature, model, input\_tokens, output\_tokens, success, error, created\_at. Enforces limits and tracks cost.
 - **moderation\_actions** — what an admin did to a listing, review or account and why.
-- **audit\_logs** — append-only record of sensitive admin actions. Fields: actor\_id, action, target\_type, target\_id, before (data), after (data), reason, ip (limited), created\_at. The application database role can insert but not update or delete.
+- **audit\_logs** — append-only record of sensitive admin actions. Fields: actor\_id, action, target\_type, target\_id, before (data), after (data), reason, ip (limited), created\_at. The application database role can insert but not update or delete. **Read by (T-33, implemented and cleared by independent review for PR publication, with PR CI, merge and deployment pending):** `GET /api/v1/admin/audit` and the recent activity in `GET /api/v1/admin/overview`, which leave out `ip` and return only allowlisted `before`/`after` fields (Security and Access Document, section 4.7). The overview reads its six counts in one statement and reuses the public visibility rule for live listings. No migration or grant was added.
 
 ### 5.7 Designed now, built later (do not create in v1)
 

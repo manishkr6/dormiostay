@@ -113,7 +113,7 @@ describe('T-14 Web Auth Security & Route Integration', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Administrator MFA' })).toBeInTheDocument();
-    expect(screen.queryByText('Admin workspace')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
   });
 
   it('completes Admin MFA verify, clears CSRF token, and grants access to /admin', async () => {
@@ -131,6 +131,8 @@ describe('T-14 Web Auth Security & Route Integration', () => {
       const url =
         typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith('/admin/session') && verified) return Promise.resolve(jsonRes(admin));
+      // This test covers sign-in only; the dashboard has its own tests.
+      if (url.includes('/api/v1/admin/overview')) return new Promise(() => {});
       if (url.includes('/api/v1/auth/me')) {
         if (verified) return Promise.resolve(jsonRes({ user: admin, profile: null }));
         return Promise.resolve(
@@ -183,9 +185,7 @@ describe('T-14 Web Auth Security & Route Integration', () => {
     await user.type(codeInput, '123456');
     await user.click(screen.getByRole('button', { name: 'Verify & Open Admin Workspace' }));
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Admin workspace' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     await waitFor(() => {
       expect(getStoredCsrfToken()).toBeNull();
     });

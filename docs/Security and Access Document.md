@@ -256,6 +256,32 @@ Merged in PR #65 (`81b3548`) with CI and deployment successful. `DB-09` and `DB-
 - **No automatic sanctions.** An Admin hides a listing or suspends an account explicitly. That resolves the one report acted on; other open reports on the same target stay open.
 - **Suspension** covers Tenants and Owners. It revokes every session in the same transaction, so Web cookies and native Bearer sessions fail on their next request, and login is refused. An Admin cannot suspend an Admin.
 
+### 4.7 Admin overview and audit log viewer (T-33)
+
+Implemented and cleared by independent review for PR publication, with PR CI, merge and deployment pending.
+
+- **Who.** A Web Admin with a verified MFA session. Guests get `401`; Tenants, Owners, Admins without MFA and native clients get `403`.
+- **Read only.** The API has no route that writes, edits or deletes an audit entry. `dormiostay_app` holds only `SELECT` and `INSERT` on `audit_logs`, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` for every role, including the table owner.
+- **Returned.** Entry ID and time, action, target type and ID, reason, and the actor's ID, role and profile name. The stored IP address is never selected.
+- **Actor name.** A profile name is shown unchanged unless it is missing, has no letter, or looks like contact details or an IP address: `@`; seven or more digits in total; a `tel:`-style prefix; `://`, `www.` or a common domain ending; or an IPv4 or IPv6 address, alone or inside a longer name. In those cases the role is shown instead (`Tenant`, `Owner`, `Admin`, or `Account` for an unknown role). The check also covers full-width and Indic digits and ignores invisible characters.
+- **`before` and `after` are denied by default.** Only the fields below are returned, at every nesting level. A new field, or a target type that is not listed, stays hidden until it is approved here and in `AUDIT_SNAPSHOT_FIELDS`.
+
+| Target type | Fields returned |
+| --- | --- |
+| `amenity` | `id`, `name`, `icon`, `is_active` |
+| `host_application` | `status`, `city_location_id`, `submitted_at` |
+| `institution` | `id`, `name`, `aliases`, `location_id`, `latitude`, `longitude`, `is_active` |
+| `location` | `id`, `name`, `type`, `parent_id`, `latitude`, `longitude`, `aliases`, `display_order`, `is_active` |
+| `property` | `status`, `review_version`, `verification_status`, `verified_by` |
+| `property_category` | `id`, `name`, `is_active` |
+| `report` | `status`, `review_version`, `decision` |
+| `room_configuration` | `property_id`, `available_beds`, `total_beds` |
+| `user` | `status`, `sessions_revoked` (a number) |
+| `verification_document` | `application_id`, `owner_id`, `doc_type`, `content_type`, `size_bytes`, `status` |
+
+- **Notes left out.** `review_notes`, `rejection_reason` and `suspension_reason` are free text and are not returned from the snapshots. The entry's `reason` carries the text of the decision.
+- **No personal data in URLs.** Filters take a role or IDs. An unknown parameter, such as an email address, is refused with `422`.
+
 ## 5. Error handling guide
 
 **General principles.** Tell the person what happened and what to do next, in friendly words. Never show technical details, file paths, or database messages on screen. Record the technical detail privately (with a request ID the person can quote). Never claim success when something partly failed.

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.v1.admin_hosts import admin_hosts_router
+from app.api.v1.admin_overview import admin_overview_router
 from app.api.v1.admin_properties import admin_properties_router
 from app.api.v1.admin_reports import admin_reports_router
 from app.api.v1.auth import router as auth_router
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
         application.include_router(users_router, prefix="/api/v1/users", tags=["users"])
         application.include_router(admin_master_data_router, prefix="/api/v1/admin")
+        application.include_router(admin_overview_router, prefix="/api/v1/admin")
         application.include_router(admin_hosts_router, prefix="/api/v1/admin")
         application.include_router(admin_properties_router, prefix="/api/v1/admin")
         application.include_router(admin_email_status_router, prefix="/api/v1/admin")

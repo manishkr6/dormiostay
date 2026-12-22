@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { AdminEmailStatusPage } from './AdminEmailStatusPage';
 
@@ -7,6 +8,9 @@ const mockApiClient = vi.fn();
 
 vi.mock('../../lib/api-client', () => ({
   apiClient: (...args: unknown[]) => mockApiClient(...args),
+}));
+vi.mock('../../lib/auth-store', () => ({
+  useOptionalAuth: () => ({ user: { id: 'admin-1', role: 'admin' } }),
 }));
 
 describe('AdminEmailStatusPage (T-31)', () => {
@@ -34,9 +38,13 @@ describe('AdminEmailStatusPage (T-31)', () => {
     });
 
     render(
-      <MemoryRouter>
-        <AdminEmailStatusPage />
-      </MemoryRouter>,
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter>
+          <AdminEmailStatusPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     await waitFor(() => {
@@ -53,6 +61,7 @@ describe('AdminEmailStatusPage (T-31)', () => {
     await waitFor(() => {
       expect(mockApiClient).toHaveBeenCalledWith(
         '/admin/email-status?status=failed&limit=50&offset=0',
+        expect.anything(),
       );
     });
   });

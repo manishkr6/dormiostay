@@ -36,6 +36,12 @@ const AdminMfaPage = lazy(() => import('../pages/auth/AdminMfaPage'));
 const AdminMasterDataPage = lazy(() =>
   import('../pages/admin/AdminMasterDataPage').then((m) => ({ default: m.AdminMasterDataPage })),
 );
+const AdminDashboardPage = lazy(() =>
+  import('../pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminAuditPage = lazy(() =>
+  import('../pages/admin/AdminAuditPage').then((m) => ({ default: m.AdminAuditPage })),
+);
 const AdminHostsPage = lazy(() =>
   import('../pages/admin/AdminHostsPage').then((m) => ({ default: m.AdminHostsPage })),
 );
@@ -290,7 +296,8 @@ export function AppRoutes() {
                 </RequireAuth>
               }
             >
-              <Route index element={<LayoutPreview name="Admin" />} />
+              <Route index element={<AdminDashboardPage />} />
+              <Route path="audit" element={<AdminAuditPage />} />
               <Route path="hosts" element={<AdminHostsPage />} />
               <Route path="properties" element={<AdminPropertiesPage />} />
               <Route path="locations" element={<AdminMasterDataPage />} />

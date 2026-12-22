@@ -38,6 +38,7 @@ EXPECTED_T28_POSTGRES_MODULE = "tests.integration.test_t28_saved_properties_post
 EXPECTED_T29_POSTGRES_MODULE = "tests.integration.test_t29_visits_postgres"
 EXPECTED_T31_POSTGRES_MODULE = "tests.integration.test_t31_notifications_postgres"
 EXPECTED_T32_POSTGRES_MODULE = "tests.integration.test_t32_reports_postgres"
+EXPECTED_T33_POSTGRES_MODULE = "tests.integration.test_t33_admin_overview_postgres"
 EXPECTED_DB07_POSTGRES_MODULE = "tests.integration.test_db07_incremental_migration_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
@@ -194,6 +195,17 @@ EXPECTED_T32_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t32_09_failed_sanction_email_keeps_the_decision_and_identity[asyncio]",
     "test_t32_10_refused_and_duplicate_reports_use_no_quota[asyncio]",
     "test_t32_11_audited_routes_persist_the_client_ip[asyncio]",
+)
+
+EXPECTED_T33_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t33_01_routes_need_a_web_admin_with_mfa_and_are_read_only[asyncio]",
+    "test_t33_02_counts_are_exact_and_match_their_queues[asyncio]",
+    "test_t33_03_visits_use_the_monday_to_sunday_week_in_ist[asyncio]",
+    "test_t33_04_live_listings_follow_public_visibility[asyncio]",
+    "test_t33_05_audit_filters_and_pages[asyncio]",
+    "test_t33_06_audit_entries_are_redacted[asyncio]",
+    "test_t33_07_audit_log_cannot_be_changed[asyncio]",
+    "test_t33_08_overview_is_under_two_seconds_with_50000_audit_rows[asyncio]",
 )
 
 EXPECTED_DB07_POSTGRES_TESTS: tuple[str, ...] = (
@@ -995,6 +1007,31 @@ def validate_t32_pg_junit(
     )
 
 
+def validate_t33_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-33 Admin overview and audit log: restricted runtime role on disposable PostgreSQL."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-33 PostgreSQL tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T33_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T33_POSTGRES_TESTS,
+        suite_label="T-33",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def validate_db07_pg_junit(
     xml_path: Path,
     *,
@@ -1051,6 +1088,7 @@ def main(argv: list[str] | None = None) -> int:
             "t29",
             "t31",
             "t32",
+            "t33",
             "db07",
         ),
         default="t06",
@@ -1106,6 +1144,8 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t31_pg_junit, "T31"
     elif parsed.suite == "t32":
         validator, prefix = validate_t32_pg_junit, "T32"
+    elif parsed.suite == "t33":
+        validator, prefix = validate_t33_pg_junit, "T33"
     else:
         validator, prefix = validate_db07_pg_junit, "DB07"
     try:

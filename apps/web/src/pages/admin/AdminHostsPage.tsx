@@ -11,6 +11,7 @@ import {
   type AdminReviewAction,
   type OwnerAccountStatusAction,
 } from '../../lib/admin-hosts-api';
+import { useStatusFilter } from '../../hooks/use-status-filter';
 import type { HostApplicationStatus } from '../../lib/host-application-api';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -31,6 +32,7 @@ const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: 'rejected', label: 'Rejected' },
   { key: 'draft', label: 'Draft' },
 ];
+const STATUS_KEYS = STATUS_FILTERS.map((filter) => filter.key);
 
 const STATUS_TONE: Record<
   HostApplicationStatus,
@@ -64,8 +66,12 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
   const queryClient = useQueryClient();
   const refreshSession = useOptionalAuth()?.refreshSession;
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('submitted');
-  const [page, setPage] = useState(1);
+  const {
+    status: statusFilter,
+    setStatus: setStatusFilter,
+    page,
+    setPage,
+  } = useStatusFilter(STATUS_KEYS, 'submitted');
   const pageSize = 20;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -282,10 +288,7 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
             type="button"
             variant={statusFilter === f.key ? 'primary' : 'secondary'}
             aria-pressed={statusFilter === f.key}
-            onClick={() => {
-              setStatusFilter(f.key);
-              setPage(1);
-            }}
+            onClick={() => setStatusFilter(f.key)}
           >
             {f.label}
           </Button>
@@ -381,7 +384,7 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
                 type="button"
                 variant="secondary"
                 disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => setPage(Math.max(1, page - 1))}
               >
                 Previous
               </Button>
@@ -389,7 +392,7 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
                 type="button"
                 variant="secondary"
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => setPage(Math.min(totalPages, page + 1))}
               >
                 Next
               </Button>
