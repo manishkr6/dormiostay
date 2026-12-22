@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -621,5 +622,124 @@ def build_property_moderation_email(
         f"<p>Listing: <strong>{escaped_prop}</strong></p>"
         "<p>Sign in to DormioStay Owner Studio to view your listing.</p>"
         "<p>DormioStay Trust &amp; Safety</p>"
+    )
+    return subject, html_content, text_content
+
+
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def _format_ist_datetime(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    return dt.astimezone(_IST).strftime("%d %b %Y, %I:%M %p IST")
+
+
+def build_visit_notification_email(
+    *,
+    recipient_name: str | None,
+    recipient_role: str,
+    event: str,
+    property_name: str | None,
+    is_tenant_visible: bool,
+    scheduled_datetime: datetime | None = None,
+    note: str | None = None,
+) -> tuple[str, str, str]:
+    """Build subject, HTML, and plaintext bodies for T-31 visit event emails.
+
+    PR #55 guardrail: for tenant-facing emails, include the listing name only when
+    `is_tenant_visible` is True (listing approved and owner eligible/not suspended).
+    Otherwise use generic wording with no listing name or slug.
+    """
+    fallback_name = "Owner" if recipient_role == "owner" else "there"
+    display_name = (
+        recipient_name.strip() if recipient_name and recipient_name.strip() else fallback_name
+    )
+    escaped_name = html.escape(display_name)
+
+    can_show_property = recipient_role == "owner" or is_tenant_visible
+    clean_prop = (
+        property_name.strip()
+        if can_show_property and property_name and property_name.strip()
+        else None
+    )
+    prop_phrase = f"'{clean_prop}'" if clean_prop else "a property you requested to visit"
+    escaped_prop_phrase = html.escape(prop_phrase)
+
+    ist_str = _format_ist_datetime(scheduled_datetime)
+    clean_note = note.strip() if note and note.strip() else ""
+    escaped_note = html.escape(clean_note)
+
+    if event == "visit_requested":
+        subject = f"New visit request for {clean_prop or 'your DormioStay listing'}"
+        headline = "New visit request received"
+        summary = f"A student has requested a visit to {prop_phrase}."
+        cta_target = "Owner Studio"
+    elif event == "visit_accepted":
+        subject = (
+            f"Visit accepted for {clean_prop}"
+            if clean_prop
+            else "Your DormioStay visit request was accepted"
+        )
+        headline = "Visit request accepted"
+        summary = f"Your visit request for {prop_phrase} has been accepted."
+        cta_target = "DormioStay Visits"
+    elif event == "visit_rejected":
+        subject = (
+            f"Visit update for {clean_prop}"
+            if clean_prop
+            else "Update on your DormioStay visit request"
+        )
+        headline = "Visit request declined"
+        summary = f"Your visit request for {prop_phrase} could not be accommodated."
+        cta_target = "DormioStay Visits"
+    elif event == "visit_rescheduled":
+        subject = (
+            f"New visit time proposed for {clean_prop}"
+            if clean_prop
+            else "New visit time proposed on DormioStay"
+        )
+        headline = "New visit time proposed"
+        summary = (
+            f"The host proposed a new visit time for {prop_phrase}. "
+            "Please confirm or cancel the proposed time in DormioStay."
+        )
+        cta_target = "DormioStay Visits"
+    else:
+        subject = (
+            f"Visit cancelled for {clean_prop}"
+            if clean_prop
+            else "A DormioStay visit was cancelled"
+        )
+        headline = "Visit cancelled"
+        if recipient_role == "owner":
+            summary = (
+                f"A scheduled visit for {clean_prop or 'your listing'} "
+                "was cancelled by the student."
+            )
+            cta_target = "Owner Studio"
+        else:
+            summary = f"Your visit for {prop_phrase} was cancelled by the host."
+            cta_target = "DormioStay Visits"
+
+    time_text = f"\nScheduled time: {ist_str}\n" if ist_str else ""
+    time_html = f"<p><strong>Scheduled time:</strong> {html.escape(ist_str)}</p>" if ist_str else ""
+    note_text = f"\nNote: {clean_note}\n" if clean_note else ""
+    note_html = f"<p><strong>Note:</strong> {escaped_note}</p>" if clean_note else ""
+
+    text_content = (
+        f"Hello {display_name},\n\n{summary}\n{time_text}{note_text}\n"
+        f"Sign in to {cta_target} to view details.\n\n"
+        "DormioStay"
+    )
+    html_content = (
+        f"<p>Hello {escaped_name},</p>"
+        f"<h2>{html.escape(headline)}</h2>"
+        f"<p>{html.escape(summary)}</p>"
+        f"{time_html}"
+        f"{note_html}"
+        f"<p>Listing: <strong>{escaped_prop_phrase}</strong></p>"
+        f"<p>Sign in to {html.escape(cta_target)} to view details.</p>"
+        "<p>DormioStay</p>"
     )
     return subject, html_content, text_content

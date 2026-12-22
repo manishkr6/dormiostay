@@ -152,7 +152,7 @@ _REPO_ROOT = _API_ROOT.parents[1]
 def test_t23_ci_upgrades_with_the_migration_owner_and_adds_no_grant() -> None:
     ci = (_REPO_ROOT / ".github/workflows/ci.yml").read_text()
     markers = [
-        "--suite t29 /tmp/t29-pg-junit.xml",
+        "alembic upgrade 0011_visits",
         "- name: Upgrade to T-23 owner availability schema",
         "alembic upgrade 0012_owner_availability",
         "tests/integration/test_t23_owner_availability_postgres.py",

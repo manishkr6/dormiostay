@@ -176,6 +176,10 @@ def test_complete_actor_action_status_transition_matrix() -> None:
                             "fetch_visit_details_by_ids",
                             AsyncMock(side_effect=lambda _s, _ids, v=visit: _make_detail(v)),
                         ),
+                        patch(
+                            "app.services.notification_service.notify_visit_transition",
+                            AsyncMock(),
+                        ),
                     ):
                         if not actor_allowed:
                             with pytest.raises(AppError) as exc_info:
@@ -344,6 +348,10 @@ def _complete(visit: SimpleNamespace, now: datetime) -> object:
                 visit_repo,
                 "fetch_visit_details_by_ids",
                 AsyncMock(side_effect=lambda _s, _ids: _make_detail(visit)),
+            ),
+            patch(
+                "app.services.notification_service.notify_visit_transition",
+                AsyncMock(),
             ),
         ):
             return await visit_service.transition_visit(

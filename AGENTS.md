@@ -30,6 +30,8 @@ All future DormioStay Web and native Mobile implementations must follow the auth
 
 **One PR per ticket, including documentation.** Update all ticket verification, status, checklist and specification documents on the feature branch before pushing, opening the PR and merging. Record CI, merge and deployment as pending until they happen. Do not open a separate post-merge closure PR just to record merge SHAs or CI and deployment IDs: leave them in GitHub history, or fold them into the next ticket's PR if needed.
 
+**Docker for local PostgreSQL tests.** If Docker is not running during local PostgreSQL or DB-07 test runs, you may run `open -a Docker` on macOS and poll `docker ps` for up to 45 seconds; if blocked by permissions, sandboxing, or a GUI prompt, stop and ask the owner, and remove only disposable containers created for that run.
+
 ## Authentication and public release
 
 - Generate an opaque session credential from at least 32 random bytes. Store only its SHA-256 hash in `user_sessions`. Validate live account state, role, revocation, idle and absolute expiry on the server. Preserve atomic owned rotation, durable revocation and commit-before-issuance.

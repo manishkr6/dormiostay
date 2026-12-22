@@ -27,6 +27,7 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
         "property_amenities",
         "visits",
         "visit_events",
+        "notifications",
         admin_mfa.AdminMfa.__tablename__,
         admin_mfa.AdminRecoveryCode.__tablename__,
         admin_mfa.AdminMfaChallenge.__tablename__,

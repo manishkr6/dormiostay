@@ -97,7 +97,7 @@ No foundational incompatibility was found. Native auth and device integrations a
 
 ### T-04M · Expo React Native mobile foundation
 
-**Status:** Planned; not implemented.
+**Status:** Implemented and merged on `main` (commit `f1956b9` / `ce2e17b`; see `docs/T-04M Verification Report.md`). *(Status-line cleanup separate from T-31, verified from git history.)*
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -301,7 +301,7 @@ Create a native API foundation for the shared `/api/v1` contracts: public HTTPS 
 
 ### T-14P · Shared profile/account API and client screens
 
-**Status:** Planned; not implemented.
+**Status:** Implemented and merged to `main` by PR #33 (merge `fc8928d`); see `docs/T-14P Verification Report.md`. *(Status-line cleanup separate from T-31, verified from git history.)*
 
 **Platforms:** Shared Backend + Web + Native Mobile (Tenant/Owner only)
 
@@ -409,7 +409,7 @@ Do not add:
 
 ### T-16M · Native Owner application and status
 
-**Status:** Planned; not implemented.
+**Status:** Implemented and merged to `main` by PR #36 (merge `c56291c`); see `docs/T-16M Verification Report.md`. *(Status-line cleanup separate from T-31, verified from git history.)*
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -757,7 +757,7 @@ Do not add:
 
 ### T-31 · In-app notifications and event emails
 
-**Platforms:** Shared Backend/inbox/email + Web UI; native companion T-31M
+**Status:** Implemented on `feat/t31-notifications` from `main` (`4fbc0d4`); local unit, `DB-07` PG 16, `T-31`, neighboring PG suites (`T-16`, `T-17`, `T-22`, `T-23`, `T-28`, `T-29`), Web Vitest/typecheck/lint, and Mobile Jest pass. Authenticated Web fixture screenshots, PG 17/18 CI matrix runs, PR CI, merge, and deployment remain pending. See `docs/T-31 Verification Report.md`. **Platforms:** Shared Backend/inbox/email + Web UI; native companion T-31M
 
 **Priority:** Must-have | **Depends on:** T-09, T-29, T-22
 

@@ -14,6 +14,7 @@ import { GuestOnly, RequireAuth } from '../components/auth/RouteGuards';
 import { Button } from '../components/ui/button';
 import { initialRoutes } from './route-preload';
 import { SavedPropertiesProvider } from '../lib/saved-properties-context';
+import { NotificationsProvider } from '../lib/notifications-context';
 import { VisitsSessionGuard } from '../components/visits/VisitsSessionGuard';
 const LoginPage = lazy(() =>
   import('../pages/auth/AuthPages').then((m) => ({ default: m.LoginPage })),
@@ -40,6 +41,16 @@ const AdminHostsPage = lazy(() =>
 );
 const AdminPropertiesPage = lazy(() =>
   import('../pages/admin/AdminPropertiesPage').then((m) => ({ default: m.AdminPropertiesPage })),
+);
+const AdminEmailStatusPage = lazy(() =>
+  import('../pages/admin/AdminEmailStatusPage').then((m) => ({
+    default: m.AdminEmailStatusPage,
+  })),
+);
+const NotificationsPage = lazy(() =>
+  import('../pages/notifications/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
+  })),
 );
 const PrototypeShowcase = lazy(() =>
   import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
@@ -130,133 +141,138 @@ export function AppRoutes() {
     }
   }, [pathname]);
   return (
-    <SavedPropertiesProvider>
-      <VisitsSessionGuard />
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="welcome" element={<Welcome />} />
-          <Route
-            path="prototype"
-            element={
-              <AuthContext.Provider value={null}>
-                <PrototypeShowcase />
-              </AuthContext.Provider>
-            }
-          />
-          <Route
-            path="login"
-            element={
-              <GuestOnly>
-                <LoginPage />
-              </GuestOnly>
-            }
-          />
-          <Route
-            path="signup"
-            element={
-              <GuestOnly>
-                <SignupPage />
-              </GuestOnly>
-            }
-          />
-          <Route path="verify-email" element={<VerifyEmailPage key={key} />} />
-          <Route
-            path="forgot-password"
-            element={
-              <GuestOnly>
-                <ForgotPasswordPage />
-              </GuestOnly>
-            }
-          />
-          <Route path="reset-password" element={<ResetPasswordPage key={key} />} />
-          <Route path="admin/mfa" element={<AdminMfaPage />} />
-
-          <Route element={<PublicDiscoveryLayout />}>
-            <Route index element={<HomePage />} />
-            <Route path="search" element={<SearchResultsPage />} />
-            <Route path="property/:slug" element={<PropertyDetailPage />} />
-            <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
-          </Route>
-          <Route element={<PublicLayout />}>
-            <Route path="showcase" element={<Showcase />} />
-            <Route path="*" element={<NotFound />} />
-          </Route>
-          <Route path="auth" element={<AuthLayout />}>
-            <Route index element={<LayoutPreview name="Auth" />} />
-          </Route>
-          <Route
-            path="tenant"
-            element={
-              <RequireAuth allowedRoles={['tenant']} requireVerified>
-                <TenantLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<LayoutPreview name="Tenant" />} />
-            <Route path="profile" element={<TenantProfilePage />} />
-            <Route path="visits" element={<TenantVisitsPage />} />
-          </Route>
-          {/* T-28 (owner decision D1): any active tenant may use Saved, verified or not. This is
-            the only tenant route without the verified-email requirement. */}
-          <Route
-            path="tenant/saved"
-            element={
-              <RequireAuth allowedRoles={['tenant']}>
-                <TenantLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<SavedPropertiesPage />} />
-          </Route>
-          <Route
-            path="owner"
-            element={
-              <RequireAuth allowedRoles={['owner']} requireVerified>
-                <OwnerLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<OwnerDashboardPage />} />
+    <NotificationsProvider>
+      <SavedPropertiesProvider>
+        <VisitsSessionGuard />
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="welcome" element={<Welcome />} />
             <Route
-              path="availability"
-              element={<OwnerDashboardPage initialFocus="availability" />}
+              path="prototype"
+              element={
+                <AuthContext.Provider value={null}>
+                  <PrototypeShowcase />
+                </AuthContext.Provider>
+              }
             />
-            <Route path="account" element={<OwnerAccountPage />} />
-            <Route path="application" element={<HostApplicationPage />} />
-            <Route path="properties" element={<OwnerPropertiesPage />} />
-            <Route path="visits" element={<OwnerVisitsPage />} />
-          </Route>
-          <Route
-            path="owner/properties/new"
-            element={
-              <RequireAuth allowedRoles={['owner']} requireVerified>
-                <OwnerPropertyWizardPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="owner/properties/:propertyId/edit"
-            element={
-              <RequireAuth allowedRoles={['owner']} requireVerified>
-                <OwnerPropertyWizardPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="admin"
-            element={
-              <RequireAuth allowedRoles={['admin']} requireAdminMfa>
-                <AdminLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<LayoutPreview name="Admin" />} />
-            <Route path="hosts" element={<AdminHostsPage />} />
-            <Route path="properties" element={<AdminPropertiesPage />} />
-            <Route path="locations" element={<AdminMasterDataPage />} />
-          </Route>
-        </Routes>
-      </Suspense>
-    </SavedPropertiesProvider>
+            <Route
+              path="login"
+              element={
+                <GuestOnly>
+                  <LoginPage />
+                </GuestOnly>
+              }
+            />
+            <Route
+              path="signup"
+              element={
+                <GuestOnly>
+                  <SignupPage />
+                </GuestOnly>
+              }
+            />
+            <Route path="verify-email" element={<VerifyEmailPage key={key} />} />
+            <Route
+              path="forgot-password"
+              element={
+                <GuestOnly>
+                  <ForgotPasswordPage />
+                </GuestOnly>
+              }
+            />
+            <Route path="reset-password" element={<ResetPasswordPage key={key} />} />
+            <Route path="admin/mfa" element={<AdminMfaPage />} />
+
+            <Route element={<PublicDiscoveryLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="search" element={<SearchResultsPage />} />
+              <Route path="property/:slug" element={<PropertyDetailPage />} />
+              <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
+            </Route>
+            <Route element={<PublicLayout />}>
+              <Route path="showcase" element={<Showcase />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+            <Route path="auth" element={<AuthLayout />}>
+              <Route index element={<LayoutPreview name="Auth" />} />
+            </Route>
+            <Route
+              path="tenant"
+              element={
+                <RequireAuth allowedRoles={['tenant']} requireVerified>
+                  <TenantLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<LayoutPreview name="Tenant" />} />
+              <Route path="profile" element={<TenantProfilePage />} />
+              <Route path="visits" element={<TenantVisitsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+            </Route>
+            {/* T-28 (owner decision D1): any active tenant may use Saved, verified or not. This is
+            the only tenant route without the verified-email requirement. */}
+            <Route
+              path="tenant/saved"
+              element={
+                <RequireAuth allowedRoles={['tenant']}>
+                  <TenantLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<SavedPropertiesPage />} />
+            </Route>
+            <Route
+              path="owner"
+              element={
+                <RequireAuth allowedRoles={['owner']} requireVerified>
+                  <OwnerLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<OwnerDashboardPage />} />
+              <Route
+                path="availability"
+                element={<OwnerDashboardPage initialFocus="availability" />}
+              />
+              <Route path="account" element={<OwnerAccountPage />} />
+              <Route path="application" element={<HostApplicationPage />} />
+              <Route path="properties" element={<OwnerPropertiesPage />} />
+              <Route path="visits" element={<OwnerVisitsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+            </Route>
+            <Route
+              path="owner/properties/new"
+              element={
+                <RequireAuth allowedRoles={['owner']} requireVerified>
+                  <OwnerPropertyWizardPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="owner/properties/:propertyId/edit"
+              element={
+                <RequireAuth allowedRoles={['owner']} requireVerified>
+                  <OwnerPropertyWizardPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="admin"
+              element={
+                <RequireAuth allowedRoles={['admin']} requireAdminMfa>
+                  <AdminLayout />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<LayoutPreview name="Admin" />} />
+              <Route path="hosts" element={<AdminHostsPage />} />
+              <Route path="properties" element={<AdminPropertiesPage />} />
+              <Route path="locations" element={<AdminMasterDataPage />} />
+              <Route path="email-status" element={<AdminEmailStatusPage />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </SavedPropertiesProvider>
+    </NotificationsProvider>
   );
 }

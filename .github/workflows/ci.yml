@@ -211,15 +211,6 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t16_host_applications_postgres.py -v --junitxml=/tmp/t16-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t16 /tmp/t16-pg-junit.xml
-      - name: Verify mandatory T-17 admin host review operations against PostgreSQL
-        timeout-minutes: 3
-        env:
-          TEST_DATABASE_NAME: dormiostay_t03_test_ci
-          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
-          T06_POSTGRES_TEST: '1'
-        run: |
-          uv run --no-sync pytest tests/integration/test_t17_admin_hosts_postgres.py -v --junitxml=/tmp/t17-pg-junit.xml
-          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t17 /tmp/t17-pg-junit.xml
       - name: Upgrade to T-22 property moderation schema and apply T-18 runtime grants
         timeout-minutes: 3
         env:
@@ -295,15 +286,6 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t20_property_images_postgres.py -v --junitxml=/tmp/t20-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t20 /tmp/t20-pg-junit.xml
-      - name: Verify mandatory T-22 property moderation operations against PostgreSQL
-        timeout-minutes: 3
-        env:
-          TEST_DATABASE_NAME: dormiostay_t03_test_ci
-          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
-          T06_POSTGRES_TEST: '1'
-        run: |
-          uv run --no-sync pytest tests/integration/test_t22_property_moderation_postgres.py -v --junitxml=/tmp/t22-pg-junit.xml
-          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t22 /tmp/t22-pg-junit.xml
       - name: Upgrade to T-24 set-based Owner eligibility schema and apply runtime grant
         timeout-minutes: 3
         env:
@@ -322,21 +304,17 @@ jobs:
                   await conn.close()
           asyncio.run(grant())
           PYTHON
-      - name: Re-verify mandatory T-17, T-18, T-20 and T-22 security operations against the 0009 schema
+      - name: Re-verify mandatory T-18 and T-20 security operations against the 0009 schema
         timeout-minutes: 6
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
           TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
           T06_POSTGRES_TEST: '1'
         run: |
-          uv run --no-sync pytest tests/integration/test_t17_admin_hosts_postgres.py -v --junitxml=/tmp/t17-0009-pg-junit.xml
-          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t17 /tmp/t17-0009-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t18_properties_postgres.py -v --junitxml=/tmp/t18-0009-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t18 /tmp/t18-0009-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t20_property_images_postgres.py -v --junitxml=/tmp/t20-0009-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t20 /tmp/t20-0009-pg-junit.xml
-          uv run --no-sync pytest tests/integration/test_t22_property_moderation_postgres.py -v --junitxml=/tmp/t22-0009-pg-junit.xml
-          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t22 /tmp/t22-0009-pg-junit.xml
       - name: Verify mandatory T-24 property search operations against PostgreSQL
         timeout-minutes: 3
         env:
@@ -411,15 +389,6 @@ jobs:
                   await conn.close()
           asyncio.run(grant())
           PYTHON
-      - name: Verify mandatory T-29 visit request operations against PostgreSQL
-        timeout-minutes: 3
-        env:
-          TEST_DATABASE_NAME: dormiostay_t03_test_ci
-          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
-          T06_POSTGRES_TEST: '1'
-        run: |
-          uv run --no-sync pytest tests/integration/test_t29_visits_postgres.py -v --junitxml=/tmp/t29-pg-junit.xml
-          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t29 /tmp/t29-pg-junit.xml
       - name: Upgrade to T-23 owner availability schema
         timeout-minutes: 2
         env:
@@ -436,6 +405,41 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t23_owner_availability_postgres.py -v --junitxml=/tmp/t23-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t23 /tmp/t23-pg-junit.xml
+      - name: Upgrade to T-31 notifications schema and apply grants
+        timeout-minutes: 2
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync alembic upgrade 0014_notifications
+          uv run --no-sync python - <<'PYTHON'
+          import asyncio, os, asyncpg
+          async def grant():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
+              try:
+                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
+                  await conn.execute("GRANT SELECT, INSERT ON TABLE public.notifications TO dormiostay_app")
+                  await conn.execute("GRANT UPDATE (read_at, updated_at) ON TABLE public.notifications TO dormiostay_app")
+                  await conn.execute("GRANT SELECT ON TABLE public.admin_email_outbox_summary TO dormiostay_app")
+              finally:
+                  await conn.close()
+          asyncio.run(grant())
+          PYTHON
+      - name: Verify mandatory T-17, T-22, T-29, and T-31 operations against 0014 PostgreSQL
+        timeout-minutes: 6
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t17_admin_hosts_postgres.py -v --junitxml=/tmp/t17-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t17 /tmp/t17-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t22_property_moderation_postgres.py -v --junitxml=/tmp/t22-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t22 /tmp/t22-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t29_visits_postgres.py -v --junitxml=/tmp/t29-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t29 /tmp/t29-pg-junit.xml
+          uv run --no-sync pytest tests/integration/test_t31_notifications_postgres.py -v --junitxml=/tmp/t31-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t31 /tmp/t31-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

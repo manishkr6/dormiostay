@@ -771,7 +771,17 @@ def test_visit_history_and_availability_privileges() -> None:
         "table:visits:SELECT"
     }
     # T23-D6: the availability migration needs no new runtime privilege.
-    assert final == allowed_privileges("0011_visits")
+    assert allowed_privileges("0013_lookup_function_context") == allowed_privileges("0011_visits")
+    # T-31: notifications + admin_email_outbox_summary privileges.
+    assert {token for token in final if "notifications" in token} == {
+        "table:notifications:SELECT",
+        "table:notifications:INSERT",
+        "column:notifications:UPDATE:read_at",
+        "column:notifications:UPDATE:updated_at",
+    }
+    assert {token for token in final if "admin_email_outbox_summary" in token} == {
+        "table:admin_email_outbox_summary:SELECT"
+    }
 
 
 def test_unexpected_privileges_are_reported_per_revision() -> None:

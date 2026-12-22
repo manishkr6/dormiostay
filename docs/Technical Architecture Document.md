@@ -292,8 +292,8 @@ Only tables needed for v1 are listed. Later-phase tables are at the end.
 
 ### 5.5 Notifications and email
 
-- **notifications** — the in-app bell. Fields: user\_id, type, title, body, link, read\_at.
-- **email\_outbox** — every email we intend to send. Fields: user\_id (optional), to\_email, template, payload, status (`queued`, `sending`, `accepted_by_provider`, `delivered`, `failed`), provider\_message\_id, attempts, last\_error, send\_after. The worker reads this table. _This is how we avoid ever claiming an email was delivered when it was only attempted._
+- **notifications** — the in-app bell. Fields: `user_id`, `type`, `title`, `body`, `link`, `property_id`, `email_outbox_id`, `dedupe_key`, `read_at`. **As implemented (T-31, migration `0014_notifications`):** written in the same database transaction as the triggering service action (no SQL triggers); `dedupe_key` is derived strictly from persisted IDs/timestamps; `property_name` is resolved at read time via `LEFT JOIN` under the recipient's RLS (no snapshot). An outbox failure in a savepoint never blocks the triggering action.
+- **email\_outbox** — every email we intend to send. Fields: user\_id (optional), to\_email, template, payload, status (`queued`, `sending`, `accepted_by_provider`, `delivered`, `failed`), provider\_message\_id, attempts, last\_error, send\_after. The worker reads this table. _This is how we avoid ever claiming an email was delivered when it was only attempted._ Admin status inspection (`GET /api/v1/admin/email-status`) reads the `security_barrier` view `admin_email_outbox_summary` (`id`, `status`, `created_at`, `tags` mapped to `event_category` only).
 - **Native delivery registrations (planned in T-31M if push is enabled)** — separate user/session-scoped push destinations, platform, permission/delivery state and last-seen metadata; never session credentials. Use a new migration, RLS/ownership enforcement and invalidation on logout, revocation or provider rejection.
 - **notification\_templates** — editable email and in-app wording (can start as code and move to the database).
 
@@ -435,6 +435,8 @@ Do not equate Expo Go smoke testing with a native development build. T-04M uses 
 ### 7.1 Notification architecture
 
 FastAPI creates the same recipient-scoped `notifications` records and outbox events for Web and Native Mobile. T-31 owns the shared notification APIs, read state, email and event rules once; T-31M consumes them in the native inbox. In-app notification history is authoritative; optional push is a delivery hint and cannot become a second source of truth.
+
+**As implemented (T-31):** `services/notification_service.py` writes `notifications` rows in the same transaction as host application decisions (`T-17`), listing moderation/verification (`T-22`), and visit lifecycle transitions (`T-29`), linking `email_outbox_id` from the single existing outbox enqueue call where an email applies. Extra visit transitions (`confirm_new_time`, `tenant_confirm_completed`, `mark_no_show`) are in-app only; email verification remains email-only. Web refreshes via window focus/visibility and a 60-second visible-tab poll (no WebSockets).
 
 When enabled, Expo Notifications obtains permission and a device delivery token; the client registers it with FastAPI under the validated session. The existing backend worker/outbox integration dispatches privacy-safe push, handles provider acceptance/receipts separately from actual reading, removes invalid registrations and prevents duplicate event delivery. Add any registration/outbox fields in new migrations. Permission denial or provider failure never blocks visits, email or the inbox. [Expo push overview](https://docs.expo.dev/push-notifications/overview/)
 
