@@ -1,0 +1,139 @@
+"""Read-only PostgreSQL repository for the T-33 Admin overview and audit log viewer."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, column, func, select, table
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import AuditLog, HostApplication, Property, Report, User, UserProfile, Visit
+from app.db.repositories.property_repo import public_visibility_clause
+from app.db.repositories.report_repo import OPEN_STATUSES
+
+SCHEDULED_VISIT_STATUSES = ("accepted", "confirmed", "completed")
+
+# The same Admin-only projection as the Email status page: no recipient, subject or body.
+_EMAIL_SUMMARY = table("admin_email_outbox_summary", column("status"), schema="public")
+
+# `audit_logs.ip` is deliberately never selected.
+_AUDIT_COLUMNS = (
+    AuditLog.id,
+    AuditLog.created_at,
+    AuditLog.actor_id,
+    AuditLog.action,
+    AuditLog.target_type,
+    AuditLog.target_id,
+    AuditLog.reason,
+    AuditLog.before,
+    AuditLog.after,
+)
+
+
+async def get_overview_counts(
+    session: AsyncSession, *, week_start: datetime, week_end: datetime
+) -> dict[str, int]:
+    """Read all six counts in one statement, so that they describe the same moment."""
+    scheduled = func.coalesce(Visit.proposed_datetime, Visit.requested_datetime)
+    counts = {
+        "pending_hosts": select(func.count(HostApplication.id)).where(
+            HostApplication.status == "submitted"
+        ),
+        "pending_listings": select(func.count(Property.id)).where(
+            Property.status == "pending_review"
+        ),
+        "open_reports": select(func.count(Report.id)).where(Report.status.in_(OPEN_STATUSES)),
+        "visits_this_week": select(func.count(Visit.id)).where(
+            Visit.status.in_(SCHEDULED_VISIT_STATUSES),
+            scheduled >= week_start,
+            scheduled < week_end,
+        ),
+        "live_listings": select(func.count(Property.id)).where(public_visibility_clause()),
+        "failed_emails": select(func.count())
+        .select_from(_EMAIL_SUMMARY)
+        .where(_EMAIL_SUMMARY.c.status == "failed"),
+    }
+    row = await session.execute(
+        select(*(stmt.scalar_subquery().label(name) for name, stmt in counts.items()))
+    )
+    return {name: int(value) for name, value in row.mappings().one().items()}
+
+
+async def list_audit_entries(
+    session: AsyncSession,
+    *,
+    limit: int,
+    offset: int = 0,
+    actor_role: str | None = None,
+    actor_id: UUID | None = None,
+    action: str | None = None,
+    target_type: str | None = None,
+    target_id: UUID | None = None,
+    created_from: datetime | None = None,
+    created_before: datetime | None = None,
+) -> Sequence[Any]:
+    """Return one page, newest first. The page is chosen before the actors are joined."""
+    page = (
+        select(*_AUDIT_COLUMNS)
+        .where(
+            *_filters(
+                actor_role=actor_role,
+                actor_id=actor_id,
+                action=action,
+                target_type=target_type,
+                target_id=target_id,
+                created_from=created_from,
+                created_before=created_before,
+            )
+        )
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .limit(limit)
+        .offset(offset)
+        .subquery()
+    )
+    stmt = (
+        select(page, User.role.label("actor_role"), UserProfile.full_name.label("actor_name"))
+        .select_from(page)
+        .outerjoin(User, User.id == page.c.actor_id)
+        .outerjoin(UserProfile, UserProfile.user_id == page.c.actor_id)
+        .order_by(page.c.created_at.desc(), page.c.id.desc())
+    )
+    return (await session.execute(stmt)).mappings().all()
+
+
+async def count_audit_entries(session: AsyncSession, **filters: Any) -> int:
+    stmt = select(func.count(AuditLog.id)).where(*_filters(**filters))
+    return int(await session.scalar(stmt) or 0)
+
+
+def _filters(
+    *,
+    actor_role: str | None,
+    actor_id: UUID | None,
+    action: str | None,
+    target_type: str | None,
+    target_id: UUID | None,
+    created_from: datetime | None,
+    created_before: datetime | None,
+) -> list[ColumnElement[bool]]:
+    where: list[ColumnElement[bool]] = []
+    if actor_role == "system":
+        where.append(AuditLog.actor_id.is_(None))
+    elif actor_role is not None:
+        where.append(AuditLog.actor_id.in_(select(User.id).where(User.role == actor_role)))
+    if actor_id is not None:
+        where.append(AuditLog.actor_id == actor_id)
+    if action is not None:
+        where.append(AuditLog.action == action)
+    if target_type is not None:
+        where.append(AuditLog.target_type == target_type)
+    if target_id is not None:
+        where.append(AuditLog.target_id == target_id)
+    if created_from is not None:
+        where.append(AuditLog.created_at >= created_from)
+    if created_before is not None:
+        where.append(AuditLog.created_at < created_before)
+    return where

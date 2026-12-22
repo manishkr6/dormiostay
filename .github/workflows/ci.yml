@@ -467,6 +467,18 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t32_reports_postgres.py -v --junitxml=/tmp/t32-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t32 /tmp/t32-pg-junit.xml
+      - name: Verify mandatory T-33 Admin overview and audit log operations against 0015 PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          # Table-owner connection: proves that the audit trigger binds the owner too. The
+          # benchmark seeds and measures through TEST_DATABASE_URL (dormiostay_app).
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t33_admin_overview_postgres.py -v -s --junitxml=/tmp/t33-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t33 /tmp/t33-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

@@ -178,7 +178,8 @@ export function listOwnReports(
 
 export function listAdminReports(
   params: {
-    status: ReportStatus | '';
+    /** `open` is every status that is still being handled. */
+    status: ReportStatus | 'open' | '';
     target_type: ReportTargetType | '';
     page: number;
     page_size: number;

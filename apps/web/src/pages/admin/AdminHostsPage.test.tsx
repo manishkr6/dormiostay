@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api-client';
 import { AdminHostsPage } from './AdminHostsPage';
@@ -28,7 +29,9 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={qc}>
-      <AdminHostsPage />
+      <MemoryRouter>
+        <AdminHostsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

@@ -808,7 +808,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-32M · Native reporting and own report status
 
-**Status:** Implemented and cleared by independent review (Step 5, `CLEAR TO PUBLISH`) on `feat/t32m-native-reports` from `main` (`81b3548`) for PR publication. PR CI, merge and deployment are pending. Approved scope: active Tenants and Owners report listings and, through a shared visit, users, and see their own report status; `review` and `message` targets wait for T-39/T-40. `DB-09`, `DB-10`, `EMAIL-01`–`05`, `AUTH-02`, T-31M push delivery, and live/visual Web, iOS and Android checks with screenshots are pending/deferred. See `docs/T-32M Verification Report.md`.
+**Status:** Merged and closed on `main` via PR #66 (`753edf2771e50b950f5f390d2119aef62e8ed7fa`, merged `2026-12-22T13:55:25Z`). PR CI `51072417678` and post-merge CI `51075219359` passed `6/6` jobs on attempt 1, and both Render deployments succeeded. Approved scope: active Tenants and Owners report listings and, through a shared visit, users, and see their own report status; `review` and `message` targets wait for T-39/T-40. `DB-09`, `DB-10`, `EMAIL-01`–`05`, `AUTH-02`, T-31M push delivery, and live/visual Web, iOS and Android checks with screenshots are pending/deferred. See `docs/T-32M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -826,6 +826,8 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 # EPIC G — Admin Control Centre
 
 ### T-33 · Admin dashboard overview and audit log viewer
+
+**Status:** Implemented and cleared by independent review (Step 5, `CLEAR TO PUBLISH`) on `feat/t33-admin-overview-audit` from `main` (`753edf2`) for PR publication. PR CI, merge and deployment are pending. No migration or grant was added. `DB-09`, `DB-10`, `EMAIL-01`–`05`, `AUTH-02`, and live/visual checks with screenshots are pending/deferred. See `docs/T-33 Verification Report.md`.
 
 **Platforms:** Web-only Admin dashboard/audit viewer + supporting Backend
 

@@ -73,15 +73,20 @@ export async function markAllNotificationsRead(): Promise<void> {
   await apiClient<void>('/notifications/read-all', { method: 'POST' });
 }
 
-export async function listAdminEmailStatus(params?: {
-  status?: EmailOutboxStatus | '';
-  limit?: number;
-  offset?: number;
-}): Promise<AdminEmailStatusListResponse> {
+export async function listAdminEmailStatus(
+  params?: {
+    status?: EmailOutboxStatus | '';
+    limit?: number;
+    offset?: number;
+  },
+  signal?: AbortSignal,
+): Promise<AdminEmailStatusListResponse> {
   const sp = new URLSearchParams();
   if (params?.status) sp.set('status', params.status);
   if (params?.limit !== undefined) sp.set('limit', String(params.limit));
   if (params?.offset !== undefined) sp.set('offset', String(params.offset));
   const qs = sp.toString();
-  return apiClient<AdminEmailStatusListResponse>(`/admin/email-status${qs ? `?${qs}` : ''}`);
+  return apiClient<AdminEmailStatusListResponse>(`/admin/email-status${qs ? `?${qs}` : ''}`, {
+    ...(signal ? { signal } : {}),
+  });
 }

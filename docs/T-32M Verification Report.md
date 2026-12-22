@@ -4,7 +4,7 @@
 
 **Branch:** `feat/t32m-native-reports` from `main` (`81b354874591504c86440eac558bc0a445edc1e2`)
 
-**Status (2026-12-22):** Implemented and tested locally. Two independent reviews returned HOLD; their findings were fixed (sections 8 and 9), and the final review returned `CLEAR TO PUBLISH` (section 10). PR CI, merge and deployment are pending. Live and visual checks are deferred (section 6).
+**Status (2026-12-22):** Implemented and tested locally. Two independent reviews returned HOLD; their findings were fixed (sections 8 and 9), and the final review returned `CLEAR TO PUBLISH` (section 10). Merged to `main` through PR #66, with CI and both Render deployments successful (section 6). Live and visual checks are deferred.
 
 This branch also carries the T-32 post-merge documentation reconciliation (PR #65), older documentation cleanups, and a separate test-clock fix for `test_t27_redis_01` (D7).
 
@@ -76,17 +76,19 @@ Run on a new `redis:7-alpine` container, which was removed afterwards.
 | Clock restored after the test | Confirmed in the forced runs |
 | `ruff check`, `ruff format --check`, `mypy` on the file | Passed |
 
-`apps/api/uv.lock` does not exist. A `dormiostay-api` redeployment on merge is expected under the repository configuration (`render.yaml` sets `rootDir: apps/api`, and this file is under it), with no runtime change. The hosted automatic-deployment settings were not independently inspected.
+`apps/api/uv.lock` does not exist. A `dormiostay-api` redeployment on merge is expected under the repository configuration (`render.yaml` sets `rootDir: apps/api`, and this file is under it), with no runtime change. The hosted automatic-deployment settings were not independently inspected. The redeployment happened as expected (section 6).
 
 The file did not change after the first review, so this section was not rerun.
 
-## 6. Pending / deferred
+## 6. Publication, and pending or deferred work
 
-- **Independent review (Step 5):** cleared for PR publication. **PR CI, merge and deployment:** pending.
+- **Merge:** PR #66 merged `2026-12-22T13:55:25Z` at `753edf2771e50b950f5f390d2119aef62e8ed7fa` (parents `81b354874591504c86440eac558bc0a445edc1e2` and `59e0415c2d782c3311ce9a186b6dcb0bc432c39c`). Commit 1, `0fa3823d8b8da175630a5c513387f6b6edff390f`, holds T-32M and the documentation. Commit 2, `59e0415c2d782c3311ce9a186b6dcb0bc432c39c`, holds the D7 clock fix for `test_t27_redis_01`.
+- **CI:** PR run `51072417678` and post-merge run `51075219359` both passed 6 of 6 jobs on attempt 1. The post-merge `mobile` job printed 10 React `act()` or render-update warnings: 7 in `t30m-visits`, 2 in `host-application` and 1 in `property-detail-screen`.
+- **Render:** `dormiostay-api` `dep-dcl82ju7bikc73b0fopg` (GitHub deployment `8760174372`, `13:56:36Z`) and `dormiostay-web` `dep-dcl82k67bikc73b0fov0` (GitHub deployment `8760174434`, `13:56:33Z`) succeeded. Web was redeployed although `apps/web/` did not change.
 - **Live and visual Web, iOS and Android checks and screenshots:** deferred until after project completion. None were run.
 - **`DB-09` and `DB-10`** (both required before `AUTH-02`), **`EMAIL-01`–`05`** and **`AUTH-02`:** pending. No hosted database was touched.
 - **T-31M push delivery (its D1):** deferred.
-- **`extractAuthActionLink` hardening:** a separate, low-risk follow-up ticket (section 10).
+- **`extractAuthActionLink` hardening** (section 10) and the **Mobile test-warning cleanup:** deferred to T-44M, as separate commits (T-33 decisions D8 and D9).
 
 ## 7. Points for the reviewer
 

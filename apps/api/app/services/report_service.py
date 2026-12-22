@@ -35,6 +35,7 @@ from app.schemas.report import (
     ReportReason,
     ReportResponse,
     ReportStatus,
+    ReportStatusFilter,
     ReportTargetType,
 )
 from app.services import host_application_service, notification_service, property_service
@@ -220,7 +221,7 @@ def _summary_fields(
 async def list_admin_reports(
     session: AsyncSession,
     *,
-    status_filter: ReportStatus | None,
+    status_filter: ReportStatusFilter | None,
     target_type: ReportTargetType | None,
     page: int,
     page_size: int,

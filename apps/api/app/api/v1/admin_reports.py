@@ -20,7 +20,7 @@ from app.schemas.report import (
     AdminReportQueueResponse,
     AdminUserStatusRequest,
     AdminUserStatusResponse,
-    ReportStatus,
+    ReportStatusFilter,
     ReportTargetType,
 )
 from app.services import report_service
@@ -41,12 +41,12 @@ async def list_admin_reports(
     response: Response,
     _admin: Annotated[User, Depends(require_admin)],
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
-    status_filter: Annotated[ReportStatus | None, Query(alias="status")] = None,
+    status_filter: Annotated[ReportStatusFilter | None, Query(alias="status")] = None,
     target_type: Annotated[ReportTargetType | None, Query()] = None,
     page: Annotated[int, Query(ge=1, le=500)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> AdminReportQueueResponse:
-    """List reports, oldest first, filtered by status and target type."""
+    """List reports, oldest first, filtered by status (or every `open` one) and target type."""
     _no_store(response)
     return await report_service.list_admin_reports(
         session,

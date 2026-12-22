@@ -13,6 +13,8 @@ from app.schemas.host_application import OwnerAccountStatus, _reject_full_aadhaa
 # `review` (T-39) and `message` (T-40) are rejected with 422 until those tickets add them.
 ReportTargetType = Literal["listing", "user"]
 ReportStatus = Literal["pending", "under_investigation", "action_required", "resolved", "dismissed"]
+# `open` groups every status that is still being handled (T-33).
+ReportStatusFilter = Literal[ReportStatus, "open"]
 ReportReason = Literal[
     "inaccurate_details",
     "fake_or_scam",

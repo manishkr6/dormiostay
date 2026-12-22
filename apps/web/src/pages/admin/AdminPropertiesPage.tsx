@@ -12,6 +12,7 @@ import {
   type AdminPropertyModerationAction,
   type AdminPropertyVerificationAction,
 } from '../../lib/admin-properties-api';
+import { useStatusFilter } from '../../hooks/use-status-filter';
 import { formatRupees, sharingLabel, type PropertyStatus } from '../../lib/properties-api';
 import { propertyPreviewPath } from '../../lib/property-detail-api';
 import { Badge } from '../../components/ui/badge';
@@ -35,6 +36,7 @@ const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: 'draft', label: 'Draft' },
   { key: 'archived', label: 'Archived' },
 ];
+const STATUS_KEYS = STATUS_FILTERS.map((filter) => filter.key);
 
 const STATUS_TONE: Record<PropertyStatus, 'neutral' | 'info' | 'warning' | 'success' | 'error'> = {
   draft: 'neutral',
@@ -66,8 +68,12 @@ export function AdminPropertiesPage() {
 function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
   const queryClient = useQueryClient();
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending_review');
-  const [page, setPage] = useState(1);
+  const {
+    status: statusFilter,
+    setStatus: setStatusFilter,
+    page,
+    setPage,
+  } = useStatusFilter(STATUS_KEYS, 'pending_review');
   const pageSize = 20;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -248,10 +254,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => {
-                setStatusFilter(f.key);
-                setPage(1);
-              }}
+              onClick={() => setStatusFilter(f.key)}
               className={`min-h-[40px] rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] ${
                 active
                   ? 'bg-[#312E81] text-white'
@@ -330,7 +333,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
                 type="button"
                 variant="secondary"
                 disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => setPage(Math.max(1, page - 1))}
               >
                 Previous
               </Button>
@@ -341,7 +344,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
                 type="button"
                 variant="secondary"
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => setPage(page + 1)}
               >
                 Next
               </Button>

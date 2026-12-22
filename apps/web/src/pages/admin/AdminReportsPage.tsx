@@ -14,6 +14,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { moderateAdminProperty } from '../../lib/admin-properties-api';
 import { ApiError } from '../../lib/api-client';
 import { useOptionalAuth } from '../../lib/auth-store';
+import { useStatusFilter } from '../../hooks/use-status-filter';
 import {
   decideAdminReport,
   formatReportTime,
@@ -39,6 +40,12 @@ const STATUS_NAMES: Record<ReportStatus, string> = {
   resolved: 'Resolved',
   dismissed: 'Dismissed',
 };
+type ReportStatusFilter = ReportStatus | 'open' | 'all';
+const STATUS_FILTERS: readonly ReportStatusFilter[] = [
+  'all',
+  'open',
+  ...(Object.keys(STATUS_NAMES) as ReportStatus[]),
+];
 const HISTORY_LABELS: Record<ModerationHistoryItem['action'], string> = {
   investigate: 'Started investigation',
   require_action: 'Marked action required',
@@ -172,20 +179,27 @@ export function AdminReportsPage() {
 }
 
 function ReportQueue({ adminId }: { adminId: string | undefined }) {
-  const [status, setStatus] = useState<ReportStatus | ''>('pending');
+  const { status, setStatus, page, setPage } = useStatusFilter(STATUS_FILTERS, 'pending');
   const [targetType, setTargetType] = useState<ReportTargetType | ''>('');
-  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AdminReportSummary | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
   const queue = useQuery({
     queryKey: ['admin', adminId, 'reports', status, targetType, page],
     queryFn: ({ signal }) =>
-      listAdminReports({ status, target_type: targetType, page, page_size: PAGE_SIZE }, signal),
+      listAdminReports(
+        {
+          status: status === 'all' ? '' : status,
+          target_type: targetType,
+          page,
+          page_size: PAGE_SIZE,
+        },
+        signal,
+      ),
     enabled: Boolean(adminId),
   });
   const pages = Math.max(1, Math.ceil((queue.data?.total ?? 0) / PAGE_SIZE));
-  const filtered = status !== '' || targetType !== '';
+  const filtered = status !== 'all' || targetType !== '';
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
@@ -201,12 +215,10 @@ function ReportQueue({ adminId }: { adminId: string | undefined }) {
         <Select
           label="Status"
           value={status}
-          onChange={(event) => {
-            setStatus(event.target.value as ReportStatus | '');
-            setPage(1);
-          }}
+          onChange={(event) => setStatus(event.target.value as ReportStatusFilter)}
         >
-          <option value="">All statuses</option>
+          <option value="all">All statuses</option>
+          <option value="open">All open</option>
           {Object.entries(STATUS_NAMES).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -244,9 +256,8 @@ function ReportQueue({ adminId }: { adminId: string | undefined }) {
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setStatus('');
+                  setStatus('all');
                   setTargetType('');
-                  setPage(1);
                 }}
               >
                 Show all reports
@@ -293,21 +304,13 @@ function ReportQueue({ adminId }: { adminId: string | undefined }) {
       )}
       {pages > 1 && (
         <div className="flex items-center justify-between">
-          <Button
-            variant="secondary"
-            disabled={page <= 1}
-            onClick={() => setPage((value) => value - 1)}
-          >
+          <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
             Previous
           </Button>
           <span className="text-xs text-muted">
             Page {page} of {pages}
           </span>
-          <Button
-            variant="secondary"
-            disabled={page >= pages}
-            onClick={() => setPage((value) => value + 1)}
-          >
+          <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
             Next
           </Button>
         </div>
