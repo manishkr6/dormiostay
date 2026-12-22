@@ -4,15 +4,15 @@
 
 **Branch:** `feat/t31-notifications` (from `main` at `4fbc0d4`)
 
-**Status:** Implementation complete; all unit, DB-07, T-31, and neighboring PostgreSQL integration suites pass locally. **Pending:** PR #63 CI (re-triggered for the `T-23` CI-ordering fix), authenticated Web fixture screenshots for `/tenant/notifications` and `/admin/email-status`, merge, and deployment.
+**Status:** Implementation complete on PR #63; CI run `50988590931` passed `6/6` jobs on `fab9933`. **Pending:** CI run for the new head commit (`test_t31_02` persistence assertions + doc reconciliation), authenticated Web fixture screenshots for `/tenant/notifications` and `/admin/email-status`, merge, and deployment.
 
 ---
 
-### CI Run `50986624157` (Historical PR #63 Failure & Fix)
+### CI Timeline (`50986624157` → `50988590931`)
 
-- **Result (`5/6` jobs passed):** Web, Mobile, and DB-07 (PG 16, 17, 18) passed; API baseline (including `OPS-07` Linux run #3), `T-18`, and `T-20` passed.
-- **Failure:** `T-23` (`test_t23_05_moderation_and_owner_suspension_races`, 12 passed / 1 failed) ran on `0012_owner_availability` before `0014_notifications` and failed with `relation "notifications" does not exist` because `property_service.moderate_admin_property` now writes to `public.notifications`. `T-17`, `T-22`, `T-29`, and `T-31` were not reached in that run.
-- **Correction:** Moved `T-23` verification after `Upgrade to T-31 notifications schema and apply grants` (`0014_notifications` + `0014` grants) in `.github/workflows/ci.yml` (the earlier local PG 16 run had upgraded all databases to `0014` before running `T-23`, which masked the `ci.yml` ordering).
+- **Initial local PG 16 run:** Upgraded all disposable databases to `0014_notifications` before running `T-23`, which masked the `ci.yml` ordering.
+- **CI run `50986624157` (`5/6` jobs passed):** Web, Mobile, and DB-07 (PG 16, 17, 18) passed; API baseline (including `OPS-07` Linux run #3), `T-18`, and `T-20` passed. `T-23` (`test_t23_05_moderation_and_owner_suspension_races`, 12 passed / 1 failed) ran on `0012_owner_availability` before `0014_notifications` and failed with `relation "notifications" does not exist` because `property_service.moderate_admin_property` now writes to `public.notifications`. `T-17`, `T-22`, `T-29`, and `T-31` were not reached.
+- **Correction & CI run `50988590931` (`6/6` jobs passed on `fab9933`):** Moved `T-23` verification after `Upgrade to T-31 notifications schema and apply grants` (`0014_notifications` + `0014` grants) in `.github/workflows/ci.yml`. The literal `ci.yml` order passed locally and on CI run `50988590931`: PG 16/17/18 `DB-07` `112/112`, `T-16` `1/1`, `T-18` `1/1`, `T-20` `1/1`, `T-24` `4/4`, `T-27` `6/6`, `T-28` `9/9`, `T-23` `13/13`, `T-17` `1/1`, `T-22` `3/3`, `T-29` `10/10`, `T-31` `3/3`, and `OPS-07` Linux run #4 clean (`1105 passed, 202 skipped`).
 
 ---
 
@@ -59,7 +59,7 @@
 
 ## 3. Observed Verification Results
 
-Step 5 re-review passed. The local PostgreSQL 16 replay followed CI order, with T-16 at `0005`, T-28 at `0010`, T-23 at `0012`, then T-17, T-22, T-29 and T-31 after the `0014` grants. T-31 includes the regression for an enqueue failure inside the repository savepoint.
+The literal `.github/workflows/ci.yml` order (with `T-16` at `0005`, `T-18`/`T-20` at `0008`/`0009`, `T-28` at `0010`, `0012_owner_availability` upgraded before `0014`, then `T-23`, `T-17`, `T-22`, `T-29`, and `T-31` after the `0014` grants) passed both locally on PG 16 and on CI run `50988590931` (`fab9933`). T-31 includes the regression for an enqueue failure inside the repository savepoint.
 
 | Check | Scope | Result |
 | --- | --- | --- |
@@ -81,4 +81,4 @@ Step 5 re-review passed. The local PostgreSQL 16 replay followed CI order, with 
 ## 4. Pending Gates
 
 - **Web fixture screenshots:** Authenticated `/tenant/notifications` and `/admin/email-status` browser captures remain pending (the headless Chrome capture hit `/login` / `/admin/mfa` session routing on the local Vite proxy).
-- **PR #63 CI (including PG 17/18 matrix runs), merge, and hosted deployment (`DB-09`, `EMAIL-05`, `AUTH-02`)** remain pending. `OPS-07` remains open.
+- **PR #63 CI (for the new head commit, including PG 16/17/18 matrix runs), merge, and hosted deployment (`DB-09`, `EMAIL-05`, `AUTH-02`)** remain pending. `OPS-07` remains open.

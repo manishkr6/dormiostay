@@ -510,9 +510,8 @@ async def test_t31_02_same_tx_writes_left_join_dedupe_and_pr55() -> None:
         mod_prop, _ = await _seed_listing_and_room(
             factory, owner_id=owner.id, prop_status="pending_review", create_host_app=False
         )
-        with patch.object(
-            email_service, "queue_email", MagicMock(side_effect=RuntimeError("savepoint boom"))
-        ):
+        failed_queue = MagicMock(side_effect=RuntimeError("savepoint boom"))
+        with patch.object(email_service, "queue_email", failed_queue):
             async with verified_transaction(factory, user_id=admin_user.id, role="admin") as s:
                 mod_res = await property_service.moderate_admin_property(
                     s,
@@ -530,7 +529,35 @@ async def test_t31_02_same_tx_writes_left_join_dedupe_and_pr55() -> None:
                     admin_user.id
                 )
 
+        failed_queue.assert_called_once()
+
+        async with verified_transaction(factory, user_id=admin_user.id, role="admin") as s:
+            audit_count = await s.scalar(
+                text(
+                    "SELECT count(*) FROM public.audit_logs "
+                    "WHERE target_id = :pid AND action = 'property.reject'"
+                ),
+                {"pid": mod_prop.id},
+            )
+            assert audit_count == 1
+
         async with system_transaction(factory) as s:
+            prop_row = (
+                (
+                    await s.execute(
+                        text(
+                            "SELECT status, review_version FROM public.properties WHERE id = :pid"
+                        ),
+                        {"pid": mod_prop.id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            assert prop_row is not None
+            assert prop_row["status"] == "rejected"
+            assert prop_row["review_version"] == mod_prop.review_version + 1
+
             notif_mod = (
                 (
                     await s.execute(
