@@ -21,6 +21,7 @@ from app.core.rate_limit import (
     evaluate_rate_limit,
     get_client_ip,
     make_rate_limit_key,
+    rate_limit_public_search,
 )
 from app.db.models import User
 from app.db.session import get_public_search_session, get_session, get_session_factory
@@ -38,7 +39,12 @@ from app.services import property_service, property_view_service
 public_properties_router = APIRouter(prefix="/properties", tags=["public-properties"])
 
 
-@public_properties_router.get("", response_model=PublicPropertySearchResponse)
+# The limit is a route dependency, so it is checked before the search opens a database session.
+@public_properties_router.get(
+    "",
+    response_model=PublicPropertySearchResponse,
+    dependencies=[Depends(rate_limit_public_search)],
+)
 async def search_public_properties(
     db_session: Annotated[AsyncSession, Depends(get_public_search_session, scope="function")],
     location_id: Annotated[UUID | None, Query()] = None,

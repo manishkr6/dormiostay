@@ -174,8 +174,8 @@ function VerifyEmailPanel({ email, onVerified }: { email: string; onVerified: ()
           Verify your email first
         </h3>
         <p>
-          Owners only receive requests from verified students. Open the link we sent to{' '}
-          <strong className="break-all">{email}</strong>, then come back here.
+          Owners only receive requests from student accounts with a verified email address. Open the
+          link we sent to <strong className="break-all">{email}</strong>, then come back here.
         </p>
       </div>
       <div role="status" aria-live="polite">

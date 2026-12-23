@@ -102,6 +102,13 @@ AuditDay = Annotated[
 ]
 
 
+AUDIT_MAX_LIMIT = 50
+AUDIT_MAX_OFFSET = 10_000
+# One entry more than the last reachable page can show, so the final page still knows that older
+# entries exist. A higher count would only cost time.
+AUDIT_TOTAL_CAP = AUDIT_MAX_OFFSET + AUDIT_MAX_LIMIT + 1
+
+
 class AuditLogQuery(BaseModel):
     """Filters for `GET /admin/audit`. Unknown parameters, such as an email, are rejected."""
 
@@ -114,8 +121,8 @@ class AuditLogQuery(BaseModel):
     target_id: UUID | None = None
     date_from: AuditDay | None = Field(default=None, description="First day, in IST.")
     date_to: AuditDay | None = Field(default=None, description="Last day, inclusive, in IST.")
-    limit: int = Field(default=25, ge=1, le=50)
-    offset: int = Field(default=0, ge=0, le=10000)
+    limit: int = Field(default=25, ge=1, le=AUDIT_MAX_LIMIT)
+    offset: int = Field(default=0, ge=0, le=AUDIT_MAX_OFFSET)
 
     @field_validator("date_to")
     @classmethod
@@ -148,7 +155,9 @@ class AuditLogEntry(BaseModel):
 
 class AuditLogListResponse(BaseModel):
     items: list[AuditLogEntry]
+    # Counting stops at AUDIT_TOTAL_CAP. When `total_capped` is true, read `total` as "at least".
     total: int
+    total_capped: bool
     limit: int
     offset: int
 

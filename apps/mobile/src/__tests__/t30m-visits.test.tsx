@@ -388,6 +388,9 @@ describe('T-30M RequestVisitSheet', () => {
     );
 
     expect(screen.getByText('Verify your email before requesting a visit')).toBeTruthy();
+    // An email check says nothing about whether the person is a student (T-46, D6).
+    expect(screen.getByText(/from student accounts with a verified email address\./)).toBeTruthy();
+    expect(screen.queryByText(/verified student/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Resend verification email' }));
     expect(mockResendVerificationApi).toHaveBeenCalledWith('student@example.com');
     expect(await screen.findByText('Verification email resent.')).toBeTruthy();

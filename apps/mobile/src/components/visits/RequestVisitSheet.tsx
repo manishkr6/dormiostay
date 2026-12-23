@@ -224,8 +224,8 @@ export function RequestVisitSheet({
                   </Text>
                 </View>
                 <Body muted>
-                  Owners only receive visit requests from verified student accounts. Check your
-                  inbox for the verification link sent to {user.email}.
+                  Owners only receive visit requests from student accounts with a verified email
+                  address. Check your inbox for the verification link sent to {user.email}.
                 </Body>
                 {resendMessage ? <InlineNotice tone="success" message={resendMessage} /> : null}
                 {resendError ? <InlineNotice tone="error" message={resendError} /> : null}

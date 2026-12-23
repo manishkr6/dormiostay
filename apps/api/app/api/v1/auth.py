@@ -32,7 +32,9 @@ from app.core.rate_limit import (
     rate_limit_forgot_password,
     rate_limit_login,
     rate_limit_resend_verification,
+    rate_limit_reset_password,
     rate_limit_signup,
+    rate_limit_verify_email,
 )
 from app.db.models import User, UserSession
 from app.db.session import authenticated_request_role, get_session_factory, verified_transaction
@@ -165,7 +167,7 @@ async def signup(
 @router.post(
     "/verify-email",
     response_model=VerificationResponse,
-    dependencies=[Depends(reject_ambiguous_credentials)],
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_verify_email)],
     summary="Verify account email address using action token",
 )
 async def verify_email(
@@ -234,7 +236,7 @@ async def forgot_password(
 @router.post(
     "/reset-password",
     response_model=VerificationResponse,
-    dependencies=[Depends(reject_ambiguous_credentials)],
+    dependencies=[Depends(reject_ambiguous_credentials), Depends(rate_limit_reset_password)],
     summary="Reset account password using action token",
 )
 async def reset_password(

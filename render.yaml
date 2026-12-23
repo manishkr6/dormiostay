@@ -36,6 +36,14 @@ services:
       - path: /*
         name: Permissions-Policy
         value: camera=(), microphone=(), geolocation=(), payment=()
+      # These four directives cannot block a page asset, so they are enforced (T-46).
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+      # The full policy only reports in the browser console until the hosted checks are clean.
+      - path: /*
+        name: Content-Security-Policy-Report-Only
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://res.cloudinary.com https://maps.geoapify.com; connect-src 'self' https://maps.geoapify.com https://api.cloudinary.com https://*.r2.cloudflarestorage.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
 
   # ---------------------------------------------------------------------------
   # 2. DormioStay API — FastAPI Backend Web Service

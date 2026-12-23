@@ -92,6 +92,9 @@ describe('requesting a visit', () => {
     renderApp('/property/hill-view');
     await open();
     expect(await screen.findByText('Verify your email first')).toBeVisible();
+    // An email check says nothing about whether the person is a student (T-46, D6).
+    expect(screen.getByText(/from student accounts with a verified email address\./)).toBeVisible();
+    expect(screen.queryByText(/verified students/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Resend verification email' }));
     expect(await screen.findByText('A new verification link has been sent.')).toBeVisible();
     const resend = server.calls.find((c) => c.path === '/auth/resend-verification')!;

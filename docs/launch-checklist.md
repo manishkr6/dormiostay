@@ -1,0 +1,106 @@
+# DormioStay — Launch checklist
+
+**Ticket:** T-46 · **Last updated:** 2026-12-23 · **Decision:** NOT READY FOR PUBLIC LAUNCH
+
+This list mirrors the launch gates in section 8.4 of the Product Requirements Document. **Every gate must be `PASSED` before public launch. A name or a date does not waive a gate.** Gate IDs such as `DB-09` point to the [Operational Readiness Checklist](Operational%20Readiness%20Checklist.md), which holds the details.
+
+- **Status** is `OPEN`, `PASSED`, or `PARTLY` (some evidence exists, named in the row).
+- **Owner** and **Due** are for the project owner to fill in. `_____` means nobody is assigned yet. Every blank owner and date is an outstanding launch gate (T-46 `D8`), to be filled in with the live evidence in the second T-46 pull request.
+- **Evidence** is a run number, revision, date or time. Never a credential, address or personal detail.
+
+## 1. PRD readiness gates
+
+| # | PRD §8.4 gate | Owner | Due | Status | Evidence, or what is missing |
+| --- | --- | --- | --- | --- | --- |
+| 1 | At least 25 to 30 real, moderated listings near ICFAI, in 4 or more areas | _____ | _____ | OPEN | None. Seed the real locations first, then use the [Owner onboarding guide](owner-onboarding-guide.md) |
+| 2 | Always-on paid backend, database backups and error monitoring | _____ | _____ | OPEN | The API is on the free plan. Backups are not enabled. No timed hosted restore. Sentry delivery is untested on any hosted service |
+| 3 | Verified email sender, and honest delivery status | _____ | _____ | PARTLY | The code reports "accepted" and "delivered" separately. `EMAIL-01`–`05` are open |
+| 4 | Role, session and cross-owner access tests pass | _____ | _____ | PARTLY | Automated: T-45, 10/10 on PostgreSQL in CI `51284821179`. Live checks are open |
+| 5 | Privacy policy, terms and document data-handling review | _____ | _____ | OPEN | Placeholder texts are published with a pending notice. `LEGAL-01` |
+| 6 | Web, Android and iOS core journeys, with keyboard, VoiceOver, TalkBack, safe areas, large text, back navigation and network failure | _____ | _____ | OPEN | Only simulated journeys in CI. No Playwright or Maestro flow exists yet |
+| 7 | Cookie/CSRF and SecureStore/bearer expiry and revocation against the same API; no secrets in bundles or telemetry | _____ | _____ | PARTLY | Automated API tests pass. A signed build and a real device are missing (`AUTH-07`, `AUTH-09`) |
+| 8 | Signing, distribution accounts, privacy disclosures, app-link domains and store release steps owned and tested | _____ | _____ | OPEN | No signed release build, store account evidence or hosted association files (`AUTH-04`) |
+| 9 | In-app notifications work with push permission denied | _____ | _____ | OPEN | The inbox does not depend on push. Not yet seen on a device with permission denied |
+| 10 | 10 owners onboarded in person, and 10 students who completed a real search-to-visit test | _____ | _____ | OPEN | None |
+
+## 2. Before public sign-in is switched on (`AUTH-02`)
+
+`AUTH_ENDPOINTS_ENABLED` stays `false` until every row here has passed and the owner decides separately. Property search and details are switched on by the same setting.
+
+| Order | Gate | Owner | Due | Status | Pass when |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `DB-07`, then the hosted migrations one at a time up to `DB-09` (`0014`), `DB-10` (`0015`), `DB-11` (`0016`), each with its grants | _____ | _____ | OPEN | Hosted head is `0016_policy_acceptances`. Without `0016` every signup fails |
+| 2 | `NET-01` Redis | _____ | _____ | OPEN | `REDIS_URL` is set with TLS, and limits are counted there |
+| 3 | **`NET-02` trusted proxy addresses — hard gate** | _____ | _____ | OPEN | `TRUSTED_PROXIES` is set from observed addresses, and two real clients on the website have **separate** allowances |
+| 4 | `EMAIL-01`–`EMAIL-05` sender, key, webhook, worker, real inbox test | _____ | _____ | OPEN | A real message moves from queued to accepted to delivered |
+| 5 | `LEGAL-01` | _____ | _____ | OPEN | See section 3 |
+| 6 | `OPS-04` alerts | _____ | _____ | OPEN | See section 4 |
+| 7 | Seed the real locations and institutions (`T-15`) | _____ | _____ | OPEN | Search shows the real areas |
+| 8 | `AUTH-08`, `AUTH-09` controlled staging test on all clients | _____ | _____ | OPEN | Recorded against one API revision |
+
+> **Why `NET-02` blocks everything after it.** Until it is set, the API sees every website visitor as the same Render proxy address. All of them would then share one allowance **for the whole site** on the three limits that count by address. One busy visitor or one attacker could lock everyone out. Never set a wildcard to get past this: anyone could then choose their own address and avoid the limits.
+
+The four limits added by T-46. The authoritative table is in the [Security and Access Document](Security%20and%20Access%20Document.md), under "Additional limits (T-46)".
+
+| Limit | Counted per | Normal | While Redis is down |
+| --- | --- | --- | --- |
+| Public search | IP address | 300 per minute | 120 per minute |
+| Document upload link (presign) | Owner account | 30 per hour | 10 per hour |
+| `verify-email` | IP address | 30 per 15 minutes | 10 per 15 minutes |
+| `reset-password` | IP address | 20 per 15 minutes | 10 per 15 minutes |
+
+## 3. Legal (`LEGAL-01`)
+
+- [ ] A professional has reviewed the Terms, Privacy Policy, guidelines and help pages.
+- [ ] Retention periods for verification documents and account data are decided.
+- [ ] A contact for privacy requests is published.
+- [ ] It is decided whether counting listing views needs consent (website cookie and native in-memory identifier).
+- [ ] The meaning of the "Verified" badge is exact. The home and welcome headline "Discover verified PGs…" is reviewed with it.
+- [ ] **Final policy versions are set before the first store build.** There are no over-the-air updates. After a later change, an installed app must be updated from the store before it can sign anyone up.
+- [ ] Placeholder text and pending-review notices are gone on all clients.
+
+## 4. Operations
+
+- [ ] API on an always-on plan, and `render.yaml` changed to match by an approved change.
+- [ ] Neon backup-capable plan active; restore window recorded.
+- [ ] **One hosted backup restored, checked with `verify_restore.py` and timed.** Start ____ End ____ Rows checked ____ Result ____
+- [ ] `OPS-04`: a Sentry test event received from the API, from the worker, and for a Redis outage. Three alerts, each seen by a person.
+- [ ] Usage alerts at 70% and 90%: Geoapify ☐ Cloudinary ☐ Brevo ☐ Neon ☐ Sentry ☐. Gemini is not used at launch.
+- [ ] **Upstash command usage watched daily.** The free tier lists 10,000 commands a day. Each public search uses at least one, so an average of seven searches a minute uses it all. Decide on a paid plan before launch.
+- [ ] Two named people for Admin recovery. Approver ____ Operator ____ (they must be different people, and neither may be the locked-out Admin).
+- [ ] Every Admin has recovery codes stored offline.
+- [ ] `TOTP_ENCRYPTION_KEY` backed up in the password manager. Planned rotation is **blocked** until a Web screen for it exists and one rotation is rehearsed on staging ([runbook](operations-runbooks.md), section 2).
+- [ ] One Render rollback rehearsed on staging.
+- [ ] **Branch protection (T-45 `D6`):** all six CI jobs are required on `main`.
+- [ ] Web security headers confirmed on the hosted site (deployment guide, section 9.3), then the full Content Security Policy moved from report-only to enforced.
+
+## 5. Live checks carried over from T-45
+
+- [ ] Playwright journeys on Web: student search to visit request; owner signup to live listing; Admin approval and report handling.
+- [ ] Maestro journeys on Android and on iOS for Student and Owner.
+- [ ] Browser keyboard use; VoiceOver on iOS; TalkBack on Android; large text; safe areas; back navigation; network loss.
+- [ ] Physical devices: secure storage, reinstall, restore, logout, ban and account switching.
+- [ ] Inbox works on Android and iOS **with push permission denied**. Push itself is not part of launch.
+- [ ] An afternoon of testing by someone who did not build DormioStay. Tester ____ Date ____
+
+## 6. Store release
+
+- [ ] Apple Developer and Google Play accounts owned by the business, with a second person who has access.
+- [ ] Signing keys created and backed up. The Android upload key and the iOS certificate have a named owner.
+- [ ] Build numbers and store submission settings added to `eas.json`.
+- [ ] `https://api.dormiostay.com` answers. The production build points to it, and it does not exist yet.
+- [ ] `AUTH-04`: `assetlinks.json` and `apple-app-site-association` hosted, and links open the signed apps.
+- [ ] Privacy disclosures and data-safety forms match the final Privacy Policy.
+- [ ] Supported operating-system versions and a support contact published.
+- [ ] Signed Android and iOS release candidates installed and tested on physical devices.
+- [ ] The signed bundles contain no secret.
+
+## 7. Launch decision
+
+| Item | Value |
+| --- | --- |
+| Release revision | |
+| CI run (six of six) | |
+| Open gates | Must be none |
+| Rollback plan read by | |
+| Decided by, and date | |

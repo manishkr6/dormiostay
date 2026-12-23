@@ -48,7 +48,13 @@ function respond(input: RequestInfo | URL): Promise<Response> {
   if (url.includes('/auth/me')) return json({ user, profile: null });
   if (url.includes('/auth/admin/session')) return json(user);
   if (url.includes('/admin/audit'))
-    return json({ items: [entry(signedIn.name)], total: 1, limit: 25, offset: 0 });
+    return json({
+      items: [entry(signedIn.name)],
+      total: 1,
+      total_capped: false,
+      limit: 25,
+      offset: 0,
+    });
   if (url.includes('/admin/overview')) {
     const counts = {
       pending_hosts: 1,

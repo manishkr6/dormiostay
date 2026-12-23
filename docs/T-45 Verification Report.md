@@ -4,7 +4,7 @@
 
 **Branch:** `feat/t45-security-e2e` from `main` (`44750d74328285cd8721a872be75587d87fcae7c`)
 
-**Status (2026-12-23):** The automated layer is complete and passes locally. The first independent review returned HOLD; its findings are corrected (section 10) and await a focused re-review. Nothing is staged or committed. Publication, PR CI, merge and deployment are pending. **The ticket is not closed.** The live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run. They must pass before T-46 launch (section 9).
+**Status (2026-12-23):** The automated layer is complete and passes locally. It was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). **The ticket is not closed.** The live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run. They must pass before T-46 launch (section 9).
 
 No migration, grant, dependency, environment variable or GitHub setting was added or changed, and no hosted service was touched.
 
@@ -97,7 +97,7 @@ The PRD (section 6.2: pending hosts cannot publish; the journey's "Approved owne
 
 ## 7. Verification
 
-All runs were local on 2026-12-23, on disposable PostgreSQL 16 and Redis 7 containers. PostgreSQL 17 and 18 are left to PR CI. The rows marked † were run before the review corrections and not repeated: no migration, application file or other suite has changed since, and the T-45 suite and its checker were run again.
+All runs were local on 2026-12-23, on disposable PostgreSQL 16 and Redis 7 containers. PostgreSQL 17 and 18 ran in PR CI (section 11). The rows marked † were run before the review corrections and not repeated: no migration, application file or other suite has changed since, and the T-45 suite and its checker were run again.
 
 | Check | Result |
 | --- | --- |
@@ -153,25 +153,25 @@ T33_AUDIT_PLAN page
 | `/admin/audit` | 129 to 158 ms |
 | `/admin/audit?actor_role=admin&offset=10000` | 301 to 555 ms |
 
-An earlier run with 100,223 rows took 219 ms for the total and 0.42 ms for the page. The cost is the total: it reads every row and evaluates the row policy for each. The page uses the index from `0016`. GitHub's runners are slower and vary: `/admin/audit` took from 205 to 1,185 ms within one run (`51263456758`). The fix needs a migration, so it is recorded under T-46.
+An earlier run with 100,223 rows took 219 ms for the total and 0.42 ms for the page. The cost is the total: it reads every row and evaluates the row policy for each. The page uses the index from `0016`. GitHub's runners are slower and vary: `/admin/audit` took from 205 to 1,185 ms within one run (`51263456758`). T-46 limits the count instead, without a migration (see the T-46 report).
 
-## 8. Prospective commits (`4 + 9 + 1 + 6 = 20` files)
+## 8. Commits (`4 + 9 + 1 + 6 = 20` files)
 
-**Commit 1 — Security hardening (4 files: 2 modified, 2 new)**
+**Commit 1 (`7cedfc0`) — Security hardening (4 files: 2 modified, 2 new)**
 
 - New: `apps/api/app/core/security_headers.py`, `apps/api/tests/unit/test_t45_security_hardening.py`
 - Modified: `apps/api/app/main.py`, `apps/api/app/schemas/owner_dashboard.py`
 
-**Commit 2 — T-45 suite, CI gate and report (9 files: 3 modified, 6 new)**
+**Commit 2 (`1019469`) — T-45 suite, CI gate and report (9 files: 3 modified, 6 new)**
 
 - New: `apps/api/tests/security/test_t45_route_matrix.py`, `apps/api/tests/integration/test_t45_security_postgres.py`, `apps/api/tests/unit/test_t45_ci_gate.py`, `apps/web/src/app/t45-journeys.test.tsx`, `apps/mobile/src/__tests__/t45-journeys.test.tsx`, `docs/T-45 Verification Report.md`
 - Modified: `.github/workflows/ci.yml`, `apps/api/scripts/check_t06_pg_junit.py`, `apps/api/tests/integration/test_t33_admin_overview_postgres.py`
 
-**Commit 3 — `requestClose` test fix (1 file)**
+**Commit 3 (`a191c43`) — `requestClose` test fix (1 file)**
 
 - `apps/mobile/src/__tests__/t44m-legal.test.tsx`
 
-**Commit 4 — Reconciliation and specifications (6 files)**
+**Commit 4 (`886dc90`) — Reconciliation and specifications (6 files)**
 
 - `docs/T-44M Verification Report.md`, `docs/Feature Ticket List.md`, `docs/Operational Readiness Checklist.md`, `docs/Frontend Specification Document.md`, `docs/T-44 Verification Report.md`, `docs/Security and Access Document.md`
 
@@ -181,7 +181,7 @@ No file is in two commits. Hardening comes first because the T-45 suite depends 
 
 - **T-45 live checks, required before T-46 launch:** Playwright on Web; Maestro on Android and iOS (`maestro 2.14.0` is installed locally from T-28M); VoiceOver and TalkBack; keyboard and safe areas; a real keychain, reinstall and restore. The repository has no Playwright or Maestro flow yet, so these must also be written.
 - **D6, owner action:** require all six CI jobs on `main` in the GitHub settings. Until then a failed permission test turns CI red but does not block a merge.
-- **T-46:** the IP limits (D8), Web CSP, the audit total, and the operational checklist items in section 3.
+- **T-46:** the IP limits (D8), Web CSP and the audit total are implemented on `feat/t46-launch-hardening`. The operational checklist items in section 3 stay open.
 - `DB-09`, `DB-10`, `DB-11`, `LEGAL-01`, `EMAIL-01`–`05` and `AUTH-02`.
 - T-31M push delivery (its D1).
 - Live and visual checks with screenshots.
@@ -199,3 +199,19 @@ No file is in two commits. Hardening comes first because the T-45 suite depends 
 **`platform_settings`.** No route writes this table and the runtime role has no privilege on it, so `test_t45_02` checks two things separately. Visitors, Students and Owners are refused for lack of privilege (`42501`). Then, in one table-owner transaction that is always rolled back, a control row and a temporary `SELECT` privilege are added: an Admin sees the row and the others see nothing. Afterwards the test confirms that neither the row nor the privilege remains.
 
 **Scope.** Only the six files named by the review changed. The SHA-256 digests of the other 14 files are identical before and after.
+
+## 11. Publication, merge and deployment (PR #70)
+
+- **Pull request.** PR #70 was merged on `2026-12-23T08:17:44Z` by `manishkr6` as `a5b066c4578918d0a19f929e8aeb016fe2a1f224` (parents `44750d7` and `886dc90`; 20 files, `+3,937 / −28`). The remote branch was kept.
+- **Review.** No GitHub review or comment is recorded on PR #70. Off GitHub, Astra returned `HOLD` (section 10) and then `CLEAR TO PUBLISH`. The final `CLEAR TO MERGE` after CI was also off GitHub and was relayed by the owner.
+
+| CI run | Revision | Result | `api` job | `web` job | `mobile` job | DB-07 on PostgreSQL 16 / 17 / 18 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `51281428774` (PR) | `886dc90` | 6/6 | 478 s | 143 s, 955 tests, 60 files | 212 s, 1,334 tests, 47 suites | 177 / 115 / 118 s |
+| `51284821179` (post-merge) | `a5b066c` | 6/6 | 522 s of 900 s | 103 s, 955 tests, 60 files | 201 s, 1,334 tests, 47 suites | 132 / 144 / 119 s, 112/112 each |
+
+- **Post-merge API steps.** Baseline 238.71 s; T-33 8/8 in 23.25 s; T-44 8/8 in 2.07 s; T-45 10/10 in 19.98 s.
+- **Post-merge mobile.** Jest took 139.997 s, with no `console.error` and no `requestClose` notice.
+- **Audit timings on the runner.** `/admin/overview` median 198.1 ms; `/admin/audit` median 319.5 ms; filtered page at offset 10,000 median 776.5 ms. `T33_AUDIT_PLAN`: 297.688 ms for the total and 0.960 ms for the page.
+- **Deployments.** `dormiostay-api` `dep-dclo7agu01pc73e7rr4g` (GitHub `8784942124`, `08:18:56Z`) and `dormiostay-web` `dep-dclo7agu01pc73e7rra0` (GitHub `8784942121`, `08:18:48Z`) succeeded.
+- **Staging checks.** Read-only `curl` from `08:19:09Z` to `08:19:21Z`. The four API security headers are present directly and through the Web proxy. `/docs`, `/redoc` and `/docs/oauth2-redirect` return `404`. `/openapi.json` returns `200` with 9 paths and no auth or Admin path. Five auth and Admin routes return `404` directly and through the proxy. The Web site sends `strict-origin-when-cross-origin` and `max-age=315360000; includeSubdomains; preload`.
