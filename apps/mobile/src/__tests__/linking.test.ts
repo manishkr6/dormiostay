@@ -210,3 +210,54 @@ describe('Malformed Percent-Encoding Mitigation', () => {
     ).toBeNull();
   });
 });
+
+describe('Auth action links are read as written (T-44M, D8)', () => {
+  const TOKEN = 'verify_secret_token_123456';
+  const bases = [
+    'https://dormiostay.com/',
+    'https://staging.dormiostay.com/auth/',
+    'dormiostay://',
+    'dormiostay-preview://auth/',
+  ];
+
+  it.each(bases)('accepts plain links under %s', (base) => {
+    for (const action of ['verify-email', 'reset-password'] as const)
+      for (const mark of ['?', '#', '/?', '/#'])
+        expect(extractAuthActionLink(`${base}${action}${mark}token=${TOKEN}`)).toEqual({
+          route: `/auth/${action}`,
+          token: TOKEN,
+        });
+  });
+
+  it.each(bases)('rejects dot segments under %s', (base) => {
+    for (const path of [
+      'verify-email/x/..',
+      'verify-email/x/../',
+      'verify-email/.',
+      'verify-email/./',
+      'x/../verify-email',
+      './verify-email',
+      'verify-email/x/%2e%2e',
+      'verify-email\\x\\..',
+    ])
+      for (const mark of ['?', '#'])
+        expect(extractAuthActionLink(`${base}${path}${mark}token=${TOKEN}`)).toBeNull();
+  });
+
+  it.each(bases)('rejects control characters and spaces anywhere under %s', (base) => {
+    const link = `${base}verify-email?token=${TOKEN}`;
+    for (const character of [
+      '\u0000',
+      '\u0001',
+      '\t',
+      '\n',
+      '\r',
+      '\u001f',
+      '\u007f',
+      '\u0085',
+      ' ',
+    ])
+      for (const at of [0, base.length, base.length + 6, link.length - 4, link.length])
+        expect(extractAuthActionLink(link.slice(0, at) + character + link.slice(at))).toBeNull();
+  });
+});

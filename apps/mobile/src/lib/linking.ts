@@ -210,10 +210,12 @@ export interface AuthActionLinkTarget {
 /**
  * Extracts a single-use email-verification or password-reset action token from
  * an allowlisted HTTPS or DormioStay custom-scheme link. Rejects untrusted
- * origins, embedded credentials, and non-action routes.
+ * origins, embedded credentials, dot segments, control characters, and non-action routes.
  */
 export function extractAuthActionLink(rawUrl: string): AuthActionLinkTarget | null {
   try {
+    // Checked before `new URL`, which resolves dot segments and drops some control characters.
+    if (/[\s%\\\p{Cc}]/u.test(rawUrl) || hasUnsafeRawPath(rawUrl)) return null;
     if (!/^[a-z-]+:\/\//i.test(rawUrl)) return null;
     const url = new URL(rawUrl);
     if (url.port || url.username || url.password) {
@@ -243,8 +245,6 @@ export function extractAuthActionLink(rawUrl: string): AuthActionLinkTarget | nu
       return null;
     }
 
-    if (/[\\%\s]/.test(rawUrl) || rawUrl.split('/').some((part) => part === '.' || part === '..'))
-      return null;
     if (url.search && url.hash) return null;
     const match = /^[?#]token=([A-Za-z0-9_-]{16,255})$/.exec(url.hash || url.search);
     return match?.[1] ? { route: targetRoute, token: match[1] } : null;
