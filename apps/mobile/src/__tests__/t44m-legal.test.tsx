@@ -265,8 +265,9 @@ describe('Signup consent', () => {
 
     await fireEvent.press(link('Read the Privacy Policy'));
     expect(screen.getByRole('header', { name: 'In the mobile app' })).toBeTruthy();
-    // Android's back button.
-    await fireEvent(screen.getByRole('header', { name: 'In the mobile app' }), 'requestClose');
+    // Android's back button, which the native host reports on the modal itself.
+    const [modal] = screen.container.queryAll((node) => node.type === 'Modal');
+    await fireEvent(modal!, 'requestClose');
     expect(screen.queryByRole('header', { name: 'In the mobile app' })).toBeNull();
 
     await fireEvent.press(link('All policies and help'));
