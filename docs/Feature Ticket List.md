@@ -1020,7 +1020,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-44 · Legal, help and trust pages
 
-**Status:** Implemented and tested locally on `feat/t44-legal-help-trust` from `main` (`31eee21`). Independent review, publication, PR CI, merge and deployment are pending. Hosted use needs migration `0016_policy_acceptances` (`DB-11`) and professional legal review (`LEGAL-01`), both before `AUTH-02`. The shared signup endpoint now requires the policy versions, so native signup answers `422` until T-44M. See `docs/T-44 Verification Report.md`.
+**Status:** Merged and closed on `main` via PR #68 (`cf5b18ea02963f51fc9767b088ee6f7748a6555b`, merged `2026-12-23T03:28:30Z`). PR CI `51235914847` on `4711a6b` and post-merge CI `51237929137` passed `6/6` jobs on attempt 1, and both Render services deployed. Hosted use needs migration `0016_policy_acceptances` (`DB-11`) and professional legal review (`LEGAL-01`), both before `AUTH-02`. The shared signup endpoint requires the policy versions, so a native build without T-44M gets `422`. `EMAIL-01`–`05` and live/visual checks with screenshots are pending/deferred. See `docs/T-44 Verification Report.md`.
 
 **Platforms:** Web — native companion T-44M
 
@@ -1035,7 +1035,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-44M · Native legal, help and trust surfaces
 
-**Status:** Planned; not implemented. Until it is delivered, native signup cannot succeed against an API that includes T-44: it must send `terms_version` and `privacy_version` from the shared `apps/legal-content.ts`. Two T-33 follow-ups belong here as separate commits (D8 and D9 in the Operational Readiness Checklist).
+**Status:** Implemented and tested locally on `feat/t44m-native-legal` from `main` (`cf5b18e`). Independent review, publication, PR CI, merge and deployment are pending. It also carries the T-33 follow-ups D8 and D9 as separate commits. No migration, grant, dependency or environment change; the shared Privacy Policy has a new draft version, so the API and Web redeploy on merge. Professional legal review (`LEGAL-01`) and live iOS and Android checks, including screen readers and large text, are pending/deferred. See `docs/T-44M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

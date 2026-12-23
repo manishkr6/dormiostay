@@ -82,7 +82,10 @@ export const signupSchema = z
     password: newPasswordSchema,
     confirmPassword: z.string().min(1, 'Please confirm your password.'),
     termsAccepted: z.boolean().refine((v) => v === true, {
-      message: 'Acknowledge the previews to continue.',
+      message: 'You must agree to the Terms of Use',
+    }),
+    privacyAccepted: z.boolean().refine((v) => v === true, {
+      message: 'You must agree to the Privacy Policy',
     }),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -154,6 +157,9 @@ export async function signupApi(payload: {
   email: string;
   phone?: string;
   password: string;
+  /** The versions in apps/legal-content.ts that this build shows (T-44M). */
+  terms_version: string;
+  privacy_version: string;
 }): Promise<UserResponse> {
   const user = validate(
     userSchema,
@@ -279,6 +285,10 @@ export function formatAuthError(error: unknown): string {
       return error.retryAfter
         ? `Too many requests. Please wait ${error.retryAfter} seconds and try again.`
         : 'Too many requests. Please wait a moment and try again.';
+    }
+    if (error.code === 'POLICY_VERSION_OUTDATED') {
+      // The policies are part of the build, so only a newer build has the current text.
+      return 'Our Terms of Use or Privacy Policy has changed. Update DormioStay from your app store, review the updated policies and try again.';
     }
     if (error.code === 'ADMIN_NATIVE_ACCESS_DISALLOWED') {
       return 'Administrator accounts must sign in on the DormioStay Web portal.';

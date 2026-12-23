@@ -1,4 +1,5 @@
 jest.mock('expo-constants', () => ({ expoConfig: { scheme: 'dormiostay' } }));
+import { PRIVACY_VERSION, TERMS_VERSION } from '../../../legal-content';
 import { getMyProfileApi, updateMyProfileApi } from '../lib/profile-api';
 import { apiClient } from '../lib/client';
 import {
@@ -30,6 +31,8 @@ const account = {
   full_name: 'Example user',
   role: 'tenant' as const,
   password: 'example-only',
+  terms_version: TERMS_VERSION,
+  privacy_version: PRIVACY_VERSION,
 };
 beforeEach(() => request.mockReset());
 

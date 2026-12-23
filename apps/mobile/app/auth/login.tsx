@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { AlertCircle, ArrowRight, Lock, Mail, ShieldAlert } from 'lucide-react-native';
 import { AuthMobileLayout } from '../../src/components/auth-mobile-layout';
 import { AuthInput } from '../../src/components/auth-input';
+import { LegalFooterLinks, legalRoute } from '../../src/components/legal-document';
 import { BrandWordmark } from '../../src/components/brand-wordmark';
 import { useAuth } from '../../src/providers/auth-context';
 import {
@@ -197,6 +198,8 @@ export default function LoginScreen() {
           <Text style={styles.footerLink}>Create an account</Text>
         </Pressable>
       </View>
+
+      <LegalFooterLinks onOpen={(id) => router.push(legalRoute(id))} />
     </AuthMobileLayout>
   );
 }

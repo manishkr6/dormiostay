@@ -3,6 +3,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import '../test-support/query-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
@@ -192,12 +193,24 @@ let detailHandler: Handler = () => detail();
 const detailCalls = () =>
   mockApiClient.mock.calls.map(([p]) => p as string).filter((p) => p.startsWith('/properties/'));
 
+/**
+ * Waits inside act() until the screen is still: first for replies already on their way, then for the
+ * 50 ms timer with which React Native's lists decide how many rows to draw after a change.
+ */
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+
 const clients: QueryClient[] = [];
 async function renderScreen(params: Params = { slug: 'hilltop-residency' }) {
   mockParams = params;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
-  return render(tree(client));
+  const view = await render(tree(client));
+  await settle();
+  return view;
 }
 function tree(client: QueryClient) {
   return (

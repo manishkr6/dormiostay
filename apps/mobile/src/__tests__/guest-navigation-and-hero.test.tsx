@@ -436,7 +436,7 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
 
       // Public guides
       expect(getByText('How DormioStay Works')).toBeTruthy();
-      expect(getByText('Campus Guides')).toBeTruthy();
+      expect(getByText('Help & Support')).toBeTruthy();
       expect(getByText('Safety & Student Support')).toBeTruthy();
       expect(getByText('Frequently Asked Questions')).toBeTruthy();
 

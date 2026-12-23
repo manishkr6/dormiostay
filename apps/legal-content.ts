@@ -1,5 +1,6 @@
-// Platform-neutral policy and help text for Web (T-44), written to be reused by Native Mobile
-// (T-44M). Data only: no DOM, React, network or storage access.
+// Platform-neutral policy and help text shared by Web (T-44) and Native Mobile (T-44M). Both show
+// every document in full, so one version always means one text. Data only: no DOM, React, network
+// or storage access.
 //
 // All of this text is a draft that is pending legal review (readiness item LEGAL-01). When the
 // Terms or the Privacy Policy changes, change its version here and in
@@ -7,7 +8,7 @@
 // signup rejects any other version.
 
 export const TERMS_VERSION = '2026-12-23-draft';
-export const PRIVACY_VERSION = '2026-12-23-draft';
+export const PRIVACY_VERSION = '2026-12-24-draft';
 
 export const SUPPORT_EMAIL = 'dormiostay@gmail.com';
 
@@ -94,7 +95,8 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
     id: 'privacy',
     path: '/privacy',
     title: 'Privacy Policy',
-    summary: 'What DormioStay stores about you, why, and what this website keeps in your browser.',
+    summary:
+      'What DormioStay stores about you, why, and what the website and the mobile app keep on your device.',
     version: PRIVACY_VERSION,
     pendingReview: true,
     sections: [
@@ -119,29 +121,44 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
         ],
       },
       {
-        heading: 'Cookies on this website',
+        heading: 'On the website',
         paragraphs: [
-          'These cookies are set by DormioStay itself. We do not use advertising cookies, third-party analytics or cross-site tracking.',
+          'DormioStay sets the cookies below itself, and keeps two small hints in your browser that are not sent to us. We do not use advertising cookies, third-party analytics or cross-site tracking.',
+          'Your browser loads map images from Geoapify, photos from our photo storage provider and fonts from Google, so those companies receive your IP address.',
         ],
         bullets: [
-          'dormiostay_session keeps you signed in. It is removed when you sign out.',
-          'dormiostay_csrf_anon protects forms such as sign-up and sign-in from forged requests.',
-          'dormiostay_admin_challenge is used only while an administrator signs in with a second step.',
-          'dormiostay_property_view is a random value that lets us count one view per listing instead of many. It holds no account details and is not used to follow you to other sites. It stops working after 24 hours, or sooner if your browser clears it.',
+          'dormiostay_session (cookie) keeps you signed in. It is removed when you sign out.',
+          'dormiostay_csrf_anon (cookie) protects forms such as sign-up and sign-in from forged requests.',
+          'dormiostay_admin_challenge (cookie) is used only while an administrator signs in with a second step.',
+          'dormiostay_property_view (cookie) is a random value that lets us count one view per listing instead of many. It holds no account details and is not used to follow you to other sites. It stops working after 24 hours, or sooner if your browser clears it.',
+          'dormiostay_welcome_seen (local storage) remembers that you left the welcome page.',
+          'Names that start with dormiostay:t21:step (session storage) remember which step of a listing form an owner was on, until the tab is closed. The rest of the name identifies the owner account and the listing.',
         ],
       },
       {
-        heading: 'Browser storage on this website',
-        paragraphs: ['Two small hints stay in your browser and are not sent to us.'],
+        heading: 'In the mobile app',
+        paragraphs: [
+          'The app does not use advertising or third-party analytics. It does not use cookies or general app storage (AsyncStorage). It does not send push notifications yet: notifications appear only inside the app.',
+          'DormioStay counts listing views using a temporary visitor identifier kept only in the app’s memory. A listing counts at most once per visitor session. The identifier stops working after 24 hours or when the app process discards it, whichever comes first.',
+          'The identifier holds no account details. Each request to count a view also carries a random value that prevents double counting. If you are signed in, it carries your session token too, so that views by the listing’s owner or an administrator are not counted.',
+          'The app loads map images from Geoapify and photos from our photo storage provider, so those companies receive your IP address. Fonts are included in the app, so it does not request them from Google.',
+        ],
         bullets: [
-          'dormiostay_welcome_seen (local storage) remembers that you left the welcome page.',
-          'dormiostay:t21:step (session storage) remembers which step of the listing form an owner was on, until the tab is closed.',
+          'Secure storage on your device (SecureStore) holds the token that keeps you signed in, which is removed when you sign out, and dormiostay_welcome_seen, which remembers that you left the welcome page.',
+          'The app’s temporary cache holds an empty marker file used to restore your session, temporary copies of photos and documents that you pick to upload, and images and map tiles that the app has loaded.',
+        ],
+      },
+      {
+        heading: 'Error reports',
+        paragraphs: [
+          'When error reporting is switched on, the mobile app and our servers can send short error reports to a company called Sentry. Before a report is sent, we remove your account details, the original error message and what you were viewing.',
+          'A report from the app says only that an error happened, how serious it was, when, and on which platform. A report from our servers has only an error code and a random request number. When the app sends a report, Sentry also receives your IP address. The website’s own code does not send error reports.',
         ],
       },
       {
         heading: 'Services we rely on',
         paragraphs: [
-          'We use other companies to run DormioStay: hosting and databases, email delivery, photo storage, private document storage, and address search. Your browser also loads map images from Geoapify and fonts from Google, so those companies receive your IP address.',
+          'We use other companies to run DormioStay: hosting and databases, email delivery, photo storage, private document storage, maps and address search, and error reporting when it is switched on.',
         ],
       },
       {

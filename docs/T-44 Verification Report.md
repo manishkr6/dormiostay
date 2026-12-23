@@ -4,9 +4,9 @@
 
 **Branch:** `feat/t44-legal-help-trust` from `main` (`31eee21770998d17bf89cb7e6080725bdd900307`)
 
-**Status (2026-12-23):** Implemented and tested locally. Nothing is staged or committed. Independent review (Step 5), publication, PR CI, merge and deployment are pending. Live and visual checks with screenshots are deferred until after project completion.
+**Status (2026-12-23):** Merged and closed through PR #68 (`cf5b18ea02963f51fc9767b088ee6f7748a6555b`). PR CI, post-merge CI and both Render deployments passed (section 8). Hosted use still needs `DB-11` and `LEGAL-01`, both before `AUTH-02`. Live and visual checks with screenshots are deferred until after project completion.
 
-This branch also carries the T-33 post-merge documentation update (PR #67) and, as a separate prospective Commit 2, two test cleanups from the final T-33 review.
+This branch also carries the T-33 post-merge documentation update (PR #67) and, as a separate Commit 2 (`4711a6b`), two test cleanups from the final T-33 review.
 
 ## 1. Approved decisions as implemented
 
@@ -18,7 +18,7 @@ This branch also carries the T-33 post-merge documentation update (PR #67) and, 
 | **D4** Older CI suites | T-06, T-08, T-10, T-11, T-12 and T-14P run on schemas older than `0016`. One shared fixture replaces only the acceptance write there. A test checks that no later suite uses it |
 | **D5** Audit index | `ix_audit_logs_created_at_id` on `(created_at DESC, id DESC)`. The RLS rewrite and the full-list count are deferred |
 | **D6** CI | The `api` job limit is 15 minutes. The 2,000 ms overview limit and all step limits are unchanged |
-| **D7** T-33 test cleanups | Prospective Commit 2, section 6 |
+| **D7** T-33 test cleanups | Commit 2, section 6 |
 | **D8** Signup form | Two separate, unticked boxes with links that open in a new tab, inline errors, and clear copy after a `409` |
 | **D9** Tracking | `apps/web/src/` loads no analytics or advertising code, so there is no banner. `/privacy` lists the cookies and browser storage |
 | **D10** Release gates | `DB-11` and `LEGAL-01`, both before `AUTH-02` |
@@ -76,7 +76,7 @@ The unfiltered list still counts every row, so its time grows with the table. `C
 5. **Footer links.** "About DormioStay" and "Listing Verification" now open the new pages instead of `/welcome` and a homepage section. The homepage section is still linked as "The DormioStay Standard".
 6. **All seven pages carry the draft notice**, although the ticket needs it only for the policies.
 
-## 6. Prospective Commit 2 (T-33 test cleanups)
+## 6. Commit 2 (T-33 test cleanups)
 
 Only `apps/api/tests/integration/test_t33_admin_overview_postgres.py`:
 
@@ -147,10 +147,24 @@ Counts: **36 modified + 12 new = 48 files** in Commit 1 (`T-44` + `T-33` reconci
 
 1. `apps/api/tests/integration/test_t33_admin_overview_postgres.py`
 
-## 8. Pending / deferred
+## 8. Publication, merge and pending work
 
-- Independent review, publication, PR CI, merge and deployment.
-- `DB-09`, `DB-10`, `DB-11`, `LEGAL-01`, `EMAIL-01`–`05` and `AUTH-02`. No hosted database was touched. (During `T-44M` / `LEGAL-01`, describe `dormiostay:t21:step` as a storage-key prefix since the key includes owner/property identifiers.)
-- T-44M (native pages and signup consent, with the T-33 follow-ups D8 and D9).
+- **Pull request.** PR #68 was merged on `2026-12-23T03:28:30Z` by `manishkr6` as `cf5b18ea02963f51fc9767b088ee6f7748a6555b` (parents `31eee21770998d17bf89cb7e6080725bdd900307` and `4711a6bf3653c5ce52663c5bece23f3e410e1f0c`). Commit 1 is `2434946` and Commit 2 is `4711a6b`.
+- **Review.** No GitHub review or approval is recorded on PR #68. Off GitHub, Astra returned `HOLD` for the documentation only (`B1`, `S1`, `S2`). Two later off-GitHub checks returned `CLEAR TO PUBLISH` (documentation re-review) and `CLEAR TO MERGE` (`4711a6b` with CI `51235914847`). This report does not claim who carried out those two checks, or that they ran in a separate session. The PR was merged on the owner's instruction.
+- **Mobile follow-ups.** D9 also covers `t23m-owner-dashboard`, which first warned in the post-merge run. The T-44M branch carries D8 and D9.
+
+| CI run | Revision | Result | `api` job | T-33 step | T-44 step | Overview median | Audit list median |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `51235914847` (PR, attempt 1) | `4711a6b` | 6/6 | 413 s | 8/8 in 25.22 s | 8/8 in 1.69 s | 173.5 ms | 1,097.1 ms |
+| `51237929137` (post-merge, attempt 1) | `cf5b18e` | 6/6 | 377 s of 900 s | 8/8 in 15.22 s | 8/8 in 1.54 s | 119.0 ms | 250.0 ms |
+
+- **Post-merge details.** `mypy` checked 206 files. The API baseline had 1,242 passed and 232 skipped. The filtered audit page at offset 10,000 had a median of 514.2 ms. `DB-07` passed 112/112 on PostgreSQL 16, 17 and 18. The `web` job took 104 s (951 tests, 59 files). The `mobile` job took 119 s (1,288 tests, 45 suites, 79.5 s in Jest) and printed 9 console errors: 6 in `t30m-visits`, 2 in `search-results` and 1 in `t23m-owner-dashboard` (`BottomTabView`).
+- **Deployments.** `dormiostay-api` `dep-dcljvo67bikc73b46l50` (GitHub `8779622755`, `03:28:33Z` to `03:29:33Z`) and `dormiostay-web` `dep-dcljvo67bikc73b46l30` (GitHub `8779622728`, `03:28:32Z` to `03:29:32Z`) succeeded.
+- **Staging smoke check.** Read-only `curl` requests from `03:30:05Z`: `/healthz`, `/readyz`, the Web home page and the Web-to-API proxy returned `200`. Auth and Admin routes returned `404` and are absent from the public OpenAPI document. All seven policy routes returned `200`, and the deployed JavaScript contains the policy text, the draft version and the new signup fields. How the pages look was not checked.
+
+**Pending or deferred**
+
+- `DB-09`, `DB-10`, `DB-11`, `LEGAL-01`, `EMAIL-01`–`05` and `AUTH-02`. No hosted database was touched.
+- T-44M (native pages and signup consent), including the storage-key wording for `dormiostay:t21:step` and the T-33 follow-ups D8 and D9. See `docs/T-44M Verification Report.md`.
 - T-31M push delivery (its D1).
 - Live and visual checks with screenshots.

@@ -140,7 +140,7 @@ export function AuthGateModal({
               <View style={styles.trustRow}>
                 <ShieldCheck size={14} color="#059669" />
                 <Text style={styles.trustText}>
-                  Verified East Sikkim accommodations • Zero brokerage
+                  Every listing is reviewed before it is published
                 </Text>
               </View>
 
