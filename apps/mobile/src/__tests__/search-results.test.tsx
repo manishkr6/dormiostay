@@ -1,6 +1,7 @@
 import React from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import '../test-support/query-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../lib/api-client';
@@ -147,6 +148,16 @@ const safeAreaMetrics = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 
+/**
+ * Waits inside act() until the screen is still: first for replies already on their way, then for the
+ * 50 ms timer with which React Native's lists decide how many rows to draw after a change.
+ */
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+
 async function renderResults(params: Params = {}) {
   mockParams = params;
   const client = new QueryClient({
@@ -163,14 +174,13 @@ async function renderResults(params: Params = {}) {
       </SafeAreaProvider>
     </QueryClientProvider>,
   );
+  await settle();
   return { view, client };
 }
 
-// Flushes React Query's batched (setTimeout 0) notifications before a test ends.
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-
 const endReached = async () => {
   await fireEvent(screen.getByTestId('search-results-list'), 'endReached', { distanceFromEnd: 0 });
+  await settle();
 };
 
 describe('Search results screen', () => {

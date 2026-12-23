@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { ApiError } from '../lib/api-client';
 import { apiClient } from '../lib/client';
@@ -17,6 +18,7 @@ import {
 import {
   clearVisitsSessionStore,
   getVisitsSession,
+  useVisitsSession,
   visibleOwnerPhone,
 } from '../lib/visits-session';
 
@@ -703,5 +705,103 @@ describe('NativeVisitsSession', () => {
     await s3.performAction(() => 'tok', qc, p3 as never, 'reject', { action: 'reject' });
     expect(jest.mocked(apiClient)).toHaveBeenCalledTimes(6);
     expect(s3.getSnapshot().writes[VISIT_ID]?.problem?.code).toBe('INVALID_RESPONSE');
+  });
+});
+
+describe('Replacing the session while React renders (T-44M, D9)', () => {
+  const profile = {
+    account: {
+      id: OWNER_ID,
+      role: 'owner',
+      status: 'active',
+      email_verified: true,
+      owner_application_status: 'approved',
+    },
+    profile: { full_name: 'Owner' },
+  };
+  const owner = { role: 'owner', userId: OWNER_ID } as const;
+  let qc: QueryClient;
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    clearVisitsSessionStore();
+    jest.mocked(apiClient).mockReset();
+    jest
+      .mocked(getMyProfileApi)
+      .mockReset()
+      .mockResolvedValue(profile as never);
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    consoleError = jest.spyOn(console, 'error');
+  });
+  afterEach(() => {
+    consoleError.mockRestore();
+    clearVisitsSessionStore();
+    qc.clear();
+  });
+
+  it('clears the old session without notifying, ignores its late reply, and keeps the new one live', async () => {
+    const first = getVisitsSession(owner, 1);
+    jest
+      .mocked(apiClient)
+      .mockResolvedValueOnce({ items: [makeVisit({ tenant_name: 'Asha' })], total: 1 });
+    await first.readAll(() => 'tok', qc);
+    expect(Object.keys(first.getSnapshot().known)).toEqual([VISIT_ID]);
+
+    let answer!: (value: unknown) => void;
+    jest.mocked(apiClient).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const late = first.readAll(() => 'tok', qc);
+    await waitFor(() => expect(apiClient).toHaveBeenCalledTimes(2));
+
+    const onFirst = jest.fn();
+    first.subscribe(onFirst);
+    const second = getVisitsSession(owner, 2);
+    expect(second).not.toBe(first);
+    expect(first.getSnapshot().known).toEqual({});
+
+    answer({ items: [makeVisit({ tenant_name: 'Asha' })], total: 1 });
+    await expect(late).rejects.toThrow('Request cancelled');
+    expect(first.getSnapshot().known).toEqual({});
+    expect(onFirst).not.toHaveBeenCalled();
+
+    const onSecond = jest.fn();
+    second.subscribe(onSecond);
+    second.closeDialog();
+    expect(onSecond).toHaveBeenCalledTimes(1);
+    // Sign-out does not happen during render, so it still tells every reader.
+    endSession();
+    expect(onSecond).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves every mounted reader to the new account with no update during render', async () => {
+    const seen: string[][] = [];
+    const { rerender, unmount } = await renderHook(
+      ({ userId, generation }: { userId: string; generation: number }) => {
+        const [a, snapshotA] = useVisitsSession({ role: 'owner', userId }, generation);
+        const [b, snapshotB] = useVisitsSession({ role: 'owner', userId }, generation);
+        seen.push([...Object.keys(snapshotA.known), ...Object.keys(snapshotB.known)]);
+        return { a, b, snapshotA, snapshotB };
+      },
+      { initialProps: { userId: OWNER_ID, generation: 1 } },
+    );
+    const first = getVisitsSession(owner, 1);
+    jest
+      .mocked(apiClient)
+      .mockResolvedValueOnce({ items: [makeVisit({ tenant_name: 'Asha' })], total: 1 });
+    await act(async () => {
+      await first.readAll(() => 'tok', qc);
+    });
+    expect(seen.at(-1)).toEqual([VISIT_ID, VISIT_ID]);
+
+    seen.length = 0;
+    await rerender({ userId: TENANT_ID, generation: 2 });
+    expect(seen.every((ids) => ids.length === 0)).toBe(true);
+    // The readers now follow the new session.
+    const renders = seen.length;
+    const second = getVisitsSession({ role: 'owner', userId: TENANT_ID }, 2);
+    expect(second).not.toBe(first);
+    await act(async () => second.openDialog(VISIT_ID, 'accept'));
+    expect(seen.length).toBeGreaterThan(renders);
+    await unmount();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });

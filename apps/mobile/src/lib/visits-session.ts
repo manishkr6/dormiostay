@@ -232,14 +232,20 @@ export class NativeVisitsSession {
     this.listeners.forEach((l) => l());
   }
 
-  discard() {
+  /**
+   * Clears the protected state and invalidates work in flight. `notify` is false only when a new
+   * session replaces this one while React renders: an update is not allowed then, and every reader
+   * is about to subscribe to the new session.
+   */
+  discard(notify = true) {
     this.clock += 1;
     this.readEpoch += 1;
     this.authEpoch += 1;
     this.needsFreshReadSince = 0;
     this.evidence.clear();
     this.announcementCtx = null;
-    this.update(EMPTY);
+    if (notify) this.update(EMPTY);
+    else this.snapshot = EMPTY;
   }
 
   /** Invalidates all in-flight operations and drops protected state on Owner access loss. */
@@ -1121,7 +1127,7 @@ export function getVisitsSession(
     currentSession.viewer.role !== viewer.role ||
     currentSession.sessionGeneration !== sessionGeneration
   ) {
-    currentSession?.discard();
+    currentSession?.discard(false);
     currentSession = new NativeVisitsSession(viewer, sessionGeneration);
   }
   return currentSession;

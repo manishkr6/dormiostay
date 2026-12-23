@@ -55,7 +55,7 @@ import React from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, Text, type AppStateStatus } from 'react-native';
 import { act, fireEvent, render, renderHook, within } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ExpoRoot, router, Stack } from 'expo-router';
+import { ExpoRoot, router, Stack, usePathname } from 'expo-router';
 import { getMockContext } from 'expo-router/testing-library';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -179,9 +179,18 @@ function hold() {
   };
 }
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Written by Probe: the route on screen, and whether it changed since the last settle(). */
+let shownPath = '';
+let pathChanged = false;
 const settle = () =>
   act(async () => {
     for (let i = 0; i < 6; i += 1) await flush();
+    if (!pathChanged) return;
+    pathChanged = false;
+    // Expo Router's tabs update once more after a change of tab: React Native's Jest mock ends the
+    // animation after 16 ms, and only then does the router start a 32 ms timer. Each wait here
+    // starts after the timer it waits for and is longer, so it ends after it, however slow the run.
+    for (const ms of [20, 40]) await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
 // ---------------------------------------------------------------------------------------------
@@ -367,8 +376,11 @@ let announce: jest.SpyInstance;
 
 function Probe() {
   const value = useAuth();
+  const path = usePathname();
   React.useEffect(() => {
     auth = value;
+    if (path !== shownPath) pathChanged = true;
+    shownPath = path;
   });
   return null;
 }

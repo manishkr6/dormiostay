@@ -1,6 +1,7 @@
 import React from 'react';
 import { Linking, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import '../test-support/query-notifications';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { VISIT_STATUSES, type Visit } from '../../../visits';
@@ -390,7 +391,7 @@ describe('T-30M RequestVisitSheet', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Resend verification email' }));
     expect(mockResendVerificationApi).toHaveBeenCalledWith('student@example.com');
     expect(await screen.findByText('Verification email resent.')).toBeTruthy();
-    ui.unmount();
+    await ui.unmount();
   });
 
   it('hides during foreground revalidation while preserving draft input, then submits request', async () => {
@@ -452,7 +453,7 @@ describe('T-30M RequestVisitSheet', () => {
     expect(await screen.findByText('Visit request sent')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'View my visits' }));
     expect(onViewMyVisits).toHaveBeenCalled();
-    ui.unmount();
+    await ui.unmount();
   });
 });
 
@@ -1092,7 +1093,9 @@ describe('T-30M OwnerVisitsScreen', () => {
 
     // Start pre-failure profile request and leave it pending.
     profileMode = 'pre_failure_pending';
-    void queryClient.refetchQueries({ queryKey: ['owner-profile'] });
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: ['owner-profile'] });
+    });
     expect(preFailureCalls).toBe(1);
 
     // Start overlapping confirmOwnerApproval() A and hold it pending.
@@ -1132,7 +1135,7 @@ describe('T-30M OwnerVisitsScreen', () => {
 
     // Finally resolve newest recovery B1 with approved -> visits return cleanly.
     profileMode = 'approved';
-    pendingCallbacks.resolveRecoveryB?.(approvedProfile);
+    await act(async () => pendingCallbacks.resolveRecoveryB?.(approvedProfile));
     expect(await screen.findByText('Riya Verma')).toBeTruthy();
   });
 
@@ -1280,7 +1283,9 @@ describe('T-30M OwnerVisitsScreen', () => {
     // Start a stale pending profile callback A, then press Check status inside the open dialog:
     // transient failure triggers follow-up returning confirmed non-approved ('submitted').
     profileMode = 'stale_pending';
-    void queryClient.refetchQueries({ queryKey: ['owner-profile'] });
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: ['owner-profile'] });
+    });
     profileMode = 'transient_then_submitted';
     await fireEvent.press(screen.getByRole('button', { name: 'Check status' }));
 
@@ -1306,7 +1311,7 @@ describe('T-30M OwnerVisitsScreen', () => {
     // Restore authorization with a fresh approved profile response:
     // transient-error screen must NOT reappear, dialog stays closed, and visits render cleanly.
     profileMode = 'approved';
-    await queryClient.refetchQueries({ queryKey: ['owner-profile'] });
+    await act(() => queryClient.refetchQueries({ queryKey: ['owner-profile'] }));
     expect(await screen.findByText('Riya Verma')).toBeTruthy();
     expect(screen.queryByText('Could not verify owner status')).toBeNull();
     expect(screen.queryByText('Temporary profile outage.')).toBeNull();
@@ -2076,7 +2081,7 @@ describe('T-30M OwnerVisitsScreen', () => {
     await fireEvent.press(noShowBtns[noShowBtns.length - 1]!);
     await waitFor(() => expect(screen.getByText('No-show')).toBeTruthy());
 
-    ownerView.unmount();
+    await ownerView.unmount();
     clearVisitsSessionStore();
 
     // 4 & 5. Tenant confirm new time & confirm visited (I visited)
