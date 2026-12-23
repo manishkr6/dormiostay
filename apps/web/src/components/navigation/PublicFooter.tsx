@@ -11,6 +11,7 @@ import {
   Mountain,
   User,
 } from 'lucide-react';
+import { LEGAL_DOCUMENTS, SUPPORT_EMAIL } from '../../../../legal-content';
 import { BrandWordmark } from '../brand/BrandWordmark';
 import { useOptionalAuth } from '../../lib/auth-store';
 import { OWNER_ACCOUNT_NOTICE, ownerEntryPath, roleHomePath } from '../../lib/auth-api';
@@ -62,7 +63,7 @@ export function PublicFooter() {
               { label: 'Host Onboarding', to: ownerHref },
             ]
           : []),
-        { label: 'Listing Verification', to: '/#dormiostay-standard', isAnchor: true },
+        { label: 'Listing Verification', to: LEGAL_DOCUMENTS.verification.path },
       ],
       note: user?.role === 'tenant' ? OWNER_ACCOUNT_NOTICE : undefined,
     },
@@ -70,7 +71,9 @@ export function PublicFooter() {
       title: 'Help & Information',
       icon: Info,
       items: [
-        { label: 'About DormioStay', to: '/welcome' },
+        { label: 'About DormioStay', to: LEGAL_DOCUMENTS.about.path },
+        { label: 'FAQ', to: LEGAL_DOCUMENTS.faq.path },
+        { label: 'Contact', to: LEGAL_DOCUMENTS.contact.path },
         { label: 'How It Works', to: '/#how-it-works', isAnchor: true },
         { label: 'The DormioStay Standard', to: '/#dormiostay-standard', isAnchor: true },
       ],
@@ -253,6 +256,22 @@ export function PublicFooter() {
             </span>
             <span className="hidden h-px w-16 bg-white/15 sm:block" aria-hidden="true" />
           </div>
+
+          <nav
+            aria-label="Policies"
+            className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2"
+          >
+            {[LEGAL_DOCUMENTS.terms, LEGAL_DOCUMENTS.privacy, LEGAL_DOCUMENTS.guidelines].map(
+              (doc) => (
+                <Link key={doc.id} to={doc.path} className={linkClass}>
+                  {doc.title}
+                </Link>
+              ),
+            )}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={linkClass}>
+              {SUPPORT_EMAIL}
+            </a>
+          </nav>
 
           <div className="mt-4 flex flex-col items-center gap-1 text-center text-xs text-white/80">
             <p>© {new Date().getFullYear()} DormioStay. All rights reserved.</p>

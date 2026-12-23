@@ -4,7 +4,7 @@
 
 **Branch:** `feat/t33-admin-overview-audit` from `main` (`753edf2771e50b950f5f390d2119aef62e8ed7fa`)
 
-**Status (2026-12-22):** Implemented and tested locally. The first independent review returned HOLD with one blocker (B1) and four other findings (S1–S4). All five were fixed (section 8), and the focused re-review returned `CLEAR TO PUBLISH` (section 10). PR #67 was opened with Commit 1 (`37e1d3d6e6d06b50e782cf7bc5e61e8b8c3c7746`), and its CI passed on attempt 2. That run exposed a slow Admin listings query from T-22; the fix is a prospective Commit 2 (section 11). Review of Commit 2, a new PR CI run, merge and deployment are pending. Live and visual browser checks with screenshots are deferred until after project completion.
+**Status (2026-12-22):** Merged and closed. The first independent review by Astra returned HOLD with one blocker (B1) and four other findings (S1–S4). All five were fixed (section 8), and Astra's focused re-review returned `CLEAR TO PUBLISH` (section 10). PR #67 was opened with Commit 1 (`37e1d3d6e6d06b50e782cf7bc5e61e8b8c3c7746`), and its CI passed on attempt 2. That run exposed a slow Admin listings query from T-22, fixed in Commit 2 (`8c80388ea79fb78fb9e28181ba7bfb0c313208b8`, section 11; also cleared by Astra off-GitHub). The PR was merged as `31eee21770998d17bf89cb7e6080725bdd900307` and deployed (section 12). Sections 1–11 are the record from before the merge. Live and visual browser checks with screenshots are deferred until after project completion.
 
 This branch also carries the T-32M post-merge documentation reconciliation (PR #66).
 
@@ -103,9 +103,9 @@ Results for Commit 2 are in section 11.
 
 ## 7. Pending / deferred
 
-- **Commit 1:** cleared by independent review (Step 5); PR CI passed on attempt 2.
-- **Commit 2:** independent review and a new PR CI run are pending.
-- **Merge and deployment:** pending.
+- **Commit 1:** cleared by Astra in independent review (Step 5); PR CI passed on attempt 2.
+- **Commit 2:** cleared by Astra in independent review; PR CI `51093577760` passed on attempt 1.
+- **Merge and deployment:** done (section 12).
 - **Live and visual browser checks and screenshots:** deferred until after project completion. None were run.
 - **`DB-09` and `DB-10`** (both required before `AUTH-02`), **`EMAIL-01`–`05`** and **`AUTH-02`:** pending. No hosted database was touched.
 - **T-31M push delivery (its D1)** and the **Mobile follow-ups (D8, D9):** deferred.
@@ -126,7 +126,7 @@ Results for Commit 2 are in section 11.
 
 ## 9. Publication manifest (42 files)
 
-Commit 1 (`37e1d3d6e6d06b50e782cf7bc5e61e8b8c3c7746`) holds 41 files. The prospective Commit 2 adds `apps/api/app/db/repositories/property_repo.py`, and changes `apps/api/tests/integration/test_t33_admin_overview_postgres.py` and this report again. "Modified" and "New" are relative to `main`.
+Commit 1 (`37e1d3d6e6d06b50e782cf7bc5e61e8b8c3c7746`) holds 41 files. Commit 2 adds `apps/api/app/db/repositories/property_repo.py`, and changes `apps/api/tests/integration/test_t33_admin_overview_postgres.py` and this report again. "Modified" and "New" are relative to `main`.
 
 `Icon\r` is untracked, does not belong to this change, and must not be staged.
 
@@ -189,7 +189,7 @@ The focused re-review found no blockers and no further fixes to make. The review
 
 Only status text in `docs/` changed between this review and Commit 1.
 
-## 11. PR #67 CI and the listings query fix (prospective Commit 2)
+## 11. PR #67 CI and the listings query fix (Commit 2)
 
 ### CI run `51085691668` on Commit 1
 
@@ -261,3 +261,19 @@ Local, after every earlier PostgreSQL step of `ci.yml`, as `dormiostay_app` unde
 Between run 1 and run 2 only the test was tidied: one shared statement listener, and index names in the printed summary. No assertion was removed, and `property_repo.py` did not change.
 
 Web and Mobile suites were not rerun, because Commit 2 changes neither. The Redis-only steps and `DB-07` are left to PR CI.
+
+## 12. Merge and deployment (recorded with T-44)
+
+- **Merge.** PR #67 was merged at `2026-12-22T15:30:18Z` as `31eee21770998d17bf89cb7e6080725bdd900307`, with parents `753edf2771e50b950f5f390d2119aef62e8ed7fa` and `8c80388ea79fb78fb9e28181ba7bfb0c313208b8`.
+- **Review.** Astra (independent reviewer) returned `CLEAR TO PUBLISH` off-GitHub for both Commit 1 (`37e1d3d`) and Commit 2 (`8c80388`), so no GitHub review/approval is recorded on PR #67. The last check of CI run `51093577760` was a self-review, not a separate independent reviewer sign-off.
+
+| CI run | Revision | Result | T-33 step | Median overview |
+| --- | --- | --- | --- | --- |
+| `51085691668` (PR, attempt 2) | `37e1d3d` | 6/6 | 161.1 s | 876.2 ms |
+| `51093577760` (PR, attempt 1) | `8c80388` | 6/6 | 23.71 s | 608.6 ms |
+| `51096447739` (post-merge) | `31eee21` | 6/6 | 51.14 s | 1,567.7 ms |
+
+- **Slow post-merge run.** The five overview calls took 642.6, 1,574.2, 1,567.7, 1,568.0 and 701.5 ms, and the unfiltered audit list about 3.0 s. The `api` job used 534 of its 600 seconds. T-44 adds an index for the newest audit entries and raises the job limit to 15 minutes.
+- **Mobile job.** It passed and printed 8 console errors: 7 in `t30m-visits` and 1 in `search-results`. They are part of the T-44M follow-up D9.
+- **Deployments.** `dormiostay-api` `dep-dcl9f349v7es73a8oe30` (GitHub `8762880139`) and `dormiostay-web` `dep-dcl9f3c9v7es73a8oe9g` (GitHub `8762880108`) succeeded. The owner reported that the staging smoke check passed: Web home, API health and readiness, and the Web-to-API proxy. Auth and Admin routes still return `404` and are absent from the public OpenAPI document.
+- **Test cleanups from the final review.** The page size in `test_t33_04` (`_check_approved_queue`) now adapts to the number of listings, and the plan check looks at every scan of each table. Both are test-only and are a separate prospective commit on the T-44 branch.

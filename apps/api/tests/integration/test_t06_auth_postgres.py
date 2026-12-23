@@ -44,8 +44,10 @@ from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
 from app.schemas.auth import LoginRequest, SignupRequest
 from app.services import auth_service
+from tests.support import ACCEPTED_POLICIES
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0016_policy_acceptances.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_policy_acceptance_write")]
 
 _BOUNDED_WAIT_SECONDS = 5.0
 
@@ -187,6 +189,7 @@ async def test_pg_01_04_concurrent_signup_and_23505_diagnostics() -> None:
                             password="StrongPassword123!",
                             role="tenant",
                             full_name="Concurrent User",
+                            **ACCEPTED_POLICIES,
                         ),
                     )
                 return "created"
@@ -245,6 +248,7 @@ async def test_pg_05_08_fk_23503_rollback_and_unrelated_constraint() -> None:
                         role="tenant",
                         full_name="FK User",
                         institution_id=uuid4(),
+                        **ACCEPTED_POLICIES,
                     ),
                 )
         assert exc_info.value.code == "INVALID_INSTITUTION"
@@ -284,6 +288,7 @@ async def test_pg_05_08_fk_23503_rollback_and_unrelated_constraint() -> None:
                         password="StrongPassword123!",
                         role="tenant",
                         full_name="Unrelated Constraint",
+                        **ACCEPTED_POLICIES,
                     ),
                 )
     finally:
@@ -304,6 +309,7 @@ async def test_pg_09_10_types_digest_and_pinned_connection() -> None:
                         password="StrongPassword123!",
                         role="tenant",
                         full_name="Types User",
+                        **ACCEPTED_POLICIES,
                     ),
                 )
                 uncommitted = await observer.scalar(
@@ -390,6 +396,7 @@ async def test_pg_11_real_commit_failure_at_http_boundary() -> None:
                     password="StrongPassword123!",
                     role="tenant",
                     full_name="Commit Fault User",
+                    **ACCEPTED_POLICIES,
                 ),
             )
 
@@ -563,6 +570,7 @@ async def test_pg_12_13_durable_failures_and_expiry_boundaries() -> None:
                     password="StrongPassword123!",
                     role="owner",
                     full_name="Expiry User",
+                    **ACCEPTED_POLICIES,
                 ),
             )
 
@@ -684,7 +692,11 @@ async def _run_transition_wins_race(
         user = await auth_service.signup(
             s,
             SignupRequest(
-                email=email, password=pwd, role="tenant", full_name=f"TWins {transition}"
+                email=email,
+                password=pwd,
+                role="tenant",
+                full_name=f"TWins {transition}",
+                **ACCEPTED_POLICIES,
             ),
         )
 
@@ -763,7 +775,11 @@ async def _run_login_wins_race(
         user = await auth_service.signup(
             s,
             SignupRequest(
-                email=email, password=pwd, role="tenant", full_name=f"LWins {transition}"
+                email=email,
+                password=pwd,
+                role="tenant",
+                full_name=f"LWins {transition}",
+                **ACCEPTED_POLICIES,
             ),
         )
 
@@ -858,6 +874,7 @@ async def test_pg_14_16_18_rotation_concurrency_and_non_revival() -> None:
                     password="StrongPassword123!",
                     role="tenant",
                     full_name="Rotation User",
+                    **ACCEPTED_POLICIES,
                 ),
             )
         async with transaction(factory) as s:
@@ -958,6 +975,7 @@ async def test_pg_14_16_18_rotation_concurrency_and_non_revival() -> None:
                     password="StrongPassword123!",
                     role="tenant",
                     full_name="Revival User",
+                    **ACCEPTED_POLICIES,
                 ),
             )
         async with transaction(factory) as s:

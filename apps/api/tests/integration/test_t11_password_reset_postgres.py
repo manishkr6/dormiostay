@@ -38,8 +38,10 @@ from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
 from app.schemas.auth import LoginRequest, SignupRequest
 from app.services import auth_service
+from tests.support import ACCEPTED_POLICIES
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0016_policy_acceptances.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_policy_acceptance_write")]
 
 
 def _postgres_env_or_skip() -> tuple[str, str]:
@@ -265,6 +267,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
                     password="OldStrongPassword123!",
                     role="tenant",
                     full_name="PG Reset User",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings=settings,
             )
@@ -275,6 +278,7 @@ async def test_pg_t11_02_forgot_reset_atomic_revocation_and_rollback() -> None:
                     password="OtherPassword123!",
                     role="tenant",
                     full_name="PG Other User",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings=settings,
             )
@@ -525,6 +529,7 @@ async def test_pg_t11_03_concurrent_reset_race_and_login_serialization() -> None
                     password="OldStrongPassword123!",
                     role="tenant",
                     full_name="PG Race User",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings=settings,
             )

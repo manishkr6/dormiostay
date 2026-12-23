@@ -39,8 +39,10 @@ from app.schemas.auth import SignupRequest
 from app.services import auth_service, email_worker
 from tests.integration import test_t11_password_reset_postgres as reset_checks
 from tests.integration.test_t10_email_verification_postgres import _extract_token_from_html
+from tests.support import ACCEPTED_POLICIES
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0016_policy_acceptances.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_policy_acceptance_write")]
 
 GOVERNED_TABLES = (
     "users",
@@ -372,14 +374,22 @@ async def test_pg_t12_02_cross_user_isolation_missing_malformed_and_trigger() ->
             user_a = await auth_service.signup(
                 s,
                 SignupRequest(
-                    email=email_a, password="StrongPassword123!", role="tenant", full_name="User A"
+                    email=email_a,
+                    password="StrongPassword123!",
+                    role="tenant",
+                    full_name="User A",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings,
             )
             user_b = await auth_service.signup(
                 s,
                 SignupRequest(
-                    email=email_b, password="StrongPassword123!", role="owner", full_name="User B"
+                    email=email_b,
+                    password="StrongPassword123!",
+                    role="owner",
+                    full_name="User B",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings,
             )
@@ -629,14 +639,22 @@ async def test_pg_t12_03_pooled_connection_isolation_and_auth_bootstrap() -> Non
             user_a = await auth_service.signup(
                 s,
                 SignupRequest(
-                    email=email_a, password="StrongPassword123!", role="tenant", full_name="Pool A"
+                    email=email_a,
+                    password="StrongPassword123!",
+                    role="tenant",
+                    full_name="Pool A",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings,
             )
             user_b = await auth_service.signup(
                 s,
                 SignupRequest(
-                    email=email_b, password="StrongPassword123!", role="tenant", full_name="Pool B"
+                    email=email_b,
+                    password="StrongPassword123!",
+                    role="tenant",
+                    full_name="Pool B",
+                    **ACCEPTED_POLICIES,
                 ),
                 settings,
             )
@@ -704,6 +722,7 @@ async def test_pg_t12_03_pooled_connection_isolation_and_auth_bootstrap() -> Non
                     "password": "StrongPassword123!",
                     "role": "tenant",
                     "full_name": "Flow",
+                    **ACCEPTED_POLICIES,
                 },
                 headers=native,
             )

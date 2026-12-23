@@ -6,6 +6,8 @@ import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { cn } from '../../lib/utils';
+import { ApiError } from '../../lib/api-client';
+import { LEGAL_DOCUMENTS, PRIVACY_VERSION, TERMS_VERSION } from '../../../../legal-content';
 import {
   formatAuthError,
   signupApi,
@@ -14,6 +16,11 @@ import {
   type SignupFormValues,
   type UserResponse,
 } from '../../lib/auth-api';
+
+const CONSENTS = [
+  { name: 'termsAccepted', doc: LEGAL_DOCUMENTS.terms },
+  { name: 'privacyAccepted', doc: LEGAL_DOCUMENTS.privacy },
+] as const;
 
 export type UserRoleChoice = PublicSignupRole;
 
@@ -39,7 +46,7 @@ export function SignupForm({
       mounted.current = false;
     };
   }, []);
-  const termsErrorId = useId();
+  const consentErrorId = useId();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -59,6 +66,7 @@ export function SignupForm({
       password: '',
       confirmPassword: '',
       termsAccepted: false,
+      privacyAccepted: false,
     },
   });
 
@@ -73,10 +81,19 @@ export function SignupForm({
         email: values.email.trim(),
         ...(values.phone?.trim() ? { phone: values.phone.trim() } : {}),
         password: values.password,
+        // Validation lets a submit through only when both boxes are ticked. These are the
+        // versions that the linked pages show.
+        terms_version: TERMS_VERSION,
+        privacy_version: PRIVACY_VERSION,
       });
       if (mounted.current) onSuccess?.(user);
     } catch (error: unknown) {
       setServerError(formatAuthError(error));
+      if (error instanceof ApiError && error.code === 'POLICY_VERSION_OUTDATED') {
+        // The ticks were for the old text.
+        setValue('termsAccepted', false);
+        setValue('privacyAccepted', false);
+      }
     }
   };
 
@@ -184,29 +201,49 @@ export function SignupForm({
           {...(errors.confirmPassword?.message ? { error: errors.confirmPassword.message } : {})}
         />
 
-        <Controller
-          name="termsAccepted"
-          control={control}
-          render={({ field }) => (
-            <div>
-              <Checkbox
-                label="I agree to DormioStay Terms of Service and Privacy Policy"
-                checked={field.value}
-                name={field.name}
-                ref={field.ref}
-                onBlur={field.onBlur}
-                aria-describedby={errors.termsAccepted ? termsErrorId : undefined}
-                onChange={(e) => field.onChange(e.target.checked)}
-                aria-invalid={errors.termsAccepted ? 'true' : undefined}
-              />
-              {errors.termsAccepted?.message && (
-                <p id={termsErrorId} role="alert" className="field-error mt-1 text-xs">
-                  {errors.termsAccepted.message}
-                </p>
+        {CONSENTS.map(({ name, doc }) => {
+          const message = errors[name]?.message;
+          const errorId = `${consentErrorId}-${name}`;
+          return (
+            <Controller
+              key={name}
+              name={name}
+              control={control}
+              render={({ field }) => (
+                <div>
+                  <Checkbox
+                    label={
+                      <>
+                        I agree to the{' '}
+                        <a
+                          href={doc.path}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-primary-600 underline underline-offset-4"
+                        >
+                          {doc.title} <span className="sr-only">(opens in a new tab)</span>
+                        </a>
+                      </>
+                    }
+                    checked={field.value}
+                    name={field.name}
+                    ref={field.ref}
+                    required
+                    onBlur={field.onBlur}
+                    aria-describedby={message ? errorId : undefined}
+                    onChange={(e) => field.onChange(e.target.checked)}
+                    aria-invalid={message ? 'true' : undefined}
+                  />
+                  {message && (
+                    <p id={errorId} role="alert" className="field-error mt-1 text-xs">
+                      {message}
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-        />
+            />
+          );
+        })}
 
         <Button
           type="submit"

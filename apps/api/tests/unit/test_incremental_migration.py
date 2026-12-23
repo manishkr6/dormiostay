@@ -330,9 +330,9 @@ def test_an_unexpected_intermediate_revision_blocks_every_other_step(
 @pytest.mark.parametrize(
     ("name", "predecessor", "extra"),
     [
-        ("0016_unreviewed", REVISION_CHAIN[-1], ""),
+        ("0017_unreviewed", REVISION_CHAIN[-1], ""),
         ("0007a_branch", "0007_property_moderation", ""),
-        ("0016_dependent", REVISION_CHAIN[-1], f'depends_on = "{FIRST}"'),
+        ("0017_dependent", REVISION_CHAIN[-1], f'depends_on = "{FIRST}"'),
     ],
     ids=["new_head", "second_head", "dependency"],
 )
@@ -345,7 +345,7 @@ def test_an_unreviewed_migration_file_blocks_every_step(
 def test_a_missing_or_unreadable_history_is_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    script = _changed_script(tmp_path, "0016_unreviewed", REVISION_CHAIN[-1])
+    script = _changed_script(tmp_path, "0017_unreviewed", REVISION_CHAIN[-1])
     (tmp_path / "alembic" / "versions" / "0006_properties.py").unlink()
     broken = ScriptDirectory(script.dir)
     with warnings.catch_warnings():
@@ -690,6 +690,7 @@ def test_an_unlisted_or_unreviewed_boundary_is_rejected() -> None:
     for entry in (
         BoundaryGrants(FIRST, (ObjectGrant("users", ("TRUNCATE",)),)),
         BoundaryGrants(FIRST, (ObjectGrant("visit_events", ("INSERT",)),)),
+        BoundaryGrants(FIRST, (ObjectGrant("policy_acceptances", ("SELECT",)),)),
         BoundaryGrants(FIRST, public_functions=("dormiostay_visit_participants(uuid)",)),
     ):
         with pytest.raises(GrantRejected):
@@ -794,6 +795,12 @@ def test_visit_history_and_availability_privileges() -> None:
         "column:reports:UPDATE:updated_at",
     }
     assert "function:dormiostay_visit_counterparty(uuid)" in final
+    # T-44: three insertable columns, so the server alone sets the time; nothing is readable.
+    assert {token for token in final if ":policy_acceptances:" in token} == {
+        "column:policy_acceptances:INSERT:user_id",
+        "column:policy_acceptances:INSERT:document",
+        "column:policy_acceptances:INSERT:version",
+    }
 
 
 def test_unexpected_privileges_are_reported_per_revision() -> None:

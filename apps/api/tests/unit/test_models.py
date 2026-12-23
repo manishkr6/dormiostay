@@ -15,6 +15,7 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
         "amenities",
         "property_categories",
         "audit_logs",
+        "policy_acceptances",
         "platform_settings",
         "email_verification_tokens",
         "password_reset_tokens",
@@ -36,7 +37,15 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
     }
     # Append-only records are never updated, so they carry no updated_at.
     append_only = {"visit_events", "moderation_actions"}
+    # A policy acceptance has one time, set by the database: accepted_at.
+    acceptance = Base.metadata.tables["policy_acceptances"].c
+    assert set(acceptance.keys()) == {"id", "user_id", "document", "version", "accepted_at"}
+    assert (
+        isinstance(acceptance.accepted_at.type, DateTime) and acceptance.accepted_at.type.timezone
+    )
     for name, table in Base.metadata.tables.items():
+        if name == "policy_acceptances":
+            continue
         expected_cols = (
             {"id", "created_at"} if name in append_only else {"id", "created_at", "updated_at"}
         )

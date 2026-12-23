@@ -470,14 +470,13 @@ def test_reports_route_accepts_open_and_still_rejects_unknown_statuses() -> None
 # ------------------------------------------------------------------------- CI
 
 
-def test_ci_runs_t33_right_after_t32_without_a_new_grant_or_migration() -> None:
+def test_ci_runs_t33_right_after_t32_without_a_grant_or_migration_step() -> None:
     ci = (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     steps = re.split(r"^      - name: ", ci, flags=re.M)
     index = next(i for i, step in enumerate(steps) if "--suite t33" in step)
     assert "--suite t32 /tmp/t32-pg-junit.xml" in steps[index - 1]
-    assert "T-08 Redis" in steps[index + 1].splitlines()[0]
+    assert "--suite t44 /tmp/t44-pg-junit.xml" in steps[index + 1]
     assert "GRANT" not in steps[index] and "alembic" not in steps[index]
-    assert sorted((_API_ROOT / "alembic/versions").glob("0*.py"))[-1].name.startswith("0015_")
 
 
 def test_t33_junit_enforcement(tmp_path: Path) -> None:

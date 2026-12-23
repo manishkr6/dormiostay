@@ -5,7 +5,9 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+
+from app.core.policies import POLICY_VERSION_PATTERN
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -22,6 +24,18 @@ class SignupRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=30, description="Optional contact phone")
     institution_id: UUID | None = Field(
         default=None, description="Optional associated institution UUID"
+    )
+    terms_version: StrictStr = Field(
+        ...,
+        max_length=40,
+        pattern=POLICY_VERSION_PATTERN,
+        description="Version of the Terms of Use that was shown and accepted",
+    )
+    privacy_version: StrictStr = Field(
+        ...,
+        max_length=40,
+        pattern=POLICY_VERSION_PATTERN,
+        description="Version of the Privacy Policy that was shown and accepted",
     )
 
     @field_validator("email", mode="before")

@@ -31,8 +31,10 @@ from app.main import create_app
 from app.schemas.auth import SignupRequest
 from app.schemas.profile import UpdateProfileRequest
 from app.services import auth_service, profile_service
+from tests.support import ACCEPTED_POLICIES
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0016_policy_acceptances.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_policy_acceptance_write")]
 
 
 def _postgres_env_or_skip() -> tuple[str, str]:
@@ -152,6 +154,7 @@ async def test_t14p_profile_roundtrip_and_rls_isolation() -> None:
                         password="StrongPassword123!",
                         full_name="Tenant Alpha",
                         role="tenant",
+                        **ACCEPTED_POLICIES,
                     ),
                     settings=settings,
                 )
@@ -162,6 +165,7 @@ async def test_t14p_profile_roundtrip_and_rls_isolation() -> None:
                         password="StrongPassword123!",
                         full_name="Tenant Beta",
                         role="tenant",
+                        **ACCEPTED_POLICIES,
                     ),
                     settings=settings,
                 )
@@ -172,6 +176,7 @@ async def test_t14p_profile_roundtrip_and_rls_isolation() -> None:
                         password="StrongPassword123!",
                         full_name="Owner Gamma",
                         role="owner",
+                        **ACCEPTED_POLICIES,
                     ),
                     settings=settings,
                 )

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.policies import PRIVACY_VERSION, TERMS_VERSION
 from app.core.security import (
     generate_action_token,
     generate_session_token,
@@ -23,6 +24,7 @@ from app.core.security import (
 from app.db.models import PasswordResetToken, User, UserProfile, UserSession
 from app.db.repositories import (
     password_reset_repo,
+    policy_repo,
     session_repo,
     user_repo,
     verification_repo,
@@ -40,7 +42,8 @@ async def signup(
     """Register a new Tenant or Owner account.
 
     Rejects Admin role registrations, validates password strength, ensures case-insensitive
-    email uniqueness, hashes password with Argon2id, and creates user + profile atomically.
+    email uniqueness, hashes password with Argon2id, and creates the user, the profile and the
+    Terms and Privacy acceptances atomically (T-44).
     """
     # 1. Enforce public registration role restriction
     if payload.role not in {"tenant", "owner"}:
@@ -48,6 +51,15 @@ async def signup(
             code="FORBIDDEN_ROLE",
             message="Public registration is limited to tenant and owner roles only.",
             status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Accept only the policy versions in force. Checked before the email lookup, so an outdated
+    # client learns nothing about existing accounts.
+    if (payload.terms_version, payload.privacy_version) != (TERMS_VERSION, PRIVACY_VERSION):
+        raise AppError(
+            code="POLICY_VERSION_OUTDATED",
+            message="The Terms of Use or Privacy Policy has changed. Review the current versions.",
+            status_code=status.HTTP_409_CONFLICT,
         )
 
     # 2. Validate password strength
@@ -88,6 +100,13 @@ async def signup(
                 full_name=payload.full_name,
                 phone=payload.phone,
                 institution_id=payload.institution_id,
+            )
+
+            await policy_repo.record_policy_acceptances(
+                session,
+                user_id=user.id,
+                terms_version=payload.terms_version,
+                privacy_version=payload.privacy_version,
             )
 
             # 6. Generate email verification token and queue verification email (T-10)

@@ -157,7 +157,8 @@ describe('Auth Forms', () => {
       await user.click(screen.getByRole('button', { name: 'Create account' }));
 
       expect(await screen.findByText('Passwords do not match')).toBeInTheDocument();
-      expect(await screen.findByText('You must agree to the Terms of Service')).toBeInTheDocument();
+      expect(await screen.findByText('You must agree to the Terms of Use')).toBeInTheDocument();
+      expect(screen.getByText('You must agree to the Privacy Policy')).toBeInTheDocument();
     });
   });
 

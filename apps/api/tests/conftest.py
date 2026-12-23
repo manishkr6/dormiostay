@@ -2,11 +2,13 @@
 
 import os
 from collections.abc import Generator
+from unittest.mock import AsyncMock, create_autospec
 
 import pytest
 
 from app.core.config import Settings
 from app.core.rate_limit import clear_in_memory_rate_limits_sync, set_redis_client_override
+from app.db.repositories import policy_repo
 
 # Tests never read a developer's local env files (apps/api/.env or the root .env), so local
 # provider credentials cannot reach the suite. Opt-in integration tests use exported variables.
@@ -28,3 +30,15 @@ def isolate_startup(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, No
     yield
     clear_in_memory_rate_limits_sync()
     set_redis_client_override(None)
+
+
+@pytest.fixture
+def stub_policy_acceptance_write(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Replace only the `policy_acceptances` INSERT, for suites that CI runs before 0016.
+
+    Payload validation, the version check and every other signup write stay real. The T-44
+    PostgreSQL suite covers the real INSERT and its rollback. The signature is still checked.
+    """
+    stub: AsyncMock = create_autospec(policy_repo.record_policy_acceptances)
+    monkeypatch.setattr(policy_repo, "record_policy_acceptances", stub)
+    return stub

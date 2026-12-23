@@ -168,6 +168,9 @@ class PropertyCategory(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_created_at_id", text("created_at DESC"), text("id DESC")),
+    )
     actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
     action: Mapped[str] = mapped_column(Text)
     target_type: Mapped[str] = mapped_column(Text)
@@ -177,6 +180,27 @@ class AuditLog(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     ip: Mapped[str | None] = mapped_column(INET)
     actor: Mapped[User | None] = relationship(lazy="raise")
+
+
+class PolicyAcceptance(Base):
+    """T-44 append-only record of the policy versions a person accepted at signup."""
+
+    __tablename__ = "policy_acceptances"
+    __table_args__ = (
+        CheckConstraint("document IN ('terms', 'privacy')", name="document"),
+        CheckConstraint("btrim(version) <> ''", name="version"),
+        UniqueConstraint("user_id", "document", "version"),
+    )
+    # No Python default: the runtime role may not write `id`, so the database generates it.
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    created_at = None  # type: ignore[assignment]
+    updated_at = None  # type: ignore[assignment]
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    document: Mapped[str] = mapped_column(Text)
+    version: Mapped[str] = mapped_column(Text)
+    accepted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class PlatformSetting(Base):

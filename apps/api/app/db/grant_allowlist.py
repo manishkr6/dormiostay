@@ -28,10 +28,11 @@ _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
 _TABLE_PRIVILEGES = frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
 # Every other table uses status-based soft deletion.
 _DELETE_TABLES = frozenset({"property_amenities", "saved_properties"})
-# Written only by the database (visit history) or append-only (audit).
+# Written only by the database (visit history) or append-only (audit, policy acceptances).
 _TABLE_LIMITS = {
     "visit_events": frozenset({"SELECT"}),
     "audit_logs": frozenset({"SELECT", "INSERT"}),
+    "policy_acceptances": frozenset({"INSERT"}),
     "alembic_version": frozenset[str](),
 }
 _RUNTIME_FUNCTIONS = frozenset(
@@ -409,6 +410,12 @@ GRANT_DELTAS: tuple[GrantDelta, ...] = (
             *_execute("dormiostay_visit_counterparty(uuid)"),
         ),
     ),
+    GrantDelta(
+        "policy_acceptances",
+        "0016_policy_acceptances",
+        "T-44 report",
+        (ObjectGrant("policy_acceptances", ("INSERT",), ("user_id", "document", "version")),),
+    ),
 )
 
 
@@ -441,6 +448,7 @@ BOUNDARY_GRANTS: dict[str, BoundaryGrants] = {
     "0013_lookup_function_context": BoundaryGrants("0012_owner_availability"),
     "0014_notifications": BoundaryGrants("0013_lookup_function_context"),
     "0015_reports_moderation": BoundaryGrants("0014_notifications"),
+    "0016_policy_acceptances": BoundaryGrants("0015_reports_moderation"),
 }
 
 
