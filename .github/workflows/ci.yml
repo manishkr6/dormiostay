@@ -509,6 +509,18 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t44_policy_acceptances_postgres.py -v --junitxml=/tmp/t44-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t44 /tmp/t44-pg-junit.xml
+      - name: Verify mandatory T-45 cross-feature security operations against 0016 PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          # Table-owner connection: proves that a hidden row exists before asserting that the
+          # runtime role cannot see it.
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t45_security_postgres.py -v --junitxml=/tmp/t45-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t45 /tmp/t45-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:
