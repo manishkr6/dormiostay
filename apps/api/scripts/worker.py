@@ -18,10 +18,12 @@ _API_ROOT = str(Path(__file__).resolve().parent.parent)
 if _API_ROOT not in sys.path:
     sys.path.insert(0, _API_ROOT)
 
+import sentry_sdk  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker  # noqa: E402
 
 from app.core.config import Settings, get_settings  # noqa: E402
 from app.core.logging import configure_logging  # noqa: E402
+from app.core.sentry import initialise_sentry, send_alert  # noqa: E402
 from app.db.session import create_engine  # noqa: E402
 from app.services.email_worker import process_outbox_batch  # noqa: E402
 
@@ -71,6 +73,8 @@ async def run_worker(
                 )
                 if stats["processed"] > 0:
                     total_processed += stats["processed"]
+                    if stats["auth_error"]:
+                        send_alert("EMAIL_PROVIDER_AUTH_FAILED")
                     logger.info(
                         "Batch: %d items (accepted=%d, retried=%d, failed=%d, auth_error=%d)",
                         stats["processed"],
@@ -81,6 +85,7 @@ async def run_worker(
                     )
             except Exception as exc:
                 logger.error("Email outbox batch failed (%s)", type(exc).__name__)
+                send_alert("EMAIL_WORKER_BATCH_FAILED")
                 if once:
                     return 1
 
@@ -131,6 +136,7 @@ def main() -> None:
     configure_logging()
     args = parse_args()
     settings = get_settings()
+    initialise_sentry(settings)
 
     batch_size = args.batch_size or settings.email_worker_batch_size
     # Default to --once if neither --once nor --continuous is explicitly provided
@@ -150,6 +156,9 @@ def main() -> None:
     except KeyboardInterrupt:
         logger.info("Worker interrupted by user.")
         sys.exit(0)
+    finally:
+        # A one-shot run exits at once, so wait briefly for a queued alert to leave.
+        sentry_sdk.flush(timeout=2.0)
 
 
 if __name__ == "__main__":
