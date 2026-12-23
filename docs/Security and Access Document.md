@@ -130,11 +130,11 @@ There are five access states. Each person has exactly one at a time. These are b
 | Write a review                                              | ❌        | ◐ only after a confirmed completed visit | ❌                            | ❌                                         | ❌                                           |
 | Report a listing or user (reviews: T-39, messages: T-40)    | ❌        | ✅                                       | ✅                            | ✅                                         | ❌                                           |
 | Apply as an owner / upload documents                        | ❌        | ❌                                       | ✅                            | ✅ (view only)                             | ❌                                           |
-| Create and edit own listings                                | ❌        | ❌                                       | ◐ drafts only, cannot publish | ✅ own only                                | ✅ any (logged)                              |
+| Create and edit own listings                                | ❌        | ❌                                       | ❌                            | ✅ own only                                | ❌ (moderation only)                         |
 | Submit a listing for review                                 | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
 | Publish a listing directly                                  | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
-| Update availability on own listings                         | ❌        | ❌                                       | ❌                            | ✅                                         | ✅                                           |
-| Accept, reject or reschedule visit requests on own listings | ❌        | ❌                                       | ❌                            | ✅                                         | ✅                                           |
+| Update availability on own listings                         | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
+| Accept, reject or reschedule visit requests on own listings | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
 | Mark a visit as completed so a review is allowed            | ❌        | ◐ confirms own visit                     | ❌                            | ❌ **never alone**                         | ❌                                           |
 | See documents uploaded for verification                     | ❌        | ❌                                       | ◐ own only                    | ◐ own only                                 | ◐ only when reviewing, logged                |
 | Approve or reject owners                                    | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
@@ -259,7 +259,7 @@ Merged in PR #65 (`81b3548`) with CI and deployment successful. `DB-09` and `DB-
 
 ### 4.7 Admin overview and audit log viewer (T-33)
 
-Implemented and cleared by independent review for PR publication, with PR CI, merge and deployment pending.
+Merged via PR #67 (`31eee21`, `2026-12-22T15:30:18Z`); PR CI, post-merge CI and both Render deployments passed.
 
 - **Who.** A Web Admin with a verified MFA session. Guests get `401`; Tenants, Owners, Admins without MFA and native clients get `403`.
 - **Read only.** The API has no route that writes, edits or deletes an audit entry. `dormiostay_app` holds only `SELECT` and `INSERT` on `audit_logs`, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` for every role, including the table owner.

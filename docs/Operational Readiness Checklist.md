@@ -359,7 +359,7 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 - **Migrations, grants, configuration, secrets, dependencies and integrations (NONE added).** Hosted use depends on `DB-09` and `DB-10` (both required before `AUTH-02`) and on `AUTH-02`.
 - **CI gates (NONE added).** PR #66 also fixed the test clock in `test_t27_redis_01` (D7), as its second commit (`59e0415`). That file is under `apps/api/`, so `dormiostay-api` was redeployed on merge, with no runtime change. `dormiostay-web` was redeployed too, although `apps/web/` did not change.
 - **Pending / Deferred.** Live/visual Web, iOS and Android checks and screenshots (until after project completion), T-31M push delivery, and `EMAIL-01`–`05`.
-- **Follow-up (OPEN, low risk).** `extractAuthActionLink` accepts a link such as `https://dormiostay.com/verify-email/x/..?token=...`. This was already so on `main`. The host is still checked. Fixed on the T-44M branch (D8); see T-44M.
+- **Follow-up (CLOSED).** `extractAuthActionLink` accepted a link such as `https://dormiostay.com/verify-email/x/..?token=...`. This was already so on `main`. The host is still checked. Fixed in T-44M (D8, PR #69).
 
 ## T-33 Admin dashboard and audit log viewer
 
@@ -367,7 +367,7 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 - **Migrations, grants, configuration, secrets, dependencies and integrations (NONE added).** The Alembic head stays `0015_reports_moderation`. The overview reads tables and the view `admin_email_outbox_summary` through existing grants, so hosted use depends on `DB-09` and `DB-10` (both required before `AUTH-02`) and on `AUTH-02`.
 - **CI gate (VERIFIED in PR and post-merge CI).** `Verify mandatory T-33 Admin overview and audit log operations` (`check_t06_pg_junit.py --suite t33`, 8 identities), directly after the T-32 PostgreSQL step.
 - **Audit log growth (OPEN, not blocking).** The audit read policy is evaluated for every row, so times grow with the table. Locally the slowest overview took 0.32 s at 50,071 rows and 0.88 s at 150,036; the unfiltered audit list took 0.95 s and 2.06 s. T-44 adds the index on `(created_at DESC, id DESC)` in `0016_policy_acceptances` (`DB-11`), which removes the full scan from the overview. The unfiltered audit list still counts every row. Before the log nears 150,000 rows, plan a migration that evaluates the policy once per query. That needs its own owner decision.
-- **Mobile follow-ups (IMPLEMENTED on the T-44M branch as separate commits; merge pending).** D8: harden `extractAuthActionLink` against `..?` paths. D9: clean up the Mobile test warnings in `t30m-visits`, `property-detail-screen`, `host-application`, `showcase`, `search-results` (a `VirtualizedList` update outside `act`) and `t23m-owner-dashboard` (Expo Router's `BottomTabView`). Part of the `t30m-visits` warnings comes from app code that updates state during render (`visits-session.ts:232`).
+- **Mobile follow-ups (CLOSED, merged with T-44M in PR #69).** D8: harden `extractAuthActionLink` against `..?` paths. D9: clean up the Mobile test warnings in `t30m-visits`, `property-detail-screen`, `host-application`, `showcase`, `search-results` (a `VirtualizedList` update outside `act`) and `t23m-owner-dashboard` (Expo Router's `BottomTabView`). Part of the `t30m-visits` warnings came from app code that updated state during render in `visits-session.ts`.
 - **Pending / Deferred.** Live/visual Web, iOS and Android checks and screenshots (until after project completion), `EMAIL-01`–`05`, and T-31M push delivery (its D1).
 
 ## T-44 Legal, help and trust pages
@@ -376,7 +376,7 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 - **Migration and grant (NEW; PENDING hosted, DB-11).** `0016_policy_acceptances` adds the append-only table `public.policy_acceptances` and the index `ix_audit_logs_created_at_id`. `dormiostay_app` gets column `INSERT (user_id, document, version)` only. Apply it after `DB-09` and `DB-10`, and before `AUTH-02`.
 - **Legal review (NEW; PENDING, LEGAL-01).** All seven pages are drafts marked "pending legal review", and both policy versions end in `-draft`.
 - **CI (VERIFIED in PR and post-merge CI).** `Verify mandatory T-44 policy acceptance operations against 0016 PostgreSQL` (`check_t06_pg_junit.py --suite t44`, 8 identities), after the T-33 step. The `api` job limit is now 15 minutes.
-- **Native signup (OPEN until T-44M is merged).** `POST /auth/signup` requires both policy versions from every client, so a native build without T-44M gets `422`. Hosted authentication is off, so no user is affected today. T-44M is implemented locally; merge it before any native release that offers signup.
+- **Native signup (CLOSED, T-44M merged in PR #69).** `POST /auth/signup` requires both policy versions from every client, so a native build older than T-44M gets `422`. Never release one.
 - **Policy changes (OPEN).** A new version affects new signups only. Asking existing users to accept it again is not built.
 - **Cookies.** `apps/web/src/` loads no analytics or advertising code, so there is no cookie banner. `/privacy` lists every first-party cookie, including the listing-view cookie that `LEGAL-01` must decide on. Adding any non-essential tracking later needs a consent notice first.
 - **Configuration, secrets, dependencies and integrations (NONE added).**
@@ -384,11 +384,31 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 
 ## T-44M Native legal, help and trust surfaces
 
-- **Status (2026-12-23).** Implemented and tested locally on `feat/t44m-native-legal` from `main` (`cf5b18e`). Independent review, publication, PR CI, merge and deployment are pending.
+- **Status (2026-12-23).** Merged and closed on `main` via PR #69 (`44750d74328285cd8721a872be75587d87fcae7c`, merged `2026-12-23T06:12:20Z`). PR CI `51261751493` on `101bd44` and post-merge CI `51263456758` passed `6/6` jobs. Render deployments `dep-dclmchjncjis738a25ug` (API, GitHub `8782476107`) and `dep-dclmchjncjis738a2640` (Web, GitHub `8782476124`) succeeded.
 - **Migrations, grants, configuration, secrets, dependencies and integrations (NONE added).** Hosted use depends on `DB-11`, `LEGAL-01` and `AUTH-02`, as for T-44.
-- **Redeploy on merge.** The Privacy Policy version changes to `2026-12-24-draft` in `apps/legal-content.ts` and `apps/api/app/core/policies.py`; the Terms version does not change. Both Render services redeploy. While only one of them is new, a signup would get `409`; hosted authentication is off, so nobody is affected.
+- **Redeploy (DONE).** The Privacy Policy version changed to `2026-12-24-draft` in `apps/legal-content.ts` and `apps/api/app/core/policies.py`; the Terms version did not change. Both Render services were redeployed. After any later version change, a signup gets `409` while only one of them is new.
 - **Store release (OPEN, LEGAL-01).** Finalize policy versions before any store release (no OTA updates).
 - **Disclosures to keep true.** The Privacy Policy says that the app has no advertising, third-party analytics, push notifications or AsyncStorage, that DormioStay counts listing views with a temporary identifier kept in memory for at most 24 hours, and that error reports go to Sentry only when a DSN is set. A test fails if a known package for analytics, push notifications or AsyncStorage is added. Change the text and its version together with T-31M push delivery or any tracking.
 - **Trust copy follow-up (OPEN, with LEGAL-01).** "Discover verified PGs…" on Web and Mobile overclaims, because not every listing has the badge. `RequestVisitSheet.tsx:227` says "verified student accounts" when the check is email verification; prefer "student accounts with a verified email address".
-- **Follow-ups D8 and D9 (IMPLEMENTED, merge pending).** `extractAuthActionLink` rejects dot segments and control characters. The Mobile suite prints no console error locally. CI does not fail on one (decision D12), so check the count in the PR and post-merge `mobile` jobs.
+- **Follow-ups D8 and D9 (CLOSED).** `extractAuthActionLink` rejects dot segments and control characters. The PR `mobile` job printed no console error. CI does not fail on one (decision D12), so keep checking the count.
 - **Pending / Deferred.** Live/visual iOS and Android checks with screenshots, including VoiceOver, TalkBack and the largest text sizes (until after project completion), `DB-09`, `DB-10`, `EMAIL-01`–`05`, and T-31M push delivery (its D1).
+
+## T-45 Security and end-to-end test suite
+
+- **Status (2026-12-23).** The automated layer is complete locally on `feat/t45-security-e2e` from `main` (`44750d7`). Independent review, publication, PR CI, merge and deployment are pending. The ticket stays open until the live checks below pass.
+- **Migrations, grants, configuration, secrets, dependencies and integrations (NONE added).** The Alembic head stays `0016_policy_acceptances`.
+- **CI gate (NEW; PENDING PR CI).** `Verify mandatory T-45 cross-feature security operations against 0016 PostgreSQL` (`check_t06_pg_junit.py --suite t45`, 10 identities), directly after the T-44 step.
+- **API responses (NEW; PENDING deployment).** Every response carries `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and outside development `Strict-Transport-Security`. `/docs` and `/redoc` return `404` outside development; `/openapi.json` stays. The API redeploys on merge. Check these on staging afterwards.
+- **Live journeys (PENDING, required before T-46 launch).** Playwright on Web; Maestro on Android and iOS (`maestro 2.14.0` is installed on the owner's Mac from T-28M); VoiceOver and TalkBack; keyboard and safe areas; and reinstall, restore and operating-system privacy on real devices. None of these has been run for T-45.
+- **Branch protection (PENDING, OWNER ACTION, D6).** `main` is not protected, so a failed permission test turns CI red but does not block a merge. In the GitHub settings, require all six CI jobs on `main`: `api`, `web`, `mobile` and the three PostgreSQL migration-guard jobs.
+
+## T-46 Items handed over from T-45
+
+- **IP rate limits (OPEN, D8), in this order.** No per-IP limit exists yet on:
+  1. **Public search** (`GET /properties`). Anyone can call it and each call runs a database search. Page size and result window are bounded.
+  2. **Document presign** (`POST /owner/documents/presign`). It already needs a signed-in Owner with a verified email, and CSRF on Web.
+  3. **`verify-email`** and **`reset-password`**. Both need a one-time emailed token, and a password is hashed only after the token is found valid.
+- **Audit log count (OPEN).** `/admin/audit` is slow because of its total, not its page. The row policy is evaluated for every row in the count: 110 to 219 ms of database time at 50,177 to 100,223 rows locally, against under 1 ms for the page through `ix_audit_logs_created_at_id`. Fix it with a migration that evaluates the policy once per query, before the log nears 150,000 rows. That needs its own owner decision.
+- **Web Content Security Policy (OPEN).** Web sends the other security headers, but no CSP.
+- **Unpaged owner list (OBSERVATION).** `GET /owner/properties` returns all of the caller's own listings without paging. No other account can lengthen it.
+- **Operational checks (PENDING).** A timed restore, live Sentry alerts (`OPS-04`), stored Admin recovery codes, published legal texts (`LEGAL-01`) and an afternoon of testing by someone other than the builder.

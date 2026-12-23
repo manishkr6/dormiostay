@@ -151,7 +151,7 @@ Counts: **36 modified + 12 new = 48 files** in Commit 1 (`T-44` + `T-33` reconci
 
 - **Pull request.** PR #68 was merged on `2026-12-23T03:28:30Z` by `manishkr6` as `cf5b18ea02963f51fc9767b088ee6f7748a6555b` (parents `31eee21770998d17bf89cb7e6080725bdd900307` and `4711a6bf3653c5ce52663c5bece23f3e410e1f0c`). Commit 1 is `2434946` and Commit 2 is `4711a6b`.
 - **Review.** No GitHub review or approval is recorded on PR #68. Off GitHub, Astra returned `HOLD` for the documentation only (`B1`, `S1`, `S2`). Two later off-GitHub checks returned `CLEAR TO PUBLISH` (documentation re-review) and `CLEAR TO MERGE` (`4711a6b` with CI `51235914847`). This report does not claim who carried out those two checks, or that they ran in a separate session. The PR was merged on the owner's instruction.
-- **Mobile follow-ups.** D9 also covers `t23m-owner-dashboard`, which first warned in the post-merge run. The T-44M branch carries D8 and D9.
+- **Mobile follow-ups.** D9 also covers `t23m-owner-dashboard`, which first warned in the post-merge run. D8 and D9 were merged with T-44M (PR #69, `44750d7`).
 
 | CI run | Revision | Result | `api` job | T-33 step | T-44 step | Overview median | Audit list median |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -165,6 +165,5 @@ Counts: **36 modified + 12 new = 48 files** in Commit 1 (`T-44` + `T-33` reconci
 **Pending or deferred**
 
 - `DB-09`, `DB-10`, `DB-11`, `LEGAL-01`, `EMAIL-01`–`05` and `AUTH-02`. No hosted database was touched.
-- T-44M (native pages and signup consent), including the storage-key wording for `dormiostay:t21:step` and the T-33 follow-ups D8 and D9. See `docs/T-44M Verification Report.md`.
 - T-31M push delivery (its D1).
 - Live and visual checks with screenshots.

@@ -4,9 +4,9 @@
 
 **Branch:** `feat/t44m-native-legal` from `main` (`cf5b18ea02963f51fc9767b088ee6f7748a6555b`)
 
-**Status (2026-12-23):** Implemented and tested locally. Nothing is staged or committed. The first independent review returned `HOLD` for Commit 1 and cleared Commits 2 and 3; section 8 lists the fixes. The focused re-review, publication, PR CI, merge and deployment are pending. Live and visual checks with screenshots are deferred until after project completion.
+**Status (2026-12-23):** Merged and closed through PR #69 (`44750d74328285cd8721a872be75587d87fcae7c`). PR CI, post-merge CI and both Render deployments passed (section 9). Hosted use still needs `DB-11` and `LEGAL-01`, both before `AUTH-02`. Live and visual checks with screenshots are deferred until after project completion.
 
-This branch also carries the T-44 post-merge documentation update (PR #68) and two T-33 follow-ups as separate prospective commits: D8 (Commit 2) and D9 (Commit 3).
+This branch also carries the T-44 post-merge documentation update (PR #68) and two T-33 follow-ups as separate commits: D8 (Commit 2, `9df5463`) and D9 (Commit 3, `101bd44`).
 
 ## 1. Approved decisions as implemented
 
@@ -95,7 +95,7 @@ Database, Redis and `DB-07` suites were not run locally, because the schema does
 6. **Help uses the shared FAQ.** It no longer has its own questions, so there is no second text to keep in step.
 7. **Test timing.** The scheduler hook changes when the five suites see query results: at once, not after a timer. The microtask scheduler does not itself create an `act()` boundary: an update is covered only when the step that produced it runs inside `act()`. It applies only to suites that import it.
 
-## 6. Prospective commits (`25 + 2 + 9 = 36` files)
+## 6. Commits as merged (`25 + 2 + 9 = 36` files)
 
 Total: 31 modified and 5 new files.
 
@@ -121,7 +121,6 @@ No file is in two commits, and no D9 suite needed a Commit 1 edit. Untracked `Ic
 
 ## 7. Pending or deferred
 
-- Focused Commit 1 re-review, publication, PR CI, merge and deployment.
 - **Store release gate:** final policy versions must be set before any store release, because over-the-air (OTA) updates are unavailable. After a later change, every installed app must be updated from the store before it can sign anyone up (`LEGAL-01`).
 - `DB-09`, `DB-10`, `DB-11`, `LEGAL-01`, `EMAIL-01`–`05` and `AUTH-02`. No hosted service was touched.
 - Live and visual Web, iOS and Android checks with screenshots, including VoiceOver, TalkBack and the largest text sizes.
@@ -136,7 +135,7 @@ No file is in two commits, and no D9 suite needed a Commit 1 edit. Untracked `Ic
 | **S2** `RequestVisitSheet.tsx:227` | Not edited. Recorded as a follow-up (section 5, point 5) |
 | **S3** No over-the-air updates | Stated under D6 and in section 7 |
 
-The Privacy version stays `2026-12-24-draft`, because it is not on `main` yet.
+The Privacy version stays `2026-12-24-draft`, because it was not on `main` when these fixes were made.
 
 | Check after the fixes | Result |
 | --- | --- |
@@ -162,3 +161,17 @@ The Privacy version stays `2026-12-24-draft`, because it is not on `main` yet.
 | API version parity, `test_t44_policy_acceptances.py` (41 passed) | **Carried forward**, not rerun. Same point in time as Web |
 
 The edits made after the carried-forward runs touched only two Mobile test files and this report, not Web, API or shared content.
+
+## 9. Publication and merge
+
+- **Pull request.** PR #69 was merged on `2026-12-23T06:12:20Z` by `manishkr6` as `44750d74328285cd8721a872be75587d87fcae7c` (parents `cf5b18e` and `101bd44`). The commits are `e5fb8bd`, `9df5463` and `101bd44`: 36 files, 1,258 lines added and 260 removed. The remote branch was kept.
+- **Review.** No GitHub review or comment is recorded on PR #69. Astra's clearances to publish and to merge were given off GitHub, and the PR was merged on the owner's instruction.
+
+| CI run | Revision | Result | `api` job | T-33 step | T-44 step | `mobile` job |
+| --- | --- | --- | --- | --- | --- | --- |
+| `51261751493` (PR) | `101bd44` | 6/6 | 411 s | 8/8 in 21.17 s | 8/8 in 1.74 s | 1,328 tests, 46 suites, 0 console errors |
+| `51263456758` (post-merge) | `44750d7` | 6/6 | 374 s of 900 s | 8/8 in 21.29 s | 8/8 in 1.52 s | 140 s |
+
+- **Post-merge details.** `DB-07` took 152 s, 173 s and 156 s on its three PostgreSQL versions, and the `web` job took 120 s. `/admin/overview` took 101 to 159 ms and `/admin/audit` 205 to 1,185 ms.
+- **Leftover notice.** The `mobile` job still printed one test-library notice about a bubbling `requestClose` event in `t44m-legal`. It is a test matter only and is fixed on the T-45 branch.
+- **Deployments.** `dormiostay-api` `dep-dclmchjncjis738a25ug` (GitHub `8782476107`, `06:13:26Z`) and `dormiostay-web` `dep-dclmchjncjis738a2640` (GitHub `8782476124`, `06:13:23Z`) succeeded. Read-only staging checks with `curl` started at `06:19:29Z`.
