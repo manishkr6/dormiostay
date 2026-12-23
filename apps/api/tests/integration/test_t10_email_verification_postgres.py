@@ -34,8 +34,10 @@ from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
 from app.schemas.auth import SignupRequest
 from app.services import auth_service
+from tests.support import ACCEPTED_POLICIES
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0016_policy_acceptances.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_policy_acceptance_write")]
 
 
 def _postgres_env_or_skip() -> tuple[str, str]:
@@ -172,7 +174,11 @@ async def test_pg_t10_01_schema_and_least_privilege_grants() -> None:
 
 def _signup_payload(email: str) -> SignupRequest:
     return SignupRequest(
-        email=email, password="StrongPassword123!", role="tenant", full_name="PG User"
+        email=email,
+        password="StrongPassword123!",
+        role="tenant",
+        full_name="PG User",
+        **ACCEPTED_POLICIES,
     )
 
 

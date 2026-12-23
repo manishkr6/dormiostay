@@ -60,6 +60,7 @@ from app.db.models import User, UserProfile, UserSession
 from app.db.repositories import session_repo, user_repo
 from app.db.session import get_session, get_session_factory
 from app.main import create_app
+from tests.support import ACCEPTED_POLICIES
 
 # ---------------------------------------------------------------------------
 # Test Settings & Harness Helpers
@@ -606,6 +607,7 @@ def test_22_activation_guard_disabled_returns_404() -> None:
             "password": "ValidPassword123!",
             "role": "tenant",
             "full_name": "Test User",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r1.status_code == 404
@@ -647,6 +649,7 @@ def test_01_successful_tenant_signup() -> None:
             "role": "tenant",
             "full_name": "Alice Tenant",
             "phone": "+15551234567",
+            **ACCEPTED_POLICIES,
         },
     )
 
@@ -679,6 +682,7 @@ def test_02_successful_owner_signup() -> None:
             "password": "StrongPassword123!",
             "role": "owner",
             "full_name": "Bob Owner",
+            **ACCEPTED_POLICIES,
         },
     )
 
@@ -706,6 +710,7 @@ def test_03_admin_signup_rejection() -> None:
             "password": "StrongPassword123!",
             "role": "admin",
             "full_name": "Admin Impostor",
+            **ACCEPTED_POLICIES,
         },
     )
 
@@ -735,6 +740,7 @@ def test_04_duplicate_email_case_variation_rejection() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "Duplicate User",
+            **ACCEPTED_POLICIES,
         },
     )
 
@@ -1183,6 +1189,7 @@ def test_21_transaction_rollback_and_failure_handling() -> None:
                 "password": "Password123!",
                 "role": "tenant",
                 "full_name": "Failing User",
+                **ACCEPTED_POLICIES,
             },
         )
 
@@ -1442,6 +1449,7 @@ def test_blocker4_signup_structured_duplicate_email_returns_409() -> None:
                 "password": "Password123!",
                 "role": "tenant",
                 "full_name": "Alice Tenant",
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 409
@@ -1475,6 +1483,7 @@ def test_blocker4_signup_structured_invalid_institution_returns_400() -> None:
                 "role": "tenant",
                 "full_name": "Alice Tenant",
                 "institution_id": str(uuid4()),
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 400
@@ -1502,6 +1511,7 @@ def test_blocker4_unrelated_integrity_error_propagates_unhandled() -> None:
                 "password": "Password123!",
                 "role": "tenant",
                 "full_name": "Alice Tenant",
+                **ACCEPTED_POLICIES,
             },
         )
         assert resp.status_code == 500
@@ -1528,6 +1538,7 @@ def test_blocker4_signup_duplicate_email_integrity_error_fallback_returns_409() 
                 "password": "Password123!",
                 "role": "tenant",
                 "full_name": "Alice Tenant",
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 409
@@ -1559,6 +1570,7 @@ def test_blocker4_signup_invalid_institution_integrity_error_fallback_returns_40
                 "role": "tenant",
                 "full_name": "Alice Tenant",
                 "institution_id": str(uuid4()),
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 400
@@ -1588,6 +1600,7 @@ def test_blocker1_structured_unrelated_unique_constraint_propagates_500() -> Non
                 "password": "Password123!",
                 "role": "tenant",
                 "full_name": "Alice Tenant",
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 500
@@ -1618,6 +1631,7 @@ def test_blocker1_structured_unrelated_foreign_key_propagates_500() -> None:
                 "role": "tenant",
                 "full_name": "Alice Tenant",
                 "institution_id": str(uuid4()),
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 500
@@ -1650,6 +1664,7 @@ async def test_blocker1_direct_signup_raises_unrelated_integrity_error_directly(
         password="Password123!",
         role="tenant",
         full_name="Alice Tenant",
+        **ACCEPTED_POLICIES,
     )
 
     with (
@@ -1687,6 +1702,7 @@ def test_blocker1_fallback_string_unrelated_error_raises_500() -> None:
                 "password": "Password123!",
                 "role": "tenant",
                 "full_name": "Alice Tenant",
+                **ACCEPTED_POLICIES,
             },
         )
     assert resp.status_code == 500
@@ -2847,6 +2863,7 @@ def test_web_login_with_bearer_and_signup_mixed_credentials_rejected() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "New User",
+            **ACCEPTED_POLICIES,
         },
         cookies={settings.session_cookie_name: "cookie-val"},
         headers={"Authorization": "Bearer bearer-val"},
@@ -2901,6 +2918,7 @@ def test_commit_failure_prevents_credential_and_acknowledgement_transmission(
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "Commit Fail",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r_signup.status_code == 500

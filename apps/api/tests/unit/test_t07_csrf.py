@@ -20,6 +20,7 @@ from app.core.csrf import (
     verify_session_csrf_token,
 )
 from app.core.security import generate_session_token
+from tests.support import ACCEPTED_POLICIES
 
 
 def _load_t06_auth() -> Any:
@@ -85,6 +86,7 @@ def test_t07_anonymous_bootstrap_signup_login_and_context_binding() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "Attacker",
+            **ACCEPTED_POLICIES,
         },
         headers={"Origin": "http://localhost:5173", "X-CSRF-Token": anon_token},
     )
@@ -99,6 +101,7 @@ def test_t07_anonymous_bootstrap_signup_login_and_context_binding() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "Alice Tenant",
+            **ACCEPTED_POLICIES,
         },
         headers={"Origin": "http://localhost:5173", "X-CSRF-Token": anon_token},
     )
@@ -135,6 +138,7 @@ def test_t07_anonymous_token_missing_malformed_tampered_expired() -> None:
                 "password": "StrongPassword123!",
                 "role": "tenant",
                 "full_name": "Fail User",
+                **ACCEPTED_POLICIES,
             },
             headers=bad_headers,
         )
@@ -243,6 +247,7 @@ def test_t07_origin_boundaries(bad_origin: str | None) -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "Origin Test",
+            **ACCEPTED_POLICIES,
         },
         headers=headers,
     )
@@ -309,6 +314,7 @@ def test_t07_native_preauth_and_browser_spoofing_protection() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "Mobile User",
+            **ACCEPTED_POLICIES,
         },
         headers={"X-Client-Type": "native"},
     )
@@ -649,6 +655,7 @@ def test_t07_unambiguous_native_transport_and_media_type() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "New Two",
+            **ACCEPTED_POLICIES,
         },
         headers={"X-Client-Type": "native", "Authorization": f"Bearer {rot_tok}"},
     )
@@ -761,6 +768,7 @@ def test_t07_strict_origin_token_parsing_and_no_webhook_exemption() -> None:
                 "password": "StrongPassword123!",
                 "role": "tenant",
                 "full_name": "Orig",
+                **ACCEPTED_POLICIES,
             },
             headers={"Origin": bad_origin, "X-CSRF-Token": anon_tok},
         )
@@ -875,6 +883,7 @@ def test_t07_stale_responses_cannot_delete_newer_session_cookie() -> None:
                 "password": "StrongPassword123!",
                 "role": "tenant",
                 "full_name": "Signup Race",
+                **ACCEPTED_POLICIES,
             },
             cookies={
                 settings.session_cookie_name: stale_tok,

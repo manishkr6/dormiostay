@@ -49,6 +49,7 @@ _NO_STORE = "no-store, no-cache, must-revalidate"
 _PATHS = ("/admin/overview", "/admin/audit")
 _BENCHMARK_ROWS = 50_000
 _LIMIT_SECONDS = 2.0
+_MAX_PAGE = 500  # GET /admin/properties accepts pages up to 500, of at most 50 listings.
 # Monday 1 January 2001, 00:00 IST. No other suite creates visits near it.
 _WEEK_START = datetime(2000, 12, 31, 18, 30, tzinfo=UTC)
 
@@ -270,10 +271,18 @@ async def _check_approved_queue(h: Harness, admin: Account, owner: Account) -> N
         assert body["total"] == len(expected)
         return [(item["id"], item["room_count"], item["image_count"]) for item in body["items"]]
 
+    def page_of(index: int, *sizes: int) -> tuple[int, int]:
+        """The smallest page size that reaches this position within the API's page limit."""
+        for size in sizes:
+            if index // size < _MAX_PAGE:
+                return index // size + 1, size
+        raise AssertionError(f"Position {index} is beyond the last page the API serves")
+
     # Every page that holds a new listing, then larger pages, including a last or empty one.
-    pages = {(ordered.index(key) // 2 + 1, 2) for key in created}
+    # Earlier suites may leave enough listings to push a new one past page 500 of size 2.
+    pages = {page_of(ordered.index(key), 2, 20, 50) for key in created}
     for page, size in sorted(
-        pages | {(1, 2), (2, 2), (1, 20), (3, 20), (len(ordered) // 20 + 1, 20)}
+        pages | {(1, 2), (2, 2), (1, 20), (3, 20), page_of(len(ordered), 20, 50)}
     ):
         assert await queue(page, size) == expected[(page - 1) * size : page * size], (page, size)
 
@@ -305,25 +314,29 @@ async def _check_approved_queue(h: Harness, admin: Account, owner: Account) -> N
             )
             raw = result.scalar_one()
         explained = (json.loads(raw) if isinstance(raw, str) else raw)[0]
-        scans: dict[str, tuple[str, int]] = {}
+        # Every scan of each table: one that ran for the wrong listings cannot hide behind another.
+        scans: dict[str, list[tuple[str, int]]] = {"room_configurations": [], "property_images": []}
         nodes = [explained["Plan"]]
         while nodes:
             node = nodes.pop()
             nodes += node.get("Plans", [])
-            if node.get("Relation Name") in ("room_configurations", "property_images"):
+            if node.get("Relation Name") in scans:
                 how = node.get("Index Name", node["Node Type"])
-                scans[node["Relation Name"]] = (how, node["Actual Loops"])
+                scans[node["Relation Name"]].append((how, node["Actual Loops"]))
         buffers = explained["Plan"]["Shared Hit Blocks"] + explained["Plan"]["Shared Read Blocks"]
         print(
             f"\nT33_QUEUE approved={len(expected)} page={page} size={size} rows={shown} "
             + " ".join(f"{t * 1000:.1f}ms" for t in times)
             + f" | explain={explained['Execution Time']:.1f}ms buffers={buffers} {scans}"
         )
-        # Counted once for each listing on the page: never for a skipped or a later one.
-        assert {name: loops for name, (_, loops) in scans.items()} == {
-            "room_configurations": shown,
-            "property_images": shown,
-        }
+        # Counted once for each listing on the page: never for a skipped or a later one. This
+        # describes the correlated counts as PostgreSQL 16 (pinned in CI) plans them. Another
+        # server version may count one page equally well with a different plan.
+        for name, found in scans.items():
+            assert [loops for _, loops in found] == [shown], (
+                f"{name}: expected one scan with {shown} loops, got {found}. If PostgreSQL or the "
+                "query changed, check that only this page is counted before updating this."
+            )
         assert statistics.median(times) < _LIMIT_SECONDS
 
 

@@ -212,6 +212,7 @@ Normally, the backend checks 'is this person allowed to see this row?' before as
 | **locations, institutions, amenities, homepage\_sections, announcements** | Active/published ones: everyone; all: admin                                      | Admin                                                           | Admin                                                                                | Admin (soft)                  |
 | **platform\_settings, ai\_usage\_records, moderation\_actions**           | Admin only                                                                       | Backend / admin                                                 | Admin (settings)                                                                     | Nobody                        |
 | **audit\_logs**                                                           | Admin only                                                                       | Backend (always)                                                | **Nobody**                                                                           | **Nobody**                    |
+| **policy\_acceptances**                                                   | Nobody at runtime (the policy allows admin, but no read is granted)              | Signup process only                                             | **Nobody**                                                                           | **Nobody**                    |
 
 ### 4.4 A tiny example of a rule
 
@@ -281,6 +282,14 @@ Implemented and cleared by independent review for PR publication, with PR CI, me
 
 - **Notes left out.** `review_notes`, `rejection_reason` and `suspension_reason` are free text and are not returned from the snapshots. The entry's `reason` carries the text of the decision.
 - **No personal data in URLs.** Filters take a role or IDs. An unknown parameter, such as an email address, is refused with `422`.
+
+### 4.8 Policy acceptance at signup (T-44)
+
+- **What is stored.** One row for the Terms of Use and one for the Privacy Policy: user, document, version, and the time set by the database. No IP address or device detail is stored.
+- **When.** In the same transaction as the new account. If either row fails, no account is created.
+- **Append only.** `dormiostay_app` holds only `INSERT (user_id, document, version)`, so it cannot read the rows or choose the time. A trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` for every role, including the table owner.
+- **Row-level security.** Forced. Only the signup process (`system`, with no user) may insert.
+- **Versions.** The server accepts only the current versions. An older one gets `409` before the email address is looked up, so the answer says nothing about existing accounts.
 
 ## 5. Error handling guide
 

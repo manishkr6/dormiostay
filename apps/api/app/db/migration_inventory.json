@@ -359,5 +359,19 @@
       "trigger:moderation_actions:moderation_actions_append_only:dormiostay_moderation_actions_append_only:O",
       "trigger:reports:protect_report_columns:dormiostay_protect_report_columns:O"
     ]
+  },
+  "0016_policy_acceptances": {
+    "removed": ["indexes:audit_logs:ix_audit_logs_actor_id,pk_audit_logs"],
+    "added": [
+      "columns:policy_acceptances:id,user_id,document,version,accepted_at",
+      "constraints:policy_acceptances:ck_policy_acceptances_document,ck_policy_acceptances_version,fk_policy_acceptances_user_id_users,pk_policy_acceptances,uq_policy_acceptances_user_id",
+      "function:dormiostay_policy_acceptances_append_only():invoker:search_path=pg_catalog:1ea4ed8ff8cbd2d6c00963de15e61067",
+      "indexes:audit_logs:ix_audit_logs_actor_id,ix_audit_logs_created_at_id,pk_audit_logs",
+      "indexes:policy_acceptances:pk_policy_acceptances,uq_policy_acceptances_user_id",
+      "policy:policy_acceptances:policy_acceptances_insert:a:permissive:PUBLIC",
+      "policy:policy_acceptances:policy_acceptances_select:r:permissive:PUBLIC",
+      "relation:policy_acceptances:r:rls_forced:",
+      "trigger:policy_acceptances:policy_acceptances_append_only:dormiostay_policy_acceptances_append_only:O"
+    ]
   }
 }

@@ -96,7 +96,10 @@ export const signupSchema = z
       .max(255, 'Password is too long'),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
     termsAccepted: z.boolean().refine((v) => v === true, {
-      message: 'You must agree to the Terms of Service',
+      message: 'You must agree to the Terms of Use',
+    }),
+    privacyAccepted: z.boolean().refine((v) => v === true, {
+      message: 'You must agree to the Privacy Policy',
     }),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -237,6 +240,8 @@ export function formatAuthError(error: unknown): string {
     }
     if (error.code === 'MFA_CHALLENGE_EXPIRED' || error.code === 'MFA_CHALLENGE_REQUIRED')
       return 'Your challenge has expired. Sign in again.';
+    if (error.code === 'POLICY_VERSION_OUTDATED')
+      return 'Our Terms of Use or Privacy Policy has changed. Reload this page, review the updated policies and try again.';
     if (error.code === 'WEAK_PASSWORD')
       return 'Choose a longer password and avoid common passwords or repeated characters.';
     if (error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT')
@@ -357,6 +362,8 @@ export function signupApi(payload: {
   role: PublicSignupRole;
   full_name: string;
   phone?: string;
+  terms_version: string;
+  privacy_version: string;
 }) {
   return post('/auth/signup', publicUser, payload);
 }

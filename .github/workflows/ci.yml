@@ -11,7 +11,7 @@ permissions:
 jobs:
   api:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
@@ -439,7 +439,25 @@ jobs:
                   await conn.close()
           asyncio.run(grant())
           PYTHON
-      - name: Verify mandatory T-23, T-17, T-22, T-29, and T-31 operations against 0015 PostgreSQL
+      - name: Upgrade to T-44 schema and apply grants
+        timeout-minutes: 2
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync alembic upgrade 0016_policy_acceptances
+          uv run --no-sync python - <<'PYTHON'
+          import asyncio, os, asyncpg
+          async def grant():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
+              try:
+                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
+                  await conn.execute("GRANT INSERT (user_id, document, version) ON TABLE public.policy_acceptances TO dormiostay_app")
+              finally:
+                  await conn.close()
+          asyncio.run(grant())
+          PYTHON
+      - name: Verify mandatory T-23, T-17, T-22, T-29, and T-31 operations against 0016 PostgreSQL
         timeout-minutes: 8
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -456,7 +474,7 @@ jobs:
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t29 /tmp/t29-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t31_notifications_postgres.py -v --junitxml=/tmp/t31-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t31 /tmp/t31-pg-junit.xml
-      - name: Verify mandatory T-32 report and moderation operations against 0015 PostgreSQL
+      - name: Verify mandatory T-32 report and moderation operations against 0016 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -467,7 +485,7 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t32_reports_postgres.py -v --junitxml=/tmp/t32-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t32 /tmp/t32-pg-junit.xml
-      - name: Verify mandatory T-33 Admin overview and audit log operations against 0015 PostgreSQL
+      - name: Verify mandatory T-33 Admin overview and audit log operations against 0016 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -479,6 +497,18 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t33_admin_overview_postgres.py -v -s --junitxml=/tmp/t33-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t33 /tmp/t33-pg-junit.xml
+      - name: Verify mandatory T-44 policy acceptance operations against 0016 PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          # Table-owner connection: reads the rows that the runtime role may not read, and proves
+          # that the append-only trigger binds the owner too.
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+        run: |
+          uv run --no-sync pytest tests/integration/test_t44_policy_acceptances_postgres.py -v --junitxml=/tmp/t44-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite t44 /tmp/t44-pg-junit.xml
       - name: Run mandatory T-08 Redis integration tests
         timeout-minutes: 3
         env:

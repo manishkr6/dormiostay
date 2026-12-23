@@ -827,7 +827,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-33 · Admin dashboard overview and audit log viewer
 
-**Status:** Implemented and cleared by independent review (Step 5, `CLEAR TO PUBLISH`) on `feat/t33-admin-overview-audit` from `main` (`753edf2`) for PR publication. PR CI, merge and deployment are pending. No migration or grant was added. `DB-09`, `DB-10`, `EMAIL-01`–`05`, `AUTH-02`, and live/visual checks with screenshots are pending/deferred. See `docs/T-33 Verification Report.md`.
+**Status:** Merged and closed on `main` via PR #67 (`31eee21770998d17bf89cb7e6080725bdd900307`, merged `2026-12-22T15:30:18Z`). PR CI `51093577760` on `8c80388` and post-merge CI `51096447739` passed `6/6` jobs, and both Render services deployed. No migration or grant was added. `DB-09`, `DB-10`, `EMAIL-01`–`05`, `AUTH-02`, and live/visual checks with screenshots are pending/deferred. See `docs/T-33 Verification Report.md`.
 
 **Platforms:** Web-only Admin dashboard/audit viewer + supporting Backend
 
@@ -1020,6 +1020,8 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-44 · Legal, help and trust pages
 
+**Status:** Implemented and tested locally on `feat/t44-legal-help-trust` from `main` (`31eee21`). Independent review, publication, PR CI, merge and deployment are pending. Hosted use needs migration `0016_policy_acceptances` (`DB-11`) and professional legal review (`LEGAL-01`), both before `AUTH-02`. The shared signup endpoint now requires the policy versions, so native signup answers `422` until T-44M. See `docs/T-44 Verification Report.md`.
+
 **Platforms:** Web — native companion T-44M
 
 **Priority:** Must-have | **Depends on:** T-04
@@ -1033,7 +1035,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-44M · Native legal, help and trust surfaces
 
-**Status:** Planned; not implemented.
+**Status:** Planned; not implemented. Until it is delivered, native signup cannot succeed against an API that includes T-44: it must send `terms_version` and `privacy_version` from the shared `apps/legal-content.ts`. Two T-33 follow-ups belong here as separate commits (D8 and D9 in the Operational Readiness Checklist).
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

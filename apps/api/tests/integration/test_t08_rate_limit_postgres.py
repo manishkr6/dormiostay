@@ -18,8 +18,10 @@ from app.core.security import generate_session_token, hash_password, hash_sessio
 from app.db.session import create_engine, get_session_factory, verified_transaction
 from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
+from tests.support import ACCEPTED_POLICIES
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0016_policy_acceptances.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_policy_acceptance_write")]
 
 
 def _postgres_env_or_skip() -> tuple[str, str]:
@@ -191,6 +193,7 @@ async def test_pg_t08_rate_limited_requests_preserve_session_activity_and_writes
                         "password": "StrongPassword123!",
                         "role": "tenant",
                         "full_name": "Allowed Signup",
+                        **ACCEPTED_POLICIES,
                     },
                     cookies={settings.session_cookie_name: active_raw},
                     headers={"Origin": "http://localhost:5173", "X-CSRF-Token": valid_csrf},
@@ -204,6 +207,7 @@ async def test_pg_t08_rate_limited_requests_preserve_session_activity_and_writes
                     "password": "StrongPassword123!",
                     "role": "tenant",
                     "full_name": "Blocked Signup",
+                    **ACCEPTED_POLICIES,
                 },
                 cookies={settings.session_cookie_name: active_raw},
                 headers={"Origin": "http://localhost:5173", "X-CSRF-Token": valid_csrf},

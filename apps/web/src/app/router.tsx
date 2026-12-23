@@ -15,6 +15,7 @@ import { Button } from '../components/ui/button';
 import { initialRoutes } from './route-preload';
 import { SavedPropertiesProvider } from '../lib/saved-properties-context';
 import { NotificationsProvider } from '../lib/notifications-context';
+import { LEGAL_DOCUMENTS } from '../../../legal-content';
 import { VisitsSessionGuard } from '../components/visits/VisitsSessionGuard';
 const LoginPage = lazy(() =>
   import('../pages/auth/AuthPages').then((m) => ({ default: m.LoginPage })),
@@ -66,6 +67,9 @@ const NotificationsPage = lazy(() =>
 );
 const PrototypeShowcase = lazy(() =>
   import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
+);
+const LegalPage = lazy(() =>
+  import('../pages/legal/LegalPage').then((m) => ({ default: m.LegalPage })),
 );
 const Welcome = lazy(() => import('../pages/public/Welcome').then((m) => ({ default: m.Welcome })));
 const { HomePage, SearchResultsPage } = initialRoutes;
@@ -200,6 +204,9 @@ export function AppRoutes() {
               <Route path="search" element={<SearchResultsPage />} />
               <Route path="property/:slug" element={<PropertyDetailPage />} />
               <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
+              {Object.values(LEGAL_DOCUMENTS).map(({ id, path }) => (
+                <Route key={id} path={path} element={<LegalPage id={id} />} />
+              ))}
             </Route>
             <Route element={<PublicLayout />}>
               <Route path="showcase" element={<Showcase />} />

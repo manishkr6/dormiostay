@@ -36,6 +36,7 @@ from app.db.repositories import session_repo, user_repo, verification_repo
 from app.db.session import get_session, get_session_factory
 from app.main import create_app
 from app.services import auth_service, email_service
+from tests.support import ACCEPTED_POLICIES
 
 _ACTIVE_PATCHERS: list[Any] = []
 
@@ -467,6 +468,7 @@ def test_01_signup_generates_token_and_queues_email() -> None:
             "password": "StrongPassword123!",
             "role": "tenant",
             "full_name": "New User",
+            **ACCEPTED_POLICIES,
         },
     )
 

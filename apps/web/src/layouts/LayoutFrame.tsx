@@ -6,6 +6,7 @@ import { Menu, ArrowUpRight } from 'lucide-react';
 import { Drawer } from '../components/ui/drawer';
 import { Button } from '../components/ui/button';
 import { BrandWordmark } from '../components/brand/BrandWordmark';
+import { LegalLinks } from '../components/navigation/LegalLinks';
 import { NotificationBell } from '../components/navigation/NotificationBell';
 
 const previews = [
@@ -382,6 +383,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
             </div>
             <p>Find your stay. Live with confidence.</p>
           </div>
+          <LegalLinks className="flex flex-wrap gap-x-5" />
           <a href="mailto:dormiostay@gmail.com">dormiostay@gmail.com</a>
           {kind !== 'Admin' && <span>Frontend foundation</span>}
         </div>

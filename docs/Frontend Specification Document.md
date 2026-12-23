@@ -217,6 +217,7 @@ Cards: white, radius 16, 1px border, `--shadow-card`; hover lifts slightly on de
 - **Mobile bottom bar (logged-in tenants):** Explore, Saved, Visits, Messages, Profile.
 - **Owner dashboard:** left sidebar on desktop, bottom bar on mobile (Overview, Properties, Visits, Availability, Account).
 - **Admin console:** fixed left sidebar (Dashboard, Hosts, Listings, Reports, Locations, Content, Settings, Audit log), top bar with search and profile. **As implemented (T-33):** Dashboard, Hosts, Listings, Reports, Locations, Email status and Audit log, with the Admin's email and Sign out in the top bar. Content, Settings and search are added when they exist.
+- Policy and help pages (T-44): `/terms`, `/privacy`, `/guidelines`, `/verification`, `/faq`, `/contact` and `/about`. All text comes from the shared `apps/legal-content.ts`, and drafts show "pending legal review".
 - Footer: indigo background, links to About, Contact, Help, Terms, Privacy, Community and Listing guidelines, dormiostay@gmail.com, map attribution note where relevant.
 
 ### Other components
@@ -440,7 +441,14 @@ The native API adapter takes relative resource paths against an allowlisted HTTP
 - Web client: "Report this listing" on the property page and "Report this user" on visit cards open one dialog; guests are asked to sign in. Own reports are at `/tenant/reports` and `/owner/reports`, and the Admin queue is at `/admin/reports`. `internal_note` and `user_facing_reason` are separate fields, and the second warns the Admin not to include the reporter's identity. After a conflict or a failed refresh, actions stay off until the latest report has loaded. The page states what the affected user sees: a listing notice in the app is general and the reason appears on the Owner's listing; an account notice contains the reason; the email with the reason is queued separately and may not be delivered. All report text is rendered as plain text.
 - Privacy: the reporter gets an in-app notice when the report is resolved or dismissed, with no email, sanction, internal note or Admin identity. Hidden listings show generic copy. The native screens are described in Part C (T-32M).
 
-**Admin overview and audit log (T-33, as implemented; cleared by independent review for PR publication, with PR CI, merge and deployment pending).** Both routes are `GET` only, need a Web Admin with MFA, are mounted under `AUTH_ENDPOINTS_ENABLED`, and answer with `no-store, no-cache, must-revalidate`.
+**Signup consent (T-44, as implemented; review and publication pending).** `POST /auth/signup` requires `terms_version` and `privacy_version` from every client.
+
+- A missing, blank or malformed version returns `422`. A well-formed version that is not current returns `409 POLICY_VERSION_OUTDATED`, before the email address is looked up. The server records the time; a client cannot send one.
+- Current versions live in `apps/legal-content.ts` (clients) and `apps/api/app/core/policies.py` (server). A test fails if they differ.
+- Web client: two separate, unticked checkboxes for the Terms of Use and the Privacy Policy, each with a link that opens in a new tab. Either one unticked blocks the submit with an inline error. After `409`, both boxes are cleared and the form asks the person to reload the page, because the versions are part of the loaded page.
+- Native client: not changed. Signup returns `422` until T-44M.
+
+**Admin overview and audit log (T-33, merged in PR #67).** Both routes are `GET` only, need a Web Admin with MFA, are mounted under `AUTH_ENDPOINTS_ENABLED`, and answer with `no-store, no-cache, must-revalidate`.
 
 - `GET /admin/overview` returns `counts` (`pending_hosts`, `pending_listings`, `open_reports`, `visits_this_week`, `live_listings`, `failed_emails`), `week_start` and `week_end` (the Monday and Sunday of the counted week, in IST), and `recent_activity` (the 10 latest audit entries).
 - `GET /admin/audit?actor_role=&actor_id=&action=&target_type=&target_id=&date_from=&date_to=&limit=25&offset=0` returns `{items, total, limit, offset}`, newest first. `actor_role` is `tenant`, `owner`, `admin` or `system` (no actor). Dates are whole days in IST, and both ends are included. `limit` is 1–50 and `offset` 0–10,000. An unknown value or parameter, a malformed ID, or `date_to` before `date_from` returns `422`. There is no search by email.

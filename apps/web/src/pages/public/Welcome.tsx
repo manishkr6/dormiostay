@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router';
 import { Search, ArrowRight } from 'lucide-react';
 import { PageHead } from '../../components/seo/PageHead';
+import { LegalLinks } from '../../components/navigation/LegalLinks';
 import { BrandWordmark } from '../../components/brand/BrandWordmark';
 
 export function Welcome() {
@@ -219,6 +220,10 @@ export function Welcome() {
 
       {/* Subtle footer */}
       <footer className="relative z-10 py-4 text-center text-xs text-purple-900/60 font-medium">
+        <LegalLinks
+          className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4"
+          linkClassName="inline-flex min-h-11 items-center text-[#312E81] underline-offset-4 hover:underline"
+        />
         © 2026 DormioStay • Verified Sikkim Student Housing
       </footer>
     </div>

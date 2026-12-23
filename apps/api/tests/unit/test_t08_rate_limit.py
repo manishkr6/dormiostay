@@ -61,6 +61,7 @@ from app.core.rate_limit import (
     reset_rate_limit_state,
     set_redis_client_override,
 )
+from tests.support import ACCEPTED_POLICIES
 
 
 def _load_t06_auth() -> Any:
@@ -277,6 +278,7 @@ def test_02_exact_limit_boundary_allows_last_request() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": f"Tenant {i}",
+                **ACCEPTED_POLICIES,
             },
         )
         assert resp.status_code == status.HTTP_201_CREATED
@@ -290,6 +292,7 @@ def test_02_exact_limit_boundary_allows_last_request() -> None:
             "password": "ValidPassword123!",
             "role": "tenant",
             "full_name": "Final Tenant",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp_5.status_code == status.HTTP_201_CREATED
@@ -316,6 +319,7 @@ def test_03_exceeded_limit_returns_429_with_structured_error() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": f"User {i}",
+                **ACCEPTED_POLICIES,
             },
         )
 
@@ -327,6 +331,7 @@ def test_03_exceeded_limit_returns_429_with_structured_error() -> None:
             "password": "ValidPassword123!",
             "role": "tenant",
             "full_name": "User 6",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp.status_code == status.HTTP_429_TOO_MANY_REQUESTS
@@ -354,6 +359,7 @@ def test_04_retry_after_header_present_and_positive() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": "User",
+                **ACCEPTED_POLICIES,
             },
         )
 
@@ -364,6 +370,7 @@ def test_04_retry_after_header_present_and_positive() -> None:
             "password": "ValidPassword123!",
             "role": "tenant",
             "full_name": "User",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp.status_code == 429
@@ -393,6 +400,7 @@ def test_05_ttl_expiration_resets_counter() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": "User",
+                **ACCEPTED_POLICIES,
             },
         )
 
@@ -405,6 +413,7 @@ def test_05_ttl_expiration_resets_counter() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": "User",
+                **ACCEPTED_POLICIES,
             },
         ).status_code
         == 429
@@ -423,6 +432,7 @@ def test_05_ttl_expiration_resets_counter() -> None:
             "password": "ValidPassword123!",
             "role": "tenant",
             "full_name": "Fresh User",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp.status_code == status.HTTP_201_CREATED
@@ -514,6 +524,7 @@ def test_08_distinct_ips_and_accounts_are_isolated() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": "User",
+                **ACCEPTED_POLICIES,
             },
         )
         assert resp.status_code == 201
@@ -528,6 +539,7 @@ def test_08_distinct_ips_and_accounts_are_isolated() -> None:
                 "password": "ValidPassword123!",
                 "role": "tenant",
                 "full_name": "User",
+                **ACCEPTED_POLICIES,
             },
         ).status_code
         == 429
@@ -542,6 +554,7 @@ def test_08_distinct_ips_and_accounts_are_isolated() -> None:
             "password": "ValidPassword123!",
             "role": "tenant",
             "full_name": "User",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp_b.status_code == 201
@@ -703,6 +716,7 @@ def test_14_missing_redis_connection_applies_stricter_in_memory_limits() -> None
             "password": "Password123!",
             "role": "tenant",
             "full_name": "U1",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r1.status_code == 201
@@ -715,6 +729,7 @@ def test_14_missing_redis_connection_applies_stricter_in_memory_limits() -> None
             "password": "Password123!",
             "role": "tenant",
             "full_name": "U2",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r2.status_code == 201
@@ -728,6 +743,7 @@ def test_14_missing_redis_connection_applies_stricter_in_memory_limits() -> None
             "password": "Password123!",
             "role": "tenant",
             "full_name": "U3",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r3.status_code == 429
@@ -757,6 +773,7 @@ def test_15_redis_timeout_and_failure_falls_back_stricter(caplog: pytest.LogCapt
             "password": "Password123!",
             "role": "tenant",
             "full_name": "Fallback 1",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r1.status_code == 201
@@ -768,6 +785,7 @@ def test_15_redis_timeout_and_failure_falls_back_stricter(caplog: pytest.LogCapt
             "password": "Password123!",
             "role": "tenant",
             "full_name": "Fallback 2",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r2.status_code == 201
@@ -780,6 +798,7 @@ def test_15_redis_timeout_and_failure_falls_back_stricter(caplog: pytest.LogCapt
             "password": "Password123!",
             "role": "tenant",
             "full_name": "Fallback 3",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r3.status_code == 429
@@ -941,6 +960,7 @@ def test_20_csrf_and_origin_enforcement_remains_active() -> None:
             "password": "Password123!",
             "role": "tenant",
             "full_name": "User",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp.status_code == status.HTTP_403_FORBIDDEN
@@ -960,6 +980,7 @@ def test_20_csrf_and_origin_enforcement_remains_active() -> None:
             "password": "Password123!",
             "role": "tenant",
             "full_name": "User",
+            **ACCEPTED_POLICIES,
         },
     )
     assert resp_valid.status_code == status.HTTP_201_CREATED
@@ -1028,6 +1049,7 @@ def test_22_auth_endpoints_disabled_by_default_returns_404() -> None:
             "password": "Password123!",
             "role": "tenant",
             "full_name": "Test",
+            **ACCEPTED_POLICIES,
         },
     )
     assert r_signup.status_code == status.HTTP_404_NOT_FOUND
