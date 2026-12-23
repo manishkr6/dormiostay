@@ -1051,7 +1051,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-45 · Security and end-to-end test suite
 
-**Status:** Automated layer complete locally on `feat/t45-security-e2e` from `main` (`44750d7`). Independent review, publication, PR CI, merge and deployment are pending. **The ticket is not closed:** the live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run and must pass before T-46 launch. No migration, grant or dependency; the API redeploys on merge because of the security headers. See `docs/T-45 Verification Report.md`.
+**Status:** Automated layer merged on `main` via PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, merged `2026-12-23T08:17:44Z`). PR CI `51281428774` and post-merge CI `51284821179` passed `6/6` jobs, and both Render deployments succeeded. **The ticket is not closed:** the live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run and must pass before T-46 launch. No migration, grant or dependency. See `docs/T-45 Verification Report.md`.
 
 **Platforms:** Shared Backend security + Web and Native Mobile journeys; Admin journeys Web-only
 
@@ -1067,6 +1067,8 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 - Tests cover every item in the pre-launch security checklist.
 
 ### T-46 · Launch hardening and readiness gate
+
+**Status:** Code layer complete locally on `feat/t46-launch-hardening` from `main` (`a5b066c`): rate limits, a capped audit count, the Web Content Security Policy, worker and Redis alerts, a restore check, runbooks and the launch checklist. Independent review, publication, PR CI, merge and deployment are pending. **The ticket stays open** for a second pull request with live launch evidence: hosted restore, alerts, paid plans, signed builds and device checks. No migration, grant, dependency or environment variable. See `docs/T-46 Verification Report.md` and `docs/launch-checklist.md`.
 
 **Platforms:** Web + Native Mobile + shared Backend launch readiness
 

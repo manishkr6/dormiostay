@@ -110,6 +110,19 @@ Pre-authentication requests need an explicit policy too. Web signup/login/reset 
 
 **Rate limit starting points (adjust with real data):** login 5 attempts per 15 minutes per email and 20 per IP; signup 5 per hour per IP; password reset 3 per hour per email; visit requests 10 per day per tenant; AI search 20 per day per signed-in user and 5 per day per guest. If the rate-limit service (Redis) is down, **do not remove limits**: apply stricter temporary limits on sensitive actions.
 
+**Additional limits (T-46).** Checked before the route reads or changes anything in the database. A refused request gets `429` with `Retry-After`.
+
+| Route | Counted per | Normal | While Redis is down |
+| --- | --- | --- | --- |
+| Public search, `GET /properties` | IP address | 300 per minute | 120 per minute |
+| Document upload link, `POST /owner/documents/presign` | Owner account | 30 per hour | 10 per hour |
+| `POST /auth/verify-email` | IP address | 30 per 15 minutes | 10 per 15 minutes |
+| `POST /auth/reset-password` | IP address | 20 per 15 minutes | 10 per 15 minutes |
+
+While Redis is down, each API process counts on its own. The IP limits need `TRUSTED_PROXIES` (`NET-02`): without it, all website visitors count as one address.
+
+**Web Content Security Policy (T-46), in two stages.** Enforced now: `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`. The full policy, which also limits scripts, styles, fonts, images, connections and workers to known origins, is sent as report-only and writes to the browser console. Enforce it once the hosted journeys, including maps and uploads, show no report. Styles keep `'unsafe-inline'` because the map library adds a style element.
+
 ## 3. Roles: exactly what each person can and cannot do
 
 There are five access states. Each person has exactly one at a time. These are backend permissions shared across clients, not separate mobile roles. Admin actions remain available through the Web control centre only in v1.

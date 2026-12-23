@@ -302,6 +302,27 @@ Local files, precedence and the complete variable inventory are in [Environment 
 - **All remote migrations are disabled, including upgrades, downgrades and forward fixes, until a separately reviewed enabling change is explicitly authorized.**
 - In local development and test environments, schema rollbacks are tested against authorized disposable databases (`TEST_DATABASE_NAME=dormiostay_t03_test_*`).
 
+### 9.3 Web Security Headers and Blueprint Sync
+
+The Web headers live in `render.yaml`. A normal commit deployment builds the site but **may not apply changed `headers`**; that may need a **Blueprint sync** in the Render Dashboard, which requires owner approval. After the merge, check what is really sent:
+
+```bash
+curl -sI https://dormiostay-web.onrender.com/ | grep -i '^content-security-policy'
+```
+
+Two lines must appear: `content-security-policy` with four directives, and `content-security-policy-report-only` with the full policy. If they do not, ask for the sync.
+
+- The report-only policy blocks nothing. Open each main page with the browser console visible, including a map and both kinds of upload, and look for reports.
+- Move the full policy to `Content-Security-Policy` in a later change, once there are none.
+- `apps/web/config/web-security.test.ts` fixes both policies. Add a new external origin there and in `render.yaml` together.
+
+### 9.4 Rate Limits, Trusted Proxies and Redis Usage
+
+- **`TRUSTED_PROXIES` (`NET-02`) must be configured and proven before `AUTH-02`.** With the empty default, the API counts every website visitor under Render's proxy address, so the whole site shares 300 searches a minute.
+- **Upstash usage.** Every rate-limited request uses at least one Redis command, including each public search. The free tier lists 10,000 commands a day, which is an average of about seven a minute. When it runs out, the stricter in-memory limits apply (120 searches a minute for each address).
+- Set usage alerts at 70% and 90% of the daily limit and decide on a paid plan before launch.
+- What to do in an outage is in [Operations runbooks](operations-runbooks.md), section 4.2.
+
 ---
 
 ## 10. Estimated Service Cost Matrix (Official Source Verification)
@@ -324,7 +345,9 @@ All tiers verified against current provider documentation as of November 2026.
 | **Google Play**           | Developer Account               | Play Console app distribution, Android App Links            | **$25 one-time** |
 | **Expo (EAS)**            | Free Tier                       | 30 Android builds/mo, 15 iOS builds/mo                      | **$0 / month**   |
 | **Total MVP Run Rate**    | **Development / Staging**       | Full free-tier stack                                        | **$0 / month**   |
-| **Total Launch Run Rate** | **Production**                  | Always-On Render API ($7) + Developer Accounts              | **~$15 / month** |
+| **Total Launch Run Rate** | **Production**                  | Always-On Render API ($7) + Neon backup-capable plan ($19)  | **~$26 / month** |
+
+**Launch estimate.** Render Starter ($7) and Neon ($19) come to about **$26 a month** at the prices listed above. These are documented estimates, not quotes: check both before buying. Not included: Apple ($99 a year), Google Play ($25 once), a paid Upstash plan if usage needs one, hosting for the email worker (`EMAIL-04`), and the domain. `render.yaml` still describes staging on the free plan.
 
 ---
 

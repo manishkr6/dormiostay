@@ -173,5 +173,5 @@ The edits made after the carried-forward runs touched only two Mobile test files
 | `51263456758` (post-merge) | `44750d7` | 6/6 | 374 s of 900 s | 8/8 in 21.29 s | 8/8 in 1.52 s | 140 s |
 
 - **Post-merge details.** `DB-07` took 152 s, 173 s and 156 s on its three PostgreSQL versions, and the `web` job took 120 s. `/admin/overview` took 101 to 159 ms and `/admin/audit` 205 to 1,185 ms.
-- **Leftover notice.** The `mobile` job still printed one test-library notice about a bubbling `requestClose` event in `t44m-legal`. It is a test matter only and is fixed on the T-45 branch.
+- **Leftover notice.** The `mobile` job still printed one test-library notice about a bubbling `requestClose` event in `t44m-legal`. It was a test matter only. PR #70 fixed it (`a191c43`), and the post-merge run `51284821179` printed no such notice.
 - **Deployments.** `dormiostay-api` `dep-dclmchjncjis738a25ug` (GitHub `8782476107`, `06:13:26Z`) and `dormiostay-web` `dep-dclmchjncjis738a2640` (GitHub `8782476124`, `06:13:23Z`) succeeded. Read-only staging checks with `curl` started at `06:19:29Z`.
