@@ -282,6 +282,7 @@ function AuditLog({ adminId }: { adminId: string | undefined }) {
             <span className="text-xs text-muted">
               Page {offset / AUDIT_PAGE_SIZE + 1} of{' '}
               {Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE))}
+              {audit.data.total_capped && '+'}
             </span>
             <Button
               variant="secondary"

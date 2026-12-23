@@ -169,6 +169,20 @@ def _get_audit(params: Any) -> tuple[Any, AsyncMock]:
         return client.get("/api/v1/admin/audit", params=params), listed
 
 
+@pytest.mark.parametrize(("total", "capped"), [(10_050, False), (10_051, True)])
+def test_audit_total_is_marked_when_counting_stopped(total: int, capped: bool) -> None:
+    count = AsyncMock(return_value=total)
+    with (
+        patch.object(admin_overview_repo, "list_audit_entries", AsyncMock(return_value=[])),
+        patch.object(admin_overview_repo, "count_audit_entries", count),
+        TestClient(_admin_app()) as client,
+    ):
+        body = client.get("/api/v1/admin/audit").json()
+    assert (body["total"], body["total_capped"]) == (total, capped)
+    # The largest offset, the largest page, and one more entry.
+    assert count.await_args is not None and count.await_args.kwargs["cap"] == 10_000 + 50 + 1
+
+
 def test_audit_filters_reach_the_query_as_whole_ist_days() -> None:
     target = uuid4()
     response, listed = _get_audit(
@@ -186,7 +200,13 @@ def test_audit_filters_reach_the_query_as_whole_ist_days() -> None:
     )
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == _NO_STORE
-    assert response.json() == {"items": [], "total": 0, "limit": 50, "offset": 10000}
+    assert response.json() == {
+        "items": [],
+        "total": 0,
+        "total_capped": False,
+        "limit": 50,
+        "offset": 10000,
+    }
     assert listed.await_args is not None and listed.await_args.kwargs == {
         "limit": 50,
         "offset": 10000,

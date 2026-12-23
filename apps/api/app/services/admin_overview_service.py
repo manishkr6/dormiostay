@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.repositories import admin_overview_repo
 from app.schemas.admin_overview import (
+    AUDIT_TOTAL_CAP,
     AdminOverviewCounts,
     AdminOverviewResponse,
     AuditActor,
@@ -152,10 +153,14 @@ async def list_audit_log(session: AsyncSession, query: AuditLogQuery) -> AuditLo
             _ist_midnight(query.date_to + timedelta(days=1)) if query.date_to else None
         ),
     }
-    total = await admin_overview_repo.count_audit_entries(session, **filters)
+    total = await admin_overview_repo.count_audit_entries(session, cap=AUDIT_TOTAL_CAP, **filters)
     rows = await admin_overview_repo.list_audit_entries(
         session, limit=query.limit, offset=query.offset, **filters
     )
     return AuditLogListResponse(
-        items=[_entry(row) for row in rows], total=total, limit=query.limit, offset=query.offset
+        items=[_entry(row) for row in rows],
+        total=total,
+        total_capped=total >= AUDIT_TOTAL_CAP,
+        limit=query.limit,
+        offset=query.offset,
     )

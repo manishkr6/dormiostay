@@ -32,8 +32,8 @@ function entry(changes: Partial<AuditEntry> = {}): AuditEntry {
     ...changes,
   };
 }
-const respond = (items: AuditEntry[], total = items.length) =>
-  api.mockResolvedValue({ items, total, limit: 25, offset: 0 });
+const respond = (items: AuditEntry[], total = items.length, total_capped = false) =>
+  api.mockResolvedValue({ items, total, total_capped, limit: 25, offset: 0 });
 
 function open() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -171,16 +171,16 @@ describe('AdminAuditPage', () => {
   });
 
   it('stops at offset 10,000 and asks for a date range', async () => {
-    respond([entry()], 10_051); // more than one page beyond the last permitted offset
+    respond([entry()], 10_051, true); // the server stops counting here
     open();
     const prompt = 'Choose a date range to see older entries.';
     // Every page up to the limit is opened with the real button.
     for (let page = 1; page <= 400; page += 1) {
-      await screen.findByText(`Page ${page} of 403`);
+      await screen.findByText(`Page ${page} of 403+`);
       if (page === 400) expect(screen.queryByText(prompt)).not.toBeInTheDocument();
       fireEvent.click(screen.getByText('Next'));
     }
-    expect(await screen.findByText('Page 401 of 403')).toBeVisible();
+    expect(await screen.findByText('Page 401 of 403+')).toBeVisible();
     expect(last()).toEqual({ limit: '25', offset: '10000' });
     expect(screen.getByText(prompt)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();

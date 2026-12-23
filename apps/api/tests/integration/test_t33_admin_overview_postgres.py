@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import statistics
 import time
 from collections.abc import AsyncIterator
@@ -48,6 +49,7 @@ _ORIGIN = "http://localhost:5173"
 _NO_STORE = "no-store, no-cache, must-revalidate"
 _PATHS = ("/admin/overview", "/admin/audit")
 _BENCHMARK_ROWS = 50_000
+_AUDIT_TOTAL_CAP = 10_051  # the largest offset, the largest page, and one more entry
 _LIMIT_SECONDS = 2.0
 _MAX_PAGE = 500  # GET /admin/properties accepts pages up to 500, of at most 50 listings.
 # Monday 1 January 2001, 00:00 IST. No other suite creates visits near it.
@@ -543,7 +545,7 @@ async def test_t33_05_audit_filters_and_pages() -> None:
 
         async def ids(query: str = "") -> set[UUID]:
             body = await _get(h, admin, f"/admin/audit?target_id={target}{query}")
-            assert body["total"] == len(body["items"])
+            assert (body["total"], body["total_capped"]) == (len(body["items"]), False)
             return {UUID(item["id"]) for item in body["items"]}
 
         assert await ids() == {early, first, last, late, after}
@@ -768,11 +770,17 @@ async def test_t33_08_overview_is_under_two_seconds_with_50000_audit_rows() -> N
         assert await median("/admin/overview") < _LIMIT_SECONDS
         await median("/admin/audit")
         await median("/admin/audit?actor_role=admin&offset=10000")
-        await _print_audit_plans(h, admin)
+        body = await _get(h, admin, "/admin/audit?actor_role=admin&offset=10000&limit=50")
+        assert (len(body["items"]), body["total"]) == (50, _AUDIT_TOTAL_CAP)
+        assert body["total_capped"] is True
+        await _check_audit_plans(h, admin)
 
 
-async def _print_audit_plans(h: Harness, admin: Account) -> None:
-    """Print the plan of each statement that an unfiltered /admin/audit sends (T-45, read only)."""
+async def _check_audit_plans(h: Harness, admin: Account) -> None:
+    """Print each plan of an unfiltered /admin/audit, and prove that counting stops at the cap.
+
+    The exact count that T-46 replaced is planned as well, so one run shows both timings.
+    """
     engine = h.factory.kw["bind"].sync_engine
     sent: list[tuple[str, Any]] = []
 
@@ -786,11 +794,23 @@ async def _print_audit_plans(h: Harness, admin: Account) -> None:
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert len(sent) == 2, "one page and one total"
-    for sql, params in sent:
+    plans = [("total" if "count(" in sql.lower() else "page", sql, params) for sql, params in sent]
+    plans.append(("exact_total_before_t46", "SELECT count(id) FROM public.audit_logs", ()))
+    scanned: dict[str, int] = {}
+    for name, sql, params in plans:
         async with verified_transaction(h.factory, admin.id, "admin") as session:
             plan = await (await session.connection()).exec_driver_sql(
                 f"EXPLAIN (ANALYZE, BUFFERS) {sql}", params
             )
             lines = [str(row[0]) for row in plan]
-        print(f"T33_AUDIT_PLAN {'total' if 'count(' in sql.lower() else 'page'}")
+        print(f"T33_AUDIT_PLAN {name}")
         print("\n".join(f"  {line}" for line in lines))
+        # Parallel workers report rows per loop, so multiply before comparing.
+        scans = [
+            re.search(r"actual time=\S+ rows=([\d.]+) loops=(\d+)", line)
+            for line in lines
+            if re.search(r"Scan.* audit_logs", line)
+        ]
+        scanned[name] = sum(round(float(m[1]) * int(m[2])) for m in scans if m)
+    assert scanned["total"] == _AUDIT_TOTAL_CAP
+    assert scanned["exact_total_before_t46"] >= _BENCHMARK_ROWS

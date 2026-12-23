@@ -104,8 +104,10 @@ async def list_audit_entries(
     return (await session.execute(stmt)).mappings().all()
 
 
-async def count_audit_entries(session: AsyncSession, **filters: Any) -> int:
-    stmt = select(func.count(AuditLog.id)).where(*_filters(**filters))
+async def count_audit_entries(session: AsyncSession, *, cap: int, **filters: Any) -> int:
+    """Count matching entries, and stop reading once `cap` of them are found (T-46)."""
+    matches = select(AuditLog.id).where(*_filters(**filters)).limit(cap).subquery()
+    stmt = select(func.count()).select_from(matches)
     return int(await session.scalar(stmt) or 0)
 
 

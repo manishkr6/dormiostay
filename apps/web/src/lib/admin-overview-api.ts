@@ -112,7 +112,9 @@ export interface AuditFilters {
 
 export interface AuditPage {
   items: AuditEntry[];
+  /** With `total_capped`, the server stopped counting: read `total` as "at least". */
   total: number;
+  total_capped: boolean;
   limit: number;
   offset: number;
 }
