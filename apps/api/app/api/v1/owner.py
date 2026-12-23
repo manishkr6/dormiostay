@@ -11,7 +11,11 @@ from app.api.deps import reject_ambiguous_credentials
 from app.core.config import Settings, get_settings
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_role, require_verified
-from app.core.rate_limit import get_audit_client_ip
+from app.core.rate_limit import (
+    RULE_DOCUMENT_PRESIGN_USER,
+    enforce_scoped_rate_limit,
+    get_audit_client_ip,
+)
 from app.db.models import User
 from app.db.session import get_session
 from app.schemas.host_application import (
@@ -34,6 +38,25 @@ owner_router = APIRouter(
 def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     response.headers["Pragma"] = "no-cache"
+
+
+_require_owner = require_role("owner")
+
+
+async def _limit_document_presign(
+    response: Response,
+    user: Annotated[User, Depends(_require_owner)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Limit signed document uploads per Owner account, before the route opens its session."""
+    await enforce_scoped_rate_limit(
+        namespace="document_presign",
+        scope="user",
+        raw_identifier=str(user.id),
+        rule=RULE_DOCUMENT_PRESIGN_USER,
+        settings=settings,
+        response=response,
+    )
 
 
 @owner_router.get("/application", response_model=OwnerApplicationEnvelopeResponse)
@@ -72,12 +95,16 @@ async def upsert_owner_application(
 @owner_router.post(
     "/documents/presign",
     response_model=DocumentPresignResponse,
-    dependencies=[Depends(verify_csrf), Depends(require_verified)],
+    dependencies=[
+        Depends(verify_csrf),
+        Depends(require_verified),
+        Depends(_limit_document_presign),
+    ],
 )
 async def presign_owner_document(
     response: Response,
     payload: DocumentPresignRequest,
-    user: Annotated[User, Depends(require_role("owner"))],
+    user: Annotated[User, Depends(_require_owner)],
     db_session: Annotated[AsyncSession, Depends(get_session, scope="function")],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DocumentPresignResponse:

@@ -254,6 +254,42 @@ RULE_PROPERTY_VIEW_IP = RateLimitRule(
     fallback_window_seconds=60,
 )
 
+# Public property search (T-46): 300 per minute per client IP; stricter fallback 120/min.
+RULE_PUBLIC_SEARCH_IP = RateLimitRule(
+    name="public_search_ip",
+    max_requests=300,
+    window_seconds=60,
+    fallback_max_requests=120,
+    fallback_window_seconds=60,
+)
+
+# Owner document upload signing (T-46): 30 per hour per Owner account; stricter fallback 10/hour.
+RULE_DOCUMENT_PRESIGN_USER = RateLimitRule(
+    name="document_presign_user",
+    max_requests=30,
+    window_seconds=60 * 60,
+    fallback_max_requests=10,
+    fallback_window_seconds=60 * 60,
+)
+
+# Email verification by token (T-46): 30 per 15 minutes per client IP; stricter fallback 10/15 min.
+RULE_VERIFY_EMAIL_IP = RateLimitRule(
+    name="verify_email_ip",
+    max_requests=30,
+    window_seconds=15 * 60,
+    fallback_max_requests=10,
+    fallback_window_seconds=15 * 60,
+)
+
+# Password reset by token (T-46): 20 per 15 minutes per client IP; stricter fallback 10/15 min.
+RULE_RESET_PASSWORD_IP = RateLimitRule(
+    name="reset_password_ip",
+    max_requests=20,
+    window_seconds=15 * 60,
+    fallback_max_requests=10,
+    fallback_window_seconds=15 * 60,
+)
+
 
 # =============================================================================
 # Trusted Proxy and Client IP Extraction
@@ -946,6 +982,54 @@ async def rate_limit_signup(
     result = await evaluate_rate_limit(key, RULE_SIGNUP_IP, settings)
     enforce_rate_limit(result)
     set_rate_limit_headers(response, result)
+
+
+async def rate_limit_verify_email(
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Rate limit email verification (POST /api/v1/auth/verify-email) by client IP."""
+    await enforce_scoped_rate_limit(
+        namespace="verify_email",
+        scope="ip",
+        raw_identifier=get_client_ip(request, settings),
+        rule=RULE_VERIFY_EMAIL_IP,
+        settings=settings,
+        response=response,
+    )
+
+
+async def rate_limit_reset_password(
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Rate limit password reset (POST /api/v1/auth/reset-password) by client IP."""
+    await enforce_scoped_rate_limit(
+        namespace="reset_password",
+        scope="ip",
+        raw_identifier=get_client_ip(request, settings),
+        rule=RULE_RESET_PASSWORD_IP,
+        settings=settings,
+        response=response,
+    )
+
+
+async def rate_limit_public_search(
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Rate limit public property search (GET /api/v1/properties) by client IP."""
+    await enforce_scoped_rate_limit(
+        namespace="public_search",
+        scope="ip",
+        raw_identifier=get_client_ip(request, settings),
+        rule=RULE_PUBLIC_SEARCH_IP,
+        settings=settings,
+        response=response,
+    )
 
 
 async def rate_limit_login(

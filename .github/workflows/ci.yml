@@ -561,6 +561,14 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t32_reports_redis.py -v --junitxml=/tmp/t32-redis-junit.xml
           uv run --no-sync python scripts/check_t08_redis_junit.py --suite t32 /tmp/t32-redis-junit.xml
+      - name: Verify mandatory T-46 search, upload and token rate-limit Redis operations
+        timeout-minutes: 3
+        env:
+          T08_REDIS_TEST: '1'
+          REDIS_URL: redis://localhost:6379/15
+        run: |
+          uv run --no-sync pytest tests/integration/test_t46_rate_limits_redis.py -v --junitxml=/tmp/t46-redis-junit.xml
+          uv run --no-sync python scripts/check_t08_redis_junit.py --suite t46 /tmp/t46-redis-junit.xml
 
   migration-guard:
     name: DB-07 migration guard (PostgreSQL ${{ matrix.postgres }})
