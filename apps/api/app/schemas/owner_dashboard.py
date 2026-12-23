@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.schemas.property import (
     PropertyStatus,
@@ -100,6 +100,8 @@ class OwnerDashboardResponse(BaseModel):
 
 
 class RoomAvailabilityUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     available_beds: StrictInt = Field(ge=0)
     expected_updated_at: datetime
 
