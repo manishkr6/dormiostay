@@ -423,3 +423,7 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 - **Restore (PENDING, `DB-07`).** `apps/api/scripts/verify_restore.py` is tested on local copies, including login, ownership, `CONNECT`, `USAGE` and `CREATE` of the runtime role. One hosted restore must still be completed and timed. After a real recovery, public traffic stays off until the sign-off in `docs/operations-runbooks.md`, section 1.
 - **`TOTP_ENCRYPTION_KEY` rotation (BLOCKED).** The Web app has no screen on which a signed-in Admin can replace the authenticator. Keep the key backed up. Runbook, section 2.
 - **Admin recovery (PENDING, OWNER ACTION).** Name two people for the procedure in `docs/operations-runbooks.md`, section 3.
+
+## Dependency audit
+
+- **Mobile dependency advisories (OPEN, before public Mobile distribution or `AUTH-02`).** `npm audit` reports 27 entries (24 high, 3 moderate), all from Mobile/Expo packages; Web has none. `decode-uri-component` is in the shipped app, though no path that reaches it was found. Before public Mobile distribution or public auth activation, both of its advisories must be resolved in the shipped app, **and** normal and malformed links must be verified, cold and warm, on Android and iOS. See [`docs/dependency-audit-triage.md`](dependency-audit-triage.md).
