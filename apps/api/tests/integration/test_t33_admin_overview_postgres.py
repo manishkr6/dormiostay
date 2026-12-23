@@ -768,3 +768,29 @@ async def test_t33_08_overview_is_under_two_seconds_with_50000_audit_rows() -> N
         assert await median("/admin/overview") < _LIMIT_SECONDS
         await median("/admin/audit")
         await median("/admin/audit?actor_role=admin&offset=10000")
+        await _print_audit_plans(h, admin)
+
+
+async def _print_audit_plans(h: Harness, admin: Account) -> None:
+    """Print the plan of each statement that an unfiltered /admin/audit sends (T-45, read only)."""
+    engine = h.factory.kw["bind"].sync_engine
+    sent: list[tuple[str, Any]] = []
+
+    def record(_c: Any, _cur: Any, sql: str, params: Any, _ctx: Any, _many: bool) -> None:
+        if sql.lstrip().upper().startswith("SELECT") and "audit_logs" in sql:
+            sent.append((sql, params))
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        await _get(h, admin, "/admin/audit")
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert len(sent) == 2, "one page and one total"
+    for sql, params in sent:
+        async with verified_transaction(h.factory, admin.id, "admin") as session:
+            plan = await (await session.connection()).exec_driver_sql(
+                f"EXPLAIN (ANALYZE, BUFFERS) {sql}", params
+            )
+            lines = [str(row[0]) for row in plan]
+        print(f"T33_AUDIT_PLAN {'total' if 'count(' in sql.lower() else 'page'}")
+        print("\n".join(f"  {line}" for line in lines))

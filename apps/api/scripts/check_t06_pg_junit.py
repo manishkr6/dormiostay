@@ -40,6 +40,7 @@ EXPECTED_T31_POSTGRES_MODULE = "tests.integration.test_t31_notifications_postgre
 EXPECTED_T32_POSTGRES_MODULE = "tests.integration.test_t32_reports_postgres"
 EXPECTED_T33_POSTGRES_MODULE = "tests.integration.test_t33_admin_overview_postgres"
 EXPECTED_T44_POSTGRES_MODULE = "tests.integration.test_t44_policy_acceptances_postgres"
+EXPECTED_T45_POSTGRES_MODULE = "tests.integration.test_t45_security_postgres"
 EXPECTED_DB07_POSTGRES_MODULE = "tests.integration.test_db07_incremental_migration_postgres"
 
 EXPECTED_T06_POSTGRES_TESTS: tuple[str, ...] = (
@@ -219,6 +220,18 @@ EXPECTED_T44_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t44_07_constraints_reject_duplicates_and_bad_values[asyncio]",
     "test_t44_08_newest_audit_entries_use_the_new_index[asyncio]",
 )
+EXPECTED_T45_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_t45_01_all_29_tables_force_rls_and_refuse_removal[asyncio]",
+    "test_t45_02_rls_hides_every_private_row_from_other_accounts[asyncio]",
+    "test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route[asyncio]",
+    "test_t45_04_credentials_that_are_mixed_forged_or_unprotected_are_refused[asyncio]",
+    "test_t45_05_wrong_roles_cannot_decide_and_owners_stay_apart[asyncio]",
+    "test_t45_06_hostile_search_slug_and_address_input_is_only_data[asyncio]",
+    "test_t45_07_uploads_are_checked_before_and_after_the_transfer[asyncio]",
+    "test_t45_08_journey_student_searches_saves_and_visits[asyncio]",
+    "test_t45_09_journey_owner_applies_lists_and_goes_live[asyncio]",
+    "test_t45_10_journey_report_is_handled_and_sanctions_apply_at_once[asyncio]",
+)
 
 EXPECTED_DB07_POSTGRES_TESTS: tuple[str, ...] = (
     "test_every_step_and_grant_delta_reaches_the_exact_reviewed_state",
@@ -393,6 +406,7 @@ def _validate_pg_junit(
         "T-23",
         "T-24",
         "T-28",
+        "T-45",
         "DB-07",
     }:
         if root.tag == "testsuites" and list(root) != suites:
@@ -408,7 +422,7 @@ def _validate_pg_junit(
                 ):
                     raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
 
-    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28", "DB-07"} and any(
+    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28", "T-45", "DB-07"} and any(
         node.tag in ("skipped", "error", "failure") for node in root.iter()
     ):
         raise ValueError(f"Non-passing {suite_label} JUnit evidence.")
@@ -1069,6 +1083,36 @@ def validate_t44_pg_junit(
     )
 
 
+def validate_t45_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """T-45 security suite: restricted runtime role plus the table owner's read-only checks."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+        owner = validate_test_url(
+            active_env.get("DATABASE_URL_DIRECT", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("T-45 PostgreSQL tests require the restricted runtime user.")
+    if owner.username == target.username or (owner.host, owner.port) != (target.host, target.port):
+        raise ValueError("T-45 PostgreSQL tests require a separate owner on the same service.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_T45_POSTGRES_MODULE,
+        expected_tests=EXPECTED_T45_POSTGRES_TESTS,
+        suite_label="T-45",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def validate_db07_pg_junit(
     xml_path: Path,
     *,
@@ -1127,6 +1171,7 @@ def main(argv: list[str] | None = None) -> int:
             "t32",
             "t33",
             "t44",
+            "t45",
             "db07",
         ),
         default="t06",
@@ -1186,6 +1231,8 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t33_pg_junit, "T33"
     elif parsed.suite == "t44":
         validator, prefix = validate_t44_pg_junit, "T44"
+    elif parsed.suite == "t45":
+        validator, prefix = validate_t45_pg_junit, "T45"
     else:
         validator, prefix = validate_db07_pg_junit, "DB07"
     try:

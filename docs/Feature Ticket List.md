@@ -691,7 +691,7 @@ Do not add:
 
 ### T-28M · Native saved properties
 
-**Status:** Implementation complete and independently accepted on `feat/t28m-native-saved-properties` from `main` `197d636cddb925043cf2526e57dee0e0499254ba` (`477/477` Mobile tests across `36` suites, natural exit `0`; `89/89` focused tests, natural exit `0`); published for PR CI, awaiting merge authorization. Owner approved the observed native visual implementation and explicitly deferred remaining native visual verification and continuous Web–Native device evidence to documented production release gates. Reuses the T-28 backend unchanged. Evidence is in `docs/T-28M Verification Report.md`.
+**Status:** Implementation complete and independently accepted on `feat/t28m-native-saved-properties` from `main` `197d636cddb925043cf2526e57dee0e0499254ba` (`477/477` Mobile tests across `36` suites, natural exit `0`; `89/89` focused tests, natural exit `0`); merged on `main` via PR #51 (`a5e1a79bd133205808b15ca40a97d8b8b5a5a1fb`). Owner approved the observed native visual implementation and explicitly deferred remaining native visual verification and continuous Web–Native device evidence to documented production release gates. Reuses the T-28 backend unchanged. Evidence is in `docs/T-28M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -1035,7 +1035,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-44M · Native legal, help and trust surfaces
 
-**Status:** Implemented and tested locally on `feat/t44m-native-legal` from `main` (`cf5b18e`). Independent review, publication, PR CI, merge and deployment are pending. It also carries the T-33 follow-ups D8 and D9 as separate commits. No migration, grant, dependency or environment change; the shared Privacy Policy has a new draft version, so the API and Web redeploy on merge. Professional legal review (`LEGAL-01`) and live iOS and Android checks, including screen readers and large text, are pending/deferred. See `docs/T-44M Verification Report.md`.
+**Status:** Merged and closed on `main` via PR #69 (`44750d74328285cd8721a872be75587d87fcae7c`, merged `2026-12-23T06:12:20Z`). PR CI `51261751493` and post-merge CI `51263456758` passed `6/6` jobs, and both Render deployments succeeded. It also carried the T-33 follow-ups D8 and D9 as separate commits. No migration, grant, dependency or environment change. Professional legal review (`LEGAL-01`) and live iOS and Android checks, including screen readers and large text, are pending/deferred. See `docs/T-44M Verification Report.md`.
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 
@@ -1050,6 +1050,8 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 - Help/contact links and large-text/screen-reader navigation work on Android/iOS.
 
 ### T-45 · Security and end-to-end test suite
+
+**Status:** Automated layer complete locally on `feat/t45-security-e2e` from `main` (`44750d7`). Independent review, publication, PR CI, merge and deployment are pending. **The ticket is not closed:** the live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run and must pass before T-46 launch. No migration, grant or dependency; the API redeploys on merge because of the security headers. See `docs/T-45 Verification Report.md`.
 
 **Platforms:** Shared Backend security + Web and Native Mobile journeys; Admin journeys Web-only
 
@@ -1112,7 +1114,7 @@ For each item below, use the Global Context block and write a full ticket only w
 9. **Discovery and native map:** T-24, T-25/T-25M, T-26/T-26M, T-27/T-27M, T-28/T-28M. T-26M supplies the native pin adapter; then T-21M integrates the native wizard. Web T-21 can precede native mapping without introducing a dependency cycle.
 10. **Visits and Owner dashboards:** T-29, T-23/T-23M, T-30/T-30M, T-31/T-31M, T-32/T-32M. T-29 can follow T-22 before discovery if useful; dashboard visit counts depend on its shared APIs.
 11. **Web Admin and legal:** T-33, T-44/T-44M; then T-45 cross-client security and journeys.
-12. **Should-haves, only when their dependencies pass:** T-34, T-36, T-37, T-38, T-43, T-54, T-39, T-40, T-41, T-42, T-35. Preserve their existing optional priority on applicable clients.
-13. **T-46 launch:** all Must-have Web/Android/iOS gates; no native Admin and no unrelated scope expansion.
+12. **T-46 launch:** all Must-have Web/Android/iOS gates; no native Admin and no unrelated scope expansion.
+13. **Should-haves, after T-46 and only when their dependencies pass:** T-34, T-36, T-37, T-38, T-43, T-54, T-39, T-40, T-41, T-42, T-35. None of them blocks the launch (sharing already works without T-54). Preserve their existing optional priority on applicable clients.
 
 **Counts:** original 54 IDs preserved (36 Must-have, 11 Should-have, 7 Nice-to-have). Added 13 native companions (T-04M, T-14M, T-16M, T-21M, T-23M, T-25M, T-26M, T-27M, T-28M, T-30M, T-31M, T-32M, T-44M) and one shared profile ticket (T-14P), all Must-have: **68 total items; 50 Must-have, 11 Should-have, 7 Nice-to-have**. Optional push delivery within T-31M does not gate the required native inbox. Four Must-have tickets are already complete; no implementation is performed by this documentation revision.

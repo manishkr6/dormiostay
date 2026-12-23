@@ -32,6 +32,7 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import TrustedProxyMiddleware, close_redis_client
 from app.core.request_id import RequestIdMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.sentry import initialise_sentry
 from app.db.session import check_runtime_database
 
@@ -58,7 +59,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or get_settings()
     initialise_sentry(resolved_settings)
 
-    application = FastAPI(title="DormioStay API", version="0.1.0", lifespan=lifespan)
+    is_development = resolved_settings.app_env == "development"
+    # The interactive docs are for local work only. `/openapi.json` stays: release checks read it to
+    # prove that disabled routes are absent.
+    application = FastAPI(
+        title="DormioStay API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if is_development else None,
+        redoc_url="/redoc" if is_development else None,
+    )
     application.state.settings = resolved_settings
     application.add_middleware(RequestIdMiddleware)
     application.add_middleware(
@@ -77,6 +87,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ],
     )
     application.add_middleware(TrustedProxyMiddleware, settings=resolved_settings)
+    # Last added is outermost, so these headers also reach preflight and error responses.
+    application.add_middleware(SecurityHeadersMiddleware, strict_transport=not is_development)
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(api_router, prefix="/api/v1")
