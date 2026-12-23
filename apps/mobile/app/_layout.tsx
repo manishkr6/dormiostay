@@ -76,6 +76,7 @@ export default function RootLayout() {
           options={{ title: 'Property details', headerShown: false }}
         />
         <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
+        <Stack.Screen name="legal/[id]" options={{ title: 'Policies and help' }} />
         <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="tenant" options={{ headerShown: false }} />

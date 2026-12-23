@@ -2,11 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SUPPORT_EMAIL } from '../../../legal-content';
 import { Badge, Body, Button, Card, Heading, Input } from './ui';
 import {
   formatProfileError,
   parsePreferredAreas,
   tenantProfileFormSchema,
+  type OwnerApplicationStatus,
   type OwnProfileAccount,
   type OwnProfileData,
   type OwnProfileResponse,
@@ -23,6 +25,15 @@ const GENDER_OPTIONS: Array<{ value: '' | ProfileGender; label: string }> = [
   { value: 'non_binary', label: 'Non-binary' },
   { value: 'prefer_not_to_say', label: 'Prefer not to say' },
 ];
+
+const OWNER_APPLICATION_LABELS: Record<OwnerApplicationStatus, string> = {
+  not_available: 'No host application yet',
+  draft: 'Host application not sent yet',
+  submitted: 'Host application waiting for review',
+  needs_info: 'Host application needs more information',
+  approved: 'Host application approved',
+  rejected: 'Host application rejected',
+};
 
 function statusTone(status: OwnProfileAccount['status']): 'success' | 'warning' | 'error' {
   if (status === 'active') return 'success';
@@ -92,7 +103,7 @@ export function AccountSummaryCard({
         <View style={styles.readOnlyBox}>
           <Text style={styles.readOnlyLabel}>Owner verification status</Text>
           <Text style={styles.readOnlyValue}>
-            Not yet available (host verification workflow opens in T-16)
+            {OWNER_APPLICATION_LABELS[account.owner_application_status ?? 'not_available']}
           </Text>
         </View>
       )}
@@ -100,7 +111,7 @@ export function AccountSummaryCard({
       <View style={styles.readOnlyBox}>
         <Text style={styles.readOnlyLabel}>Support contact</Text>
         <Text style={styles.readOnlyValue} selectable>
-          dormiostay@gmail.com
+          {SUPPORT_EMAIL}
         </Text>
       </View>
 

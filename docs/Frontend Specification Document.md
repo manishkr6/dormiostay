@@ -360,6 +360,14 @@ Notifications use the shared FastAPI inbox. Ask for push permission contextually
 
 **T-32M native reporting (as implemented; merged in PR #66, `753edf2`).** Native Mobile reuses `POST /reports` and `GET /reports` (`X-Client-Type: native` + `Authorization: Bearer`) with the reasons, labels and status names of the Web client. "Report this listing" on the property screen and "Report this user" on every visit card, whatever its status, open one sheet. Guests are asked to sign in, and Admins send no report requests. The sheet counts trimmed characters (10–1,000). It keeps its text while the same session is rechecked, and clears it on logout, account switch, role change, or an authorization denial. After a timeout or lost response it says the outcome is unconfirmed and that sending again is safe. "My reports" (`/tenant/reports`, `/owner/reports`) shows only the caller's target label, reason, status and dates. It opens from the Tenant profile, Owner account, Owner Overview access notice, the sheet and report-outcome notifications. Any active Tenant or Owner may open their own route, verified or not and approved or not; every other Owner route keeps its checks. Deep links and notification links accept only the exact path for the signed-in role.
 
+**T-44M native policy and help pages (as implemented; review and publication pending).** All text comes from `apps/legal-content.ts`, which Web shows too, so one version always means one text.
+
+- Signup opens each policy, and a list of all seven documents, in a modal. The Close and "Done reading" buttons and Android's back button return to the form with everything still filled in.
+- Everywhere else a document is the screen `/legal/[id]`, reached from Welcome, Sign in, Help, the Tenant profile and the Owner account. An unknown id shows "Page not found" with links to all seven. Policy links from outside the app do not open it: Web links stay in the browser.
+- The Privacy Policy has one section for the website and one for the mobile app, and both clients show both.
+- Contact shows the support address as selectable text and a button that opens the mail app. If none opens, the page says so.
+- Policy text has no fixed height or line limit, so it grows with the system font size. Section titles are headings, and links and buttons have names for screen readers.
+
 ---
 
 # PART D — API/integration behaviour
@@ -441,12 +449,12 @@ The native API adapter takes relative resource paths against an allowlisted HTTP
 - Web client: "Report this listing" on the property page and "Report this user" on visit cards open one dialog; guests are asked to sign in. Own reports are at `/tenant/reports` and `/owner/reports`, and the Admin queue is at `/admin/reports`. `internal_note` and `user_facing_reason` are separate fields, and the second warns the Admin not to include the reporter's identity. After a conflict or a failed refresh, actions stay off until the latest report has loaded. The page states what the affected user sees: a listing notice in the app is general and the reason appears on the Owner's listing; an account notice contains the reason; the email with the reason is queued separately and may not be delivered. All report text is rendered as plain text.
 - Privacy: the reporter gets an in-app notice when the report is resolved or dismissed, with no email, sanction, internal note or Admin identity. Hidden listings show generic copy. The native screens are described in Part C (T-32M).
 
-**Signup consent (T-44, as implemented; review and publication pending).** `POST /auth/signup` requires `terms_version` and `privacy_version` from every client.
+**Signup consent (T-44, merged in PR #68, `cf5b18e`; native client in T-44M).** `POST /auth/signup` requires `terms_version` and `privacy_version` from every client.
 
 - A missing, blank or malformed version returns `422`. A well-formed version that is not current returns `409 POLICY_VERSION_OUTDATED`, before the email address is looked up. The server records the time; a client cannot send one.
 - Current versions live in `apps/legal-content.ts` (clients) and `apps/api/app/core/policies.py` (server). A test fails if they differ.
 - Web client: two separate, unticked checkboxes for the Terms of Use and the Privacy Policy, each with a link that opens in a new tab. Either one unticked blocks the submit with an inline error. After `409`, both boxes are cleared and the form asks the person to reload the page, because the versions are part of the loaded page.
-- Native client: not changed. Signup returns `422` until T-44M.
+- Native client (T-44M; review and publication pending): the same two unticked boxes and the same shared versions. After `409`, both boxes are cleared and the form asks the person to update the app, because the versions are part of the build and there are no over-the-air updates. The rest of the form is kept. See Part C.
 
 **Admin overview and audit log (T-33, merged in PR #67).** Both routes are `GET` only, need a Web Admin with MFA, are mounted under `AUTH_ENDPOINTS_ENABLED`, and answer with `no-store, no-cache, must-revalidate`.
 

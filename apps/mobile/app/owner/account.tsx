@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { type Href, useRouter } from 'expo-router';
 import { Screen } from '../../src/components/screen';
 import { Button, Card, Heading } from '../../src/components/ui';
+import { LegalDocumentLinks, legalRoute } from '../../src/components/legal-document';
 import { OwnProfileSection } from '../../src/components/own-profile-section';
 import { isDevelopment } from '../../src/lib/config';
 import { useOptionalNotifications } from '../../src/providers/notifications-context';
@@ -46,6 +47,11 @@ export default function OwnerAccountScreen() {
           )}
           <Button label="Exit to Public Explore" variant="ghost" onPress={() => router.push('/')} />
         </View>
+      </Card>
+
+      <Card>
+        <Heading>Policies and help</Heading>
+        <LegalDocumentLinks onOpen={(id) => router.push(legalRoute(id))} />
       </Card>
     </Screen>
   );

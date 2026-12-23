@@ -1,8 +1,16 @@
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { type Href, useRouter } from 'expo-router';
-import { User, ShieldCheck, HelpCircle, MapPin, ChevronRight, Sparkles } from 'lucide-react-native';
+import {
+  User,
+  ShieldCheck,
+  HelpCircle,
+  LifeBuoy,
+  ChevronRight,
+  Sparkles,
+} from 'lucide-react-native';
 import { Screen } from '../../src/components/screen';
 import { Body, Button, Card, Heading } from '../../src/components/ui';
+import { LegalDocumentLinks, legalRoute } from '../../src/components/legal-document';
 import { OwnProfileSection } from '../../src/components/own-profile-section';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
 import { useSession } from '../../src/providers/session-context';
@@ -44,8 +52,7 @@ export default function TenantProfileScreen() {
             </View>
             <Text style={styles.guestTitle}>Welcome to DormioStay</Text>
             <Text style={styles.guestSubtitle}>
-              Sign in to manage your saved stays, schedule campus room visits, and verify your
-              student status.
+              Sign in to manage your saved stays, request visits, and keep your details up to date.
             </Text>
 
             <View style={styles.authButtonsRow}>
@@ -73,7 +80,7 @@ export default function TenantProfileScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="How DormioStay works guide"
-            onPress={() => router.push('/help')}
+            onPress={() => router.push(legalRoute('about'))}
             style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
           >
             <View style={styles.menuIconWrapper}>
@@ -81,9 +88,7 @@ export default function TenantProfileScreen() {
             </View>
             <View style={styles.menuContent}>
               <Text style={styles.menuLabel}>How DormioStay Works</Text>
-              <Text style={styles.menuDesc}>
-                Verified student PGs, direct owner contact, no brokerage
-              </Text>
+              <Text style={styles.menuDesc}>What DormioStay does for students and owners</Text>
             </View>
             <ChevronRight size={18} color={t.colors.slate} />
           </Pressable>
@@ -92,18 +97,16 @@ export default function TenantProfileScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Campus accommodation guides"
+            accessibilityLabel="Help and support"
             onPress={() => router.push('/help')}
             style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
           >
             <View style={styles.menuIconWrapper}>
-              <MapPin size={18} color={t.colors.violet} />
+              <LifeBuoy size={18} color={t.colors.violet} />
             </View>
             <View style={styles.menuContent}>
-              <Text style={styles.menuLabel}>Campus Guides</Text>
-              <Text style={styles.menuDesc}>
-                Tadong (ICFAI), 5th Mile (Sikkim Univ), Majhitar (SMIT)
-              </Text>
+              <Text style={styles.menuLabel}>Help & Support</Text>
+              <Text style={styles.menuDesc}>Common questions and how to contact DormioStay</Text>
             </View>
             <ChevronRight size={18} color={t.colors.slate} />
           </Pressable>
@@ -113,7 +116,7 @@ export default function TenantProfileScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Safety and student support"
-            onPress={() => router.push('/help')}
+            onPress={() => router.push(legalRoute('guidelines'))}
             style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
           >
             <View style={styles.menuIconWrapper}>
@@ -122,7 +125,7 @@ export default function TenantProfileScreen() {
             <View style={styles.menuContent}>
               <Text style={styles.menuLabel}>Safety & Student Support</Text>
               <Text style={styles.menuDesc}>
-                Warden verification, emergency assistance & security
+                How to report a problem and what to do in an emergency
               </Text>
             </View>
             <ChevronRight size={18} color={t.colors.slate} />
@@ -133,7 +136,7 @@ export default function TenantProfileScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Frequently asked questions"
-            onPress={() => router.push('/help')}
+            onPress={() => router.push(legalRoute('faq'))}
             style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
           >
             <View style={styles.menuIconWrapper}>
@@ -142,12 +145,17 @@ export default function TenantProfileScreen() {
             <View style={styles.menuContent}>
               <Text style={styles.menuLabel}>Frequently Asked Questions</Text>
               <Text style={styles.menuDesc}>
-                Rent payments, food inclusions, gate timings & deposits
+                Searching, visits, rent payments and the Verified badge
               </Text>
             </View>
             <ChevronRight size={18} color={t.colors.slate} />
           </Pressable>
         </View>
+
+        <Card>
+          <Heading>Policies and help</Heading>
+          <LegalDocumentLinks exclude="faq" onOpen={(id) => router.push(legalRoute(id))} />
+        </Card>
 
         {/* Development Tools */}
         {isDevelopment() && (

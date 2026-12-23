@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Modal,
   Pressable,
@@ -22,8 +23,15 @@ import {
   User,
   X,
 } from 'lucide-react-native';
+import {
+  LEGAL_DOCUMENTS,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
+  type LegalDocumentId,
+} from '../../../legal-content';
 import { AuthMobileLayout } from '../../src/components/auth-mobile-layout';
 import { AuthInput } from '../../src/components/auth-input';
+import { LegalDocumentContent, LegalDocumentLinks } from '../../src/components/legal-document';
 import {
   passwordLength,
   formatAuthError,
@@ -32,14 +40,30 @@ import {
   type PublicSignupRole,
   type SignupFormValues,
 } from '../../src/lib/auth-api';
+import { ApiError } from '../../src/lib/api-client';
 import { tokens as t } from '../../src/theme';
+
+const CONSENTS = [
+  { name: 'termsAccepted', id: 'terms' },
+  { name: 'privacyAccepted', id: 'privacy' },
+] as const;
 
 export default function SignupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ role?: string }>();
   const initialRole: PublicSignupRole = params.role === 'owner' ? 'owner' : 'tenant';
   const [serverError, setServerError] = useState<string | null>(null);
-  const [activeLegalDoc, setActiveLegalDoc] = useState<'terms' | 'privacy' | null>(null);
+  /** The document open in the modal, or 'all' for the list of them. */
+  const [openDocument, setOpenDocument] = useState<LegalDocumentId | 'all' | null>(null);
+  const closeDocument = () => setOpenDocument(null);
+  const documentTitle =
+    openDocument === null || openDocument === 'all'
+      ? 'Policies and help'
+      : LEGAL_DOCUMENTS[openDocument].title;
+  const openFromList = (id: LegalDocumentId) => {
+    setOpenDocument(id);
+    AccessibilityInfo.announceForAccessibility(LEGAL_DOCUMENTS[id].title);
+  };
 
   const {
     control,
@@ -57,6 +81,7 @@ export default function SignupScreen() {
       password: '',
       confirmPassword: '',
       termsAccepted: false,
+      privacyAccepted: false,
     },
   });
 
@@ -77,6 +102,8 @@ export default function SignupScreen() {
         email: values.email.trim(),
         ...(values.phone?.trim() ? { phone: values.phone.trim() } : {}),
         password: values.password,
+        terms_version: TERMS_VERSION,
+        privacy_version: PRIVACY_VERSION,
       });
       router.replace({
         pathname: '/auth/verify-email',
@@ -84,6 +111,11 @@ export default function SignupScreen() {
       });
     } catch (error: unknown) {
       setServerError(formatAuthError(error));
+      if (error instanceof ApiError && error.code === 'POLICY_VERSION_OUTDATED') {
+        // The ticks were for the old text.
+        setValue('termsAccepted', false);
+        setValue('privacyAccepted', false);
+      }
     }
   };
 
@@ -136,7 +168,12 @@ export default function SignupScreen() {
       </View>
 
       {serverError && (
-        <View accessibilityRole="alert" style={styles.errorBanner}>
+        <View
+          accessible
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={styles.errorBanner}
+        >
           <AlertCircle size={16} color={t.colors.errorText} accessible={false} />
           <Text style={styles.errorText}>{serverError}</Text>
         </View>
@@ -269,54 +306,61 @@ export default function SignupScreen() {
         )}
       />
 
-      <Controller
-        control={control}
-        name="termsAccepted"
-        render={({ field: { onChange, value } }) => (
-          <View style={styles.termsBlock}>
-            <View style={styles.termsRow}>
-              <Pressable
-                onPress={() => onChange(!value)}
-                accessibilityRole="checkbox"
-                accessibilityLabel="I acknowledge the Terms and Privacy previews. Final documents are pending."
-                accessibilityState={{ checked: Boolean(value) }}
-                hitSlop={10}
-                style={[styles.checkboxBox, value && styles.checkboxBoxChecked]}
-              >
-                {value ? <Check size={14} color={t.colors.surface} accessible={false} /> : null}
-              </Pressable>
-
-              <View style={styles.termsTextWrap}>
-                <Text style={styles.termsText}>
-                  I acknowledge the Terms and Privacy previews. Final documents are pending.
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel="Terms of Service"
-                    onPress={() => setActiveLegalDoc('terms')}
-                  >
-                    <Text style={styles.termsLink}>Terms preview</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel="Privacy Policy"
-                    onPress={() => setActiveLegalDoc('privacy')}
-                  >
-                    <Text style={styles.termsLink}>Privacy preview</Text>
-                  </Pressable>
+      <View style={styles.termsBlock}>
+        {CONSENTS.map(({ name, id }) => {
+          const { title } = LEGAL_DOCUMENTS[id];
+          const message = errors[name]?.message;
+          return (
+            <Controller
+              key={name}
+              control={control}
+              name={name}
+              render={({ field: { onChange, value } }) => (
+                <View>
+                  <View style={styles.termsRow}>
+                    <Pressable
+                      onPress={() => onChange(!value)}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={`I agree to the ${title}`}
+                      accessibilityHint={message}
+                      accessibilityState={{ checked: value }}
+                      style={styles.checkboxTarget}
+                    >
+                      <View style={[styles.checkboxBox, value && styles.checkboxBoxChecked]}>
+                        {value ? (
+                          <Check size={14} color={t.colors.surface} accessible={false} />
+                        ) : null}
+                      </View>
+                      <Text style={styles.termsText}>I agree to the {title}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel={`Read the ${title}`}
+                      onPress={() => setOpenDocument(id)}
+                      style={styles.termsLinkTarget}
+                    >
+                      <Text style={styles.termsLink}>Read</Text>
+                    </Pressable>
+                  </View>
+                  {message ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.termsError}>
+                      {message}
+                    </Text>
+                  ) : null}
                 </View>
-              </View>
-            </View>
-
-            {errors.termsAccepted?.message ? (
-              <Text accessibilityLiveRegion="polite" style={styles.termsError}>
-                {errors.termsAccepted.message}
-              </Text>
-            ) : null}
-          </View>
-        )}
-      />
+              )}
+            />
+          );
+        })}
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="All policies and help"
+          onPress={() => setOpenDocument('all')}
+          style={styles.termsLinkTarget}
+        >
+          <Text style={styles.termsLink}>All policies and help</Text>
+        </Pressable>
+      </View>
 
       <Pressable
         onPress={handleSubmit(onSubmit)}
@@ -348,96 +392,61 @@ export default function SignupScreen() {
         </Pressable>
       </View>
 
+      {/* A modal, not a screen, so that reading a policy never loses what was typed. */}
       <Modal
-        visible={activeLegalDoc !== null}
+        visible={openDocument !== null}
         animationType="slide"
         transparent
-        onRequestClose={() => setActiveLegalDoc(null)}
+        onRequestClose={closeDocument}
       >
         <View style={styles.modalBackdrop}>
           <View
             style={styles.modalSheet}
             accessibilityViewIsModal
-            accessibilityLabel={activeLegalDoc === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
+            accessibilityLabel={documentTitle}
           >
             <View style={styles.modalHeader}>
               <Text accessibilityRole="header" style={styles.modalTitle}>
-                {activeLegalDoc === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
+                {documentTitle}
               </Text>
               <Pressable
-                onPress={() => setActiveLegalDoc(null)}
+                onPress={closeDocument}
                 accessibilityRole="button"
-                accessibilityLabel="Close legal document"
-                hitSlop={8}
+                accessibilityLabel="Close"
                 style={styles.modalCloseBtn}
               >
                 <X size={20} color={t.colors.charcoal} accessible={false} />
               </Pressable>
             </View>
 
+            {/* The key returns to the top when another document opens. */}
             <ScrollView
+              key={openDocument}
               style={styles.modalScroll}
               contentContainerStyle={styles.modalContent}
               showsVerticalScrollIndicator
             >
-              {activeLegalDoc === 'terms' ? (
+              {openDocument !== null && openDocument !== 'all' ? (
                 <>
-                  <Text style={styles.modalBadge}>
-                    Preview only. Final Terms of Service are pending legal review.
-                  </Text>
-                  <Text style={styles.modalParagraph}>
-                    DormioStay connects students and young professionals with PG, hostel, and
-                    co-living property owners in Gangtok and near ICFAI University Sikkim.
-                  </Text>
-                  <Text style={styles.modalSubheading}>Account &amp; Role Responsibilities</Text>
-                  <Text style={styles.modalParagraph}>
-                    The registration form offers Tenant and Owner accounts. The final terms will
-                    explain the responsibilities that apply to each role.
-                  </Text>
-                  <Text style={styles.modalSubheading}>Verification &amp; Inquiries</Text>
-                  <Text style={styles.modalParagraph}>
-                    Platform verification status reflects moderation review and cannot be purchased.
-                    DormioStay does not process rent payments or tenancy contracts in v1.
-                  </Text>
-                  <Text style={styles.modalSubheading}>Contact &amp; Legal Review</Text>
-                  <Text style={styles.modalParagraph}>
-                    Full legal Terms of Use are scheduled in T-44/T-44M for qualified legal review
-                    before public launch. Questions: dormiostay@gmail.com.
+                  <LegalDocumentContent id={openDocument} />
+                  <Text accessibilityRole="header" style={styles.modalSubheading}>
+                    All policies and help
                   </Text>
                 </>
-              ) : (
-                <>
-                  <Text style={styles.modalBadge}>
-                    Preview only. The final Privacy Policy is pending legal review.
-                  </Text>
-                  <Text style={styles.modalParagraph}>
-                    At account registration, DormioStay collects your selected role (Tenant or
-                    Owner), full name, email address, optional phone number, and password (stored on
-                    the server only as a cryptographic hash).
-                  </Text>
-                  <Text style={styles.modalSubheading}>Session &amp; Device Storage</Text>
-                  <Text style={styles.modalParagraph}>
-                    On native mobile, your active session token is stored in device SecureStore
-                    (WHEN_UNLOCKED_THIS_DEVICE_ONLY) and is never written to AsyncStorage, logs, or
-                    crash telemetry.
-                  </Text>
-                  <Text style={styles.modalSubheading}>Your Rights &amp; Contact</Text>
-                  <Text style={styles.modalParagraph}>
-                    Full Digital Personal Data Protection (DPDP) Act notices, versioned consent
-                    records, data-principal rights workflows, and grievance redressal are scheduled
-                    before public launch. Contact: dormiostay@gmail.com.
-                  </Text>
-                </>
-              )}
+              ) : null}
+              <LegalDocumentLinks
+                exclude={openDocument === null || openDocument === 'all' ? undefined : openDocument}
+                onOpen={openFromList}
+              />
             </ScrollView>
 
             <Pressable
-              onPress={() => setActiveLegalDoc(null)}
+              onPress={closeDocument}
               accessibilityRole="button"
               accessibilityLabel="Done reading"
               style={styles.modalDoneBtn}
             >
-              <Text style={styles.modalDoneBtnText}>Close</Text>
+              <Text style={styles.modalDoneBtnText}>Done reading</Text>
             </Pressable>
           </View>
         </View>
@@ -521,10 +530,8 @@ const styles = StyleSheet.create({
   },
   termsRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
-    minHeight: 44,
-    paddingVertical: 4,
   },
   checkboxBox: {
     width: 22,
@@ -535,18 +542,27 @@ const styles = StyleSheet.create({
     backgroundColor: t.colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
   },
   checkboxBoxChecked: {
     backgroundColor: t.colors.violet,
     borderColor: t.colors.violet,
   },
-  termsTextWrap: {
+  checkboxTarget: {
     flex: 1,
+    minHeight: t.target,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  termsLinkTarget: {
+    minHeight: t.target,
+    minWidth: t.target,
+    justifyContent: 'center',
   },
   termsText: {
+    flex: 1,
     fontFamily: t.fonts.body,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 20,
     color: t.colors.slate,
   },
@@ -584,17 +600,19 @@ const styles = StyleSheet.create({
     borderBottomColor: t.colors.border,
   },
   modalTitle: {
+    flex: 1,
     fontFamily: t.fonts.heading,
     fontSize: 20,
     color: t.colors.indigo,
   },
   modalCloseBtn: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: t.target,
+    minHeight: t.target,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalScroll: {
+    flexShrink: 1,
     marginTop: 12,
     marginBottom: 16,
   },
@@ -602,31 +620,15 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingBottom: 8,
   },
-  modalBadge: {
-    fontFamily: t.fonts.bold,
-    fontSize: 11,
-    color: t.colors.violet,
-    backgroundColor: t.colors.lavender,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 9999,
-    overflow: 'hidden',
-  },
   modalSubheading: {
     fontFamily: t.fonts.bold,
     fontSize: 14,
     color: t.colors.charcoal,
     marginTop: 4,
   },
-  modalParagraph: {
-    fontFamily: t.fonts.body,
-    fontSize: 14,
-    lineHeight: 21,
-    color: t.colors.slate,
-  },
   modalDoneBtn: {
-    height: 48,
+    minHeight: t.target,
+    paddingVertical: 12,
     borderRadius: 12,
     backgroundColor: t.colors.violet,
     alignItems: 'center',

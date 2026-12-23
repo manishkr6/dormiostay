@@ -233,7 +233,7 @@ describe('Native Profile & Account Screens (T-14P)', () => {
       },
     });
 
-    const { findByText, getByLabelText, getByText } = await renderWithProviders(
+    const { findByText, getByLabelText, getByText, queryByText } = await renderWithProviders(
       <TenantProfileScreen />,
       trackClient(createTestQueryClient()),
     );
@@ -290,9 +290,16 @@ describe('Native Profile & Account Screens (T-14P)', () => {
 
     await fireEvent.press(getByLabelText('Help & Safety Guides'));
     expect(mockPush).toHaveBeenCalledWith('/help');
+
+    // The menu row names what is behind it: Help has no campus guides.
+    mockPush.mockClear();
+    expect(getByText('Common questions and how to contact DormioStay')).toBeTruthy();
+    expect(queryByText(/Campus Guides|Majhitar/)).toBeNull();
+    await fireEvent.press(getByLabelText('Help and support'));
+    expect(mockPush).toHaveBeenCalledWith('/help');
   });
 
-  it('renders OwnerAccountScreen without tenant preferences, shows T-16 notice, and supports sign out', async () => {
+  it('renders OwnerAccountScreen without tenant preferences, shows the host application status, and supports sign out', async () => {
     mockedUseAuth.mockReturnValue({
       status: 'authenticated',
       user: {
@@ -364,9 +371,7 @@ describe('Native Profile & Account Screens (T-14P)', () => {
       trackClient(createTestQueryClient()),
     );
 
-    expect(
-      await findByText('Not yet available (host verification workflow opens in T-16)'),
-    ).toBeTruthy();
+    expect(await findByText('No host application yet')).toBeTruthy();
     expect(getByLabelText('Email address: karma@dormiostay.test, read-only')).toBeTruthy();
     const explanation = await findByText(
       'Account identity, role, and verification state are server-managed and read-only.',

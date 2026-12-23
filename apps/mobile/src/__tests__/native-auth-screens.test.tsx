@@ -4,6 +4,7 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { PRIVACY_VERSION, TERMS_VERSION } from '../../../legal-content';
 import LoginScreen from '../../app/auth/login';
 import SignupScreen from '../../app/auth/signup';
 import VerifyEmailScreen from '../../app/auth/verify-email';
@@ -210,30 +211,22 @@ describe('Native Auth Screens & Deep-Link Security (T-14M)', () => {
     await fireEvent.changeText(getByLabelText('Confirm password'), 'StrongPass#2026');
     expect(getByText('Passwords match')).toBeTruthy();
 
-    // Terms & Privacy checkbox starts unchecked and blocks submission
-    const termsCheckbox = getByLabelText(
-      'I acknowledge the Terms and Privacy previews. Final documents are pending.',
-    );
-    expect(termsCheckbox.props.accessibilityState).toEqual({ checked: false });
+    // The consent boxes start unticked and block submission (more in t44m-legal.test.tsx)
+    const terms = getByLabelText('I agree to the Terms of Use');
+    const privacy = getByLabelText('I agree to the Privacy Policy');
+    expect(terms.props.accessibilityState).toEqual({ checked: false });
+    expect(privacy.props.accessibilityState).toEqual({ checked: false });
     await fireEvent.press(getByLabelText('Create account'));
-    expect(await findByText('Acknowledge the previews to continue.')).toBeTruthy();
+    expect(await findByText('You must agree to the Terms of Use')).toBeTruthy();
     expect(mockedAuthApi.signupApi).not.toHaveBeenCalled();
-
-    // Independently review Terms of Service and Privacy Policy without losing form data
-    await fireEvent.press(getByLabelText('Terms of Service'));
-    expect(getByText(/Account & Role Responsibilities/)).toBeTruthy();
-    await fireEvent.press(getByLabelText('Done reading'));
-
-    await fireEvent.press(getByLabelText('Privacy Policy'));
-    expect(getByText(/Session & Device Storage/)).toBeTruthy();
-    await fireEvent.press(getByLabelText('Done reading'));
 
     expect(getByLabelText('Full name').props.value).toBe('Pema Wangchuk');
     expect(getByLabelText('Email address').props.value).toBe('owner@dormiostay.in');
 
     // Accept Terms and Privacy and submit exact backend SignupRequest payload
-    await fireEvent.press(termsCheckbox);
-    expect(termsCheckbox.props.accessibilityState).toEqual({ checked: true });
+    await fireEvent.press(terms);
+    await fireEvent.press(privacy);
+    expect(getByLabelText('I agree to the Terms of Use')).toBeChecked();
     await fireEvent.press(getByLabelText('Create account'));
 
     await waitFor(() => {
@@ -242,6 +235,8 @@ describe('Native Auth Screens & Deep-Link Security (T-14M)', () => {
         full_name: 'Pema Wangchuk',
         email: 'owner@dormiostay.in',
         password: 'StrongPass#2026',
+        terms_version: TERMS_VERSION,
+        privacy_version: PRIVACY_VERSION,
       });
       expect(mockReplace).toHaveBeenCalledWith({
         pathname: '/auth/verify-email',
