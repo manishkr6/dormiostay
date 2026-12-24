@@ -1,4 +1,4 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useState, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { tokens as t } from '../theme';
@@ -9,6 +9,8 @@ export interface AuthInputProps extends TextInputProps {
   helper?: ReactNode | undefined;
   leftIcon?: ReactNode;
   isPassword?: boolean;
+  /** Lets a form move the focus here, for example from the keyboard's Next key. */
+  ref?: Ref<TextInput>;
 }
 
 export function AuthInput({
@@ -18,6 +20,7 @@ export function AuthInput({
   leftIcon,
   isPassword = false,
   style,
+  ref,
   ...props
 }: AuthInputProps) {
   const [focused, setFocused] = useState(false);
@@ -36,6 +39,7 @@ export function AuthInput({
         {leftIcon && <View style={styles.leftIcon}>{leftIcon}</View>}
         <TextInput
           {...props}
+          ref={ref}
           secureTextEntry={isPassword && !visible}
           placeholderTextColor={t.colors.slate}
           accessibilityLabel={label}

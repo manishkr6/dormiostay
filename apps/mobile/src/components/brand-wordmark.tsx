@@ -34,6 +34,7 @@ export function BrandWordmark({
   const textNode = (
     <Text
       accessibilityLabel="DormioStay"
+      maxFontSizeMultiplier={1.3} // a logo: it must not break in the middle of the name
       style={[styles.base, { fontSize, lineHeight: Math.round(fontSize * 1.2) }, style]}
     >
       <Text style={{ color: dormioColor }}>Dormio</Text>

@@ -22,7 +22,7 @@ export default function ExploreScreen() {
   }, [isWelcomeReady, checkingSession, isAuthenticated, hasSeenWelcome, router]);
 
   // A later check, on return to the app, keeps the page of a known user or a browsing guest.
-  if (checkingSession && !auth?.user && !hasSeenWelcome) {
+  if (!auth?.user && (!isWelcomeReady || (checkingSession && !hasSeenWelcome))) {
     return (
       <View style={[styles.screen, styles.centered]}>
         <ActivityIndicator accessibilityLabel="Checking session" color={t.colors.violet} />

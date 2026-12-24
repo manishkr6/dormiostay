@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -23,6 +23,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ returnTo?: string }>();
   const { status, user, login, logout, sessionNotice, clearSessionNotice } = useAuth();
+  const passwordInput = useRef<TextInput>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const { intendedDestination } = useSession();
@@ -128,6 +129,8 @@ export default function LoginScreen() {
             autoComplete="email"
             textContentType="emailAddress"
             returnKeyType="next"
+            submitBehavior="submit" // keeps the keyboard open while the focus moves
+            onSubmitEditing={() => passwordInput.current?.focus()}
             leftIcon={<Mail size={18} color={t.colors.slate} accessible={false} />}
             error={errors.email?.message}
           />
@@ -139,6 +142,7 @@ export default function LoginScreen() {
         name="password"
         render={({ field: { onChange, onBlur, value } }) => (
           <AuthInput
+            ref={passwordInput}
             label="Password"
             value={value}
             onChangeText={onChange}

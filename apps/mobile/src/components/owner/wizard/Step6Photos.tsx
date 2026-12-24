@@ -102,10 +102,10 @@ export function Step6Photos({
   }, [activeImages]);
 
   const activeQueueSlots = queue.filter((q) => q.status !== 'validation_error').length;
-  const remainingSlots = Math.max(
-    0,
-    MAX_PROPERTY_IMAGES - activeImages.length - activeQueueSlots - reservedSlots,
-  );
+  const unfilledSlots = Math.max(0, MAX_PROPERTY_IMAGES - activeImages.length - activeQueueSlots);
+  const remainingSlots = Math.max(0, unfilledSlots - reservedSlots);
+  // An open picker holds every free slot, so "none remaining" does not mean the listing is full.
+  const isPicking = remainingSlots === 0 && unfilledSlots > 0;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -810,7 +810,9 @@ export function Step6Photos({
             label={
               remainingSlots > 0
                 ? `Select photos (${remainingSlots} left)`
-                : `Maximum ${MAX_PROPERTY_IMAGES} photos reached`
+                : isPicking
+                  ? 'Choosing photos…'
+                  : `Maximum ${MAX_PROPERTY_IMAGES} photos reached`
             }
             onPress={() => void handleSelectPhotos()}
             disabled={disabled || remainingSlots <= 0}

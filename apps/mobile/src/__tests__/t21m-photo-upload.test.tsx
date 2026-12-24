@@ -283,9 +283,9 @@ describe('T-21M Photo Lifecycle, Permissions & Signed Upload Security', () => {
 
     // Concurrent tap while picker is open reserves the final 1 slot atomically
     await fireEvent.press(ui.getByLabelText(/Select photos/i));
-    expect(ui.getByLabelText(/Maximum 12 photos reached/i).props.accessibilityState.disabled).toBe(
-      true,
-    );
+    // The listing is not full yet, so it must not say so (M5).
+    expect(ui.getByLabelText('Choosing photos…').props.accessibilityState.disabled).toBe(true);
+    expect(ui.queryByLabelText(/Maximum 12 photos reached/i)).toBeNull();
 
     jest.mocked(signPropertyImage).mockResolvedValue(VALID_SIGN);
     jest.mocked(uploadToCloudinary).mockResolvedValue({
@@ -315,6 +315,10 @@ describe('T-21M Photo Lifecycle, Permissions & Signed Upload Security', () => {
 
     await waitFor(() => expect(ui.getByLabelText('Retry confirm')).toBeTruthy());
     expect(uploadToCloudinary).toHaveBeenCalledTimes(1);
+    // The chosen photo now takes the last place.
+    expect(ui.getByLabelText(/Maximum 12 photos reached/i).props.accessibilityState.disabled).toBe(
+      true,
+    );
 
     // Remount retains confirmation-only retry context and reserved capacity
     await ui.unmount();
