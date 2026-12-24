@@ -7,6 +7,8 @@ import * as hostAppApi from '../../lib/host-application-api';
 import { HostApplicationPage } from './HostApplicationPage';
 
 vi.mock('../../lib/auth-store', () => ({
+  // The approval lock and its status check are covered in owner-lock.test.tsx.
+  useOptionalAuth: () => undefined,
   useAuth: () => ({
     status: 'authenticated',
     user: { id: 'owner-1', role: 'owner', email_verified: true },

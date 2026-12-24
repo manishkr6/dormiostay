@@ -2,11 +2,19 @@ import React from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Home, Heart, Calendar, Bell, User } from 'lucide-react-native';
+import { Home, Heart, Calendar, Bell, LayoutDashboard, Search, User } from 'lucide-react-native';
+import { useOptionalAuth } from '../providers/auth-context';
 import { tokens as t } from '../theme';
 import { TAB_LABEL_MAX_SCALE } from './tab-label';
 
 export type BottomTabKey = 'explore' | 'saved' | 'visits' | 'notifications' | 'profile';
+
+interface Tab {
+  key: BottomTabKey | 'search' | 'workspace' | 'account';
+  label: string;
+  icon: (color: string) => React.ReactNode;
+  route: string;
+}
 
 export interface BottomTabBarProps {
   activeTab?: BottomTabKey;
@@ -17,16 +25,12 @@ export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: Bott
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const isOwner = useOptionalAuth()?.user?.role === 'owner';
   // Safe-area bottom padding ensuring Android gesture bar and iOS home indicator clearance
   const bottomInset = Math.max(insets.bottom, 12);
 
   const scroll = React.useRef<ScrollView>(null);
-  const tabs: {
-    key: BottomTabKey;
-    label: string;
-    icon: (color: string) => React.ReactNode;
-    route: string;
-  }[] = [
+  const studentTabs: Tab[] = [
     {
       key: 'explore',
       label: 'Explore',
@@ -72,7 +76,37 @@ export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: Bott
     },
   ];
 
-  const handleTabPress = (key: BottomTabKey, route: string) => {
+  // Owners browse the same public pages; Saved and Visits are for students.
+  const ownerTabs: Tab[] = [
+    ...studentTabs.filter((tab) => tab.key === 'explore'),
+    {
+      key: 'search',
+      label: 'Search',
+      icon: (color) => <Search size={22} color={color} strokeWidth={2} />,
+      route: '/search',
+    },
+    {
+      key: 'workspace',
+      label: 'Workspace',
+      icon: (color) => <LayoutDashboard size={22} color={color} strokeWidth={2} />,
+      route: '/owner',
+    },
+    {
+      key: 'notifications',
+      label: 'Notifications',
+      icon: (color) => <Bell size={22} color={color} strokeWidth={2} />,
+      route: '/owner/notifications',
+    },
+    {
+      key: 'account',
+      label: 'Account',
+      icon: (color) => <User size={22} color={color} strokeWidth={2} />,
+      route: '/owner/account',
+    },
+  ];
+  const tabs = isOwner ? ownerTabs : studentTabs;
+
+  const handleTabPress = (key: Tab['key'], route: string) => {
     if (key === activeTab) return;
     router.push(route as unknown as never);
   };

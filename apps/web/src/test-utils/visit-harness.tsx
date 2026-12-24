@@ -239,8 +239,14 @@ export class VisitServer {
     if (path === '/users/me/profile')
       return json({
         account: { ...this.user, owner_application_status: this.approval },
-        profile: { full_name: 'Synthetic', phone: null, avatar_url: null },
+        profile: {
+          full_name: 'Synthetic',
+          phone: null,
+          avatar_url: null,
+          preferred_areas: [],
+        },
       });
+    if (path === '/owner/application') return json({ application: null });
     if (path === '/owner/dashboard') return json(this.dashboard());
     if (path === `/properties/hill-view`) return json(this.property());
     if (path.endsWith('/views')) return new Response(null, { status: 204 });

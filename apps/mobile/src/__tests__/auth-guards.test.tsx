@@ -6,12 +6,17 @@ import TenantLayout from '../../app/tenant/_layout';
 import { useAuth } from '../providers/auth-context';
 
 jest.mock('../providers/auth-context', () => ({ useAuth: jest.fn() }));
+// The tabs themselves are covered in owner-onboarding.test.tsx, over the real router.
+jest.mock('../hooks/use-owner-access', () => ({
+  useOwnerAccess: () => ({ approved: true, refused: false, profileQuery: { isError: false } }),
+}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock('expo-router', () => {
   const { Text } = jest.requireActual('react-native');
   const React = jest.requireActual('react');
   return {
     usePathname: jest.fn(),
+    useRouter: jest.fn(),
     Redirect: ({ href }: { href: unknown }) =>
       React.createElement(Text, null, JSON.stringify(href)),
     Tabs: Object.assign(() => React.createElement(Text, null, 'Protected tabs'), {

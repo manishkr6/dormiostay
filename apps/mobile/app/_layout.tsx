@@ -11,6 +11,8 @@ import {
 import { PlayfairDisplay_600SemiBold } from '@expo-google-fonts/playfair-display';
 import { AppProviders } from '../src/providers/app-providers';
 import { tokens as t } from '../src/theme';
+import { OwnerOnboardingGate } from '../src/components/owner/OwnerOnboardingGate';
+import { useOwnerLock } from '../src/hooks/use-owner-lock';
 import { initTelemetry } from '../src/lib/telemetry';
 
 // Initialize Sentry telemetry with strict event redaction (safe no-op when DSN is unset)
@@ -39,50 +41,60 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: t.colors.ivory },
-          headerTintColor: t.colors.indigo,
-          headerTitleStyle: {
-            fontFamily: t.fonts.heading,
-            fontSize: 20,
-            color: t.colors.indigo,
-          },
-          contentStyle: { backgroundColor: t.colors.ivory },
-          headerShadowVisible: false,
-        }}
-      >
-        <Stack.Screen
-          name="index"
-          options={{
-            title: 'Explore',
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="welcome"
-          options={{
-            title: 'Welcome',
-            headerShown: false,
-            gestureEnabled: false,
-          }}
-        />
-        <Stack.Screen
-          name="search"
-          options={{ title: 'Explore stays', headerBackTitle: 'Explore' }}
-        />
-        <Stack.Screen
-          name="properties/[slug]"
-          options={{ title: 'Property details', headerShown: false }}
-        />
-        <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
-        <Stack.Screen name="legal/[id]" options={{ title: 'Policies and help' }} />
-        <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />
-        <Stack.Screen name="auth" options={{ headerShown: false }} />
-        <Stack.Screen name="tenant" options={{ headerShown: false }} />
-        <Stack.Screen name="owner" options={{ headerShown: false }} />
-        <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
-      </Stack>
+      <OwnerOnboardingGate>
+        <RootNavigator />
+      </OwnerOnboardingGate>
     </AppProviders>
+  );
+}
+
+function RootNavigator() {
+  // A locked Owner has nowhere to swipe back to.
+  const locked = useOwnerLock().state !== 'open';
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: t.colors.ivory },
+        headerTintColor: t.colors.indigo,
+        headerTitleStyle: {
+          fontFamily: t.fonts.heading,
+          fontSize: 20,
+          color: t.colors.indigo,
+        },
+        contentStyle: { backgroundColor: t.colors.ivory },
+        headerShadowVisible: false,
+      }}
+    >
+      <Stack.Screen
+        name="index"
+        options={{
+          title: 'Explore',
+          headerShown: false,
+        }}
+      />
+      <Stack.Screen
+        name="welcome"
+        options={{
+          title: 'Welcome',
+          headerShown: false,
+          gestureEnabled: false,
+        }}
+      />
+      <Stack.Screen
+        name="search"
+        options={{ title: 'Explore stays', headerBackTitle: 'Explore' }}
+      />
+      <Stack.Screen
+        name="properties/[slug]"
+        options={{ title: 'Property details', headerShown: false }}
+      />
+      <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
+      <Stack.Screen name="legal/[id]" options={{ title: 'Policies and help' }} />
+      <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />
+      <Stack.Screen name="auth" options={{ headerShown: false }} />
+      <Stack.Screen name="tenant" options={{ headerShown: false }} />
+      <Stack.Screen name="owner" options={{ headerShown: false, gestureEnabled: !locked }} />
+      <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
+    </Stack>
   );
 }

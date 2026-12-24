@@ -629,6 +629,8 @@ describe('T-28 Saved route protection (D1)', () => {
         typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       const url = new URL(raw, 'http://localhost');
       if (url.pathname === '/api/v1/saved') return json(list([]));
+      if (url.pathname === '/api/v1/users/me/profile')
+        return json({ account: { owner_application_status: 'approved' } });
       return json({ error: { code: 'NOT_FOUND', message: 'nf' } }, 404);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -209,3 +209,48 @@ The focused Web suite passed **5/5** and the complete suite passed **179/179 acr
 ### Publication boundary and hygiene
 
 Section 3 lists the final candidate paths. The unrelated untracked Finder `Icon\r` is outside the manifest. The index is empty. Local caches and generated verification evidence are ignored. No dependency or hosting changes were made. Readiness retains all 31 IDs and statuses, the four deferred T-14P reader records, and the DPDP requirements. DB-02/06/07, AUTH-02/09, EMAIL-05 and OPS-04/06 cover the outstanding hosted prerequisites. Public authentication remains disabled. Publication authorization, PR CI, merge, post-merge CI and applicable staging checks remain pending.
+
+---
+
+## 7. Follow-up: strict Owner onboarding lock (Web and Mobile, 2026-12-24)
+
+- **Branch:** `feat/post-verify-owner-onboarding` (renamed from `feat/web-post-verify-onboarding`)
+- **Base revision:** `1cd8d91237145a5eccdeb645114174f8184eeb6b`
+- **Status:** implemented and self-reviewed; independent review, PR CI, merge, post-merge CI and deployment are **PENDING**.
+- **Scope:** client navigation for T-16 and T-16M. No API, migration, grant, configuration, secret or dependency change.
+
+An earlier version on this branch only hid menu links before approval. The owner replaced that requirement with a strict lock before anything was committed. The rules are in `docs/Frontend Specification Document.md`, B1, "Owner onboarding lock".
+
+### Criteria, source and tests
+
+| Criterion | Source | Test |
+| --- | --- | --- |
+| Every status except `approved` is held on `/owner/application`; other routes redirect with replace | Web `lib/owner-lock.ts`, `components/auth/OwnerOnboardingGate.tsx`; Mobile `lib/owner-stage.ts`, `hooks/use-owner-lock.ts`, `components/owner/OwnerOnboardingGate.tsx` | Web `app/owner-lock.test.tsx`; Mobile `owner-onboarding.test.tsx` |
+| Locked screen has no navigation, only Sign out, policies and support | Web `layouts/OwnerLockedShell.tsx`; Mobile `components/owner/OwnerLockedHeader.tsx`, `app/owner/_layout.tsx` | Same |
+| No flash for approved Owners; a failed status read opens nothing and can be retried | Both gates | Same |
+| Check approval status unlocks without a new sign-in | Web `pages/owner/HostApplicationPage.tsx`; Mobile `app/owner/application.tsx` | Same |
+| Withdrawn approval locks the Owner again | Web gate | Web `OwnerVisitsPage.test.tsx` |
+| Next step after email verification, including a possible account mismatch | Web `pages/auth/AuthPages.tsx`, `components/auth/VerifyEmailView.tsx`; Mobile `app/auth/verify-email.tsx` | Web `VerifyEmailPage.test.tsx`; Mobile `verify-email-next-step.test.tsx` |
+| Save and Request a visit hidden for Owners | Web `PropertyDetailPage.tsx`, `PropertyDetailSections.tsx`; Mobile `app/properties/[slug].tsx`, `saved-properties-context.tsx` | Web `TenantVisits.test.tsx`; Mobile `property-detail-screen.test.tsx`, `saved-properties.test.tsx` |
+| Guests, Tenants and unverified Owners keep their flows | Both gates | Web `app/owner-lock.test.tsx`; Mobile `owner-onboarding.test.tsx` |
+
+### Automated results (local, 2026-12-24)
+
+| Check | Web | Mobile |
+| --- | --- | --- |
+| Unit tests | **1,011 passed** | **1,391 passed** |
+| Typecheck, lint, format | Passed | Passed |
+| Production build | Passed (temporary folder) | Not run |
+
+With all checks running in parallel, one Web test (`TenantVisits.test.tsx`) and one Mobile suite (search results) hit 5-second timeouts. Both passed when rerun with less load.
+
+### Manual and pending checks
+
+- **Manual Web check on `http://127.0.0.1:5173`:** **PASS**, reported by the owner on 2026-12-24: redirects stayed locked to `/owner/application`; Save draft, Check approval status and Sign out worked; no footer link bounced back.
+- **Playwright:** left to PR CI. The local harness accepts only its own empty database on port 5433, which the development database was using. Running the specs against the development stack instead would create accounts there and queue real email.
+- **Not run:** Mobile production build, Maestro (the local `.expo` flows may need changes for the strict lock), simulators and physical devices (Android Back, iOS back swipe, large text, VoiceOver, TalkBack).
+
+### Known behaviour
+
+- A locked Owner who opens a public page directly can see it briefly while the session is checked. Public pages hold no private data.
+- Unverified Owners can still browse public pages.

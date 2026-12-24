@@ -1,10 +1,11 @@
 import React, { type RefObject } from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { Bell, Search, SlidersHorizontal, User, MapPin, ChevronDown } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tokens as t } from '../theme';
+import { useOptionalAuth } from '../providers/auth-context';
 import { BrandWordmark } from './brand-wordmark';
 import heroMountainImage from '../../assets/hero-mountain-blended.png';
 import dormioStayLogo from '../../assets/dormiostay-logo.png';
@@ -37,6 +38,7 @@ export function HomeHero({
 }: HomeHeroProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const isOwner = useOptionalAuth()?.user?.role === 'owner';
 
   return (
     <View style={[styles.heroContainer, { paddingTop: Math.max(insets.top, 8) }]}>
@@ -64,7 +66,9 @@ export function HomeHero({
             accessibilityRole="button"
             accessibilityLabel="Notifications"
             hitSlop={8}
-            onPress={() => router.push('/tenant/notifications')}
+            onPress={() =>
+              router.push((isOwner ? '/owner/notifications' : '/tenant/notifications') as Href)
+            }
           >
             <View style={styles.actionButton}>
               <Bell size={19} color="#0F172A" strokeWidth={2} />
@@ -74,9 +78,9 @@ export function HomeHero({
           {/* Profile Avatar Button */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Tenant Profile"
+            accessibilityLabel={isOwner ? 'Owner Account' : 'Tenant Profile'}
             hitSlop={8}
-            onPress={() => router.push('/tenant/profile')}
+            onPress={() => router.push(isOwner ? '/owner/account' : '/tenant/profile')}
           >
             <View style={styles.actionButton}>
               <User size={19} color="#0F172A" strokeWidth={2} />

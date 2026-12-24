@@ -7,18 +7,25 @@ import {
 } from '../../src/lib/action-link';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, CheckCircle2, Mail, RotateCcw } from 'lucide-react-native';
 import { AuthMobileLayout } from '../../src/components/auth-mobile-layout';
 import { AuthInput } from '../../src/components/auth-input';
+import { Button } from '../../src/components/ui';
 import { useAuth } from '../../src/providers/auth-context';
 import {
   emailFieldSchema,
   formatAuthError,
   resendVerificationApi,
+  type UserResponse,
   verifyEmailApi,
 } from '../../src/lib/auth-api';
 import { tokens as t } from '../../src/theme';
+
+/** The link verified the signed-in account: that same account was unverified and now is not. */
+function becameVerified(before: UserResponse | null, user: UserResponse): boolean {
+  return before?.id === user.id && !before.email_verified && user.email_verified;
+}
 
 export default function VerifyEmailScreen() {
   const revision = useActionRevision('/auth/verify-email');
@@ -28,7 +35,7 @@ export default function VerifyEmailScreen() {
 function VerifyEmailForm() {
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
-  const { user, logout, refreshSession } = useAuth();
+  const { status, user, logout, refreshSession } = useAuth();
 
   const initialEmail =
     typeof params.email === 'string' && params.email ? params.email : (user?.email ?? '');
@@ -36,13 +43,25 @@ function VerifyEmailForm() {
   const actionToken = action?.token;
   const [resendEmail, setResendEmail] = useState(initialEmail);
   const [verifying, setVerifying] = useState(false);
+  // The API does not say whose email a link verified, so the account signed in when Verify was
+  // pressed is compared with the same account afterwards.
+  const sessionKnown = status !== 'loading';
+  const [before, setBefore] = useState<UserResponse | null>(null);
+  // Signing out clears the account at once, even if the device keeps its credential. This keeps
+  // the message, and any failure, on screen until sign-out has really finished.
+  const [signOut, setSignOut] = useState<{
+    email: string;
+    busy: boolean;
+    error: string | null;
+  } | null>(null);
   const [resending, setResending] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [resendStatus, setResendStatus] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleConfirmVerify = async () => {
-    if (!action || verifying) return;
+    if (!action || verifying || !sessionKnown) return;
+    setBefore(user);
     setVerifying(true);
     setErrorMessage(null);
     try {
@@ -60,6 +79,67 @@ function VerifyEmailForm() {
     } finally {
       setVerifying(false);
     }
+  };
+
+  const handleMismatchSignOut = async (email: string) => {
+    if (signOut?.busy) return;
+    setSignOut({ email, busy: true, error: null });
+    try {
+      const { warning } = await logout();
+      // Same rule as the sign-in screen, which shows any other warning itself.
+      if (warning?.includes('removal failed')) {
+        setSignOut({ email, busy: false, error: warning });
+        return;
+      }
+      router.replace('/auth/login');
+    } catch (error: unknown) {
+      setSignOut({ email, busy: false, error: formatAuthError(error) });
+    }
+  };
+
+  const mismatchEmail =
+    signOut?.email ??
+    (user && (user.role === 'admin' || !becameVerified(before, user)) ? user.email : null);
+
+  const renderNextStep = () => {
+    if (!signOut && (verifying || !sessionKnown))
+      return (
+        <View style={styles.successRow} accessible accessibilityLabel="Checking your session">
+          <ActivityIndicator color={t.colors.violet} />
+          <Text style={styles.nextText}>Checking your session…</Text>
+        </View>
+      );
+    if (mismatchEmail)
+      return (
+        <>
+          <Text style={styles.nextText}>
+            This link may belong to another account. You’re signed in as {mismatchEmail}. To use the
+            account you just verified, sign out and sign in with its email address.
+          </Text>
+          {signOut?.error ? (
+            <View accessibilityRole="alert" style={styles.errorBanner}>
+              <AlertCircle size={16} color={t.colors.errorText} accessible={false} />
+              <Text style={styles.errorText}>{signOut.error}</Text>
+            </View>
+          ) : null}
+          <Button
+            label="Sign out"
+            accessibilityLabel={`Sign out of ${mismatchEmail}`}
+            loading={signOut?.busy ?? false}
+            onPress={() => void handleMismatchSignOut(mismatchEmail)}
+          />
+        </>
+      );
+    if (user) {
+      const owner = user.role === 'owner';
+      return (
+        <Button
+          label={owner ? 'Continue to host application' : 'Find a stay'}
+          onPress={() => router.replace((owner ? '/owner/application' : '/tenant') as Href)}
+        />
+      );
+    }
+    return <Button label="Continue to Sign In" onPress={() => router.replace('/auth/login')} />;
   };
 
   const handleResend = async () => {
@@ -87,16 +167,20 @@ function VerifyEmailForm() {
   return (
     <AuthMobileLayout
       variant="compact"
-      title={actionToken ? 'Confirm your email' : 'Check your inbox'}
+      title={
+        successMessage ? 'Email confirmed' : actionToken ? 'Confirm your email' : 'Check your inbox'
+      }
       subtitle={
-        actionToken
-          ? 'Tap below to confirm your email address and activate your account.'
-          : initialEmail
-            ? `Check for a verification link at ${initialEmail}.`
-            : 'Open the verification link from your email or request a new link below.'
+        successMessage
+          ? 'Choose what to do next.'
+          : actionToken
+            ? 'Tap below to confirm your email address and activate your account.'
+            : initialEmail
+              ? `Check for a verification link at ${initialEmail}.`
+              : 'Open the verification link from your email or request a new link below.'
       }
     >
-      {user && (
+      {user && !successMessage && (
         <Pressable
           accessibilityRole="button"
           onPress={async () => {
@@ -126,25 +210,18 @@ function VerifyEmailForm() {
             <CheckCircle2 size={20} color={t.colors.successText} accessible={false} />
             <Text style={styles.successTitle}>{successMessage}</Text>
           </View>
-          <Pressable
-            onPress={() => router.replace('/auth/login')}
-            accessibilityRole="button"
-            accessibilityLabel="Continue to Sign In"
-            style={styles.primaryBtn}
-          >
-            <Text style={styles.primaryBtnText}>Continue to Sign In</Text>
-          </Pressable>
+          {renderNextStep()}
         </View>
       ) : (
         <View style={styles.stack}>
           {actionToken && (
             <Pressable
-              onPress={handleConfirmVerify}
-              disabled={verifying}
+              onPress={() => void handleConfirmVerify()}
+              disabled={verifying || !sessionKnown}
               accessibilityRole="button"
               accessibilityLabel="Verify Email Address"
-              accessibilityState={{ disabled: verifying, busy: verifying }}
-              style={[styles.primaryBtn, verifying && styles.btnDisabled]}
+              accessibilityState={{ disabled: verifying || !sessionKnown, busy: verifying }}
+              style={[styles.primaryBtn, (verifying || !sessionKnown) && styles.btnDisabled]}
             >
               {verifying ? (
                 <ActivityIndicator color={t.colors.surface} />
@@ -244,6 +321,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  nextText: {
+    flexShrink: 1,
+    fontFamily: t.fonts.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: t.colors.charcoal,
   },
   successTitle: {
     flex: 1,

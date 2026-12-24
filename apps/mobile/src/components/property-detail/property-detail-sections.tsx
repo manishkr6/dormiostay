@@ -488,7 +488,8 @@ export function StickyActionBar({
 }: {
   summary: PropertySummary;
   bottomInset: number;
-  onRequestVisit: () => void;
+  /** Null for Owners: only student accounts can request visits. */
+  onRequestVisit: (() => void) | null;
   onLayoutHeight?: (height: number) => void;
   /** Under enlarged text the bar sits in the page flow instead of covering the content. */
   inline?: boolean;
@@ -520,9 +521,11 @@ export function StickyActionBar({
           <Text style={styles.muted}>Rent not listed yet</Text>
         )}
       </View>
-      <View style={styles.barAction}>
-        <Button label="Request a visit" onPress={onRequestVisit} />
-      </View>
+      {onRequestVisit ? (
+        <View style={styles.barAction}>
+          <Button label="Request a visit" onPress={onRequestVisit} />
+        </View>
+      ) : null}
     </View>
   );
 }

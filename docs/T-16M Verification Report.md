@@ -95,3 +95,7 @@ Both platforms were verified one at a time against a local HTTPS FastAPI + condi
 - Final focused run passed 15/15. The workflow commands `lint:mobile`, `typecheck:mobile`, `test:mobile` and `config:mobile` passed on Node 24.21.0. Jest passed 228/228 across 25 suites and emitted one React test-renderer `act` warning from a query notification. Root formatting passed. The earlier export check and device walkthroughs were reused. Remote candidate CI awaits authorized publication.
 - The baseline T-16 verification report records 12 mandatory integration gates and 32 distinct identities. The resumed review changed neither the workflow nor the integration suite. DB-02/06/07, OPS-04/06, EMAIL-05 and AUTH-02 retain the hosted prerequisites described in Section 7 and the readiness checklist.
 - **Final independent verdict:** `T-16M ACCEPTANCE APPROVED — EXPLICIT ACCESSIBILITY DEFERRAL AND PUBLICATION AUTHORIZATION REQUIRED` (recorded with dated owner authorization on December 11, 2026).
+
+## 9. Follow-up: strict Owner onboarding lock (2026-12-24)
+
+On `feat/post-verify-owner-onboarding`, verified Owners stay on the native host application until approved. Scope, tests, results and pending checks for both clients are in `docs/T-16 Verification Report.md`, section 7. Independent review, PR CI, merge and every simulator and device check are **PENDING**. The two spoken records in section 6 stay pending and must now also cover the locked header and Check approval status.

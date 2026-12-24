@@ -1,17 +1,15 @@
 import { useLayoutEffect } from 'react';
-import { Keyboard, ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Redirect, Tabs, usePathname } from 'expo-router';
+import { Keyboard, ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Building, Calendar, Clock, Compass, User } from 'lucide-react-native';
+import { Building, Calendar, Clock, Compass, Home, User } from 'lucide-react-native';
+import { useOwnerLock } from '../../src/hooks/use-owner-lock';
 import { useAuth } from '../../src/providers/auth-context';
 import { TabLabel, useTabBarHeight } from '../../src/components/tab-label';
 import { tokens as t } from '../../src/theme';
 
 export default function OwnerLayout() {
   const pathname = usePathname();
-  const insets = useSafeAreaInsets();
-  const bottomInset = Math.max(insets.bottom, 8);
-  const tabBarHeight = useTabBarHeight();
   const { status, user } = useAuth();
 
   const revalidating = status === 'loading';
@@ -71,84 +69,7 @@ export default function OwnerLayout() {
         accessibilityElementsHidden={revalidating}
         importantForAccessibility={revalidating ? 'no-hide-descendants' : 'auto'}
       >
-        <Tabs
-          screenOptions={{
-            headerStyle: { backgroundColor: t.colors.ivory },
-            headerTintColor: t.colors.indigo,
-            headerTitleStyle: {
-              fontFamily: t.fonts.heading,
-              fontSize: 20,
-              color: t.colors.indigo,
-            },
-            headerShadowVisible: false,
-            tabBarStyle: {
-              backgroundColor: t.colors.surface,
-              borderTopColor: t.colors.border,
-              borderTopWidth: 1,
-              height: tabBarHeight + bottomInset,
-              paddingBottom: bottomInset,
-              paddingTop: 6,
-            },
-            tabBarActiveTintColor: t.colors.violet,
-            tabBarInactiveTintColor: t.colors.slate,
-            tabBarLabel: TabLabel,
-          }}
-        >
-          <Tabs.Screen
-            name="index"
-            options={{
-              title: 'Overview',
-              tabBarAccessibilityLabel: 'Owner Overview Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Compass size={size} color={color} accessible={false} />
-              ),
-            }}
-          />
-          <Tabs.Screen
-            name="properties"
-            options={{
-              title: 'Properties',
-              tabBarAccessibilityLabel: 'Owner Properties Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Building size={size} color={color} accessible={false} />
-              ),
-            }}
-          />
-          <Tabs.Screen
-            name="visits"
-            options={{
-              title: 'Visits',
-              tabBarAccessibilityLabel: 'Owner Visits Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Calendar size={size} color={color} accessible={false} />
-              ),
-            }}
-          />
-          <Tabs.Screen
-            name="availability"
-            options={{
-              title: 'Availability',
-              tabBarAccessibilityLabel: 'Owner Availability Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Clock size={size} color={color} accessible={false} />
-              ),
-            }}
-          />
-          <Tabs.Screen name="application" options={{ href: null, headerShown: false }} />
-          <Tabs.Screen name="notifications" options={{ href: null, title: 'Notifications' }} />
-          <Tabs.Screen name="reports" options={{ href: null, title: 'My reports' }} />
-          <Tabs.Screen
-            name="account"
-            options={{
-              title: 'Account',
-              headerShown: false,
-              tabBarAccessibilityLabel: 'Owner Account Tab',
-              tabBarIcon: ({ color, size }) => (
-                <User size={size} color={color} accessible={false} />
-              ),
-            }}
-          />
-        </Tabs>
+        <OwnerTabs />
       </View>
       {revalidating && (
         <View
@@ -167,3 +88,113 @@ export default function OwnerLayout() {
     </View>
   );
 }
+
+/** Opens the public pages, so an Owner never has to sign out to browse stays. */
+function ExploreButton() {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Explore stays"
+      onPress={() => router.push('/')}
+      style={styles.explore}
+    >
+      <Home size={22} color={t.colors.indigo} accessible={false} />
+    </Pressable>
+  );
+}
+
+function OwnerTabs() {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 8);
+  const tabBarHeight = useTabBarHeight();
+  // Until approval the app is locked to the host application, so there is nothing to switch to.
+  const locked = useOwnerLock().state !== 'open';
+  return (
+    <Tabs
+      screenOptions={{
+        headerStyle: { backgroundColor: t.colors.ivory },
+        headerTintColor: t.colors.indigo,
+        headerTitleStyle: {
+          fontFamily: t.fonts.heading,
+          fontSize: 20,
+          color: t.colors.indigo,
+        },
+        headerShadowVisible: false,
+        headerShown: !locked,
+        headerRight: () => <ExploreButton />,
+        tabBarStyle: {
+          display: locked ? 'none' : 'flex',
+          backgroundColor: t.colors.surface,
+          borderTopColor: t.colors.border,
+          borderTopWidth: 1,
+          height: tabBarHeight + bottomInset,
+          paddingBottom: bottomInset,
+          paddingTop: 6,
+        },
+        tabBarActiveTintColor: t.colors.violet,
+        tabBarInactiveTintColor: t.colors.slate,
+        tabBarLabel: TabLabel,
+      }}
+    >
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'Overview',
+          tabBarAccessibilityLabel: 'Owner Overview Tab',
+          tabBarIcon: ({ color, size }) => <Compass size={size} color={color} accessible={false} />,
+        }}
+      />
+      <Tabs.Screen
+        name="properties"
+        options={{
+          title: 'Properties',
+          tabBarAccessibilityLabel: 'Owner Properties Tab',
+          tabBarIcon: ({ color, size }) => (
+            <Building size={size} color={color} accessible={false} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="visits"
+        options={{
+          title: 'Visits',
+          tabBarAccessibilityLabel: 'Owner Visits Tab',
+          tabBarIcon: ({ color, size }) => (
+            <Calendar size={size} color={color} accessible={false} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="availability"
+        options={{
+          title: 'Availability',
+          tabBarAccessibilityLabel: 'Owner Availability Tab',
+          tabBarIcon: ({ color, size }) => <Clock size={size} color={color} accessible={false} />,
+        }}
+      />
+      <Tabs.Screen name="application" options={{ href: null, headerShown: false }} />
+      <Tabs.Screen name="notifications" options={{ href: null, title: 'Notifications' }} />
+      <Tabs.Screen name="reports" options={{ href: null, title: 'My reports' }} />
+      <Tabs.Screen
+        name="account"
+        options={{
+          title: 'Account',
+          headerShown: false,
+          tabBarAccessibilityLabel: 'Owner Account Tab',
+          tabBarIcon: ({ color, size }) => <User size={size} color={color} accessible={false} />,
+        }}
+      />
+    </Tabs>
+  );
+}
+
+const styles = StyleSheet.create({
+  explore: {
+    width: t.target,
+    height: t.target,
+    marginRight: t.spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
