@@ -1051,7 +1051,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-45 · Security and end-to-end test suite
 
-**Status:** Automated layer merged on `main` via PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, merged `2026-12-23T08:17:44Z`). PR CI `51281428774` and post-merge CI `51284821179` passed `6/6` jobs, and both Render deployments succeeded. **The ticket is not closed:** the live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run and must pass before T-46 launch. No migration, grant or dependency. See `docs/T-45 Verification Report.md`.
+**Status:** Automated layer merged on `main` via PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, merged `2026-12-23T08:17:44Z`). PR CI `51281428774` and post-merge CI `51284821179` passed `6/6` jobs, and both Render deployments succeeded. Local live verification is complete on `feat/t45-live-verification`: Playwright passes 14/14, and Maestro `N1`–`N7` pass on an Android emulator and an iOS simulator; `N8` (large text) is an open defect. Review, PR CI and merge are pending. **The ticket is not closed:** the physical-device checks, including VoiceOver, TalkBack, keyboard and safe areas, must pass before T-46 launch. No migration or grant; one development dependency (`@playwright/test`). See `docs/T-45 Verification Report.md`.
 
 **Platforms:** Shared Backend security + Web and Native Mobile journeys; Admin journeys Web-only
 
@@ -1068,7 +1068,7 @@ _T-32 amendment (D7): the report-outcome event is an in-app notification only. N
 
 ### T-46 · Launch hardening and readiness gate
 
-**Status:** Code layer complete locally on `feat/t46-launch-hardening` from `main` (`a5b066c`): rate limits, a capped audit count, the Web Content Security Policy, worker and Redis alerts, a restore check, runbooks and the launch checklist. Independent review, publication, PR CI, merge and deployment are pending. **The ticket stays open** for a second pull request with live launch evidence: hosted restore, alerts, paid plans, signed builds and device checks. No migration, grant, dependency or environment variable. See `docs/T-46 Verification Report.md` and `docs/launch-checklist.md`.
+**Status:** Code layer merged on `main` via PR #71 (`7d8a51143723d12b76845b5f817c4e184beec94c`, merged `2026-12-23T11:23:58Z`): rate limits, a capped audit count, the Web Content Security Policy, worker and Redis alerts, a restore check, runbooks and the launch checklist. PR CI `51317869503` and post-merge CI `51320160040` passed `6/6` jobs, and both Render deployments succeeded. **The ticket stays open** for a second pull request with live launch evidence: hosted restore, alerts, paid plans, signed builds and device checks. No migration, grant, dependency or environment variable. See `docs/T-46 Verification Report.md` and `docs/launch-checklist.md`.
 
 **Platforms:** Web + Native Mobile + shared Backend launch readiness
 

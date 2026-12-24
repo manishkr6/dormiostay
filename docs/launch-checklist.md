@@ -1,6 +1,6 @@
 # DormioStay — Launch checklist
 
-**Ticket:** T-46 · **Last updated:** 2026-12-23 · **Decision:** NOT READY FOR PUBLIC LAUNCH
+**Ticket:** T-46 · **Last updated:** 2026-12-24 · **Decision:** NOT READY FOR PUBLIC LAUNCH
 
 This list mirrors the launch gates in section 8.4 of the Product Requirements Document. **Every gate must be `PASSED` before public launch. A name or a date does not waive a gate.** Gate IDs such as `DB-09` point to the [Operational Readiness Checklist](Operational%20Readiness%20Checklist.md), which holds the details.
 
@@ -15,12 +15,12 @@ This list mirrors the launch gates in section 8.4 of the Product Requirements Do
 | 1 | At least 25 to 30 real, moderated listings near ICFAI, in 4 or more areas | _____ | _____ | OPEN | None. Seed the real locations first, then use the [Owner onboarding guide](owner-onboarding-guide.md) |
 | 2 | Always-on paid backend, database backups and error monitoring | _____ | _____ | OPEN | The API is on the free plan. Backups are not enabled. No timed hosted restore. Sentry delivery is untested on any hosted service |
 | 3 | Verified email sender, and honest delivery status | _____ | _____ | PARTLY | The code reports "accepted" and "delivered" separately. `EMAIL-01`–`05` are open |
-| 4 | Role, session and cross-owner access tests pass | _____ | _____ | PARTLY | Automated: T-45, 10/10 on PostgreSQL in CI `51284821179`. Live checks are open |
+| 4 | Role, session and cross-owner access tests pass | _____ | _____ | PARTLY | Automated: T-45, 10/10 on PostgreSQL in CI `51336247402` (`93d177c`). Physical-device checks are open |
 | 5 | Privacy policy, terms and document data-handling review | _____ | _____ | OPEN | Placeholder texts are published with a pending notice. `LEGAL-01` |
-| 6 | Web, Android and iOS core journeys, with keyboard, VoiceOver, TalkBack, safe areas, large text, back navigation and network failure | _____ | _____ | OPEN | Only simulated journeys in CI. No Playwright or Maestro flow exists yet |
+| 6 | Web, Android and iOS core journeys, with keyboard, VoiceOver, TalkBack, safe areas, large text, back navigation and network failure | _____ | _____ | PARTLY | Local runs on 2026-12-23 with stand-in providers: Playwright 14/14; Maestro `N1`–`N7` pass on an Android emulator and an iOS simulator. **`N8` (large text) does not pass.** Missing: physical devices, VoiceOver and TalkBack (T-45 `D7`). See the [T-45 report](T-45%20Verification%20Report.md), sections 15 to 17 |
 | 7 | Cookie/CSRF and SecureStore/bearer expiry and revocation against the same API; no secrets in bundles or telemetry | _____ | _____ | PARTLY | Automated API tests pass. A signed build and a real device are missing (`AUTH-07`, `AUTH-09`) |
 | 8 | Signing, distribution accounts, privacy disclosures, app-link domains and store release steps owned and tested | _____ | _____ | OPEN | No signed release build, store account evidence or hosted association files (`AUTH-04`) |
-| 9 | In-app notifications work with push permission denied | _____ | _____ | OPEN | The inbox does not depend on push. Not yet seen on a device with permission denied |
+| 9 | In-app notifications work with push permission denied | _____ | _____ | PARTLY | The inbox works on an emulator and a simulator (`N7`). Push is not shipped, so the app asks for no permission. Not yet seen on a physical device |
 | 10 | 10 owners onboarded in person, and 10 students who completed a real search-to-visit test | _____ | _____ | OPEN | None |
 
 ## 2. Before public sign-in is switched on (`AUTH-02`)
@@ -71,20 +71,25 @@ The four limits added by T-46. The authoritative table is in the [Security and A
 - [ ] Every Admin has recovery codes stored offline.
 - [ ] `TOTP_ENCRYPTION_KEY` backed up in the password manager. Planned rotation is **blocked** until a Web screen for it exists and one rotation is rehearsed on staging ([runbook](operations-runbooks.md), section 2).
 - [ ] One Render rollback rehearsed on staging.
-- [ ] **Branch protection (T-45 `D6`):** all six CI jobs are required on `main`.
-- [ ] Web security headers confirmed on the hosted site (deployment guide, section 9.3), then the full Content Security Policy moved from report-only to enforced.
+- [ ] **Branch protection (T-45 `D6`):** all **seven** CI jobs are required on `main`: `api`, `web`, `mobile`, the three PostgreSQL migration-guard jobs and `Browser tests (Playwright W1-W5)`. On 2026-12-24 `main` was still unprotected. The Playwright job has not yet run on GitHub: it first runs when the T-45 live-verification pull request opens, and can be required once that is merged.
+- [ ] Web security headers confirmed on the hosted site (deployment guide, section 9.3; on staging they matched `render.yaml` on 2026-12-23, after PR #71 and PR #72), then the full Content Security Policy moved from report-only to enforced.
 
 ## 5. Live checks carried over from T-45
+
+The first two items passed locally on 2026-12-23 ([T-45 report](T-45%20Verification%20Report.md)). They stay unticked until the browser tests pass in CI and the Mobile journeys pass on the release candidate.
 
 - [ ] Playwright journeys on Web: student search to visit request; owner signup to live listing; Admin approval and report handling.
 - [ ] Maestro journeys on Android and on iOS for Student and Owner.
 - [ ] Browser keyboard use; VoiceOver on iOS; TalkBack on Android; large text; safe areas; back navigation; network loss.
 - [ ] Physical devices: secure storage, reinstall, restore, logout, ban and account switching.
+- [ ] Rest of T-45 `D7`, on physical devices: real keyboard, notch, app-switcher privacy, the real Android camera and gallery prompt, and the owner's approval of the screenshots.
+- [ ] T-45 `D5`: one supervised photo upload from the native app to a real Cloudinary test account.
 - [ ] Inbox works on Android and iOS **with push permission denied**. Push itself is not part of launch.
 - [ ] An afternoon of testing by someone who did not build DormioStay. Tester ____ Date ____
 
 ## 6. Store release
 
+- [ ] **`decode-uri-component` (also required before `AUTH-02`):** both advisories are resolved in the shipped app, **and** normal and malformed links pass again, cold and warm, on Android and iOS ([triage](dependency-audit-triage.md)). The local `N3` runs do not clear this. They came before the `M4` fix changed the screen that malformed links open, so `N3` needs a new run on the release candidate.
 - [ ] Apple Developer and Google Play accounts owned by the business, with a second person who has access.
 - [ ] Signing keys created and backed up. The Android upload key and the iOS certificate have a named owner.
 - [ ] Build numbers and store submission settings added to `eas.json`.
@@ -100,7 +105,7 @@ The four limits added by T-46. The authoritative table is in the [Security and A
 | Item | Value |
 | --- | --- |
 | Release revision | |
-| CI run (six of six) | |
+| CI run (seven of seven) | |
 | Open gates | Must be none |
 | Rollback plan read by | |
 | Decided by, and date | |

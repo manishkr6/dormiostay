@@ -261,7 +261,7 @@ Do not switch rate limiting off to end the alert.
 
 **API and Web**
 
-1. Merge only a pull request with six green CI jobs. The merge to `main` deploys both services.
+1. Merge only a pull request with every CI job green. **All seven jobs are required on the T-45 live-verification pull request itself and on every later one**; six was the number for earlier pull requests. On 2026-12-24 the seventh job (Playwright) had not yet run on GitHub, and `main` was still unprotected, so GitHub does not enforce this. The merge to `main` deploys both services.
 2. If the release has a migration, apply it first by the DB-07 procedure, after a recoverable snapshot. The code must work with both the old and the new schema.
 3. Check `/healthz`, `/readyz`, the Web home page and the response headers.
 4. Changes to `headers`, `routes` or services in `render.yaml` may need a **Blueprint sync** in Render. A normal deployment may not apply them. Confirm with `curl` (deployment guide, section 9.3).
