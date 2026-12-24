@@ -477,7 +477,7 @@ function OwnerForm({
           docError:
             error instanceof ApiError
               ? error.status === 503
-                ? 'Document uploads are temporarily unavailable (503). Your saved details are safe. Please try again later.'
+                ? 'Document uploads are temporarily unavailable (503). Your form entries are still here, and any previously saved details are safe. Please try again later.'
                 : error.message
               : 'Unable to complete document upload. Please try again.',
         });

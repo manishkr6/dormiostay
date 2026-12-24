@@ -377,7 +377,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
       if (lifetime.current.signal.aborted) return;
       setDocError(
         error instanceof ApiError && error.status === 503
-          ? 'Document uploads are temporarily unavailable (503). Your saved details are safe. Please try again later.'
+          ? 'Document uploads are temporarily unavailable (503). Your form entries are still here, and any previously saved details are safe. Please try again later.'
           : error instanceof Error
             ? error.message
             : 'Document upload failed.',

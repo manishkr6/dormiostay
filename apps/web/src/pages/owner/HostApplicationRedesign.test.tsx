@@ -532,7 +532,7 @@ describe('documents', () => {
     fireEvent(zone, drop);
     expect(drop.defaultPrevented).toBe(true);
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      /temporarily unavailable \(503\).*details are safe/,
+      /temporarily unavailable \(503\).*form entries are still here, and any previously saved details are safe/,
     );
     expect(server.posts).toEqual([
       {

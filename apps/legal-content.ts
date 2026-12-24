@@ -125,7 +125,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
         paragraphs: [
           'DormioStay sets the cookies below itself, and keeps two small hints in your browser that are not sent to us. We do not use advertising cookies, third-party analytics or cross-site tracking.',
           'Your browser loads map images from Geoapify, photos from our photo storage provider and fonts from Google, so those companies receive your IP address.',
-          'When an owner chooses “Use current location” in the host application, the browser asks for permission first. If the position is near a place that we list, its coordinates are sent through our server to Geoapify, which looks up the nearest address. Geoapify does not receive the owner’s name, account or IP address with them. We do not write the coordinates or the address to our application logs. The address that was found stays in a temporary cache for up to 24 hours, without account details. It becomes part of the application only when the owner saves it.',
+          'When an owner chooses “Use current location” in the host application, the browser asks for permission first. The owner’s coordinates are sent through our server to Geoapify, which looks up the nearest address. Geoapify does not receive the owner’s name, account or IP address with them. We do not write the coordinates or the address to our application logs. The address that was found stays in a temporary cache for up to 24 hours, without account details. It becomes part of the application only when the owner saves it.',
         ],
         bullets: [
           'dormiostay_session (cookie) keeps you signed in. It is removed when you sign out.',
