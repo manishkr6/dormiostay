@@ -1,14 +1,5 @@
 import React from 'react';
-import {
-  Modal,
-  View,
-  Text,
-  Pressable,
-  Image,
-  StyleSheet,
-  Platform,
-  TouchableWithoutFeedback,
-} from 'react-native';
+import { Modal, View, Text, Pressable, Image, StyleSheet, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Bookmark, Calendar, Sparkles, X, ShieldCheck } from 'lucide-react-native';
 import { Button } from './ui';
@@ -87,80 +78,80 @@ export function AuthGateModal({
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.backdrop}>
-          <TouchableWithoutFeedback>
-            <View
-              style={styles.sheetContainer}
-              accessibilityRole="alert"
-              accessibilityLabel={displayTitle}
-            >
-              {/* Close Button */}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close sign in dialog"
-                hitSlop={10}
-                onPress={onClose}
-                style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
-              >
-                <X size={18} color={t.colors.charcoal} />
-              </Pressable>
+      <View style={styles.backdrop}>
+        {/* Behind the dialog, not around it: iOS hides everything inside an accessible element. */}
+        <Pressable
+          testID="auth-gate-backdrop"
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
+        <View testID="auth-gate-dialog" style={styles.sheetContainer} accessibilityViewIsModal>
+          {/* Close Button */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close sign in dialog"
+            hitSlop={10}
+            onPress={onClose}
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
+          >
+            <X size={18} color={t.colors.charcoal} />
+          </Pressable>
 
-              {/* Icon Header */}
-              <View style={styles.iconCircle}>{getContextIcon()}</View>
+          {/* Icon Header */}
+          <View style={styles.iconCircle}>{getContextIcon()}</View>
 
-              {/* Title & Explanatory Subtitle */}
-              <Text style={styles.title}>{displayTitle}</Text>
-              <Text style={styles.subtitle}>{subtitle}</Text>
+          {/* Title & Explanatory Subtitle */}
+          <Text accessibilityRole="header" style={styles.title}>
+            {displayTitle}
+          </Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
 
-              {/* In-Context Property Card Preview (if invoked from a listing) */}
-              {property && (
-                <View style={styles.propertyPreviewCard}>
-                  <Image
-                    source={{ uri: property.coverImage }}
-                    style={styles.propertyImage}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.propertyInfo}>
-                    <Text style={styles.propertyName} numberOfLines={1}>
-                      {property.name}
-                    </Text>
-                    <Text style={styles.propertyArea} numberOfLines={1}>
-                      📍 {property.area} • {property.distanceToCampus}
-                    </Text>
-                    <Text style={styles.propertyRent}>
-                      ₹{property.monthlyRent.toLocaleString('en-IN')}{' '}
-                      <Text style={styles.perMonth}>/ month</Text>
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              {/* Student Trust Points */}
-              <View style={styles.trustRow}>
-                <ShieldCheck size={14} color="#059669" />
-                <Text style={styles.trustText}>
-                  Every listing is reviewed before it is published
+          {/* In-Context Property Card Preview (if invoked from a listing) */}
+          {property && (
+            <View style={styles.propertyPreviewCard}>
+              <Image
+                source={{ uri: property.coverImage }}
+                style={styles.propertyImage}
+                resizeMode="cover"
+              />
+              <View style={styles.propertyInfo}>
+                <Text style={styles.propertyName} numberOfLines={1}>
+                  {property.name}
+                </Text>
+                <Text style={styles.propertyArea} numberOfLines={1}>
+                  📍 {property.area} • {property.distanceToCampus}
+                </Text>
+                <Text style={styles.propertyRent}>
+                  ₹{property.monthlyRent.toLocaleString('en-IN')}{' '}
+                  <Text style={styles.perMonth}>/ month</Text>
                 </Text>
               </View>
-
-              {/* Action Buttons */}
-              <View style={styles.actionButtons}>
-                <Button label="Sign in" variant="primary" onPress={handleSignIn} />
-                <Button label="Create student account" variant="secondary" onPress={handleSignUp} />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Continue exploring without signing in"
-                  onPress={onClose}
-                  style={styles.continueExploringBtn}
-                >
-                  <Text style={styles.continueExploringText}>Continue exploring</Text>
-                </Pressable>
-              </View>
             </View>
-          </TouchableWithoutFeedback>
+          )}
+
+          {/* Student Trust Points */}
+          <View style={styles.trustRow}>
+            <ShieldCheck size={14} color="#059669" />
+            <Text style={styles.trustText}>Every listing is reviewed before it is published</Text>
+          </View>
+
+          {/* Action Buttons */}
+          <View style={styles.actionButtons}>
+            <Button label="Sign in" variant="primary" onPress={handleSignIn} />
+            <Button label="Create student account" variant="secondary" onPress={handleSignUp} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Continue exploring without signing in"
+              onPress={onClose}
+              style={styles.continueExploringBtn}
+            >
+              <Text style={styles.continueExploringText}>Continue exploring</Text>
+            </Pressable>
+          </View>
         </View>
-      </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 }

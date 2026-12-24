@@ -45,20 +45,20 @@ function PolicyRadioGroup<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <fieldset className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <legend className="text-sm font-medium text-[#171923]">{legend}</legend>
-        {value !== null ? (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onSelect(null)}
-            className="text-xs font-medium text-[#64748B] underline hover:text-[#312E81] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]"
-          >
-            Clear
-          </button>
-        ) : null}
-      </div>
+    <fieldset className="relative space-y-2.5">
+      {/* A direct child of the fieldset, or the group has no accessible name. */}
+      <legend className="text-sm font-medium text-[#171923]">{legend}</legend>
+      {/* The fieldset's positioning area starts below the legend, so this moves up beside it. */}
+      {value !== null ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onSelect(null)}
+          className="absolute -top-7 right-0 text-xs font-medium text-[#64748B] underline hover:text-[#312E81] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]"
+        >
+          Clear
+        </button>
+      ) : null}
       <div className="grid gap-2.5 sm:grid-cols-3">
         {options.map((opt) => {
           const selected = value === opt.value;

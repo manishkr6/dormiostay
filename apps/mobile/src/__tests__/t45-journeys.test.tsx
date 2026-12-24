@@ -10,6 +10,7 @@ import '../test-support/query-notifications';
 import * as Sentry from '@sentry/react-native';
 import { ExpoRoot, router } from 'expo-router';
 import { getMockContext } from 'expo-router/testing-library';
+import { clearWizardSessionStore } from '../lib/owner-wizard-session';
 import { initTelemetry } from '../lib/telemetry';
 
 const UPLOAD_ORIGIN = 'https://t45.r2.cloudflarestorage.com';
@@ -83,6 +84,10 @@ jest.mock('expo-document-picker', () => ({
     return { canceled: false, assets: [{ uri, mimeType: 'application/pdf', size: 8 }] };
   },
 }));
+
+/** Android's photo picker covers the app: the photo arrives before the app is active again. */
+let mockPickPhoto: () => Promise<unknown>;
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: () => mockPickPhoto() }));
 
 // ---------------------------------------------------------------------------------------------
 // Server
@@ -169,6 +174,8 @@ class Server {
   calls: Call[] = [];
   uploads: { headers: Headers; credentials: string | undefined }[] = [];
   offline = false;
+  /** While set, session checks wait for it. */
+  sessionCheck: Promise<void> | null = null;
   saved = new Map<string, Set<string>>();
   visits: Record<string, unknown>[] = [];
   approval: string | null = null;
@@ -386,6 +393,9 @@ class Server {
     }
     if (path === '/owner/properties') return [200, this.draft ? [this.draft] : []];
     if (path === `/owner/properties/${PROPERTY}`) return [200, this.draft];
+    // No upload address is ever handed out: a request for one is what shows a photo was kept.
+    if (path === `/owner/properties/${PROPERTY}/images/sign`)
+      return [503, { error: { code: 'IMAGES_UNAVAILABLE' } }];
     if (path === '/owner/dashboard') return [200, this.dashboard()];
     if (path === `/owner/rooms/${ROOM}/availability`) {
       if (body.expected_updated_at !== this.version)
@@ -466,6 +476,7 @@ async function mockFetch(url: string, init: RequestInit = {}): Promise<Response>
     credentials: init.credentials,
   };
   server.calls.push(call);
+  if (call.path === '/auth/me') await server.sessionCheck;
   const [status, body] = server.handle(call);
   return new Response(body === undefined ? null : JSON.stringify(body), { status });
 }
@@ -537,7 +548,9 @@ beforeEach(() => {
   server = new Server();
   mockKeychain.clear();
   mockFiles.clear();
+  clearWizardSessionStore();
   mockKeychainFails = false;
+  mockPickPhoto = async () => ({ canceled: true, assets: null });
   onlineManager.setOnline(true);
   appState = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((event, listener) => {
@@ -721,5 +734,122 @@ describe('T-45 native owner journey', () => {
     }
     expect(server.calls.filter((call) => call.path.startsWith('/owner'))).toHaveLength(0);
     expect(count('GET', '/visits')).toBe(0);
+  });
+});
+
+describe('T-45 photo picked while the session is checked again (M7)', () => {
+  const SIGN = `/owner/properties/${PROPERTY}/images/sign`;
+  let finishPicking: () => void;
+  let finishCheck: () => void;
+
+  /** Opens the photo step and the picker, and returns with the photo while the check still runs. */
+  async function pickDuringCheck() {
+    server.approval = 'approved';
+    await open('/auth/login');
+    await signIn(OWNER);
+    await go('/owner/properties/new');
+    await type('Property name', 'Hill View PG');
+    await press(/^Category:/);
+    await press('PG', 'radio');
+    await press('Create draft & continue');
+    await press(/^Step 6/, 'tab');
+    mockPickPhoto = () =>
+      new Promise((resolve) => {
+        const asset = { uri: 'file:///room.jpg', fileName: 'room.jpg', mimeType: 'image/jpeg' };
+        const size = { fileSize: 200_000, width: 1200, height: 900 };
+        finishPicking = () => resolve({ canceled: false, assets: [{ ...asset, ...size }] });
+      });
+    await press(/^Select photos \(12 left\)/);
+    await change('background');
+    server.sessionCheck = new Promise((resolve) => (finishCheck = resolve));
+    await act(async () => finishPicking());
+    await change('active');
+    // Nothing is sent, and nothing is shown, until the check has an answer.
+    expect(count('POST', SIGN)).toBe(0);
+    expect(screen.queryByText('room.jpg')).toBeNull();
+  }
+  async function answerCheck() {
+    server.sessionCheck = null;
+    await act(async () => finishCheck());
+    await settle();
+  }
+
+  it('keeps the photo once the same session is confirmed', async () => {
+    await pickDuringCheck();
+    await answerCheck();
+    expect(screen.getByText('room.jpg')).toBeTruthy();
+    expect(screen.getByLabelText(/^Select photos \(11 left\)/)).toBeTruthy();
+    expect(count('POST', SIGN)).toBe(1);
+    const sent = server.calls.find((call) => call.path === SIGN)!;
+    expect(sent.headers.get('Authorization')).toBe(`Bearer ${server.issuedTokens[0]}`);
+    expectNothingLeaked();
+  });
+
+  it('discards the photo and asks for sign-in when the session was revoked', async () => {
+    await pickDuringCheck();
+    server.sessions.clear();
+    await answerCheck();
+    expect(screen.getByText('Your session has expired. Please sign in again.')).toBeTruthy();
+    expect(stored()).toHaveLength(0);
+
+    // Signing in again does not bring the photo back, and its place is free.
+    await signIn(OWNER);
+    server.draft = { ...server.draft, rooms: [room(server.beds, server.version)] };
+    await go(`/owner/properties/${PROPERTY}/edit`);
+    await press(/^Step 6/, 'tab');
+    expect(screen.getByLabelText(/^Select photos \(12 left\)/)).toBeTruthy();
+    expect(screen.queryByText('room.jpg')).toBeNull();
+    expect(count('POST', SIGN)).toBe(0);
+    expectNothingLeaked();
+  });
+
+  it('discards the photo when the check finds a different user', async () => {
+    await pickDuringCheck();
+    const other = person(14, 'owner');
+    server.sessions.set(server.issuedTokens[0]!, other);
+    server.draft = null;
+    await answerCheck();
+    expect(count('GET', '/auth/me')).toBeGreaterThan(0);
+    expect(screen.queryByText('room.jpg')).toBeNull();
+    expect(count('POST', SIGN)).toBe(0);
+    expectNothingLeaked();
+  });
+});
+
+describe('T-45 opening the app (M4)', () => {
+  const welcome = () => screen.queryByRole('button', { name: /^Get Started/ });
+
+  it('takes a signed-in student past Welcome, even while the session is still being checked', async () => {
+    await open('/auth/login');
+    await signIn(STUDENT);
+    await screen.unmount();
+
+    let finishCheck!: () => void;
+    server.sessionCheck = new Promise((resolve) => (finishCheck = resolve));
+    await open('/');
+    expect(screen.getByLabelText('Checking session')).toBeTruthy();
+    expect(welcome()).toBeNull();
+
+    server.sessionCheck = null;
+    await act(async () => finishCheck());
+    await settle();
+    expect(welcome()).toBeNull();
+    expect(screen.queryByLabelText('Checking session')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Explore tab' })).toBeTruthy();
+    expect(count('POST', '/auth/login')).toBe(1);
+  });
+
+  it('still shows Welcome to a guest, and to someone whose session has ended', async () => {
+    await open('/');
+    expect(welcome()).toBeTruthy();
+    await screen.unmount();
+
+    await open('/auth/login');
+    await signIn(STUDENT);
+    await screen.unmount();
+    server.sessions.clear();
+    await open('/');
+    expect(welcome()).toBeTruthy();
+    expect(stored()).toHaveLength(0);
   });
 });

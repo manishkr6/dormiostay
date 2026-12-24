@@ -2,11 +2,11 @@
 
 **Ticket:** T-45 · Security and end-to-end test suite
 
-**Branch:** `feat/t45-security-e2e` from `main` (`44750d74328285cd8721a872be75587d87fcae7c`)
+**Branches:** `feat/t45-security-e2e` from `main` (`44750d74328285cd8721a872be75587d87fcae7c`), sections 1 to 11; `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`), sections 12 to 19
 
-**Status (2026-12-23):** The automated layer is complete and passes locally. It was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). **The ticket is not closed.** The live Playwright (Web) and Maestro (Android and iOS) journeys, VoiceOver and TalkBack, and the keyboard and safe-area checks have not been run. They must pass before T-46 launch (section 9).
+**Status (2026-12-24):** The automated layer was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). The local browser, emulator and simulator runs are now complete on `feat/t45-live-verification`: Playwright passes 14/14, and Maestro `N1`–`N7` pass on both platforms. `N8` (large text) does not pass and is an open defect. Review, publication, PR CI and merge of this second part are pending. **The ticket is not closed:** the physical-device checks, VoiceOver and TalkBack included, have not been run and must pass before T-46 launch (section 17).
 
-No migration, grant, dependency, environment variable or GitHub setting was added or changed, and no hosted service was touched.
+PR #70 added or changed no migration, grant, dependency, environment variable or GitHub setting, and touched no hosted service. Section 12 says what the second part adds.
 
 ## 1. Approved decisions as implemented
 
@@ -179,6 +179,7 @@ No file is in two commits. Hardening comes first because the T-45 suite depends 
 
 ## 9. Pending or deferred
 
+- **Update (2026-12-24):** sections 12 to 17 replace the first two items below.
 - **T-45 live checks, required before T-46 launch:** Playwright on Web; Maestro on Android and iOS (`maestro 2.14.0` is installed locally from T-28M); VoiceOver and TalkBack; keyboard and safe areas; a real keychain, reinstall and restore. The repository has no Playwright or Maestro flow yet, so these must also be written.
 - **D6, owner action:** require all six CI jobs on `main` in the GitHub settings. Until then a failed permission test turns CI red but does not block a merge.
 - **T-46:** the IP limits (D8), Web CSP and the audit total are implemented on `feat/t46-launch-hardening`. The operational checklist items in section 3 stay open.
@@ -215,3 +216,215 @@ No file is in two commits. Hardening comes first because the T-45 suite depends 
 - **Audit timings on the runner.** `/admin/overview` median 198.1 ms; `/admin/audit` median 319.5 ms; filtered page at offset 10,000 median 776.5 ms. `T33_AUDIT_PLAN`: 297.688 ms for the total and 0.960 ms for the page.
 - **Deployments.** `dormiostay-api` `dep-dclo7agu01pc73e7rr4g` (GitHub `8784942124`, `08:18:56Z`) and `dormiostay-web` `dep-dclo7agu01pc73e7rra0` (GitHub `8784942121`, `08:18:48Z`) succeeded.
 - **Staging checks.** Read-only `curl` from `08:19:09Z` to `08:19:21Z`. The four API security headers are present directly and through the Web proxy. `/docs`, `/redoc` and `/docs/oauth2-redirect` return `404`. `/openapi.json` returns `200` with 9 paths and no auth or Admin path. Five auth and Admin routes return `404` directly and through the proxy. The Web site sends `strict-origin-when-cross-origin` and `max-age=315360000; includeSubdomains; preload`.
+
+## 12. Live verification: scope and decisions (2026-12-23)
+
+Sections 12 to 19 cover the second T-45 pull request: branch `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`). The runs were made on 2026-12-23 and written up on 2026-12-24. Nothing is staged or committed; independent review, publication, PR CI, merge and deployment are pending.
+
+The owner approved a new set of decisions for this work. **They are a separate list from D1–D8 in section 1.** In sections 12 to 19, `D` numbers mean this table.
+
+| Decision | Outcome |
+| --- | --- |
+| **D1** Playwright | `@playwright/test` `1.66.1`, exact version, Web development dependency, with its own Chromium |
+| **D2** CI | Playwright is a mandatory seventh job. Maestro stays local |
+| **D3** Providers | Local stand-ins only; no live provider |
+| **D4** Hosted CSP check | Later, on staging. Not done here |
+| **D5** Native photo upload | The app's Cloudinary address check is unchanged. One supervised real upload stays open |
+| **D6** App changes | Bugs were reported first, then fixed only where the owner approved |
+| **D7** Physical devices | **PENDING** (section 17) |
+| **D8** Evidence | Raw logs and screenshots stay git-ignored; this report is the summary |
+| **D9** Dependency triage | Done separately in PR #72 |
+| **D10** One pull request | Includes the PR #71 and PR #72 records (section 13) |
+
+No migration, grant, application environment variable or hosted setting was added or changed, and `render.yaml` is unchanged. The new packages are `@playwright/test`, `playwright` and `playwright-core`, all for development only.
+
+**Where the figures come from.** GitHub facts were read again on 2026-12-24. The Maestro logs and screenshots are on disk in the git-ignored `apps/mobile/.expo/t45m-runtime`. The API, Web and Jest results, the Maestro exit codes and the durations come from the recorded output of the 2026-12-23 work session; the separate log files of the API, Web and Jest runs were temporary and no longer exist. After the first independent review the test harness changed, and the browser tests, the API checks and Web lint and typecheck were run again on 2026-12-24 (section 19). No Mobile or Web application file has changed since its last recorded passing run.
+
+## 13. Merge records: PR #71 and PR #72 (D10)
+
+| | PR #71 (T-46 code layer) | PR #72 (dependency triage) |
+| --- | --- | --- |
+| Head | `ffa9222aac1103e5b6442de3a490a4636fa35b96` | `bb613a2e062b06113f75e98132c5a7643cc6e8dd` |
+| Merge commit | `7d8a51143723d12b76845b5f817c4e184beec94c` | `93d177c4e43bf761bb8a67c96984eece24a5a93f` |
+| Merged (by `manishkr6`) | `2026-12-23T11:23:58Z` | `2026-12-23T12:49:11Z` |
+| Size | 41 files, `+2,547 / −57` | 4 files, `+71 / −4` |
+| API deployment | `dep-dclqujp42hec7398m7eg` (GitHub `8789261819`), success `11:25:01Z` | None: `apps/api` did not change, so the API stays on `7d8a511` |
+| Web deployment | `dep-dclqujp42hec7398m7k0` (GitHub `8789261879`), success `11:25:01Z` | `dep-dcls6i3ncjis73bf00ag` (GitHub `8791246536`), success `12:50:10Z` |
+
+GitHub records no review on either pull request.
+
+| CI run | Revision | Result | `api` | `web` | `mobile` | DB-07 on PostgreSQL 16 / 17 / 18 |
+| --- | --- | --- | --- | --- | --- | --- |
+| [`51317869503`](https://github.com/manishkr6/dormiostay/actions/runs/51317869503) (PR #71) | `ffa9222` | 6/6 | 592 s | 147 s | 212 s | 149 / 146 / 130 s |
+| [`51320160040`](https://github.com/manishkr6/dormiostay/actions/runs/51320160040) (post-merge) | `7d8a511` | 6/6 | 538 s | 139 s | 212 s | 147 / 155 / 187 s |
+| [`51329047662`](https://github.com/manishkr6/dormiostay/actions/runs/51329047662) attempt 1 (PR #72) | `bb613a2` | **5/6** | **failed**, 472 s | 140 s | 198 s | 151 / 140 / 176 s |
+| `51329047662` attempt 2 | `bb613a2` | 6/6 | 601 s | not run again | not run again | not run again |
+| [`51336247402`](https://github.com/manishkr6/dormiostay/actions/runs/51336247402) (post-merge) | `93d177c` | 6/6 | 612 s of 900 s | 133 s | 216 s | 171 / 117 / 169 s |
+
+- **Attempt 1 of PR #72** failed only in `test_t45_06`, a random collision in the test (section 15). Only the `api` job was run again, with no code change.
+- **Post-merge totals, both merges:** API baseline 1,378 passed, 266 skipped; Web 962 tests in 61 files; Mobile 1,334 tests in 47 suites with no `console.error` and no `requestClose` notice; DB-07 112/112 on each version; T-46 Redis gate 3/3.
+- **`npm audit`** went from 28 entries to 27 with PR #72: 0 low, 3 moderate, 24 high, and none in Web. This branch still has 27.
+- **Staging, after PR #71** (`11:25:09Z` to `11:25:14Z`): `/healthz` and `/readyz` return `200`, both Web policy headers are live without a Blueprint sync, and `/docs` and `/api/v1/auth/csrf` return `404`.
+- **Staging, after PR #72** (`12:50:21Z` to `12:50:58Z`): health is `200`, all six Web headers match `render.yaml`, and auth and Admin routes return `404`.
+
+## 14. Test harness and safety (D3, D5)
+
+- **Services.** Node 24.21.0, disposable PostgreSQL 16 on port `5433` and disposable Redis 7 on `6379`. The real API runs with a closed environment: nothing is inherited from the shell except a few harmless names, and no `.env` file is read.
+- **Refused targets.** The launcher stops if the database or Redis is not on this computer, if the port is `5432`, or if the database name differs. Trials with a remote database, port `5432` and a remote Redis were each refused with exit `1`. An accepted target is only checked: the harness always uses its own synthetic addresses, so no credential from the caller is kept. A Redis server that holds any key is refused, and nothing in it is deleted. `test_t45_e2e_environment.py` covers these rules (30 tests). The API process also refuses every connection that leaves the computer.
+- **Containers.** `start.sh` stops if either container name is taken. `stop.sh` removes only the containers that its own run recorded and labelled.
+- **Providers.** Email goes to a local capture server through `BREVO_API_URL`. Map, photo, storage and font services are local stand-ins. No live provider was configured, and no call to one was observed.
+- **Mobile traffic.** Every sampled app connection went to `127.0.0.1`. This is sampling, not a full capture: in the first round, the iPhone was sampled only in the later runs.
+- **`apps/api/uv.lock`** is absent.
+
+**Local certificates left behind**
+
+- **Android.** For `N5` and `N2`, a local server stood in for `api.cloudinary.com` with a throwaway certificate that only this git-ignored test build trusts. Its private keys are deleted and the setting is gone from the generated project. **The APK still on the emulator and in the build folder trusts that certificate until it is rebuilt.** It must not be distributed.
+- **iOS.** The `iPhone 18 Pro` simulator still trusts the local test certificate authority. Resetting that simulator's keychain removes it.
+
+## 15. API and Web results
+
+### `test_t45_06`
+
+The CI failure was in the test, not in the search. Place search tolerates typing errors and ignores punctuation, so it read `{{7*7}}${7*7}` as `7`. That matched an area which another suite had left in the shared CI database with the random suffix `7bb39bde`. `..%2f..%2fadmin` had the same weakness.
+
+Both payloads now contain enough other letters. The test also lists homes in areas whose suffixes start with `7` and `2fad`, and first checks that search does find them. Proof: with the `7` area present, the old payload failed 3 of 3 runs and the corrected test passed 5 of 5. The T-45 suite passes 10/10.
+
+### Browser journeys
+
+`scripts/e2e/run.sh` makes a production build of the Web app in an ignored directory of its own, serves it with the headers from `render.yaml`, and runs 14 tests. `apps/web/dist` is not written. The last run (2026-12-24) took 38.4 s: **14/14, none skipped or retried.**
+
+| ID | Tests | What they show |
+| --- | --- | --- |
+| `W1` | 1 | A Student signs up, verifies the email address, searches, saves and requests a visit; a second Student sees none of it |
+| `W2` | 1 | An Owner applies, is approved, publishes a listing with photos, updates beds and answers a visit |
+| `W3` | 2 | Admin MFA enrolment, refusal of a used code, approval, a report, and loss of access when the session ends |
+| `W4` | 4 | Six exact headers, a deliberate violation, and the map, font, photo and document flows |
+| `W5` | 6 | Cookie flags, route guards, keyboard-only use and page width, each at 320 px and on a desktop |
+
+**Content Security Policy.** There were 0 unexpected violations. A deliberate violation was caught (`object-src` enforced; `img-src` and `object-src` reported), so a silent run is meaningful.
+
+**CI.** `Browser tests (Playwright W1-W5)` is the seventh job in `ci.yml`. `check-report.mjs` rejects a skipped, missing, renamed, duplicated or retried test, and `check-report.test.mjs` tests it (8 tests, run locally with `node --test`). **The job has not yet run on GitHub**; it first runs when the pull request opens.
+
+### Web fixes
+
+| Problem | Fix |
+| --- | --- |
+| **Zod broke the script policy.** It tests `Function("")` while building schemas. The policy only reports today, so users saw nothing, but 13 of 14 tests failed | `src/lib/zod-config.ts` sets `config({ jitless: true })`. Importing it first was not enough, because shared schemas run in earlier chunks, so a rule in `vite.config.ts` keeps it in the Zod chunk. 2 unit tests |
+| **House-rule groups had no name** for screen readers | In `Step5HouseRules.tsx` each `<legend>` is now a direct child of its `<fieldset>`. The workaround in `W2` is removed |
+| **`App.test.tsx` failed now and then.** Its mock had no `/admin/audit` answer | Mock corrected, and the test now waits for the data. The old mock then fails every time; the corrected file passed 5 of 5 |
+
+### Checks
+
+| Check | Result |
+| --- | --- |
+| API `ruff check`, `ruff format --check`, `mypy` | Clean; 222 files |
+| API baseline `pytest` | 1,408 passed, 266 skipped (1,378 before, plus the 30 harness tests) |
+| Web lint, typecheck, build, `format:check` | Exit `0` each; no circular-chunk warning |
+| Web unit tests | Exit `0`; 964 tests in 62 files |
+
+**Limits.** The map, photo, storage, email and font services were stand-ins, so what the real providers send is untested. The 320 px check used fallback fonts, not Playfair Display. The hosted policy check (D4) is still needed before the full policy is enforced.
+
+## 16. Mobile results
+
+Both apps were built again after the D9 update, as release builds for the `Pixel_8_Pro` emulator and the `iPhone 18 Pro` simulator, and once more after the fixes. The bundles contain the loopback API address, 0 `onrender.com` addresses and 0 synthetic keys. `Podfile.lock` is unchanged. These are virtual devices; nothing here was run on a phone.
+
+### Maestro `N1`–`N8`
+
+"First" is the last run before the fixes. "After fixes" is the last run on the corrected build; a dash means **not run again**.
+
+| Flow | `Pixel_8_Pro`, first | `Pixel_8_Pro`, after fixes | `iPhone 18 Pro`, first | `iPhone 18 Pro`, after fixes |
+| --- | --- | --- | --- | --- |
+| `N1` Discover, sign in, save, request a visit | Pass, 78 s | Pass, 78 s | Pass, 49 s, dialog tapped by position (M1) | **Pass, 89 s, by label** |
+| `N2` Application and document | Pass, 92 s | — | Pass, 101 s | — |
+| `N2` Wizard, beds, visit answer | Pass, 85 s | Pass, 102 s, with a photo added | Pass, 56 s | — |
+| `N3` Normal links, cold / warm | 7/7, 24 s / 7/7, 20 s | — | 7/7, 78 s / 7/7, 71 s | — |
+| `N3` Malformed links, cold / warm | 10/10, 30 s / 10/10, 30 s | — | 10/10, 107 s / 10/10, 177 s | — |
+| `N4` Network loss and recovery | Pass, 48 s | — | Pass, 67 s | — |
+| `N5` Permissions and photo choice | **Fail (M7)**, 56 s | **Pass, 57 s** | Pass, 39 s | Pass, 40 s, photo access denied |
+| `N6` Resume, restart, switch, revoke | Pass, 79 + 6 s (M4 seen) | **Pass, 78 + 6 s** | Pass, 78 + 10 s (M4 seen) | **Pass, 83 + 10 s** |
+| `N7` Inbox without push | Pass, 43 s | — | Pass, 37 s | — |
+| `N8` Large text and keyboard | **Not passed (M6)**, 19 s: slight clipping | — | **Not passed (M6)**, 62 s: layout fails | — |
+| Extra: session revoked while picking a photo | — | Pass, 52 + 6 s | — | — |
+
+- **`N8` is an open defect.** Its flow finishes in Maestro, but the screenshots show clipped text and, on iOS, an overflowing tab bar. The first Android `N5` also finished in Maestro; the screenshots and server log showed the missing photo.
+- **`N3` was not run again after the M7, M1 and M4 fixes.** The earlier results stand for the earlier build. M4 changed `app/index.tsx`, the screen that opens after a malformed link, so the release candidate needs a new run. **`N3` does not waive or clear the `decode-uri-component` gate** (section 17).
+- **`N5` and uploads.** On Android the photo reached only the local stand-in. On iOS the test blocked the upload, so that run shows only that the photo is kept.
+- **Restart.** Twelve quick screenshots of a signed-in restart on each platform show no Welcome screen.
+- **Failed attempts.** In the first round, several flows failed until test scripts and seed data were corrected. After the fixes, Android `N5` and `N6` each failed once because of the test setup. The table gives the final runs.
+- **Crashes.** None were recorded.
+
+### Mobile fixes
+
+| Bug | Cause | Fix |
+| --- | --- | --- |
+| **M7** Chosen photos vanished on Android (3 of 3 tries) | The picker puts the app in the background. The photo came back while `/auth/me` was being checked again, and the session guard dropped it | `Step6Photos.tsx` and `OwnerWizardWorkspace.tsx` hold the photo and its slots until the check ends; then the **unchanged** guard runs |
+| **M1** iOS exposed the sign-in dialog as one element | The backdrop wrapped the whole dialog | In `auth-gate-modal.tsx` the backdrop is behind the dialog, the title is a heading, and focus stays inside |
+| **M4** Signed-in users saw Welcome after each restart | Home redirected before the stored session was restored | `app/index.tsx` shows "Checking session" until the check ends. Guests still get Welcome on every launch |
+
+**M7 and other sessions.** If the session was revoked or signed out, or belongs to another user, the photo is dropped and its slots are freed. A revoked user sees "Your session has expired. Please sign in again." The photo does not come back after a new sign-in.
+
+M1 was checked in the accessibility tree, not by listening to VoiceOver.
+
+**Checks.** Mobile lint, typecheck and `config:mobile` exit `0`. Jest passes with 1,340 tests in 47 suites: 0 `console.error`, 0 `requestClose` notices, and no open-handle or crash warning. Of the 6 new tests (three for M7, one for M1, two for M4), four fail on the old code. The other two protect behaviour that was already right.
+
+## 17. Still open
+
+**The local browser, emulator and simulator runs are complete, with `N8` recorded as an open defect. T-45 is not closed:** the physical-device checks and CI are outstanding. T-46 also stays open. **Public authentication and Mobile distribution remain blocked.**
+
+### Launch gates: not waived and not cleared by this work
+
+- **D7, physical devices (PENDING):** VoiceOver and TalkBack by ear, the real keyboard, safe areas and notch, app-switcher privacy, the keychain after reinstall and restore, the real Android camera and gallery prompt, and the owner's approval of the screenshots.
+- **`decode-uri-component`:** both advisories must be resolved in the shipped app, **and** normal and malformed links verified again, cold and warm, on Android and iOS. This is required before public Mobile distribution or `AUTH-02`. See [`dependency-audit-triage.md`](dependency-audit-triage.md).
+- **D5:** one supervised upload from the native app to a real Cloudinary test account.
+- **`EMAIL-01`–`05`:** live Brevo checks.
+- **`AUTH-04`:** verified HTTPS links. `N3` used the app's own link scheme only.
+- **T-46:** the timed hosted restore and the other live evidence in the T-46 report.
+- **Branch protection (`D6` in section 1; owner action):** `main` is still unprotected (checked 2026-12-24). After this merge, require **all seven** CI jobs, the Playwright job included.
+
+### Deferred to a separate pre-launch pull request
+
+**Mobile**
+
+| | Problem |
+| --- | --- |
+| **M2** | "Next" on the sign-in email field does nothing (`login.tsx:130`) |
+| **M3** | On iOS the keyboard covers the visit message and most of "Send visit request" |
+| **M5** | "Maximum 12 photos reached" shows while the picker is open |
+| **M6** | At accessibility text sizes, text is clipped and the tab bar overflows, mainly on iOS |
+| Welcome | Guests see Welcome on every launch, under a "temporary development policy" (`session-context.tsx:91`) |
+
+**Web scaffold.** Developer navigation is live on staging at `/showcase`, `/auth` and every "Page not found" page, though not on `/` or `/search`. Nothing in it is limited to development builds.
+
+- `LayoutFrame.tsx`: the links `UI kit`, `Auth`, `Tenant`, `Owner` and `Admin`; "Layout previews", "Shared layout preview" and "DormioStay foundation"; and "Frontend foundation" in the footer. Signed-in Students and Owners see them too.
+- `src/app/router.tsx`: the public routes `/showcase` (line 212) and `/auth` (215–216), and the placeholder "Tenant workspace" (226), which is the Students' home page after sign-in.
+- `NotFound.tsx:14`: "Back to the UI kit →".
+- Tests that will change: `App.test.tsx`, `auth-integration.test.tsx` and `LegalPage.test.tsx`.
+
+## 18. Proposed commits (`6 + 27 + 6 + 6 = 45` files)
+
+| Commit | Files | Content |
+| --- | --- | --- |
+| 1. API test fix and closed test environment | 6: 1 modified, 5 new | `test_t45_security_postgres.py`; `apps/api/tests/e2e/` (4); `test_t45_e2e_environment.py` |
+| 2. Browser journeys, Web fixes and the seventh CI job | 27: 9 modified, 18 new | `ci.yml`, `package-lock.json`; in `apps/web`: `eslint.config.js`, `package.json`, `tsconfig.json`, `vite.config.ts`, `main.tsx`, `App.test.tsx`, `Step5HouseRules.tsx`. New: `apps/web/e2e/` (9), `playwright.config.ts`, `zod-config.ts` and its test, `scripts/e2e/` (6) |
+| 3. Mobile fixes M7, M1 and M4 | 6 modified | `app/index.tsx`, `auth-gate-modal.tsx`, `OwnerWizardWorkspace.tsx`, `Step6Photos.tsx`, `guest-navigation-and-hero.test.tsx`, `t45-journeys.test.tsx` |
+| 4. Documents | 6 modified | This report, `Operational Readiness Checklist.md`, `Feature Ticket List.md`, `launch-checklist.md`, `T-46 Verification Report.md`, `operations-runbooks.md` |
+
+No file is in two commits. Commit 2 needs the test environment from Commit 1. The commits have not been tested one by one. Untracked `Icon\r` is unrelated and excluded.
+
+## 19. Corrections after the first independent review (2026-12-24)
+
+The review returned HOLD with three blocking and two other findings. The re-review is pending.
+
+| Finding | Correction |
+| --- | --- |
+| **1** (blocking) Containers were removed by name | `start.sh` refuses a taken name before it creates anything, records each container ID and labels it with the run. `stop.sh` removes only a container that is both recorded and labelled, with its own volumes |
+| **2** (blocking) Caller credentials survived, and Redis was cleared unchecked | Targets are checked and then replaced with the fixed synthetic ones, which match `start.sh` and `ci.yml`. `FLUSHDB` is gone: `prepare` refuses a Redis server that holds any key, before it touches the database. 7 new test cases |
+| **3** (blocking) The report check joined the results of separate registrations | Each test must have one registration, one attempt, `retry: 0` and consistent status fields and totals. All seven review cases are tested, plus one test for contradictory fields |
+| **4** The browser tests wrote `apps/web/dist` | The build goes to `apps/web/node_modules/.cache/e2e-dist`, which is already ignored |
+| **5** Runbook wording | All seven CI jobs are required on this pull request and every later one |
+
+**Container trials.** With a container of either name present, `start.sh` exited `1` and the container was unchanged. A forged state file did not make `stop.sh` remove it. When port `6379` was taken after both containers had been created, `stop.sh` removed those two and left the other one. `prepare` refused a real Redis with one key, and the key remained.
+
+**Full run (2026-12-24, `02:56Z`).** `scripts/e2e/run.sh`, run directly, exited `0`: 14/14 in 38.1 s, 0 unexpected policy violations, the deliberate violation caught, and the report accepted. This replaces the 38.4 s run in section 15. Its containers and volumes were gone afterwards, and `apps/web/dist` was unchanged with no synthetic key.
+
+**Earlier run, superseded.** A stopped, half-deleted `dormiostay-e2e-redis` container was left from the Mobile runs of 2026-12-23, and the new check correctly refused to start beside it. The 38.4 s run, the Redis name trial and the port trial therefore used the same scripts with a temporary `docker` wrapper, outside the repository, that changed only the prefix of the container names. With the owner's approval, that container and its own volume were then removed, and the direct run followed without the wrapper.

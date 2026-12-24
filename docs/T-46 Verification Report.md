@@ -4,6 +4,8 @@
 
 **Branch:** `feat/t46-launch-hardening` from `main` (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`)
 
+**Update (2026-12-24):** PR #71 is merged and deployed to staging; see section 11. **The ticket stays open**, and every launch gate still applies. The status below and sections 1 to 10 are the record from before publication.
+
 **Status (2026-12-23):** The code, configuration and document layer is complete and passes locally. Nothing is staged or committed. The first independent review returned HOLD; its findings `B1`–`B4` and `S1`–`S7` are corrected (section 9). The re-review accepted them and left one blocker, `B1-R1`, which is corrected too (section 10). The final `B1-R1` clearance, publication, PR CI, merge and deployment are pending. **The ticket stays open (D8):** a second pull request must bring the live launch evidence in section 8.
 
 No migration, grant, dependency, environment variable, production service or GitHub setting was added or changed. No hosted service was touched. No browser, simulator, Playwright or Maestro run was made.
@@ -178,3 +180,15 @@ Each item is in `docs/launch-checklist.md`, with space for an owner, a date and 
 - **Regression test, without a database.** It is in `test_t46_verify_restore.py`, so the CI baseline runs it. It starts a real case of the PostgreSQL suite with a stand-in for the database engine. Two wrong database names, a remote host and port 5432 are each refused before the engine is reached. The approved URL does reach it, which proves that the stand-in is in the path. With the old rewrite put back, both wrong-name cases fail.
 
 **Unchanged files.** Only 3 of the 41 files were edited: the two restore test files and this report. The SHA-256 digests of the other 38 were the same before and after. Combined digest of the 38 files, made as in section 9: `abf7bdf34ae2dd4b67115a5e8fef9ee442529160b6c874ec1b472e7ba23f00ad`. The digest of the 32 files in section 9 has not changed.
+
+## 11. Addendum (2026-12-24): merge and deployment
+
+Read again from GitHub on 2026-12-24. This replaces the "After merge" items in section 8.
+
+- **PR #71** was merged on `2026-12-23T11:23:58Z` as `7d8a51143723d12b76845b5f817c4e184beec94c` (head `ffa9222aac1103e5b6442de3a490a4636fa35b96`).
+- **CI.** PR run [`51317869503`](https://github.com/manishkr6/dormiostay/actions/runs/51317869503) and post-merge run [`51320160040`](https://github.com/manishkr6/dormiostay/actions/runs/51320160040) both passed 6/6 on the first attempt. The T-46 Redis gate passed 3/3 after the merge.
+- **Staging.** Both Render deployments succeeded at `2026-12-23T11:25:01Z`: API `dep-dclqujp42hec7398m7eg` (GitHub `8789261819`) and Web `dep-dclqujp42hec7398m7k0` (GitHub `8789261879`). A `curl` check from `11:25:09Z` to `11:25:14Z` on 2026-12-23 found both Web policy headers live, so no Blueprint sync was needed.
+- **PR #72** (dependency triage) followed as `93d177c4e43bf761bb8a67c96984eece24a5a93f`. It redeployed Web only; the API stays on `7d8a511`.
+- **Details and T-45.** Job times, the PR #72 record and the local browser and Mobile runs are in the [T-45 Verification Report](T-45%20Verification%20Report.md), sections 12 to 17. That work is not yet published.
+
+**All T-46 launch gates remain open and none is waived.** This includes everything under "Second T-46 pull request" in section 8, the T-45 physical-device checks (`D7`), the supervised Cloudinary upload (T-45 `D5`) and the `decode-uri-component` gate. Branch protection is still off, and must cover seven CI jobs once the Playwright job is merged. The current list is [`launch-checklist.md`](launch-checklist.md).

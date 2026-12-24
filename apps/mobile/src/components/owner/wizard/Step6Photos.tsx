@@ -36,6 +36,8 @@ export interface Step6PhotosProps {
   ownerId: string;
   sessionGeneration: number;
   isLiveAuthorized: () => boolean;
+  /** Resolves when no session check is running, or when the wizard closes. It proves nothing. */
+  whenSessionSettled?: (() => Promise<void>) | undefined;
   getBearer: () => string | null;
   disabled: boolean;
   onRefreshPhotos: () => Promise<OwnerPropertyDetail | null>;
@@ -64,6 +66,7 @@ export function Step6Photos({
   ownerId,
   sessionGeneration,
   isLiveAuthorized,
+  whenSessionSettled,
   getBearer,
   disabled,
   onRefreshPhotos,
@@ -593,6 +596,10 @@ export function Step6Photos({
       }
       return;
     }
+
+    // Android's picker puts the app in the background, so the session is checked again on return.
+    // Hold the result, and its slots, until that check ends.
+    await whenSessionSettled?.();
 
     // Revalidate mount lifetime, property identity, authorization, and opEpoch after picker return.
     if (

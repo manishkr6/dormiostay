@@ -473,5 +473,40 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(getByText(/Tadong/)).toBeTruthy();
       expect(getByText('Continue exploring')).toBeTruthy();
     });
+
+    it('exposes the title and every action on its own, with no element around them (M1)', async () => {
+      const onClose = jest.fn();
+      const view = await renderWithProviders(
+        <AuthGateModal visible onClose={onClose} title="Sign in to save this stay" />,
+      );
+
+      expect(view.getByRole('header', { name: 'Sign in to save this stay' })).toBeTruthy();
+      const actions = [
+        'Close sign in dialog',
+        'Sign in',
+        'Create student account',
+        'Continue exploring without signing in',
+      ];
+      expect(view.getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(
+        actions,
+      );
+      // iOS hides everything inside an accessible element, so no ancestor may be one.
+      for (const name of actions) {
+        let parent = view.getByRole('button', { name }).parent;
+        for (; parent; parent = parent.parent) expect(parent.props.accessible).not.toBe(true);
+      }
+
+      // Screen readers stay inside the dialog; the backdrop is for touch only.
+      expect(view.getByTestId('auth-gate-dialog').props.accessibilityViewIsModal).toBe(true);
+      await fireEvent.press(view.getByText('Sign in to save this stay'));
+      expect(onClose).not.toHaveBeenCalled();
+      await fireEvent.press(
+        view.getByTestId('auth-gate-backdrop', { includeHiddenElements: true }),
+      );
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      await fireEvent.press(view.getByRole('button', { name: 'Sign in' }));
+      expect(mockPush).toHaveBeenCalledWith('/auth/login');
+    });
   });
 });
