@@ -71,12 +71,12 @@ The four limits added by T-46. The authoritative table is in the [Security and A
 - [ ] Every Admin has recovery codes stored offline.
 - [ ] `TOTP_ENCRYPTION_KEY` backed up in the password manager. Planned rotation is **blocked** until a Web screen for it exists and one rotation is rehearsed on staging ([runbook](operations-runbooks.md), section 2).
 - [ ] One Render rollback rehearsed on staging.
-- [ ] **Branch protection (T-45 `D6`):** all **seven** CI jobs are required on `main`: `api`, `web`, `mobile`, the three PostgreSQL migration-guard jobs and `Browser tests (Playwright W1-W5)`. On 2026-12-24 `main` was still unprotected. The Playwright job has not yet run on GitHub: it first runs when the T-45 live-verification pull request opens, and can be required once that is merged.
+- [ ] **Branch protection (T-45 `D6`):** all **seven** CI jobs are required on `main`: `api`, `web`, `mobile`, the three PostgreSQL migration-guard jobs and `Browser tests (Playwright W1-W5)`. The ruleset [`30392155`](https://github.com/manishkr6/dormiostay/rules/30392155) (`Protect main`) is active (checked through the API on 2026-12-24). Not done yet: four of its seven check names match no CI job, so no pull request can satisfy them. The names to use are in [`operations-runbooks.md`](operations-runbooks.md).
 - [ ] Web security headers confirmed on the hosted site (deployment guide, section 9.3; on staging they matched `render.yaml` on 2026-12-23, after PR #71 and PR #72), then the full Content Security Policy moved from report-only to enforced.
 
 ## 5. Live checks carried over from T-45
 
-The first two items passed locally on 2026-12-23 ([T-45 report](T-45%20Verification%20Report.md)). They stay unticked until the browser tests pass in CI and the Mobile journeys pass on the release candidate.
+The first two items passed locally on 2026-12-23 ([T-45 report](T-45%20Verification%20Report.md)). The browser tests also passed in CI on 2026-12-24 (`51498328131`). The first item is therefore ready for the owner to tick; the second stays unticked until the Mobile journeys pass on the release candidate.
 
 - [ ] Playwright journeys on Web: student search to visit request; owner signup to live listing; Admin approval and report handling.
 - [ ] Maestro journeys on Android and on iOS for Student and Owner.
