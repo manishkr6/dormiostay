@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useAuth } from '../../providers/auth-context';
 import { tokens as t } from '../../theme';
 import { BrandWordmark } from '../brand-wordmark';
-import { Button } from '../ui';
+import { HostButton } from './host-application/parts';
 
 /** All a locked Owner gets for navigation: the brand, which leads nowhere, and Sign out. */
 export function OwnerLockedHeader() {
@@ -16,8 +16,8 @@ export function OwnerLockedHeader() {
   };
   return (
     <View style={styles.row}>
-      <BrandWordmark variant="light" size="md" showLogo />
-      <Button label="Sign out" variant="secondary" loading={signingOut} onPress={signOut} />
+      <BrandWordmark variant="light" size="md" showLogo showPeriod />
+      <HostButton label="Sign out" variant="quiet" compact loading={signingOut} onPress={signOut} />
     </View>
   );
 }

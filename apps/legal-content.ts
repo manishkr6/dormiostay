@@ -8,7 +8,7 @@
 // signup rejects any other version.
 
 export const TERMS_VERSION = '2026-12-23-draft';
-export const PRIVACY_VERSION = '2026-12-24-draft';
+export const PRIVACY_VERSION = '2026-12-25-draft';
 
 export const SUPPORT_EMAIL = 'dormiostay@gmail.com';
 
@@ -125,6 +125,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
         paragraphs: [
           'DormioStay sets the cookies below itself, and keeps two small hints in your browser that are not sent to us. We do not use advertising cookies, third-party analytics or cross-site tracking.',
           'Your browser loads map images from Geoapify, photos from our photo storage provider and fonts from Google, so those companies receive your IP address.',
+          'When an owner chooses “Use current location” in the host application, the browser asks for permission first. The owner’s coordinates are sent through our server to Geoapify, which looks up the nearest address. Geoapify does not receive the owner’s name, account or IP address with them. We do not write the coordinates or the address to our application logs. The address that was found stays in a temporary cache for up to 24 hours, without account details. It becomes part of the application only when the owner saves it.',
         ],
         bullets: [
           'dormiostay_session (cookie) keeps you signed in. It is removed when you sign out.',
@@ -142,6 +143,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
           'DormioStay counts listing views using a temporary visitor identifier kept only in the app’s memory. A listing counts at most once per visitor session. The identifier stops working after 24 hours or when the app process discards it, whichever comes first.',
           'The identifier holds no account details. Each request to count a view also carries a random value that prevents double counting. If you are signed in, it carries your session token too, so that views by the listing’s owner or an administrator are not counted.',
           'The app loads map images from Geoapify and photos from our photo storage provider, so those companies receive your IP address. Fonts are included in the app, so it does not request them from Google.',
+          'The current version of the app does not read your device’s location. Once a version does, choosing “Use current location” in the host application will ask for permission first, and then send the coordinates through our server to Geoapify to look up the nearest address, as described above for the website.',
         ],
         bullets: [
           'Secure storage on your device (SecureStore) holds the token that keeps you signed in, which is removed when you sign out, and dormiostay_welcome_seen, which remembers that you left the welcome page.',
@@ -158,7 +160,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
       {
         heading: 'Services we rely on',
         paragraphs: [
-          'We use other companies to run DormioStay: hosting and databases, email delivery, photo storage, private document storage, maps and address search, and error reporting when it is switched on.',
+          'We use other companies to run DormioStay: hosting and databases, email delivery, photo storage, private document storage, maps, address search and address lookup, and error reporting when it is switched on.',
         ],
       },
       {

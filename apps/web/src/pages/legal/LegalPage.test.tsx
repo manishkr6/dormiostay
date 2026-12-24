@@ -104,6 +104,15 @@ describe('policy and help pages (T-44)', () => {
       expect(main).toHaveTextContent(name);
   });
 
+  it('says where the position goes when an owner uses it', async () => {
+    await open('/privacy', 'Privacy Policy');
+    const main = screen.getByRole('main');
+    expect(main).toHaveTextContent('coordinates are sent through our server to Geoapify');
+    expect(main).toHaveTextContent(
+      'We do not write the coordinates or the address to our application logs.',
+    );
+  });
+
   it.each([
     ['/welcome', /find your/i],
     ['/showcase', /./],

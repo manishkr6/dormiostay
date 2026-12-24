@@ -36,7 +36,11 @@ from app.db.test_target import validate_test_url, verify_test_connection
 from app.main import create_app
 from app.schemas.master_data import LocationCreateRequest, LocationUpdateRequest
 from app.services import master_data_service
-from scripts.seed_locations import SEED_RLS_ADMIN_UUID, seed_master_data
+from scripts.seed_locations import (
+    LOCATION_COORDINATES,
+    SEED_RLS_ADMIN_UUID,
+    seed_master_data,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -217,6 +221,31 @@ async def test_t15_master_data_crud_rls_audit_and_seed() -> None:
                 "amenities": 0,
                 "categories": 0,
             }
+            # Only an empty pair of coordinates is filled. A saved one is kept.
+            async with s.begin_nested() as probe:
+                places = {
+                    loc.name: loc
+                    for loc in await s.scalars(
+                        select(Location).where(Location.name.in_(("Tadong", "Rangpo")))
+                    )
+                }
+                places["Tadong"].latitude = places["Tadong"].longitude = None
+                places["Rangpo"].latitude, places["Rangpo"].longitude = 27.0, 88.0
+                await s.flush()
+                assert (await seed_master_data(s))["locations"] == 1
+                stored = {
+                    name: (latitude, longitude)
+                    for name, latitude, longitude in await s.execute(
+                        select(Location.name, Location.latitude, Location.longitude).where(
+                            Location.name.in_(places)
+                        )
+                    )
+                }
+                assert stored == {
+                    "Tadong": LOCATION_COORDINATES[("neighbourhood", "Tadong")],
+                    "Rangpo": (27.0, 88.0),
+                }
+                await probe.rollback()
 
         # 2. Verify non-admin RLS blocks direct INSERT on catalog tables
         with pytest.raises(DBAPIError):

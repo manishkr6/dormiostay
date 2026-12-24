@@ -73,6 +73,10 @@ describe('Web Content Security Policy (T-46)', () => {
       'Content-Security-Policy',
       'Content-Security-Policy-Report-Only',
     ]);
+    // "Use current location" on the host application needs the position. Nothing needs the rest.
+    expect(headers.find((header) => header.name === 'Permissions-Policy')?.value).toBe(
+      'camera=(), microphone=(), geolocation=(self), payment=()',
+    );
   });
 
   it('has no inline script or event handler in index.html', () => {

@@ -45,6 +45,20 @@ GANGTOK_NEIGHBOURHOODS: tuple[tuple[str, int, list[str]], ...] = (
     ("Rangpo", 7, []),
 )
 
+# (latitude, longitude) of the places above, from Geoapify/OpenStreetMap (checked 2026-12-24).
+# Tadong, Deorali and Sichey have no single centre: these are Tadong Ward, Deorali Ward and Lower
+# Sichey. Country, state and district rows stay empty, because no point stands for them.
+LOCATION_COORDINATES: dict[tuple[str, str], tuple[float, float]] = {
+    ("city", "Gangtok"): (27.32905, 88.61227),
+    ("neighbourhood", "Tadong"): (27.31159, 88.5922),
+    ("neighbourhood", "Sichey"): (27.33637, 88.60067),
+    ("neighbourhood", "Deorali"): (27.31936, 88.6065),
+    ("neighbourhood", "MG Marg"): (27.32845, 88.61239),
+    ("neighbourhood", "Ranipool"): (27.29416, 88.58963),
+    ("neighbourhood", "Majitar"): (27.1848, 88.50301),
+    ("neighbourhood", "Rangpo"): (27.17444, 88.53034),
+}
+
 STARTER_AMENITIES: tuple[tuple[str, str], ...] = (
     ("Wi-Fi", "wifi"),
     ("Laundry", "shirt"),
@@ -61,7 +75,8 @@ async def seed_master_data(session: AsyncSession) -> dict[str, int]:
     """Seed initial Sikkim hierarchy, ICFAI University Sikkim, amenities, and categories.
 
     Idempotent: existing rows matched by natural key are preserved as-is without
-    reactivating intentionally deactivated (`is_active=False`) records.
+    reactivating intentionally deactivated (`is_active=False`) records. The one exception is an
+    active location without coordinates, which receives the known ones; saved coordinates are kept.
     """
     await master_data_repo.lock_catalog_writes(session)
     counts = {"locations": 0, "institutions": 0, "amenities": 0, "categories": 0}
@@ -83,6 +98,25 @@ async def seed_master_data(session: AsyncSession) -> dict[str, int]:
             seed=True,
         )
 
+    async def fill_coordinates(loc: Location) -> Location:
+        known = LOCATION_COORDINATES.get((loc.type, loc.name))
+        if known and loc.is_active and loc.latitude is None and loc.longitude is None:
+            loc.latitude, loc.longitude = known
+            await session.flush()
+            counts["locations"] += 1
+            await master_data_repo.append_master_data_audit(
+                session,
+                actor_id=SEED_RLS_ADMIN_UUID,
+                action="location.seed",
+                target_type="location",
+                target_id=loc.id,
+                before={"latitude": None, "longitude": None},
+                after={"latitude": known[0], "longitude": known[1]},
+                ip=None,
+                seed=True,
+            )
+        return loc
+
     async def ensure_loc(
         name: str,
         loc_type: str,
@@ -94,12 +128,13 @@ async def seed_master_data(session: AsyncSession) -> dict[str, int]:
         if seed_id is not None:
             seeded = await session.get(Location, seed_id)
             if seeded is not None:
-                return seeded
+                return await fill_coordinates(seeded)
         existing = await master_data_repo.find_duplicate_location(
             session, name=name, loc_type=loc_type, parent_id=parent_id
         )
         if existing is not None:
-            return existing
+            return await fill_coordinates(existing)
+        latitude, longitude = LOCATION_COORDINATES.get((loc_type, name), (None, None))
         counts["locations"] += 1
         loc = Location(
             id=seed_id,
@@ -108,6 +143,8 @@ async def seed_master_data(session: AsyncSession) -> dict[str, int]:
             parent_id=parent_id,
             display_order=display_order,
             aliases=aliases or [],
+            latitude=latitude,
+            longitude=longitude,
             is_active=True,
         )
         await insert_seed(loc, "location")

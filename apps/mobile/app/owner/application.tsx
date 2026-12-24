@@ -1,19 +1,28 @@
-import { useCallback, useState } from 'react';
-import { AccessibilityInfo, BackHandler } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Lock } from 'lucide-react-native';
 import { LegalFooterLinks, legalRoute, SupportEmail } from '../../src/components/legal-document';
 import { HostApplicationSection } from '../../src/components/host-application-section';
+import {
+  HostButton,
+  HostCard,
+  Notice,
+  styles as shared,
+} from '../../src/components/owner/host-application/parts';
+import { host, type HostTone } from '../../src/components/owner/host-application/theme';
 import { OwnerLockedHeader } from '../../src/components/owner/OwnerLockedHeader';
 import { Screen } from '../../src/components/screen';
-import { Badge, Body, Button, Card, Heading } from '../../src/components/ui';
 import type { OwnerAccess } from '../../src/hooks/use-owner-access';
 import { useOwnerLock } from '../../src/hooks/use-owner-lock';
+import { tokens as t } from '../../src/theme';
 
 export default function OwnerApplicationScreen() {
   const router = useRouter();
   const { state, access } = useOwnerLock();
   const locked = state !== 'open';
+  const scroll = useRef<ScrollView>(null);
 
   // Tabs send Android's Back to the Overview, which the lock would only send back here.
   useFocusEffect(
@@ -28,18 +37,33 @@ export default function OwnerApplicationScreen() {
   );
 
   return (
-    <Screen safeBottom={locked}>
+    <Screen safeBottom={locked} scrollRef={scroll}>
       {locked ? <OwnerLockedHeader /> : null}
-      <Heading>Host Application</Heading>
-      <Body muted>Submit verification details and private documents</Body>
-      {locked ? <ApprovalCheck access={access} /> : null}
-      <HostApplicationSection />
+      <View style={styles.hero}>
+        {locked ? (
+          <View style={styles.eyebrow}>
+            <Lock size={13} color={host.indigo} accessible={false} />
+            <Text style={styles.eyebrowText}>Owner onboarding · Locked view</Text>
+          </View>
+        ) : null}
+        <Text accessibilityRole="header" style={styles.heading}>
+          Host verification application
+        </Text>
+        <Text style={styles.subtitle}>
+          Add your contact details and at least one verification document to submit.
+        </Text>
+      </View>
+      <HostApplicationSection onScrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })}>
+        {locked ? <ApprovalCheck access={access} /> : null}
+      </HostApplicationSection>
       {locked ? (
-        <Card>
-          <Heading>Need help?</Heading>
+        <HostCard>
+          <Text accessibilityRole="header" style={shared.title}>
+            Need help?
+          </Text>
           <SupportEmail />
           <LegalFooterLinks onOpen={(id) => router.push(legalRoute(id))} />
-        </Card>
+        </HostCard>
       ) : null}
     </Screen>
   );
@@ -49,7 +73,7 @@ export default function OwnerApplicationScreen() {
 function ApprovalCheck({ access }: { access: OwnerAccess }) {
   const queryClient = useQueryClient();
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
+  const [result, setResult] = useState<{ message: string; tone: HostTone } | null>(null);
 
   const check = async () => {
     setChecking(true);
@@ -67,22 +91,57 @@ function ApprovalCheck({ access }: { access: OwnerAccess }) {
       else if (data.account.owner_application_status === 'approved')
         AccessibilityInfo.announceForAccessibility('Your host application is approved.');
       else
-        setResult({ message: 'Not approved yet. The latest status is shown below.', tone: 'info' });
+        setResult({
+          message: 'Not approved yet. The latest status is shown above.',
+          tone: 'submitted',
+        });
     } finally {
       setChecking(false);
     }
   };
 
   return (
-    <Card accessibilityLiveRegion="polite">
-      <Body>The rest of DormioStay opens once we approve your host application.</Body>
-      {result ? <Badge label={result.message} tone={result.tone} /> : null}
-      <Button
+    <View style={styles.check}>
+      <HostButton
         label="Check approval status"
-        variant="secondary"
+        variant="ghost"
         loading={checking || access.session.accessCheckPending}
         onPress={() => void check()}
       />
-    </Card>
+      {result ? (
+        <Notice tone={result.tone}>{result.message}</Notice>
+      ) : (
+        <Text style={[shared.mutedSmall, styles.centered]}>
+          You can list rooms as soon as your application is approved.
+        </Text>
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  hero: { gap: 8 },
+  eyebrow: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: host.lavenderStrong,
+    borderRadius: 999,
+    backgroundColor: host.lavender,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  eyebrowText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12,
+    lineHeight: 18,
+    color: host.indigo,
+    flexShrink: 1,
+  },
+  heading: { fontFamily: t.fonts.heading, fontSize: 28, lineHeight: 36, color: host.heading },
+  subtitle: { fontFamily: t.fonts.body, fontSize: 15, lineHeight: 22, color: host.muted },
+  check: { gap: 4 },
+  centered: { textAlign: 'center' },
+});

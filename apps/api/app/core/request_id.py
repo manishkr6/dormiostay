@@ -26,7 +26,7 @@ class RequestIdMiddleware:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 path = scope["path"].rstrip("/")
-                if path == "/api/v1/geo/autocomplete":
+                if path in ("/api/v1/geo/autocomplete", "/api/v1/geo/reverse"):
                     headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
                     headers.append((b"cache-control", b"no-store"))
                 elif path in (

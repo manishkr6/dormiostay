@@ -239,6 +239,7 @@ async def _suite(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_Suite]:
             # These two refuse every call while limits are off, so only their counters are replaced.
             for counter in (
                 "app.api.v1.geo.check_geo_autocomplete_rate_limit",
+                "app.api.v1.geo.check_geo_reverse_rate_limit",
                 "app.api.v1.owner_property_images.check_property_image_sign_rate_limit",
             ):
                 monkeypatch.setattr(counter, AsyncMock())
@@ -594,7 +595,8 @@ def _request(key: str) -> tuple[str, str]:
     while "{" in path:
         start, rest = path.split("{", 1)
         path = f"{start}{uuid4()}{rest.split('}', 1)[1]}"
-    return method, path + ("?text=tadong" if path == "/geo/autocomplete" else "")
+    query = {"/geo/autocomplete": "?text=tadong", "/geo/reverse": "?lat=27.3&lon=88.6"}
+    return method, path + query.get(path, "")
 
 
 async def test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route(
@@ -612,7 +614,7 @@ async def test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route(
         "FROM public.user_sessions WHERE token_hash = :h"
     )
     async with _suite(monkeypatch) as h:
-        assert len(_PROTECTED) == 68
+        assert len(_PROTECTED) == 69
         for role in ("tenant", "owner", "admin"):
             routes = [
                 key
@@ -1003,6 +1005,15 @@ async def test_t45_06_hostile_search_slug_and_address_input_is_only_data(
             assert sent.url.params.get_list("text") == [" ".join(value.split())]
             assert "synthetic-geo-key" not in answer.text
         assert await _totals(h) == before
+
+        # An Owner without an approved application needs this to fill the application in.
+        applicant = await h.account("owner")
+        h.providers.geo_requests.clear()
+        for send in (h.web, h.native):
+            answer = await send(applicant, "GET", "/geo/reverse?lat=27.3&lon=88.6")
+            assert answer.status_code == 200, answer.text
+            assert "synthetic-geo-key" not in answer.text
+        assert {sent.url.path for sent in h.providers.geo_requests} == {"/v1/geocode/reverse"}
 
         # Stored markup comes back as JSON text that a browser may not sniff into a page.
         script = "<script>alert(1)</script>"
