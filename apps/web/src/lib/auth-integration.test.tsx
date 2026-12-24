@@ -74,7 +74,8 @@ describe('T-14 Web Auth Security & Route Integration', () => {
     expect(
       await screen.findByRole('button', { name: 'Sign in to DormioStay' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Tenant workspace')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Explore student stays' })).toBeNull();
+    expect(document.querySelector('.layout-tenant')).not.toBeInTheDocument();
   });
 
   it('blocks pre-MFA Admin from /admin and routes to /admin/mfa', async () => {
@@ -434,7 +435,7 @@ it.each([
 
 it.each([
   ['unverified', 'tenant', { ...tenant, email_verified: false }, 'Check your inbox.'],
-  ['wrong role', 'owner', tenant, 'Tenant workspace'],
+  ['wrong role', 'owner', tenant, 'Explore student stays'],
   ['disabled account', 'tenant', { ...tenant, status: 'suspended' }, 'Welcome to DormioStay.'],
   ['malformed flag', 'tenant', { ...tenant, email_verified: 'false' }, 'Welcome to DormioStay.'],
 ])('guards the workspace for %s', async (_name, route, account, heading) => {
@@ -466,9 +467,14 @@ it('shows failed logout while the authoritative session is still valid', async (
       </MemoryRouter>
     </Providers>,
   );
-  await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Sign-out could not be confirmed');
-  expect(screen.getByRole('heading', { name: 'Tenant workspace' })).toBeVisible();
+  await screen.findByRole('heading', { name: 'Explore student stays' });
+  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByText(/^Sign-out could not be confirmed/)).toHaveAttribute(
+    'role',
+    'alert',
+  );
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Explore student stays' })).toBeVisible();
   expect(fetchMock.mock.calls.filter(([p]) => String(p).endsWith('/logout'))).toHaveLength(1);
 });
 

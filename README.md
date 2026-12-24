@@ -59,10 +59,9 @@ Terminal 2, from the repository root:
 npm run dev:web
 ```
 
-Visit <http://127.0.0.1:5173/showcase> for the component library. Shared layout
-previews are at `/auth`, `/tenant`, `/owner`, and `/admin`; they contain no protected
-data or working product features. Stop either server with Ctrl+C. The showcase
-works without database, Redis, email, or AI credentials.
+Visit <http://127.0.0.1:5173/showcase> for the component library. It exists only in
+development builds, works without database, Redis, email, or AI credentials, and is not
+part of the production site. Stop either server with Ctrl+C.
 
 ## Environment configuration
 

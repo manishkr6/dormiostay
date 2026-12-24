@@ -1098,24 +1098,8 @@
     align-items: center;
     min-height: 44px;
   }
-  .preview-page {
-    padding-block: var(--space-12);
-    min-height: 65vh;
-  }
-  .preview-page h1 {
-    margin-block: var(--space-4);
-  }
-  .preview-page .card {
-    margin-top: var(--space-8);
-  }
-  .preview-page .text-link {
-    margin-top: var(--space-4);
-  }
   .sidebar {
     display: none;
-  }
-  .auth-container {
-    max-width: 640px;
   }
 }
 @media (min-width: 640px) {
@@ -1314,14 +1298,6 @@
   .sidebar .preview-nav {
     flex-direction: column;
     margin-top: var(--space-8);
-  }
-  .sidebar-note {
-    display: flex;
-    justify-content: space-between;
-    margin-top: auto;
-    font-size: 12px;
-    color: var(--color-text-muted);
-    padding-top: var(--space-8);
   }
 }
 .spin {

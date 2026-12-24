@@ -8,10 +8,10 @@ export function NotFound() {
       <h1 className="sr-only">Page not found</h1>
       <EmptyState
         title="This page isn’t here"
-        description="Check the address or return to the component library."
+        description="Check the address or go back to the home page."
         action={
-          <Link className="text-link" to="/showcase">
-            Back to the UI kit →
+          <Link className="text-link" to="/">
+            Back to home →
           </Link>
         }
       />
