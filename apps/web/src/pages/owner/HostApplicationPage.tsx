@@ -22,7 +22,10 @@ import {
 } from '../../lib/host-application-api';
 import { useAuth } from '../../lib/auth-store';
 import { usePublicMasterData } from '../../lib/master-data-api';
+import { useOwnerLock } from '../../lib/owner-lock';
+import { getMyProfileApi } from '../../lib/profile-api';
 import { useToast } from '../../lib/toast-context';
+import { ownerProfileQueryKey } from '../../lib/visits-session';
 
 const STATUS_META: Record<
   HostApplicationStatus | 'not_started',
@@ -72,6 +75,50 @@ export function HostApplicationPage() {
   const { user, status } = useAuth();
   if (status !== 'authenticated' || user?.role !== 'owner') return null;
   return <OwnerApplicationForm key={user.id} ownerId={user.id} verified={user.email_verified} />;
+}
+
+/** Lets an owner in as soon as an admin has approved them, without signing in again. */
+function ApprovalCheck({ ownerId, onChecked }: { ownerId: string; onChecked: () => void }) {
+  const queryClient = useQueryClient();
+  const showToast = useToast();
+  const { state } = useOwnerLock();
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState('');
+  if (state === 'open') return null;
+
+  const check = async () => {
+    setChecking(true);
+    setResult('');
+    try {
+      // Updates the copy that the lock reads, so an approval opens the workspace at once.
+      const { account } = await queryClient.fetchQuery({
+        queryKey: ownerProfileQueryKey(ownerId),
+        queryFn: ({ signal }) => getMyProfileApi(signal),
+        staleTime: 0,
+        retry: false,
+        networkMode: 'always',
+      });
+      onChecked();
+      if (account.owner_application_status === 'approved')
+        showToast({ message: 'Your host application is approved.', tone: 'success' });
+      else setResult('Not approved yet. The latest status is shown here.');
+    } catch {
+      setResult('We couldn’t check your status. Please try again.');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <Button variant="secondary" loading={checking} onClick={() => void check()}>
+        Check approval status
+      </Button>
+      <p role="status" className="text-sm text-muted">
+        {result || 'The rest of DormioStay opens once we approve your host application.'}
+      </p>
+    </div>
+  );
 }
 
 function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified: boolean }) {
@@ -260,6 +307,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
           </div>
           <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
         </div>
+        <ApprovalCheck ownerId={ownerId} onChecked={() => void appQuery.refetch()} />
 
         <ol
           aria-label="Application status tracker"
@@ -303,8 +351,8 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
           <p>
             We collect only the minimum details needed to verify property ownership. Do not enter
             full 12-digit Aadhaar numbers. Mask them in every file before upload. Your documents are
-            stored in a private bucket without public links. Pending owners may save property drafts
-            later, but cannot submit listings until approved.
+            stored in a private bucket without public links. You can add listings once your
+            application is approved.
           </p>
         </div>
 

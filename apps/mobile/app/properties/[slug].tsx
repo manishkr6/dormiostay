@@ -207,6 +207,7 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
     if (isGuest) setGate('visit');
     else setVisitSheetOpen(true);
   };
+  const visitAction = auth.user?.role === 'owner' ? null : onRequestVisit;
   const onReport = () => {
     if (isGuest) setGate('report');
     else if (auth.user?.role === 'admin')
@@ -311,12 +312,7 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
         />
         <PropertySummaryBlock detail={detail} summary={summary} />
         {largeText ? (
-          <StickyActionBar
-            inline
-            summary={summary}
-            bottomInset={0}
-            onRequestVisit={onRequestVisit}
-          />
+          <StickyActionBar inline summary={summary} bottomInset={0} onRequestVisit={visitAction} />
         ) : null}
         <AboutSection description={detail.description} />
         <RoomsSection rooms={detail.rooms} />
@@ -393,7 +389,7 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
         <StickyActionBar
           summary={summary}
           bottomInset={insets.bottom}
-          onRequestVisit={onRequestVisit}
+          onRequestVisit={visitAction}
           onLayoutHeight={setBarHeight}
         />
       )}

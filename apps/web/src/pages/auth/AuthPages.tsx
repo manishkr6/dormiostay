@@ -3,11 +3,11 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { AuthSplitLayout } from '../../components/auth/AuthSplitLayout';
 import { LoginForm } from '../../components/auth/LoginForm';
 import { SignupForm, type UserRoleChoice } from '../../components/auth/SignupForm';
-import { VerifyEmailView } from '../../components/auth/VerifyEmailView';
+import { VerifyEmailView, type VerifiedNextStep } from '../../components/auth/VerifyEmailView';
 import { ForgotPasswordForm } from '../../components/auth/ForgotPasswordForm';
 import { ResetPasswordForm } from '../../components/auth/ResetPasswordForm';
-import { useAuth } from '../../lib/auth-store';
-import { extractAndScrubFragmentToken } from '../../lib/auth-api';
+import { useAuth, type AuthStatus } from '../../lib/auth-store';
+import { extractAndScrubFragmentToken, type UserResponse } from '../../lib/auth-api';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -67,9 +67,49 @@ function useFragmentToken() {
   return token;
 }
 
+/** The last settled answer about who is signed in; `null` until the first one arrives. */
+interface SettledSession {
+  status: AuthStatus;
+  user: UserResponse | null;
+}
+
+/** True only when the same account was unverified before the link and is verified after it. */
+function becameVerified(before: SettledSession | null, user: UserResponse): boolean {
+  return before?.user?.id === user.id && !before.user.email_verified && user.email_verified;
+}
+
 export function VerifyEmailPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { status, user, errorMessage, logout } = useAuth();
+  // Session checks briefly report `loading` without a user (on focus, and while verifying), so
+  // keep the last settled answer. Every reload returns a new user object.
+  const [settled, setSettled] = useState<SettledSession | null>(null);
+  if (status !== 'loading' && (settled?.status !== status || settled.user !== user))
+    setSettled({ status, user });
+  const [before, setBefore] = useState<SettledSession | null>(null);
+
+  let nextStep: VerifiedNextStep;
+  if (settled !== null && settled === before && status === 'loading') {
+    nextStep = { kind: 'checking' };
+  } else if (!settled?.user) {
+    nextStep = { kind: 'sign-in' };
+  } else if (becameVerified(before, settled.user) && settled.user.role !== 'admin') {
+    const owner = settled.user.role === 'owner';
+    nextStep = {
+      kind: 'continue',
+      label: owner ? 'Continue to host application' : 'Find a stay',
+      onContinue: () => navigate(owner ? '/owner/application' : '/search'),
+    };
+  } else {
+    nextStep = {
+      kind: 'mismatch',
+      email: settled.user.email,
+      error: errorMessage,
+      onSignOut: logout,
+    };
+  }
+
   const fragmentToken = useFragmentToken();
   const stateEmail =
     typeof (location.state as { email?: unknown } | null)?.email === 'string'
@@ -91,6 +131,9 @@ export function VerifyEmailPage() {
         hideHeading
         email={stateEmail}
         token={fragmentToken}
+        ready={settled !== null}
+        onConfirm={() => setBefore(settled)}
+        nextStep={nextStep}
         onBackToLogin={() => navigate('/login')}
       />
     </AuthSplitLayout>

@@ -395,11 +395,13 @@ Do not add:
 
 ### T-16 · Host application and private verification documents
 
+**Follow-up status (2026-12-24):** Strict Owner onboarding lock and post-verification steps (Web and Mobile) implemented on `feat/post-verify-owner-onboarding`; PENDING review, PR CI, merge and the remaining device checks in `docs/T-16 Verification Report.md`, section 7.
+
 **Platforms:** Shared Backend + Web Owner application; native companion T-16M
 
 **Priority:** Must-have | **Depends on:** T-10, T-12, T-14
 
-**Prompt:** Create `host_applications` and `verification_documents`. Endpoints: `POST /owner/application` (draft and submit), `POST /owner/documents/presign` (R2 presigned PUT, 5-minute expiry, PDF/JPG/PNG, max 5 MB, random storage key), `POST /owner/documents` (confirm). Build the owner application UI with status tracker (draft, submitted, needs info, approved, rejected). Collect only necessary identity information; do not ask for full Aadhaar numbers. Pending owners can save property drafts but cannot submit them.
+**Prompt:** Create `host_applications` and `verification_documents`. Endpoints: `POST /owner/application` (draft and submit), `POST /owner/documents/presign` (R2 presigned PUT, 5-minute expiry, PDF/JPG/PNG, max 5 MB, random storage key), `POST /owner/documents` (confirm). Build the owner application UI with status tracker (draft, submitted, needs info, approved, rejected). Collect only necessary identity information; do not ask for full Aadhaar numbers. Until an Admin approves them, owners can save drafts of the *host application* only, not *property* drafts: the listing wizard unlocks after approval.
 
 **Acceptance criteria:**
 
@@ -409,7 +411,7 @@ Do not add:
 
 ### T-16M · Native Owner application and status
 
-**Status:** Implemented and merged to `main` by PR #36 (merge `c56291c`); see `docs/T-16M Verification Report.md`. *(Status-line cleanup separate from T-31, verified from git history.)*
+**Status:** Implemented and merged to `main` by PR #36 (merge `c56291c`); see `docs/T-16M Verification Report.md`. **Follow-up (2026-12-24):** the strict Owner onboarding lock is implemented on `feat/post-verify-owner-onboarding`; PENDING review, PR CI, merge and device checks (T-16 report, section 7). *(Status-line cleanup separate from T-31, verified from git history.)*
 
 **Platforms:** Native Mobile (Android/iOS); shared Backend reused
 

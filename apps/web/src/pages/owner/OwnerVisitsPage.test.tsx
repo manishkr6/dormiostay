@@ -328,7 +328,9 @@ describe('OwnerVisitsPage', () => {
     server.intercept = (call) =>
       isPatch(call) ? apiError(403, 'OWNER_APPROVAL_REQUIRED') : undefined;
     await userEvent.click(button('Accept'));
-    expect(await screen.findByText('Host verification required')).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
     expect(screen.queryByText('Stay 1')).toBeNull();
   });
 
@@ -398,7 +400,9 @@ describe('OwnerVisitsPage', () => {
     server.approval = 'rejected';
     server.calls.length = 0;
     await refresh();
-    expect(await screen.findByText('Host verification required')).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
     expect(screen.queryByText('Stay 1')).toBeNull();
     expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
     await pause();
@@ -420,11 +424,13 @@ describe('OwnerVisitsPage', () => {
     server.intercept = () => undefined;
     server.approval = 'rejected';
     await focusWindow();
-    expect(await screen.findByText('Host verification required')).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
     server.calls.length = 0;
     await late.release(approvedAnswer);
     await pause();
-    expect(screen.getByText('Host verification required')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Host verification application' })).toBeVisible();
     expect(screen.queryByText('Stay 1')).toBeNull();
     expect(server.calls.some(isList)).toBe(false);
   });
@@ -460,7 +466,9 @@ describe('OwnerVisitsPage', () => {
     server.approval = 'rejected';
     server.calls.length = 0;
     await userEvent.click(screen.getByRole('button', { name: /Check latest status/ }));
-    expect(await screen.findByText('Host verification required')).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
     expect(server.calls.some(isList)).toBe(false);
   });
 
@@ -503,7 +511,9 @@ describe('OwnerVisitsPage', () => {
     server.approval = 'submitted';
     server.add('pending');
     openPage();
-    expect(await screen.findByText('Host verification required')).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
     expect(server.calls.some(isList)).toBe(false);
   });
 

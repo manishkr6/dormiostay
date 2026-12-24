@@ -41,6 +41,14 @@ function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
         ),
       );
     }
+    if (url.includes('/api/v1/users/me/profile') && role === 'owner') {
+      return Promise.resolve(
+        new Response(JSON.stringify({ account: { owner_application_status: 'approved' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
     if (url.includes('/api/v1/admin/overview')) {
       return Promise.resolve(
         new Response(
@@ -324,6 +332,8 @@ it.each([
     vi.restoreAllMocks();
     mockAuthenticatedFetch(role);
     renderRoutes('/showcase');
+    // An owner's pages open once the approval is known.
+    if (role === 'owner') await screen.findByRole('link', { name });
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
     const dialog = screen.getByRole('dialog', { name: 'Menu' });
     (await within(dialog).findByRole('link', { name })).focus();
@@ -427,7 +437,7 @@ it('keeps header account actions inside desktop-nav and exposes role-scoped link
   await user.click(screen.getByRole('button', { name: 'Open navigation' }));
   const dialog = screen.getByRole('dialog', { name: 'Menu' });
   const workspaceNav = within(dialog).getByRole('navigation', { name: 'Workspace navigation' });
-  expect(within(workspaceNav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+  expect(await within(workspaceNav).findByRole('link', { name: 'Overview' })).toHaveAttribute(
     'href',
     '/owner',
   );

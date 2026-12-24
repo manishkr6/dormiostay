@@ -146,7 +146,8 @@ export function PropertyBadges({ detail }: { detail: PublicPropertyDetail }) {
 // ---------------------------------------------------------------------------------------------
 
 export interface PropertyActionsProps {
-  onRequestVisit: () => void;
+  /** Null for owners: only student accounts can request visits. */
+  onRequestVisit: (() => void) | null;
   onShare: (() => void) | null;
   onReport: () => void;
   /** Show the T-28 Save control (never on Owner/Admin previews). */
@@ -191,14 +192,16 @@ export function PropertyInfoCard({
         <AvailabilityLine summary={summary} className="mt-3" />
       </div>
       <div className="mt-6 grid gap-2">
-        <button
-          type="button"
-          onClick={actions.onRequestVisit}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-600/40"
-        >
-          <CalendarClock className="h-4 w-4" aria-hidden="true" />
-          Request a visit
-        </button>
+        {actions.onRequestVisit && (
+          <button
+            type="button"
+            onClick={actions.onRequestVisit}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary-600 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-600/40"
+          >
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            Request a visit
+          </button>
+        )}
         {actions.canSave && (
           <SaveHeartButton propertyId={detail.id} propertyName={detail.name} variant="full" />
         )}
@@ -304,13 +307,13 @@ export function MobileActionBar({
   onRequestVisit,
 }: {
   summary: PropertySummary;
-  onRequestVisit: () => void;
+  onRequestVisit: (() => void) | null;
 }) {
   const rent = summary.minRent === null ? null : formatRupees(summary.minRent);
   return (
     <div
       role="region"
-      aria-label="Rent and visit request"
+      aria-label={onRequestVisit ? 'Rent and visit request' : 'Rent'}
       className="sticky bottom-0 z-30 -mx-4 mt-10 border-t border-border bg-surface/95 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-pop backdrop-blur sm:-mx-6 sm:px-6 lg:hidden"
     >
       <div className="flex items-center justify-between gap-3">
@@ -327,14 +330,16 @@ export function MobileActionBar({
             <span className="font-semibold text-ink">Rent not listed yet</span>
           )}
         </p>
-        <button
-          type="button"
-          onClick={onRequestVisit}
-          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-primary-600 px-5 text-sm font-semibold text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-600/40"
-        >
-          <CalendarClock className="h-4 w-4" aria-hidden="true" />
-          Request a visit
-        </button>
+        {onRequestVisit && (
+          <button
+            type="button"
+            onClick={onRequestVisit}
+            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-primary-600 px-5 text-sm font-semibold text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-600/40"
+          >
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            Request a visit
+          </button>
+        )}
       </div>
     </div>
   );
@@ -401,7 +406,13 @@ function roomStatus(room: RoomConfiguration) {
     : { label: 'Full', tone: 'warning' as const };
 }
 
-export function RoomsSection({ rooms }: { rooms: readonly RoomConfiguration[] }) {
+export function RoomsSection({
+  rooms,
+  canRequestVisit = true,
+}: {
+  rooms: readonly RoomConfiguration[];
+  canRequestVisit?: boolean;
+}) {
   return (
     <DetailSection
       id="rooms"
@@ -410,7 +421,8 @@ export function RoomsSection({ rooms }: { rooms: readonly RoomConfiguration[] })
     >
       {rooms.length === 0 ? (
         <p className="rounded-2xl bg-surface p-5 text-sm text-muted ring-1 ring-border">
-          The owner hasn’t listed room options yet. Request a visit to ask about rooms and rent.
+          The owner hasn’t listed room options yet.
+          {canRequestVisit && ' Request a visit to ask about rooms and rent.'}
         </p>
       ) : (
         <>

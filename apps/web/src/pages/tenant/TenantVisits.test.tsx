@@ -374,8 +374,17 @@ describe('requesting a visit', () => {
     expect(screen.queryByText(/couldn’t confirm/)).toBeNull();
   });
 
-  it('tells owners that only students can request a visit', async () => {
+  it('offers owners no visit request, and tells admins that only students can request one', async () => {
     server.user = OWNER;
+    renderApp('/property/hill-view');
+    await screen.findByRole('heading', { level: 1, name: 'Hill View PG' });
+    expect(screen.queryByRole('button', { name: 'Request a visit' })).toBeNull();
+    cleanup();
+
+    const admin = makeUser(OWNER.id, 'admin');
+    server.user = admin;
+    server.intercept = (call) =>
+      call.path === '/auth/admin/session' ? json({ ...admin, mfa_verified: true }) : undefined;
     renderApp('/property/hill-view');
     await open();
     expect(await screen.findByText('Only student accounts can request a visit.')).toBeVisible();

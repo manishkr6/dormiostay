@@ -532,6 +532,11 @@ describe('T-28M SavedPropertiesProvider with real AuthProvider', () => {
   });
 
   it('prevents account B from seeing account A saved cache and hides Save for owners', async () => {
+    let appState: ((state: AppStateStatus) => void) | undefined;
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+      appState = handler as typeof appState;
+      return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
     const tokA = 'c'.repeat(43);
     const tokOwner = 'd'.repeat(43);
     mockStoredToken = tokA;
@@ -584,6 +589,10 @@ describe('T-28M SavedPropertiesProvider with real AuthProvider', () => {
     await fireEvent.press(view.getByTestId('login-b'));
     await waitFor(() => expect(view.getByTestId('saved-mode').props.children).toBe('unavailable'));
     expect(view.getByTestId('saved-a').props.children).toBe('false');
+    // No Save control flashes while the Owner's session is checked again.
+    await act(async () => appState?.('background'));
+    expect(view.getByTestId('auth-status').props.children).toBe('loading');
+    expect(view.getByTestId('saved-mode').props.children).toBe('unavailable');
     view.unmount();
   });
 

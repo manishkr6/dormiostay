@@ -4,11 +4,30 @@ import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { formatAuthError, resendVerificationApi, verifyEmailApi } from '../../lib/auth-api';
 
+/**
+ * What to offer once the link is confirmed. The API does not say whose email was verified, so
+ * `mismatch` covers every signed-in account that did not visibly become verified by this link.
+ */
+export type VerifiedNextStep =
+  | { kind: 'sign-in' }
+  | { kind: 'checking' }
+  | { kind: 'continue'; label: string; onContinue: () => void }
+  | {
+      kind: 'mismatch';
+      email: string;
+      error?: string | null;
+      onSignOut: () => Promise<void>;
+    };
+
 export interface VerifyEmailViewProps {
   submitRequest?: typeof resendVerificationApi;
   email?: string;
   token?: string | null;
+  /** False while the current session is still unknown; confirming waits for it. */
+  ready?: boolean;
+  onConfirm?: () => void;
   onVerified?: () => void;
+  nextStep?: VerifiedNextStep;
   onBackToLogin?: () => void;
   hideHeading?: boolean;
   className?: string;
@@ -18,7 +37,10 @@ export function VerifyEmailView({
   submitRequest = resendVerificationApi,
   email = '',
   token = null,
+  ready = true,
+  onConfirm,
   onVerified,
+  nextStep = { kind: 'sign-in' },
   onBackToLogin,
   hideHeading = false,
   className,
@@ -26,13 +48,15 @@ export function VerifyEmailView({
   const [resendEmail, setResendEmail] = useState(email);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [resendStatus, setResendStatus] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleConfirmVerify = async () => {
-    if (!token || loading) return;
+    if (!token || loading || !ready) return;
     setLoading(true);
+    onConfirm?.();
     setErrorMessage(null);
     try {
       const res = await verifyEmailApi(token);
@@ -42,6 +66,16 @@ export function VerifyEmailView({
       setErrorMessage(formatAuthError(error));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSignOut = async (signOut: () => Promise<void>) => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
     }
   };
 
@@ -121,14 +155,53 @@ export function VerifyEmailView({
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
               <span>{successMessage}</span>
             </div>
-            <Button
-              variant="primary"
-              size="default"
-              onClick={onBackToLogin}
-              className="w-full justify-center"
-            >
-              Continue to Sign In
-            </Button>
+            {nextStep.kind === 'sign-in' && (
+              <Button
+                variant="primary"
+                size="default"
+                onClick={onBackToLogin}
+                className="w-full justify-center"
+              >
+                Continue to Sign In
+              </Button>
+            )}
+            {nextStep.kind === 'checking' && (
+              <p className="text-xs text-ink/80">Checking your session…</p>
+            )}
+            {nextStep.kind === 'continue' && (
+              <Button
+                variant="primary"
+                size="default"
+                onClick={nextStep.onContinue}
+                className="w-full justify-center"
+              >
+                {nextStep.label}
+              </Button>
+            )}
+            {nextStep.kind === 'mismatch' && (
+              <>
+                <p className="text-sm text-ink/80">
+                  This link may belong to another account. You’re signed in as{' '}
+                  <strong className="break-all font-semibold text-ink">{nextStep.email}</strong>. To
+                  use the account you just verified, sign out and sign in with its email address.
+                </p>
+                {nextStep.error && (
+                  <p role="alert" className="text-xs font-medium text-error-text">
+                    {nextStep.error}
+                  </p>
+                )}
+                <Button
+                  variant="primary"
+                  size="default"
+                  loading={signingOut}
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut(nextStep.onSignOut)}
+                  className="w-full justify-center"
+                >
+                  Sign out
+                </Button>
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-4 pt-2">
@@ -138,7 +211,7 @@ export function VerifyEmailView({
                 variant="primary"
                 size="default"
                 loading={loading}
-                disabled={loading}
+                disabled={loading || !ready}
                 onClick={handleConfirmVerify}
                 className="w-full justify-center shadow-sm"
               >

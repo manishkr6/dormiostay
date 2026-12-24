@@ -45,7 +45,12 @@ export default function OwnerAccountScreen() {
               onPress={() => router.push('/showcase')}
             />
           )}
-          <Button label="Exit to Public Explore" variant="ghost" onPress={() => router.push('/')} />
+          <Button label="Explore stays" variant="ghost" onPress={() => router.push('/')} />
+          <Button
+            label="Search stays"
+            variant="ghost"
+            onPress={() => router.push('/search' as Href)}
+          />
         </View>
       </Card>
 

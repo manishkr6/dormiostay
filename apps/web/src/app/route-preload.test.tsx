@@ -1,9 +1,16 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Suspense } from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { preloadInitialRoute, routePreloadForTesting } from './route-preload';
-import { AppRoutes } from './router';
+import { AppRoutes as Routes } from './router';
+
+const AppRoutes = () => (
+  <QueryClientProvider client={new QueryClient()}>
+    <Routes />
+  </QueryClientProvider>
+);
 
 vi.mock('../pages/public/SearchResultsPage', () => ({
   SearchResultsPage: () => <h1>Search page loaded</h1>,

@@ -485,9 +485,9 @@ describe('T-45 owner and Admin journey', () => {
     await waitFor(() => expect(server.application).toMatchObject({ status: 'submitted' }));
     cleanup();
 
-    // Not approved yet: the listings page explains that instead of offering the wizard.
+    // Not approved yet: the listings page leads back to the application.
     renderApp('/owner/properties');
-    expect(await screen.findByText(/Host verification required before listing/)).toBeVisible();
+    expect(await screen.findByText('Submitted for review')).toBeVisible();
     expect(screen.queryByRole('link', { name: /Add new property/ })).toBeNull();
     await signOut();
     cleanup();

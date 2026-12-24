@@ -693,9 +693,10 @@ describe('T-45 native owner journey', () => {
     await press(/^Submit/);
     expect(server.approval).toBe('submitted');
 
-    // Until approval the listing wizard explains why it is closed.
+    // Until approval the listing wizard leads back to the application.
     await go('/owner/properties/new');
-    expect(screen.getAllByText(/Only approved Owners/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Submitted for review')).toBeTruthy();
+    expect(screen.queryByLabelText('Property name')).toBeNull();
     expect(count('POST', '/owner/properties')).toBe(0);
 
     server.approval = 'approved';

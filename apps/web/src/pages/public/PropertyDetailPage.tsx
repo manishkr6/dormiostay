@@ -364,8 +364,10 @@ function PropertyDetailView({
     notice: institutionNotice,
     pending: detailQuery.isPlaceholderData,
   };
+  // Visits and Save are for students. Save hides itself; see SaveHeartButton.
+  const visitAction = auth?.user?.role === 'owner' ? null : requestVisit;
   const actions = {
-    onRequestVisit: requestVisit,
+    onRequestVisit: visitAction,
     onShare: share,
     onReport: report,
     canSave: !isPreview,
@@ -433,7 +435,7 @@ function PropertyDetailView({
             {/* A direct child of the tall column, so the nav can stay sticky on desktop. */}
             <SectionNav />
             <OverviewSection detail={detail} summary={s} />
-            <RoomsSection rooms={detail.rooms} />
+            <RoomsSection rooms={detail.rooms} canRequestVisit={visitAction !== null} />
             <AmenitiesSection detail={detail} />
             <HouseRulesSection detail={detail} />
             <LocationSection detail={detail} summary={s} institution={institutionChoice} />
@@ -460,7 +462,7 @@ function PropertyDetailView({
         )}
 
         {!isDesktop ? (
-          <MobileActionBar summary={s} onRequestVisit={requestVisit} />
+          <MobileActionBar summary={s} onRequestVisit={visitAction} />
         ) : (
           <div className="h-16" />
         )}

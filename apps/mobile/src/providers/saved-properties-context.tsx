@@ -110,10 +110,11 @@ function TenantSavedPropertiesProvider({ children }: { children: ReactNode }) {
 
   let mode: SavedMode;
   if (!auth || authDisabled) mode = 'unavailable';
+  // A known Owner stays without Save controls while the session is checked again.
+  else if (user && user.role !== 'tenant') mode = 'unavailable';
   else if (status === 'loading') mode = 'loading';
-  else if (status === 'authenticated' && user) {
-    mode = user.role === 'tenant' ? 'tenant' : 'unavailable';
-  } else if (status === 'guest') mode = 'guest';
+  else if (status === 'authenticated' && user) mode = 'tenant';
+  else if (status === 'guest') mode = 'guest';
   else mode = 'unavailable';
 
   // Scope key includes both user.id and sessionGeneration so logout + re-login to the same

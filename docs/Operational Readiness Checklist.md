@@ -100,6 +100,14 @@ Two additional spoken observations on `/owner/application` are pending. By expli
 
 On each platform, record spoken form labels, roles, values, selected and disabled states, forward and reverse focus traversal, document selection, upload progress, completion and error announcements, validation feedback and focus recovery, submitted and approved locked-state announcements, and enlarged-text usability. Record the build, device, OS, date, verifier, observations and any defect and retest evidence in the T-16M verification report.
 
+## T-16/T-16M Owner onboarding lock (follow-up, 2026-12-24)
+
+- **Status.** CODE DONE on `feat/post-verify-owner-onboarding`; PENDING review, PR CI, merge and deployment. See `docs/T-16 Verification Report.md`, section 7.
+- **Migrations, grants, configuration, secrets, dependencies and integrations (NONE added).** The API is unchanged and the Alembic head stays `0016_policy_acceptances`.
+- **Operational effect.** Until an Admin approves them, verified Owners can use only the host application, not even public browsing. Review turnaround therefore controls when they can use DormioStay.
+- **Manual Web check on `http://127.0.0.1:5173` (PASS, reported by the owner on 2026-12-24).** Redirects stayed locked to `/owner/application`; Save draft, Check approval status and Sign out worked; no footer link bounced back. See the T-16 report, section 7.
+- **Before release (PENDING).** Mobile production build, Playwright, Maestro (the local flows in `apps/mobile/.expo` may need changes for the lock), and simulator and physical-device checks: Android Back, iOS back swipe, large text, VoiceOver and TalkBack. The two T-16M spoken records above must cover the locked screen, including Check approval status and Sign out.
+
 ## T-17 Admin host review
 
 Before enabling hosted Admin review, verify the existing DB-02/06/07 migration and restricted grants, AUTH-06 Web MFA, and OPS-04/06 redaction and storage checks. Use an authorized synthetic hosted fixture to check the R2 signed GET, attachment disposition, allowed content type, no-store response, expiry and durable link-issuance audit. An issued link remains usable until expiry. Confirm the procedure for private document retention, orphan deletion, unsafe content and accidentally unmasked identity documents. DPDP review and email activation approvals remain outstanding.

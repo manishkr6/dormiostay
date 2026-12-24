@@ -434,6 +434,26 @@ describe('native property details', () => {
     );
   });
 
+  it.each([1, 2])(
+    'offers an Owner no visit request, but keeps rent and Share (text size %s)',
+    async (fontScale) => {
+      const dimensions = jest
+        .spyOn(jest.requireActual('react-native'), 'useWindowDimensions')
+        .mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+      mockAuth = {
+        status: 'authenticated',
+        user: { id: 'u1', role: 'owner', email: 'o@example.com', email_verified: true },
+        sessionGeneration: 1,
+      };
+      await renderScreen();
+      await screen.findByRole('header', { name: 'Hilltop Residency' });
+      expect(screen.getByTestId('sticky-action-bar')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Share Hilltop Residency' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Request a visit' })).toBeNull();
+      dimensions.mockRestore();
+    },
+  );
+
   it('tells an Admin that Admins don’t send reports', async () => {
     mockAuth = {
       status: 'authenticated',
