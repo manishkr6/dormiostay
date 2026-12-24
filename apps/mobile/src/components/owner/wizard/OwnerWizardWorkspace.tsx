@@ -163,6 +163,30 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     };
   }, [instanceId, isAuthAuthenticated, ownerId, sessionGeneration, sessionScope]);
 
+  const revalidatingRef = useRef(isRevalidating);
+  const settledWaitersRef = useRef<(() => void)[]>([]);
+  /** Waits for a running session check to end. Callers must then check authorization themselves. */
+  const whenSessionSettled = useCallback(
+    (): Promise<void> =>
+      revalidatingRef.current
+        ? new Promise((resolve) => settledWaitersRef.current.push(resolve))
+        : Promise.resolve(),
+    [],
+  );
+  // Declared after the effect above, so that waiters see the outcome of the check.
+  useEffect(() => {
+    revalidatingRef.current = isRevalidating;
+    if (!isRevalidating) settledWaitersRef.current.splice(0).forEach((resume) => resume());
+  }, [isRevalidating]);
+  // Another user, a sign-out or a revoked session closes this wizard: nobody may wait for it.
+  useEffect(
+    () => () => {
+      revalidatingRef.current = false;
+      settledWaitersRef.current.splice(0).forEach((resume) => resume());
+    },
+    [],
+  );
+
   useEffect(() => {
     const navAny = navigation as unknown as {
       addListener?: (event: string, cb: () => void) => () => void;
@@ -1172,6 +1196,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
           ownerId={ownerId}
           sessionGeneration={sessionGeneration}
           isLiveAuthorized={isLiveAuthorized}
+          whenSessionSettled={whenSessionSettled}
           getBearer={getBearer}
           disabled={false}
           onRefreshPhotos={handleRefreshPhotos}
