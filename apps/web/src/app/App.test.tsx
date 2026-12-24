@@ -49,6 +49,14 @@ function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
         ),
       );
     }
+    if (url.includes('/api/v1/admin/audit')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ items: [], total: 0, total_capped: false, limit: 25, offset: 0 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }
     if (url.includes('/api/v1/auth/admin/session')) {
       return Promise.resolve(
         new Response(
@@ -176,6 +184,7 @@ it('renders the Admin console with its own routes and no developer previews', as
   expect(linksIn(drawer)).toEqual(expected);
   await user.click(within(drawer).getByRole('link', { name: 'Audit log' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
+  expect(await screen.findByText('No entries')).toBeVisible();
 });
 
 it('renders the nested Owner layout with OwnerDashboardPage', async () => {

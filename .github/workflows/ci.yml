@@ -664,3 +664,62 @@ jobs:
       - run: npm run typecheck:mobile
       - run: npm run test:mobile
       - run: npm run config:mobile
+
+  playwright:
+    name: Browser tests (Playwright W1-W5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Disposable containers only. The launcher refuses any other host, port or database name.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: dormiostay_t03_test_e2e
+          POSTGRES_USER: neondb_owner
+          POSTGRES_PASSWORD: test_owner_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U neondb_owner -d dormiostay_t03_test_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.12.10'
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install API dependencies
+        working-directory: apps/api
+        run: |
+          uv venv --python 3.12
+          uv pip install -r pyproject.toml --group dev
+      - run: npm ci
+      - name: Install the matching Chromium
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+      - name: Build Web with synthetic public values
+        run: scripts/e2e/build-web.sh
+      - name: Migrate and seed the disposable database
+        working-directory: apps/api
+        run: .venv/bin/python -m tests.e2e prepare
+      - name: Run W1-W5
+        run: npm run test:e2e --workspace @dormiostay/web
+      - name: Require every expected browser test to have passed
+        run: node scripts/e2e/check-report.mjs
