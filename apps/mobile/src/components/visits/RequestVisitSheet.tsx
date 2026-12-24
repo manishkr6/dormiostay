@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,6 +65,18 @@ export function RequestVisitSheet({
 }: RequestVisitSheetProps) {
   const { user, status: authStatus, credentialForUser, refreshSession } = useAuth();
   const queryClient = useVisitsQueryClient();
+
+  // The iOS sheet starts below the top of the screen, but KeyboardAvoidingView measures inside the
+  // sheet. Without this gap it lifts the footer too little and the keyboard covers it.
+  const { height: windowHeight } = useWindowDimensions();
+  const [sheetHeight, setSheetHeight] = useState<number | null>(null);
+  const sheetTop =
+    Platform.OS === 'ios' && sheetHeight !== null ? Math.max(0, windowHeight - sheetHeight) : 0;
+  const scroll = useRef<ScrollView>(null);
+  const messageFocused = useRef(false);
+  const showMessage = () => {
+    if (messageFocused.current) scroll.current?.scrollToEnd({ animated: true });
+  };
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [createdVisit, setCreatedVisit] = useState<Visit | null>(null);
@@ -185,10 +198,15 @@ export function RequestVisitSheet({
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SafeAreaView
+        style={styles.safe}
+        edges={['top', 'bottom']}
+        onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
+      >
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={sheetTop}
         >
           <View style={styles.header}>
             <View style={styles.headerText}>
@@ -206,7 +224,10 @@ export function RequestVisitSheet({
           </View>
 
           <ScrollView
+            ref={scroll}
             style={styles.flex}
+            // The keyboard shortens this area; the message is the last field, so show the end.
+            onLayout={showMessage}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
           >
@@ -345,6 +366,13 @@ export function RequestVisitSheet({
                   editable={!isBusy && !isLocked}
                   placeholder="Share preferred move-in timing or questions about the room"
                   onChangeText={(text) => session.setRequestDraft(propertyId, { message: text })}
+                  onFocus={() => {
+                    messageFocused.current = true;
+                    showMessage();
+                  }}
+                  onBlur={() => {
+                    messageFocused.current = false;
+                  }}
                 />
 
                 {localError ? <InlineNotice tone="error" message={localError} /> : null}

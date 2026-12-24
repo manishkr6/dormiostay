@@ -261,7 +261,7 @@ Do not switch rate limiting off to end the alert.
 
 **API and Web**
 
-1. Merge only a pull request with every CI job green. **All seven jobs are required on the T-45 live-verification pull request itself and on every later one**; six was the number for earlier pull requests. On 2026-12-24 the seventh job (Playwright) had not yet run on GitHub, and `main` was still unprotected, so GitHub does not enforce this. The merge to `main` deploys both services.
+1. Merge only a pull request with every CI job green. **All seven jobs are required on the T-45 live-verification pull request itself and on every later one**; six was the number for earlier pull requests. The seventh job (Playwright) first passed on `main` on 2026-12-24. Since 2026-12-24 the ruleset [`30392155`](https://github.com/manishkr6/dormiostay/rules/30392155) (`Protect main`) enforces a pull request and seven checks on `main`. **Four of its check names do not match our jobs, so it blocks every merge until they are corrected:** replace `Browser tests (Playwright)`, `DB-07 PG 16`, `DB-07 PG 17` and `DB-07 PG 18` with `Browser tests (Playwright W1-W5)` and `DB-07 migration guard (PostgreSQL 16)`, `(PostgreSQL 17)` and `(PostgreSQL 18)`. The merge to `main` deploys both services.
 2. If the release has a migration, apply it first by the DB-07 procedure, after a recoverable snapshot. The code must work with both the old and the new schema.
 3. Check `/healthz`, `/readyz`, the Web home page and the response headers.
 4. Changes to `headers`, `routes` or services in `render.yaml` may need a **Blueprint sync** in Render. A normal deployment may not apply them. Confirm with `curl` (deployment guide, section 9.3).

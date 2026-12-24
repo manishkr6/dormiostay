@@ -197,6 +197,7 @@ const styles = StyleSheet.create({
   },
   brandContainer: {
     flexDirection: 'column',
+    flexShrink: 1, // large text wraps here instead of pushing the buttons off the screen
   },
   brandTitleRow: {
     flexDirection: 'row',
@@ -221,6 +222,7 @@ const styles = StyleSheet.create({
     marginLeft: 36,
   },
   headerActions: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

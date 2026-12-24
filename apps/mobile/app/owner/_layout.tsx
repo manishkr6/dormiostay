@@ -4,12 +4,14 @@ import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Building, Calendar, Clock, Compass, User } from 'lucide-react-native';
 import { useAuth } from '../../src/providers/auth-context';
+import { TabLabel, useTabBarHeight } from '../../src/components/tab-label';
 import { tokens as t } from '../../src/theme';
 
 export default function OwnerLayout() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+  const tabBarHeight = useTabBarHeight();
   const { status, user } = useAuth();
 
   const revalidating = status === 'loading';
@@ -83,24 +85,19 @@ export default function OwnerLayout() {
               backgroundColor: t.colors.surface,
               borderTopColor: t.colors.border,
               borderTopWidth: 1,
-              height: 56 + bottomInset,
+              height: tabBarHeight + bottomInset,
               paddingBottom: bottomInset,
               paddingTop: 6,
             },
             tabBarActiveTintColor: t.colors.violet,
             tabBarInactiveTintColor: t.colors.slate,
-            tabBarLabelStyle: {
-              fontFamily: t.fonts.medium,
-              fontSize: 12,
-              lineHeight: 14,
-            },
+            tabBarLabel: TabLabel,
           }}
         >
           <Tabs.Screen
             name="index"
             options={{
               title: 'Overview',
-              tabBarLabel: 'Overview',
               tabBarAccessibilityLabel: 'Owner Overview Tab',
               tabBarIcon: ({ color, size }) => (
                 <Compass size={size} color={color} accessible={false} />
@@ -111,7 +108,6 @@ export default function OwnerLayout() {
             name="properties"
             options={{
               title: 'Properties',
-              tabBarLabel: 'Properties',
               tabBarAccessibilityLabel: 'Owner Properties Tab',
               tabBarIcon: ({ color, size }) => (
                 <Building size={size} color={color} accessible={false} />
@@ -122,7 +118,6 @@ export default function OwnerLayout() {
             name="visits"
             options={{
               title: 'Visits',
-              tabBarLabel: 'Visits',
               tabBarAccessibilityLabel: 'Owner Visits Tab',
               tabBarIcon: ({ color, size }) => (
                 <Calendar size={size} color={color} accessible={false} />
@@ -133,7 +128,6 @@ export default function OwnerLayout() {
             name="availability"
             options={{
               title: 'Availability',
-              tabBarLabel: 'Availability',
               tabBarAccessibilityLabel: 'Owner Availability Tab',
               tabBarIcon: ({ color, size }) => (
                 <Clock size={size} color={color} accessible={false} />
@@ -148,7 +142,6 @@ export default function OwnerLayout() {
             options={{
               title: 'Account',
               headerShown: false,
-              tabBarLabel: 'Account',
               tabBarAccessibilityLabel: 'Owner Account Tab',
               tabBarIcon: ({ color, size }) => (
                 <User size={size} color={color} accessible={false} />

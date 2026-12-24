@@ -1,13 +1,11 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
-import { Route, Routes, useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { PublicLayout } from '../layouts/PublicLayout';
-import { AuthLayout } from '../layouts/AuthLayout';
 import { TenantLayout } from '../layouts/TenantLayout';
 import { OwnerLayout } from '../layouts/OwnerLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { PublicDiscoveryLayout } from '../layouts/PublicDiscoveryLayout';
 import { Showcase } from '../pages/public/Showcase';
-import { LayoutPreview } from '../pages/LayoutPreview';
 import { NotFound } from '../pages/NotFound';
 import { AuthContext } from '../lib/auth-store';
 import { GuestOnly, RequireAuth } from '../components/auth/RouteGuards';
@@ -65,9 +63,12 @@ const NotificationsPage = lazy(() =>
     default: m.NotificationsPage,
   })),
 );
-const PrototypeShowcase = lazy(() =>
-  import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
-);
+// Development only: production builds drop this page and the component library from the bundle.
+const PrototypeShowcase = import.meta.env.DEV
+  ? lazy(() =>
+      import('../pages/public/PrototypeShowcase').then((m) => ({ default: m.PrototypeShowcase })),
+    )
+  : null;
 const LegalPage = lazy(() =>
   import('../pages/legal/LegalPage').then((m) => ({ default: m.LegalPage })),
 );
@@ -163,14 +164,16 @@ export function AppRoutes() {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="welcome" element={<Welcome />} />
-            <Route
-              path="prototype"
-              element={
-                <AuthContext.Provider value={null}>
-                  <PrototypeShowcase />
-                </AuthContext.Provider>
-              }
-            />
+            {import.meta.env.DEV && PrototypeShowcase && (
+              <Route
+                path="prototype"
+                element={
+                  <AuthContext.Provider value={null}>
+                    <PrototypeShowcase />
+                  </AuthContext.Provider>
+                }
+              />
+            )}
             <Route
               path="login"
               element={
@@ -209,11 +212,8 @@ export function AppRoutes() {
               ))}
             </Route>
             <Route element={<PublicLayout />}>
-              <Route path="showcase" element={<Showcase />} />
+              {import.meta.env.DEV && <Route path="showcase" element={<Showcase />} />}
               <Route path="*" element={<NotFound />} />
-            </Route>
-            <Route path="auth" element={<AuthLayout />}>
-              <Route index element={<LayoutPreview name="Auth" />} />
             </Route>
             <Route
               path="tenant"
@@ -223,7 +223,8 @@ export function AppRoutes() {
                 </RequireAuth>
               }
             >
-              <Route index element={<LayoutPreview name="Tenant" />} />
+              {/* Students have no dashboard: after the role and email checks, they browse stays. */}
+              <Route index element={<Navigate to="/search" replace />} />
               <Route path="profile" element={<TenantProfilePage />} />
               <Route path="visits" element={<TenantVisitsPage />} />
               <Route path="notifications" element={<NotificationsPage />} />

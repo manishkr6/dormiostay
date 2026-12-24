@@ -839,17 +839,46 @@ describe('T-45 opening the app (M4)', () => {
     expect(count('POST', '/auth/login')).toBe(1);
   });
 
-  it('still shows Welcome to a guest, and to someone whose session has ended', async () => {
+  it('shows Welcome to a guest on the first launch, until they leave it', async () => {
     await open('/');
     expect(welcome()).toBeTruthy();
     await screen.unmount();
+    await open('/'); // closed without choosing anything
+    expect(welcome()).toBeTruthy();
+    await press('Explore Stays');
+    expect(welcome()).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Explore tab' })).toBeTruthy();
+    await screen.unmount();
 
+    await open('/');
+    expect(welcome()).toBeNull();
+    expect(screen.queryByLabelText('Checking session')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Explore tab' })).toBeTruthy();
+  });
+
+  it.each(['Get Started', 'Already have an account? Sign In'])(
+    'counts "%s" as leaving Welcome',
+    async (button) => {
+      await open('/');
+      await press(button);
+      await screen.unmount();
+      await open('/');
+      expect(welcome()).toBeNull();
+      expect(screen.getByRole('tab', { name: 'Explore tab' })).toBeTruthy();
+    },
+  );
+
+  it('does not return to Welcome when a session ends, even if Welcome was never opened', async () => {
     await open('/auth/login');
     await signIn(STUDENT);
     await screen.unmount();
     server.sessions.clear();
     await open('/');
-    expect(welcome()).toBeTruthy();
+    expect(welcome()).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Explore tab' })).toBeTruthy();
     expect(stored()).toHaveLength(0);
+    await screen.unmount();
+    await open('/');
+    expect(welcome()).toBeNull();
   });
 });

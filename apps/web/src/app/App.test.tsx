@@ -1,11 +1,23 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useNavigate } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AppRoutes } from './router';
 import { Providers } from './providers';
+
+const SEARCH_HEADING = 'Explore student stays';
+
+function CurrentPath() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="path">{useLocation().pathname}</output>
+      <button onClick={() => void navigate(-1)}>Go back</button>
+    </>
+  );
+}
 
 function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
@@ -132,20 +144,56 @@ it('renders the component showcase with all button variants and states', () => {
   expect(document.querySelectorAll('.button-matrix-row button')).toHaveLength(36);
   expect(screen.getByText('Skip to content')).toHaveAttribute('href', '#main-content');
 });
-it.each(['Auth', 'Tenant'])('renders the nested %s layout', async (name) => {
-  vi.restoreAllMocks();
-  mockAuthenticatedFetch('tenant');
+it('sends a signed-in student from /tenant to Search, with no placeholder page', async () => {
+  const user = userEvent.setup();
   render(
     <Providers>
-      <MemoryRouter initialEntries={[`/${name.toLowerCase()}`]}>
+      <MemoryRouter initialEntries={['/', '/tenant']}>
         <AppRoutes />
+        <CurrentPath />
       </MemoryRouter>
     </Providers>,
   );
-  expect(await screen.findByRole('heading', { level: 1, name: `${name} workspace` })).toBeVisible();
-  expect(document.querySelector(`.layout-${name.toLowerCase()}`)).toBeInTheDocument();
-  expect(document.title).toBe(`${name} layout preview | DormioStay`);
+  expect(await screen.findByRole('heading', { level: 1, name: SEARCH_HEADING })).toBeVisible();
+  expect(screen.getByTestId('path')).toHaveTextContent(/^\/search$/);
+  expect(screen.queryByText(/tenant workspace|layout preview|foundation/i)).not.toBeInTheDocument();
+  // The redirect replaced /tenant, so Back leaves Search instead of returning to it.
+  await user.click(screen.getByRole('button', { name: 'Go back' }));
+  await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/));
+  // The site header leads a student to their own pages.
+  expect(await screen.findByRole('link', { name: 'My profile' })).toHaveAttribute(
+    'href',
+    '/tenant/profile',
+  );
 });
+
+it('keeps the student pages in the tenant layout, with real links only', async () => {
+  renderRoutes('/tenant/profile');
+  await waitFor(() => expect(document.querySelector('.layout-tenant')).toBeInTheDocument());
+  const header = screen.getByRole('banner');
+  expect(
+    within(within(header).getByRole('navigation', { name: 'Main navigation' }))
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]),
+  ).toEqual([
+    ['Home', '/'],
+    ['Search', '/search'],
+  ]);
+  for (const name of ['Saved', 'Visits', 'Reports', 'Profile'])
+    expect(within(header).getByRole('link', { name })).toBeVisible();
+  expect(within(header).queryByRole('link', { name: 'My workspace' })).toBeNull();
+  expect(screen.queryByText(/UI kit|layout preview|foundation/i)).not.toBeInTheDocument();
+});
+
+it.each(['/showcase', '/prototype', '/auth'])(
+  'answers %s with "Page not found" in a production build',
+  async (path) => {
+    vi.stubEnv('DEV', false);
+    renderRoutes(path);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+    vi.unstubAllEnvs();
+  },
+);
 
 it('renders the Admin console with its own routes and no developer previews', async () => {
   vi.restoreAllMocks();
@@ -201,7 +249,7 @@ it('renders the nested Owner layout with OwnerDashboardPage', async () => {
   expect(document.querySelector('.layout-owner')).toBeInTheDocument();
   expect(document.title).toBe('Owner Dashboard | DormioStay');
 });
-it('unknown routes offer a working link back to the showcase', async () => {
+it('unknown routes offer a working link back to the home page', async () => {
   const user = userEvent.setup();
   render(
     <Providers>
@@ -211,9 +259,11 @@ it('unknown routes offer a working link back to the showcase', async () => {
     </Providers>,
   );
   expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-  await user.click(screen.getByRole('link', { name: 'Back to the UI kit →' }));
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Thoughtful details.');
-  expect(screen.getByRole('main')).toHaveFocus();
+  await user.click(screen.getByRole('link', { name: 'Back to home →' }));
+  expect(
+    await screen.findByRole('heading', { level: 1, name: /Find a place that feels like home/i }),
+  ).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
 });
 it('showcase opens overlay and toast examples', async () => {
   const user = userEvent.setup();
@@ -245,31 +295,38 @@ it('preserves initial keyboard access and focuses each destination across all la
   renderRoutes();
   await user.tab();
   expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
-  for (const name of ['Auth', 'Tenant', 'UI kit']) {
+  for (const [name, heading] of [
+    ['Saved', /saved/i],
+    ['Search', SEARCH_HEADING],
+    ['DormioStay home', /Find a place that feels like home/i],
+  ] as const) {
     const header = screen.getByRole('banner');
-    within(header).getByRole('link', { name }).focus();
+    (await within(header).findByRole('link', { name })).focus();
     await user.keyboard('{Enter}');
-    const main = await screen.findByRole('main');
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeVisible();
+    const main = screen.getByRole('main');
     await waitFor(() => expect(main).toHaveFocus());
-    expect(main).toHaveTextContent(name === 'UI kit' ? 'Thoughtful details.' : `${name} workspace`);
     await user.tab();
     expect(main).toContainElement(document.activeElement as HTMLElement);
   }
 });
 
-it.each(['Auth', 'Tenant', 'Owner', 'Admin', 'UI kit'])(
+it.each([
+  ['Home', 'tenant'],
+  ['Search', 'tenant'],
+  ['Saved', 'tenant'],
+  ['My workspace', 'owner'],
+  ['Dashboard', 'admin'],
+] as const)(
   'mobile drawer navigation to %s keeps focus on the destination after closing',
-  async (name) => {
+  async (name, role) => {
     const user = userEvent.setup();
-    // Root → /showcase also covers navigation without a layout remount.
-    if (name === 'Owner' || name === 'Admin') {
-      vi.restoreAllMocks();
-      mockAuthenticatedFetch(name === 'Owner' ? 'owner' : 'admin');
-    }
-    renderRoutes(name === 'UI kit' ? '/does-not-exist' : '/showcase');
+    vi.restoreAllMocks();
+    mockAuthenticatedFetch(role);
+    renderRoutes('/showcase');
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
-    const dialog = screen.getByRole('dialog', { name: 'Layout previews' });
-    within(dialog).getByRole('link', { name }).focus();
+    const dialog = screen.getByRole('dialog', { name: 'Menu' });
+    (await within(dialog).findByRole('link', { name })).focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const main = await screen.findByRole('main');
@@ -281,15 +338,14 @@ it.each(['Auth', 'Tenant', 'Owner', 'Admin', 'UI kit'])(
 
 it('navigation drawer Escape and same-page links restore trigger focus', async () => {
   const user = userEvent.setup();
-  renderRoutes('/showcase');
-  await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'UI kit' }));
-  const trigger = screen.getByRole('button', { name: 'Open navigation' });
+  renderRoutes('/tenant/saved');
+  const trigger = await screen.findByRole('button', { name: 'Open navigation' });
   await user.click(trigger);
   await user.keyboard('{Escape}');
   await waitFor(() => expect(trigger).toHaveFocus());
   await user.click(trigger);
   const dialog = screen.getByRole('dialog');
-  within(dialog).getByRole('link', { name: 'UI kit' }).focus();
+  within(dialog).getByRole('link', { name: 'Saved' }).focus();
   await user.keyboard('{Enter}');
   await waitFor(() => expect(trigger).toHaveFocus());
 });
@@ -307,7 +363,7 @@ it('back and forward navigation focus the destination layout', async () => {
   }
   render(
     <Providers>
-      <MemoryRouter initialEntries={['/showcase', '/tenant']}>
+      <MemoryRouter initialEntries={['/showcase', '/search']}>
         <HistoryControls />
         <AppRoutes />
       </MemoryRouter>
@@ -318,7 +374,7 @@ it('back and forward navigation focus the destination layout', async () => {
   expect(screen.getByRole('main')).toHaveTextContent('Thoughtful details.');
   await user.click(screen.getByRole('button', { name: 'Forward' }));
   await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
-  expect(screen.getByRole('main')).toHaveTextContent('Tenant workspace');
+  expect(await screen.findByRole('heading', { level: 1, name: SEARCH_HEADING })).toBeVisible();
 });
 
 it('showcases labelled Select and Textarea success states with editable values', async () => {
@@ -369,7 +425,7 @@ it('keeps header account actions inside desktop-nav and exposes role-scoped link
   }
 
   await user.click(screen.getByRole('button', { name: 'Open navigation' }));
-  const dialog = screen.getByRole('dialog', { name: 'Layout previews' });
+  const dialog = screen.getByRole('dialog', { name: 'Menu' });
   const workspaceNav = within(dialog).getByRole('navigation', { name: 'Workspace navigation' });
   expect(within(workspaceNav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
     'href',

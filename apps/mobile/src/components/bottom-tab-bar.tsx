@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Home, Heart, Calendar, Bell, User } from 'lucide-react-native';
 import { tokens as t } from '../theme';
+import { TAB_LABEL_MAX_SCALE } from './tab-label';
 
 export type BottomTabKey = 'explore' | 'saved' | 'visits' | 'notifications' | 'profile';
 
@@ -99,13 +100,19 @@ export function BottomTabBar({ activeTab = 'explore', exploreRoute = '/' }: Bott
             accessibilityRole="tab"
             accessibilityLabel={`${tab.label} tab`}
             accessibilityState={{ selected: isActive }}
+            accessibilityShowsLargeContentViewer
+            accessibilityLargeContentTitle={tab.label}
             onPress={() => handleTabPress(tab.key, tab.route)}
             android_ripple={{ color: t.colors.lavender }}
             style={styles.tabButton}
           >
             <View style={styles.iconWrapper}>{tab.icon(color)}</View>
-            {/* Labels scale with system text; the horizontal scroller keeps all five tabs reachable. */}
-            <Text style={[styles.tabLabel, { color }, isActive && styles.tabLabelActive]}>
+            {/* Labels scale with system text up to a limit at which all five tabs fit on a phone. On a
+                narrower screen the horizontal scroller keeps them reachable. */}
+            <Text
+              maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE}
+              style={[styles.tabLabel, { color }, isActive && styles.tabLabelActive]}
+            >
               {tab.label}
             </Text>
             {isActive && <View style={styles.activeIndicator} />}

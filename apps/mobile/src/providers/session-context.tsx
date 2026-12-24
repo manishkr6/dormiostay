@@ -52,6 +52,7 @@ export interface SessionContextValue {
   setIntendedDestination: (path: string | null) => void;
   logout: () => void;
   hasSeenWelcome: boolean;
+  /** The stored choice and the stored session are both known, so Welcome can be decided. */
   isWelcomeReady: boolean;
   setHasSeenWelcome: (seen: boolean) => Promise<void>;
 }
@@ -88,22 +89,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
   const [previousIdentity, setPreviousIdentity] = useState(identity?.id);
   const [intendedDestination, setIntendedDestination] = useState<string | null>(null);
-  // Temporary development policy: Welcome screen is shown on every fresh app launch.
-  // During an active session, once dismissed via Explore, it remains dismissed.
+  // Welcome is for the first launch only. Leaving it, or signing in, is remembered on the device,
+  // so returning guests and people who sign out go straight to Explore.
   const [hasSeenWelcome, setHasSeenWelcomeState] = useState<boolean>(false);
-  const [isWelcomeReady, setIsWelcomeReady] = useState<boolean>(true);
+  const [isWelcomeLoaded, setIsWelcomeLoaded] = useState<boolean>(false);
+  // Becomes true once the stored session has been checked for the first time after a launch.
+  const [isSessionChecked, setIsSessionChecked] = useState(auth?.status !== 'loading');
+  if (!isSessionChecked && auth?.status !== 'loading') setIsSessionChecked(true);
 
   if (previousIdentity !== identity?.id) {
     setPreviousIdentity(identity?.id);
     setIntendedDestination(null);
   }
+  if (identity && !hasSeenWelcome) setHasSeenWelcomeState(true);
 
   useEffect(() => {
-    // Warm up SecureStore silently for forward compatibility
-    getStoredWelcomeSeen()
-      .then(() => setIsWelcomeReady(true))
-      .catch(() => setIsWelcomeReady(true));
+    // Never rejects. A stored `false` must not undo a dismissal made while it was being read.
+    void getStoredWelcomeSeen().then((seen) => {
+      if (seen) setHasSeenWelcomeState(true);
+      setIsWelcomeLoaded(true);
+    });
   }, []);
+
+  const identityId = identity?.id;
+  useEffect(() => {
+    if (identityId) void setStoredWelcomeSeen(true);
+  }, [identityId]);
 
   const isAuthenticated = user !== null;
   const isGuest = !isAuthenticated;
@@ -123,7 +134,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setIntendedDestination,
         logout,
         hasSeenWelcome,
-        isWelcomeReady,
+        isWelcomeReady: isWelcomeLoaded && isSessionChecked,
         setHasSeenWelcome,
       }}
     >

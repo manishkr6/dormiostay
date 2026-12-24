@@ -51,6 +51,11 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
   // Owner-only routes: no owner link for signed-in tenants or admins (see ownerEntryPath).
   const ownerLink = ownerEntryPath(user?.role);
 
+  // Students have no workspace page: `/tenant` opens Search, which this header already links to.
+  const isTenant = user?.role === 'tenant';
+  const accountPath = isTenant ? '/tenant/profile' : roleHomePath(user?.role, adminMfaVerified);
+  const accountLabel = isTenant ? 'My profile' : 'My workspace';
+
   const isHomeOverlay = pathname === '/';
 
   return (
@@ -162,7 +167,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
                 </Link>
               )}
               <Link
-                to={roleHomePath(user.role, adminMfaVerified)}
+                to={accountPath}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4B5FD]"
               >
                 {user.role === 'admin' ? (
@@ -170,7 +175,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
                 ) : (
                   <User className="h-3.5 w-3.5 text-[#C4B5FD]" aria-hidden="true" />
                 )}
-                <span>My workspace</span>
+                <span>{accountLabel}</span>
               </Link>
               <Button
                 variant="ghost"
@@ -285,14 +290,14 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
                       </Link>
                     )}
                     <Link
-                      to={roleHomePath(user.role, adminMfaVerified)}
+                      to={accountPath}
                       onClick={() => {
                         navigating.current = true;
                         setMobileMenuOpen(false);
                       }}
                       className="rounded-xl bg-primary-600 px-4 py-2.5 text-center text-sm font-semibold text-white"
                     >
-                      My workspace
+                      {accountLabel}
                     </Link>
                     <Button variant="secondary" onClick={() => void handleLogout()}>
                       Sign out

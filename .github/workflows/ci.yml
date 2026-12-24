@@ -711,6 +711,8 @@ jobs:
           uv venv --python 3.12
           uv pip install -r pyproject.toml --group dev
       - run: npm ci
+      - name: Test the browser report check itself
+        run: node --test scripts/e2e/check-report.test.mjs
       - name: Install the matching Chromium
         working-directory: apps/web
         run: npx playwright install --with-deps chromium

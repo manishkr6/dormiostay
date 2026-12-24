@@ -18,6 +18,7 @@ export default function WelcomeScreen() {
   const { setHasSeenWelcome } = useSession();
 
   const handleGetStarted = () => {
+    void setHasSeenWelcome(true);
     router.push('/auth/signup');
   };
 
@@ -27,6 +28,7 @@ export default function WelcomeScreen() {
   };
 
   const handleSignIn = () => {
+    void setHasSeenWelcome(true);
     router.push('/auth/login');
   };
 

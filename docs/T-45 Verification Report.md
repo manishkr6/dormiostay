@@ -2,9 +2,9 @@
 
 **Ticket:** T-45 · Security and end-to-end test suite
 
-**Branches:** `feat/t45-security-e2e` from `main` (`44750d74328285cd8721a872be75587d87fcae7c`), sections 1 to 11; `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`), sections 12 to 19
+**Branches:** `feat/t45-security-e2e` from `main` (`44750d74328285cd8721a872be75587d87fcae7c`), sections 1 to 11; `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`), sections 12 to 20; `feat/v1-prelaunch-polish`, section 21
 
-**Status (2026-12-24):** The automated layer was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). The local browser, emulator and simulator runs are now complete on `feat/t45-live-verification`: Playwright passes 14/14, and Maestro `N1`–`N7` pass on both platforms. `N8` (large text) does not pass and is an open defect. Review, publication, PR CI and merge of this second part are pending. **The ticket is not closed:** the physical-device checks, VoiceOver and TalkBack included, have not been run and must pass before T-46 launch (section 17).
+**Status (2026-12-24):** The automated layer was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). The live verification was merged through PR #73 (`9001b632cfe3d4da7b3e49aeeef6f036fc974e9f`, `2026-12-24T03:12:48Z`), and both Render deployments succeeded (section 20). Playwright passes 14/14, and Maestro `N1`–`N7` pass on both platforms. `N8` (large text) does not pass and is an open defect. **The ticket is not closed:** the physical-device checks, VoiceOver and TalkBack included, have not been run and must pass before T-46 launch (section 17).
 
 PR #70 added or changed no migration, grant, dependency, environment variable or GitHub setting, and touched no hosted service. Section 12 says what the second part adds.
 
@@ -219,7 +219,7 @@ No file is in two commits. Hardening comes first because the T-45 suite depends 
 
 ## 12. Live verification: scope and decisions (2026-12-23)
 
-Sections 12 to 19 cover the second T-45 pull request: branch `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`). The runs were made on 2026-12-23 and written up on 2026-12-24. Nothing is staged or committed; independent review, publication, PR CI, merge and deployment are pending.
+Sections 12 to 19 cover the second T-45 pull request: branch `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`). The runs were made on 2026-12-23 and written up on 2026-12-24. Sections 12 to 19 were written before publication; section 20 records the merge.
 
 The owner approved a new set of decisions for this work. **They are a separate list from D1–D8 in section 1.** In sections 12 to 19, `D` numbers mean this table.
 
@@ -263,7 +263,7 @@ GitHub records no review on either pull request.
 
 - **Attempt 1 of PR #72** failed only in `test_t45_06`, a random collision in the test (section 15). Only the `api` job was run again, with no code change.
 - **Post-merge totals, both merges:** API baseline 1,378 passed, 266 skipped; Web 962 tests in 61 files; Mobile 1,334 tests in 47 suites with no `console.error` and no `requestClose` notice; DB-07 112/112 on each version; T-46 Redis gate 3/3.
-- **`npm audit`** went from 28 entries to 27 with PR #72: 0 low, 3 moderate, 24 high, and none in Web. This branch still has 27.
+- **`npm audit`** went from 28 entries to 27 with PR #72: 0 low, 3 moderate, 24 high, and none in Web. This branch still had 27 on 2026-12-23. **On 2026-12-24 the count is 13** (3 moderate, 10 high) with the same packages, because GitHub narrowed the `plist` advisory to versions that we do not use. `decode-uri-component` is still flagged.
 - **Staging, after PR #71** (`11:25:09Z` to `11:25:14Z`): `/healthz` and `/readyz` return `200`, both Web policy headers are live without a Blueprint sync, and `/docs` and `/api/v1/auth/csrf` return `404`.
 - **Staging, after PR #72** (`12:50:21Z` to `12:50:58Z`): health is `200`, all six Web headers match `render.yaml`, and auth and Admin routes return `404`.
 
@@ -303,7 +303,7 @@ Both payloads now contain enough other letters. The test also lists homes in are
 
 **Content Security Policy.** There were 0 unexpected violations. A deliberate violation was caught (`object-src` enforced; `img-src` and `object-src` reported), so a silent run is meaningful.
 
-**CI.** `Browser tests (Playwright W1-W5)` is the seventh job in `ci.yml`. `check-report.mjs` rejects a skipped, missing, renamed, duplicated or retried test, and `check-report.test.mjs` tests it (8 tests, run locally with `node --test`). **The job has not yet run on GitHub**; it first runs when the pull request opens.
+**CI.** `Browser tests (Playwright W1-W5)` is the seventh job in `ci.yml`. `check-report.mjs` rejects a skipped, missing, renamed, duplicated or retried test, and `check-report.test.mjs` tests it (8 tests, run locally with `node --test`). The job first ran on GitHub with PR #73 (section 20).
 
 ### Web fixes
 
@@ -379,9 +379,11 @@ M1 was checked in the accessibility tree, not by listening to VoiceOver.
 - **`EMAIL-01`–`05`:** live Brevo checks.
 - **`AUTH-04`:** verified HTTPS links. `N3` used the app's own link scheme only.
 - **T-46:** the timed hosted restore and the other live evidence in the T-46 report.
-- **Branch protection (`D6` in section 1; owner action):** `main` is still unprotected (checked 2026-12-24). After this merge, require **all seven** CI jobs, the Playwright job included.
+- **Branch protection (`D6` in section 1; owner action):** require **all seven** CI jobs. A ruleset is active since 2026-12-24, but four of its check names must be corrected (section 21).
 
 ### Deferred to a separate pre-launch pull request
+
+This list is the state on 2026-12-24 before the fixes in section 21.
 
 **Mobile**
 
@@ -428,3 +430,41 @@ The review returned HOLD with three blocking and two other findings. The re-revi
 **Full run (2026-12-24, `02:56Z`).** `scripts/e2e/run.sh`, run directly, exited `0`: 14/14 in 38.1 s, 0 unexpected policy violations, the deliberate violation caught, and the report accepted. This replaces the 38.4 s run in section 15. Its containers and volumes were gone afterwards, and `apps/web/dist` was unchanged with no synthetic key.
 
 **Earlier run, superseded.** A stopped, half-deleted `dormiostay-e2e-redis` container was left from the Mobile runs of 2026-12-23, and the new check correctly refused to start beside it. The 38.4 s run, the Redis name trial and the port trial therefore used the same scripts with a temporary `docker` wrapper, outside the repository, that changed only the prefix of the container names. With the owner's approval, that container and its own volume were then removed, and the direct run followed without the wrapper.
+
+## 20. Publication, merge and deployment (PR #73)
+
+- **Pull request.** [PR #73](https://github.com/manishkr6/dormiostay/pull/73) was merged on `2026-12-24T03:12:48Z` by `manishkr6` as `9001b632cfe3d4da7b3e49aeeef6f036fc974e9f` (parents `93d177c` and `8efb726`; 45 files, `+2,969 / −127`). The remote branch was kept.
+- **Commits.** `bf0ed3a` (API), `df36a3f` (Web and CI), `e88a49f` (Mobile) and `8efb726` (documents): 6, 27, 6 and 6 files.
+- **Review.** GitHub records no review. Off GitHub, Astra cleared the corrections in section 19 and then returned `CLEAR TO MERGE`; both were relayed by the owner.
+
+| CI run (first attempt) | Revision | Result | `api` | Playwright | `web` | `mobile` | DB-07 on PostgreSQL 16 / 17 / 18 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [`51496826563`](https://github.com/manishkr6/dormiostay/actions/runs/51496826563) (PR) | `8efb726` | 7/7 | 457 s | 141 s, 14/14 | 151 s | 179 s | 142 / 145 / 159 s |
+| [`51498328131`](https://github.com/manishkr6/dormiostay/actions/runs/51498328131) (post-merge) | `9001b63` | 7/7 | 516 s | 143 s, 14/14 | 124 s | 193 s | 154 / 146 / 111 s |
+
+- **Totals, both runs.** API baseline 1,408 passed, 266 skipped; T-45 10/10; T-46 Redis 3/3; Web 964 tests in 62 files; Mobile 1,340 tests in 47 suites with no `console.error` and no `requestClose` notice; DB-07 112/112 on each version. The `api` and Playwright jobs are each limited to 900 s.
+- **Deployments.** API `dep-dcm8rcnb9u1s73ci9trg` (GitHub `8810380637`, `03:13:53Z`) and Web `dep-dcm8rcfb9u1s73ci9tpg` (GitHub `8810380608`, `03:13:42Z`) succeeded.
+- **Staging checks.** Read-only `curl` from `03:14:03Z` to `03:14:10Z`: `/healthz` and `/readyz` return `200`, all six Web headers match `render.yaml`, and `/docs`, `/api/v1/auth/csrf` and `/api/v1/admin/overview` return `404`.
+- **Follow-up.** The Playwright job now also runs `check-report.test.mjs`. That step is pending its first PR CI run.
+
+**Nothing in section 17 is closed by this merge.** The physical-device checks, `N8` and every launch gate stay open.
+
+## 21. Pre-launch fixes and branch protection (`feat/v1-prelaunch-polish`)
+
+These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and Playwright only. **Review, publication and PR CI are pending, and nothing here was run on a simulator, an emulator or a phone.**
+
+| Item | Change | Still needed |
+| --- | --- | --- |
+| **M2** | "Next" on the sign-in email field moves the focus to the password | A run with the real keyboard |
+| **M3** | The visit form counts the gap above the iOS sheet, so the keyboard no longer covers "Send visit request", and it scrolls to the message | A run on iOS |
+| **M5** | "Choosing photos…" shows while the picker is open. "Maximum 12 photos reached" shows only when the listing is full | — |
+| **M6** | Tab labels grow up to 1.3 times; five tabs then fit. "Notifications" is no longer cut off in the signed-in bar. The wordmark stays whole and the header buttons stay on the screen. On iOS, holding a tab shows its label enlarged | `N8` again on both platforms |
+| Welcome | Shows on the first launch only. Leaving it, or signing in, is remembered on the device. M4 is unchanged | — |
+| Web scaffold | The developer links are gone. `/showcase` and `/prototype` exist only in development builds; `/auth` is removed. "Page not found" links to the home page. `/tenant` opens `/search` | — |
+
+- **Local results (2026-12-24).** Web 967 tests, Mobile 1,352 tests in 48 suites, and the browser tests `W1`–`W5` 14 of 14. The browser run used a copy of the scripts with other container names, because a stopped container of an earlier run held the usual name.
+- **Known flaky warning, not caused by these changes.** In a slow run, `guest-navigation-and-hero.test.tsx` can log "An update to VirtualizedList inside a test was not wrapped in act". It passes, and the same happens with the code of `9001b63`.
+- **Side effects of removing the "Tenant workspace" page.** Students see "My profile" instead of "My workspace" in the site header. A failed sign-out now also shows on the public pages.
+- **`N8` stays an open defect** until it passes on both platforms. `VisitActionDialog.tsx` and `ReportSheet.tsx` use the same iOS sheet as M3 and were not changed; check them in the same run.
+- **`N3`** must also run again, because `app/index.tsx` changed. The `decode-uri-component` gate stays open.
+- **Branch protection (`D6`): active, but not correct yet.** Checked through the API on 2026-12-24: ruleset [`30392155`](https://github.com/manishkr6/dormiostay/rules/30392155) (`Protect main`) requires a pull request with 0 approvals and seven checks from GitHub Actions on the default branch, with no bypass. `Browser tests (Playwright)`, `DB-07 PG 16`, `DB-07 PG 17` and `DB-07 PG 18` match no CI job, so GitHub waits for them for ever and **no pull request can be merged**. Replace them with `Browser tests (Playwright W1-W5)` and `DB-07 migration guard (PostgreSQL 16)`, `(PostgreSQL 17)` and `(PostgreSQL 18)`. `D6` stays open until a pull request passes all seven.

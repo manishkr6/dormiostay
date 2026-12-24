@@ -5,12 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell, Bookmark, Calendar, Compass, User } from 'lucide-react-native';
 import { useAuth } from '../../src/providers/auth-context';
 import { useOptionalNotifications } from '../../src/providers/notifications-context';
+import { TabLabel, useTabBarHeight } from '../../src/components/tab-label';
 import { tokens as t } from '../../src/theme';
 
 export default function TenantLayout() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+  const tabBarHeight = useTabBarHeight();
   const { status, user } = useAuth();
   const notifications = useOptionalNotifications();
   const unreadCount = notifications?.unreadCount ?? null;
@@ -76,17 +78,13 @@ export default function TenantLayout() {
               backgroundColor: t.colors.surface,
               borderTopColor: t.colors.border,
               borderTopWidth: 1,
-              height: 56 + bottomInset,
+              height: tabBarHeight + bottomInset,
               paddingBottom: bottomInset,
               paddingTop: 6,
             },
             tabBarActiveTintColor: t.colors.violet,
             tabBarInactiveTintColor: t.colors.slate,
-            tabBarLabelStyle: {
-              fontFamily: t.fonts.medium,
-              fontSize: 12,
-              lineHeight: 14,
-            },
+            tabBarLabel: TabLabel,
           }}
         >
           <Tabs.Screen
@@ -94,7 +92,6 @@ export default function TenantLayout() {
             options={{
               title: 'Explore',
               headerShown: false,
-              tabBarLabel: 'Explore',
               tabBarAccessibilityLabel: 'Tenant Explore Tab',
               tabBarIcon: ({ color, size }) => (
                 <Compass size={size} color={color} accessible={false} />
@@ -105,7 +102,6 @@ export default function TenantLayout() {
             name="saved"
             options={{
               title: 'Saved',
-              tabBarLabel: 'Saved',
               tabBarAccessibilityLabel: 'Tenant Saved Tab',
               tabBarIcon: ({ color, size }) => (
                 <Bookmark size={size} color={color} accessible={false} />
@@ -116,7 +112,6 @@ export default function TenantLayout() {
             name="visits"
             options={{
               title: 'Visits',
-              tabBarLabel: 'Visits',
               tabBarAccessibilityLabel: 'Tenant Visits Tab',
               tabBarIcon: ({ color, size }) => (
                 <Calendar size={size} color={color} accessible={false} />
@@ -127,7 +122,6 @@ export default function TenantLayout() {
             name="notifications"
             options={{
               title: 'Notifications',
-              tabBarLabel: 'Notifications',
               ...(showBadge
                 ? {
                     tabBarBadge: unreadCount > 99 ? '99+' : unreadCount,
@@ -152,7 +146,6 @@ export default function TenantLayout() {
               title: 'Profile',
               headerShown: false,
               tabBarStyle: { display: 'none' },
-              tabBarLabel: 'Profile',
               tabBarAccessibilityLabel: 'Tenant Profile Tab',
               tabBarIcon: ({ color, size }) => (
                 <User size={size} color={color} accessible={false} />

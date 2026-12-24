@@ -2,19 +2,16 @@ import { useRef, useState, type MouseEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useOptionalAuth } from '../lib/auth-store';
 import { roleHomePath } from '../lib/auth-api';
-import { Menu, ArrowUpRight } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { Drawer } from '../components/ui/drawer';
 import { Button } from '../components/ui/button';
 import { BrandWordmark } from '../components/brand/BrandWordmark';
 import { LegalLinks } from '../components/navigation/LegalLinks';
 import { NotificationBell } from '../components/navigation/NotificationBell';
 
-const previews = [
-  { to: '/showcase', label: 'UI kit' },
-  { to: '/auth', label: 'Auth' },
-  { to: '/tenant', label: 'Tenant' },
-  { to: '/owner', label: 'Owner' },
-  { to: '/admin', label: 'Admin' },
+const siteLinks = [
+  { to: '/', label: 'Home' },
+  { to: '/search', label: 'Search' },
 ];
 const adminLinks = [
   { to: '/admin', label: 'Dashboard' },
@@ -25,7 +22,7 @@ const adminLinks = [
   { to: '/admin/email-status', label: 'Email status' },
   { to: '/admin/audit', label: 'Audit log' },
 ];
-export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Owner' | 'Admin' }) {
+export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'Admin' }) {
   const auth = useOptionalAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -39,14 +36,15 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
     setMenuOpen(false);
   };
 
-  // The Admin console shows its own routes only, never the developer previews.
+  // The Admin console shows its own routes only.
   const navigation =
     kind === 'Admin' ? null : (
-      <nav aria-label="Foundation previews" className="preview-nav">
-        {previews.map((item) => (
+      <nav aria-label="Main navigation" className="preview-nav">
+        {siteLinks.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
+            end
             onClick={(event) => handleDrawerLinkClick(event, item.to)}
           >
             {item.label}
@@ -71,7 +69,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
       <NotificationBell />
       {kind === 'Admin' ? (
         <span className="max-w-64 truncate text-sm text-muted">{auth.user.email}</span>
-      ) : (
+      ) : auth.user.role === 'tenant' ? null : (
         <Link
           to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
           className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
@@ -164,11 +162,11 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
           </div>
           <div className="mobile-menu">
             <Drawer
-              title={kind === 'Admin' ? 'Admin console' : 'Layout previews'}
+              title={kind === 'Admin' ? 'Admin console' : 'Menu'}
               description={
                 kind === 'Admin'
                   ? 'Go to a queue, the dashboard or the audit log.'
-                  : 'Explore the DormioStay frontend foundation.'
+                  : 'Browse stays or go to your account.'
               }
               open={menuOpen}
               onOpenChange={setMenuOpen}
@@ -188,7 +186,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
               <div className="mt-4 border-t border-[#E5E2DA] pt-4">
                 {auth?.user ? (
                   <nav aria-label="Workspace navigation" className="preview-nav flex-col">
-                    {kind !== 'Admin' && (
+                    {kind !== 'Admin' && auth.user.role !== 'tenant' && (
                       <NavLink
                         to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
                         onClick={(event) =>
@@ -329,10 +327,8 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                   <br />
                   everything.
                 </h2>
-                <p>Shared layout preview</p>
               </>
             )}
-            {navigation}
             {kind === 'Owner' && (
               <nav aria-label="Owner management" className="preview-nav">
                 <NavLink to="/owner" end>
@@ -352,19 +348,9 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
                 {adminNavigation}
               </nav>
             )}
-            {kind !== 'Admin' && (
-              <span className="sidebar-note">
-                DormioStay foundation
-                <ArrowUpRight aria-hidden="true" />
-              </span>
-            )}
           </aside>
         )}
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className={`page-container ${kind === 'Auth' ? 'auth-container' : ''}`}
-        >
+        <main id="main-content" tabIndex={-1} className="page-container">
           <Outlet />
         </main>
       </div>
@@ -385,7 +371,6 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Auth' | 'Tenant' | 'Ow
           </div>
           <LegalLinks className="flex flex-wrap gap-x-5" />
           <a href="mailto:dormiostay@gmail.com">dormiostay@gmail.com</a>
-          {kind !== 'Admin' && <span>Frontend foundation</span>}
         </div>
       </footer>
     </div>
