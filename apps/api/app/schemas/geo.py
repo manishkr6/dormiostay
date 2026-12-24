@@ -35,4 +35,12 @@ class GeoAutocompleteResponse(BaseModel):
 
 
 class GeoGeocodeResult(GeoSuggestion):
-    """Normalized forward/reverse geocoding result for internal backend consumers."""
+    """Normalized forward/reverse geocoding result."""
+
+
+class GeoReverseResponse(BaseModel):
+    """Response contract for GET /api/v1/geo/reverse. No address nearby is not an error."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    result: GeoGeocodeResult | None

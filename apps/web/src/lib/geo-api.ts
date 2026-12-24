@@ -50,6 +50,29 @@ export async function autocompleteGeo(
   return response;
 }
 
+/**
+ * The address at a position, or null when there is none. Our API asks the provider, so the browser
+ * never contacts it. Five decimals are about one metre.
+ */
+export async function reverseGeocode(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<GeoSuggestion | null> {
+  const params = new URLSearchParams({ lat: latitude.toFixed(5), lon: longitude.toFixed(5) });
+  const ask = () =>
+    apiClient<{ result: GeoSuggestion | null }>(`/geo/reverse?${params.toString()}`, {
+      timeoutMs: 10_000,
+      ...(signal ? { signal } : {}),
+    });
+  // The provider leaves some requests hanging and answers the next one at once.
+  const { result } = await ask().catch((error: unknown) => {
+    if (error instanceof ApiError && error.code === 'GEO_TIMEOUT' && !signal?.aborted) return ask();
+    throw error;
+  });
+  return result;
+}
+
 export function formatGeoFallbackMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === 'GEO_UNAVAILABLE') {

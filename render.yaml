@@ -35,7 +35,7 @@ services:
         value: strict-origin-when-cross-origin
       - path: /*
         name: Permissions-Policy
-        value: camera=(), microphone=(), geolocation=(), payment=()
+        value: camera=(), microphone=(), geolocation=(self), payment=()
       # These four directives cannot block a page asset, so they are enforced (T-46).
       - path: /*
         name: Content-Security-Policy

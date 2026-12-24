@@ -37,7 +37,7 @@ test('W2 an owner is approved, publishes a listing and answers a visit request',
     buffer: Buffer.from('%PDF-1.7 synthetic lease'),
   });
   await expect(page.getByRole('list', { name: 'Uploaded verification documents' })).toContainText(
-    'property_proof',
+    'Property ownership / lease proof',
   );
   expect(watch.providers).toContain('dormiostay-e2e.r2.cloudflarestorage.com');
   await page.getByRole('button', { name: 'Submit application' }).click();

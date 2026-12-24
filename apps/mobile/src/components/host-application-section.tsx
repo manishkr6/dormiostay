@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -9,8 +9,14 @@ import {
   View,
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, FileText, ShieldCheck, Upload } from 'lucide-react-native';
+import { ArrowDown, CheckCircle2, CircleAlert, Clock } from 'lucide-react-native';
+import {
+  ADDRESS_MAX_LENGTH,
+  useLocalityDetection,
+  type LocalityChoice,
+} from '../hooks/use-locality-detection';
 import { ApiError } from '../lib/api-client';
+import { cleanPhoneInput, contactPhoneError } from '../lib/contact-phone';
 import {
   cleanupTemporaryDocumentCopy,
   pickVerificationDocument,
@@ -29,38 +35,47 @@ import {
 import { usePublicMasterData } from '../lib/master-data-api';
 import { useAuth } from '../providers/auth-context';
 import { tokens as t } from '../theme';
-import { Badge, Body, Button, Card, Heading, Input } from './ui';
+import { DocumentsCard } from './owner/host-application/DocumentsCard';
+import { LocalityField } from './owner/host-application/LocalityField';
+import { LocationCard } from './owner/host-application/LocationCard';
+import {
+  HostButton,
+  HostCard,
+  HostField,
+  Notice,
+  Pill,
+  StepCard,
+  styles as shared,
+} from './owner/host-application/parts';
+import { ReadinessCard } from './owner/host-application/ReadinessCard';
+import { host, tabular, tones, type HostTone } from './owner/host-application/theme';
 
 type UploadStage =
   'idle' | 'preparing' | 'uploading' | 'confirming' | 'completed' | 'failed' | 'cancelled';
 
 const STATUS_META: Record<
   HostApplicationStatus | 'not_started',
-  {
-    label: string;
-    tone: 'info' | 'warning' | 'success' | 'error';
-    hint: string;
-  }
+  { label: string; tone: HostTone; hint: string }
 > = {
   not_started: {
     label: 'Not started',
-    tone: 'info',
-    hint: 'Complete your contact details and upload at least one verification document to submit.',
+    tone: 'neutral',
+    hint: 'Save a draft at any time and come back to it later.',
   },
   draft: {
     label: 'Draft',
-    tone: 'info',
-    hint: 'Saved privately. Upload at least one verification document and submit when ready.',
+    tone: 'draft',
+    hint: 'Your saved draft is private until you submit it.',
   },
   submitted: {
     label: 'Submitted for review',
-    tone: 'info',
-    hint: 'Your application is locked while our team reviews your verification documents.',
+    tone: 'submitted',
+    hint: 'Your details are read-only while our team reviews them.',
   },
   needs_info: {
     label: 'More information requested',
     tone: 'warning',
-    hint: 'Review the feedback below, update your details or upload a replacement document, and resubmit.',
+    hint: 'Update your details or upload a replacement document, then resubmit.',
   },
   approved: {
     label: 'Approved',
@@ -70,24 +85,9 @@ const STATUS_META: Record<
   rejected: {
     label: 'Rejected',
     tone: 'error',
-    hint: 'Review the rejection reason below, correct your details or documents, and resubmit.',
+    hint: 'Correct your details or documents, then resubmit.',
   },
 };
-
-const DOC_TYPES: { key: DocumentType; label: string }[] = [
-  { key: 'property_proof', label: 'Property proof' },
-  { key: 'government_id', label: 'Government ID (masked)' },
-  { key: 'business_license', label: 'Trade license' },
-  { key: 'other', label: 'Other' },
-];
-
-const STEPS: { key: HostApplicationStatus; label: string }[] = [
-  { key: 'draft', label: 'Draft' },
-  { key: 'submitted', label: 'Submitted' },
-  { key: 'needs_info', label: 'Needs info' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
-];
 
 const UPLOAD_LABELS: Record<UploadStage, string> = {
   idle: '',
@@ -99,7 +99,63 @@ const UPLOAD_LABELS: Record<UploadStage, string> = {
   cancelled: 'Document selection cancelled.',
 };
 
-export function HostApplicationSection() {
+interface SectionProps {
+  /** Scrolls the screen to this height within its content. */
+  onScrollTo?: ((y: number) => void) | undefined;
+  /** The check for an approval, which belongs with the other actions. */
+  children?: ReactNode;
+}
+
+/** The reviewer's own words, or what a submitted application is waiting for. */
+function StatusBanner({
+  status,
+  feedback,
+}: {
+  status: HostApplicationStatus | 'not_started';
+  feedback: string | null;
+}) {
+  const submitted = status === 'submitted';
+  // A corrected application may be a draft again, and still needs the earlier feedback.
+  if (!submitted && !feedback && status !== 'needs_info' && status !== 'rejected') return null;
+  const tone = tones[submitted ? 'submitted' : status === 'rejected' ? 'error' : 'warning'];
+  const Icon = submitted ? Clock : CircleAlert;
+  const strong = [styles.bannerStrong, { color: tone.text }];
+  const plain = [styles.bannerText, { color: tone.text }];
+  return (
+    <View
+      accessible
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.banner,
+        { backgroundColor: tone.background, borderColor: tone.border },
+        submitted ? null : { borderLeftWidth: 4, borderLeftColor: tone.accent },
+      ]}
+    >
+      <Icon size={20} color={tone.accent} accessible={false} />
+      <View style={styles.bannerBody}>
+        {submitted ? (
+          <>
+            <Text style={strong}>Your application is with our review team</Text>
+            <Text style={plain}>You can’t edit it until they have answered.</Text>
+          </>
+        ) : null}
+        {!submitted && !feedback ? (
+          <Text style={strong}>
+            Your application needs changes. Check your details and documents, then resubmit.
+          </Text>
+        ) : null}
+        {feedback ? (
+          <>
+            <Text style={strong}>Reviewer feedback</Text>
+            <Text style={plain}>{feedback}</Text>
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+export function HostApplicationSection({ onScrollTo, children }: SectionProps) {
   const { user, sessionGeneration } = useAuth();
   if (!user || user.role !== 'owner' || !user.email_verified) return null;
   return (
@@ -107,11 +163,19 @@ export function HostApplicationSection() {
       key={user.id + ':' + sessionGeneration}
       userId={user.id}
       sessionGeneration={sessionGeneration}
-    />
+      onScrollTo={onScrollTo}
+    >
+      {children}
+    </OwnerForm>
   );
 }
 
-function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGeneration: number }) {
+function OwnerForm({
+  userId,
+  sessionGeneration,
+  onScrollTo,
+  children,
+}: SectionProps & { userId: string; sessionGeneration: number }) {
   const queryClient = useQueryClient();
   const { credentialForUser, refreshSession } = useAuth();
   const getBearer = useCallback(() => credentialForUser(userId), [credentialForUser, userId]);
@@ -155,7 +219,11 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
   const queryKey = ['owner', 'host-application', userId, sessionGeneration];
   const appQuery = useOwnHostApplication(userId, sessionGeneration, getBearer);
   const { locations } = usePublicMasterData(['locations']);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'draft' | 'submit' | null>(null);
+  // An unfinished number is pointed out on leaving the field, a missing one only on saving.
+  const [phoneChecked, setPhoneChecked] = useState<'no' | 'left' | 'saved'>('no');
+  const offsets = useRef({ form: 0, documents: 0 });
+  const documentsHeading = useRef<Text>(null);
   const errorSummary = useRef<View>(null);
   const currentSessionKey = `${userId ?? ''}:${sessionGeneration}`;
   const [draftState, setDraftState] = useState<{
@@ -164,7 +232,7 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
     businessName?: string;
     contactPhone?: string;
     propertyAddress?: string;
-    cityLocationId?: string;
+    locality?: LocalityChoice;
     notes?: string;
     formError?: string | null;
     formSuccess?: string | null;
@@ -196,17 +264,45 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
   const businessName = edits.businessName ?? app?.business_name ?? '';
   const contactPhone = edits.contactPhone ?? app?.contact_phone ?? '';
   const propertyAddress = edits.propertyAddress ?? app?.property_address ?? '';
-  const cityLocationId = edits.cityLocationId ?? app?.city_location_id ?? '';
+  const locality = edits.locality ?? { id: app?.city_location_id ?? '', text: null };
   const notes = edits.notes ?? app?.notes ?? '';
 
   const statusMeta = STATUS_META[currentStatus];
   const isUploading =
     uploadStage === 'preparing' || uploadStage === 'uploading' || uploadStage === 'confirming';
-  const isBusy = isUploading || saving;
+  const isBusy = isUploading || saving !== null;
 
   const activeLocations = (locations.data ?? []).filter(
     (l) => l.type === 'city' || l.type === 'neighbourhood',
   );
+  const detection = useLocalityDetection({
+    locations: activeLocations,
+    locality,
+    address: propertyAddress,
+    getBearer,
+    onLocality: (choice) => patchDraft({ locality: choice }),
+    onAddress: (address) => patchDraft({ propertyAddress: address }),
+  });
+
+  // The server does not count a document that the reviewer turned down.
+  const documents = app?.documents ?? [];
+  const hasUsableDocument = documents.some((document) => document.status !== 'rejected');
+  const phoneError = contactPhoneError(contactPhone);
+  const shownPhoneError =
+    !isLocked &&
+    (phoneChecked === 'saved' || (phoneChecked === 'left' && contactPhone.trim() !== ''))
+      ? phoneError
+      : null;
+  const nameReady = legalName.trim().length >= 2;
+  const addressReady = propertyAddress.trim().length >= 5;
+  // Every count and check mark on the screen comes from these items.
+  const contactItems = [
+    { label: 'Legal full name', ready: nameReady },
+    { label: 'Contact phone', ready: phoneError === null },
+    { label: 'Property address', ready: addressReady },
+  ];
+  const contactLeft = contactItems.filter((item) => !item.ready).length;
+  const selectedLocality = activeLocations.find((location) => location.id === locality.id);
 
   useEffect(() => {
     if (formError || docError) {
@@ -225,27 +321,24 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
       business_name: businessName.trim() || null,
       contact_phone: contactPhone.trim(),
       property_address: propertyAddress.trim(),
-      city_location_id: cityLocationId || null,
+      city_location_id: locality.id || null,
       notes: notes.trim() || null,
     };
   }
 
   function validateForm(action: 'draft' | 'submit'): string | null {
-    if (legalName.trim().length < 2) {
-      return 'Enter your full legal name (at least 2 characters).';
-    }
-    if (contactPhone.trim().length < 7) {
-      return 'Enter a valid contact phone number.';
-    }
-    if (propertyAddress.trim().length < 5) {
-      return 'Enter the property address (at least 5 characters).';
-    }
+    if (!nameReady) return 'Enter your full legal name (at least 2 characters).';
+    if (phoneError) return phoneError;
+    if (!addressReady) return 'Enter the property address (at least 5 characters).';
+    // Only a listed locality can be stored, so typed text must not be dropped silently.
+    if (!locality.id && locality.text?.trim())
+      return 'Pick your locality from the list, or clear it.';
     for (const val of [legalName, businessName, propertyAddress, notes]) {
       if (containsFullAadhaarNumber(val)) {
         return 'Do not enter a full 12-digit Aadhaar number.';
       }
     }
-    if (action === 'submit' && (app?.documents.length ?? 0) === 0) {
+    if (action === 'submit' && !hasUsableDocument) {
       return 'Upload at least one verification document before submitting.';
     }
     return null;
@@ -253,6 +346,9 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
 
   async function handleSave(action: 'draft' | 'submit') {
     if (isBusy || isLocked) return;
+    // A late position must not change a form that is being saved.
+    detection.cancel();
+    setPhoneChecked('saved');
     patchDraft({ formError: null, formSuccess: null, docError: null });
 
     const err = validateForm(action);
@@ -264,7 +360,7 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
-    setSaving(true);
+    setSaving(action);
     try {
       const bearer = await requireBearer(controller.signal);
       const result = await upsertOwnHostApplication(
@@ -296,7 +392,7 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
         });
     } finally {
       operation.current = null;
-      if (!controller.signal.aborted) setSaving(false);
+      if (!controller.signal.aborted) setSaving(null);
     }
   }
 
@@ -325,7 +421,10 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
       if (!app) {
         const err = validateForm('draft');
         if (err) {
-          patchDraft({ uploadStage: 'failed', docError: err });
+          patchDraft({
+            uploadStage: 'failed',
+            docError: `Save your basic details first: ${err}`,
+          });
           return;
         }
         const draft = await upsertOwnHostApplication(buildPayload('draft'), bearer, signal);
@@ -377,7 +476,9 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
           uploadStage: 'failed',
           docError:
             error instanceof ApiError
-              ? error.message
+              ? error.status === 503
+                ? 'Document uploads are temporarily unavailable (503). Your saved details are safe. Please try again later.'
+                : error.message
               : 'Unable to complete document upload. Please try again.',
         });
         if (uploaded || (error instanceof ApiError && error.code === 'APPLICATION_LOCKED'))
@@ -391,379 +492,250 @@ function OwnerForm({ userId, sessionGeneration }: { userId: string; sessionGener
 
   if (appQuery.isLoading) {
     return (
-      <Card>
+      <HostCard>
         <View style={styles.centerRow} accessibilityLiveRegion="polite">
-          <ActivityIndicator
-            accessibilityLabel="Loading host application"
-            color={t.colors.violet}
-          />
-          <Body muted>Loading your host application…</Body>
+          <ActivityIndicator accessibilityLabel="Loading host application" color={host.violet} />
+          <Text style={[shared.muted, styles.grow]}>Loading your host application…</Text>
         </View>
-      </Card>
+        {children}
+      </HostCard>
     );
   }
 
   if (appQuery.isError) {
     return (
-      <Card>
-        <Heading>Unable to load host application</Heading>
-        <Body muted>
+      <HostCard>
+        <Text accessibilityRole="header" style={shared.title}>
+          Unable to load host application
+        </Text>
+        <Notice tone="error">
           {appQuery.error instanceof Error
             ? appQuery.error.message
             : 'Check your connection and try again.'}
-        </Body>
-        <Button label="Retry" variant="secondary" onPress={() => void appQuery.refetch()} />
-      </Card>
+        </Notice>
+        <HostButton label="Retry" onPress={() => void appQuery.refetch()} />
+        {children}
+      </HostCard>
     );
   }
 
+  const editable = !isLocked && !isBusy;
+  const returned = currentStatus === 'needs_info' || currentStatus === 'rejected';
+  const goToDocuments = () => {
+    onScrollTo?.(offsets.current.form + offsets.current.documents);
+    const heading = findNodeHandle(documentsHeading.current);
+    if (heading) AccessibilityInfo.setAccessibilityFocus(heading);
+  };
+
   return (
-    <View style={styles.container}>
-      <Card>
-        <View style={styles.headerRow}>
-          <Heading>Host Verification Status</Heading>
-          <Badge label={statusMeta.label} tone={statusMeta.tone} />
-        </View>
-        <Body muted>{statusMeta.hint}</Body>
+    <View
+      style={styles.container}
+      onLayout={(event) => {
+        offsets.current.form = event.nativeEvent.layout.y;
+      }}
+    >
+      <View style={styles.status}>
+        <Pill tone={statusMeta.tone} dot>
+          {statusMeta.label}
+        </Pill>
+        <Text style={shared.muted}>{statusMeta.hint}</Text>
+      </View>
+      <StatusBanner status={currentStatus} feedback={app?.review_notes ?? null} />
 
-        <View
-          style={styles.stepsGrid}
-          accessibilityRole="list"
-          accessibilityLabel="Application status tracker"
-        >
-          {STEPS.map((step) => {
-            const active = currentStatus === step.key;
-            return (
-              <View
-                key={step.key}
-                accessibilityRole="text"
-                accessibilityState={{ selected: active }}
-                style={[styles.stepPill, active && styles.stepPillActive]}
-              >
-                <Text style={[styles.stepText, active && styles.stepTextActive]}>{step.label}</Text>
-              </View>
-            );
-          })}
-        </View>
-
-        {app?.review_notes ? (
-          <View
-            style={styles.feedbackBox}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            <AlertCircle size={18} color={t.colors.warningText} accessible={false} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.feedbackTitle}>Reviewer feedback</Text>
-              <Text style={styles.feedbackBody}>{app.review_notes}</Text>
-            </View>
-          </View>
-        ) : null}
-      </Card>
-
-      <Card>
-        <View style={styles.privacyBox}>
-          <ShieldCheck size={18} color={t.colors.violet} accessible={false} />
-          <Text style={styles.privacyText}>
-            We collect only the minimum details needed to verify property ownership. Do not enter
-            full 12-digit Aadhaar numbers. Documents are stored privately without permanent public
-            links.
-          </Text>
-        </View>
-
-        <Input
+      <StepCard
+        number="01"
+        title="Host & property details"
+        description="Tell us who you are and where the property is. Fields marked * are required."
+        complete={contactLeft === 0}
+        progress={contactLeft === 0 ? 'Complete' : `${contactLeft} required left`}
+      >
+        <HostField
           label="Legal full name"
+          required
           value={legalName}
-          editable={!isLocked && !isBusy}
+          editable={editable}
           onChangeText={(v) => patchDraft({ legalName: v })}
           placeholder="e.g. Karma Bhutia"
           autoCapitalize="words"
+          maxLength={120}
         />
-        <Input
+        <HostField
           label="PG / Hostel name (optional)"
           value={businessName}
-          editable={!isLocked && !isBusy}
+          editable={editable}
           onChangeText={(v) => patchDraft({ businessName: v })}
           placeholder="e.g. Sikkim Student Stay"
+          maxLength={160}
         />
-        <Input
+        <HostField
           label="Contact phone"
+          required
           value={contactPhone}
-          editable={!isLocked && !isBusy}
-          onChangeText={(v) => patchDraft({ contactPhone: v })}
+          editable={editable}
+          onChangeText={(v) => patchDraft({ contactPhone: cleanPhoneInput(v) })}
+          onBlur={() => setPhoneChecked((now) => (now === 'saved' ? now : 'left'))}
+          error={shownPhoneError}
           placeholder="+91 98765 43210"
           keyboardType="phone-pad"
+          textContentType="telephoneNumber"
+          autoComplete="tel"
+          style={tabular}
         />
-
-        <View style={styles.sectionBlock}>
-          <Text style={styles.label}>Locality / City (optional)</Text>
-          <View style={styles.chipsWrap}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="No locality selected"
-              accessibilityState={{ selected: cityLocationId === '', disabled: isLocked || isBusy }}
-              disabled={isLocked || isBusy}
-              onPress={() => patchDraft({ cityLocationId: '' })}
-              style={[styles.chip, cityLocationId === '' && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, cityLocationId === '' && styles.chipTextActive]}>
-                Unspecified
-              </Text>
-            </Pressable>
-            {activeLocations.map((loc) => {
-              const selected = cityLocationId === loc.id;
-              return (
-                <Pressable
-                  key={loc.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Select locality ${loc.name}`}
-                  accessibilityState={{ selected, disabled: isLocked || isBusy }}
-                  disabled={isLocked || isBusy}
-                  onPress={() => patchDraft({ cityLocationId: loc.id })}
-                  style={[styles.chip, selected && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                    {loc.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <Input
+        <LocalityField
+          locations={activeLocations}
+          listState={locations.data ? 'ready' : locations.error ? 'failed' : 'loading'}
+          onRetry={() => void locations.refetch()}
+          value={locality}
+          locked={isLocked}
+          busy={isBusy}
+          detection={detection}
+        />
+        <HostField
           label="Property address"
+          required
           value={propertyAddress}
-          editable={!isLocked && !isBusy}
-          onChangeText={(v) => patchDraft({ propertyAddress: v })}
-          placeholder="Street / landmark near campus (never enter Aadhaar)"
+          editable={editable}
+          onChangeText={(v) => {
+            // A late answer must not replace what is being typed.
+            detection.cancel();
+            patchDraft({ propertyAddress: v });
+          }}
+          accessory={
+            detection.addressFilled && !isLocked ? <Pill tone="draft">Auto-filled</Pill> : null
+          }
+          highlighted={detection.addressFilled}
+          counter={ADDRESS_MAX_LENGTH}
+          placeholder="Street / landmark near campus (never enter full ID numbers)"
           multiline
         />
-        <Input
+        <LocationCard detection={detection} locked={isLocked} busy={isBusy} />
+        <HostField
           label="Additional notes (optional)"
           value={notes}
-          editable={!isLocked && !isBusy}
+          editable={editable}
           onChangeText={(v) => patchDraft({ notes: v })}
+          counter={1000}
           placeholder="Brief summary of rooms or ownership proof"
           multiline
         />
-
-        {formError ? (
-          <View
-            ref={errorSummary}
-            accessible
-            style={styles.statusRow}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            <AlertCircle size={16} color={t.colors.errorText} accessible={false} />
-            <Text style={styles.errorText}>{formError}</Text>
-          </View>
-        ) : null}
-
-        {formSuccess ? (
-          <View style={styles.statusRow} accessibilityLiveRegion="polite">
-            <CheckCircle2 size={16} color={t.colors.successText} accessible={false} />
-            <Text style={styles.successText}>{formSuccess}</Text>
-          </View>
-        ) : null}
-
-        {!isLocked ? (
-          <View style={styles.actionsRow}>
-            <Button
-              label={saving ? 'Saving…' : 'Save draft'}
-              variant="secondary"
-              disabled={isBusy}
-              loading={saving}
-              onPress={() => void handleSave('draft')}
-            />
-            <Button
-              label={
-                currentStatus === 'needs_info' || currentStatus === 'rejected'
-                  ? 'Resubmit application'
-                  : 'Submit application'
-              }
-              variant="primary"
-              disabled={isBusy}
-              loading={saving}
-              onPress={() => void handleSave('submit')}
-            />
-          </View>
-        ) : null}
-      </Card>
-
-      <Card>
-        <Heading>Private Verification Documents</Heading>
-        <Body muted>
-          Allowed formats: PDF, JPG, or PNG up to 5 MB. Files upload directly to private storage
-          with a 5-minute single-use signed link.
-        </Body>
-
-        {!isLocked ? (
-          <View style={styles.sectionBlock}>
-            <Text style={styles.label}>Document type</Text>
-            <View style={styles.chipsWrap}>
-              {DOC_TYPES.map((item) => {
-                const selected = docType === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Document type ${item.label}`}
-                    accessibilityState={{ selected, disabled: isBusy }}
-                    disabled={isBusy}
-                    onPress={() => setDocType(item.key)}
-                    style={[styles.chip, selected && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={{ marginTop: 8 }}>
-              <Button
-                label={isUploading ? UPLOAD_LABELS[uploadStage] : 'Choose & upload file'}
-                variant="secondary"
-                disabled={isBusy}
-                loading={isUploading}
-                icon={<Upload size={18} color={t.colors.indigo} accessible={false} />}
-                onPress={() => void handlePickAndUpload()}
-              />
-            </View>
-          </View>
-        ) : null}
-
-        {uploadStage !== 'idle' && !isUploading && !docError ? (
-          <View style={styles.statusRow} accessibilityLiveRegion="polite">
-            <CheckCircle2 size={16} color={t.colors.successText} accessible={false} />
-            <Text style={styles.successText}>{UPLOAD_LABELS[uploadStage]}</Text>
-          </View>
-        ) : null}
-
-        {docError ? (
-          <View
-            ref={errorSummary}
-            accessible
-            style={styles.statusRow}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            <AlertCircle size={16} color={t.colors.errorText} accessible={false} />
-            <Text style={styles.errorText}>{docError}</Text>
-          </View>
-        ) : null}
-
-        <View
-          style={styles.docsList}
-          accessibilityLabel="Uploaded verification documents"
-          accessibilityRole="list"
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Next: Verification documents"
+          onPress={goToDocuments}
+          style={styles.next}
         >
-          {(app?.documents ?? []).length === 0 ? (
-            <Body muted>No verification documents uploaded yet.</Body>
-          ) : (
-            (app?.documents ?? []).map((doc) => (
-              <View key={doc.id} style={styles.docRow} accessibilityRole="text">
-                <View style={styles.docMeta}>
-                  <FileText size={16} color={t.colors.violet} accessible={false} />
-                  <Text style={styles.docTitle}>
-                    {doc.doc_type} ({doc.content_type},{' '}
-                    {Math.max(1, Math.round(doc.size_bytes / 1024))} KB)
-                  </Text>
-                </View>
-                <Badge label={doc.status} tone="success" />
-              </View>
-            ))
-          )}
-        </View>
-      </Card>
+          <Text style={styles.nextText}>Next: Verification documents</Text>
+          <ArrowDown size={16} color={host.violetText} accessible={false} />
+        </Pressable>
+      </StepCard>
+
+      <DocumentsCard
+        onLayout={(event) => {
+          offsets.current.documents = event.nativeEvent.layout.y;
+        }}
+        headingRef={documentsHeading}
+        documents={documents}
+        docType={docType}
+        onDocTypeChange={setDocType}
+        onUpload={() => void handlePickAndUpload()}
+        uploadLabel={isUploading ? UPLOAD_LABELS[uploadStage] : null}
+        disabled={isBusy}
+        locked={isLocked}
+      >
+        {uploadStage === 'completed' ? <Success>{UPLOAD_LABELS.completed}</Success> : null}
+        {uploadStage === 'cancelled' ? (
+          <Text style={shared.muted}>{UPLOAD_LABELS.cancelled}</Text>
+        ) : null}
+        {docError ? (
+          <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
+            {docError}
+          </Notice>
+        ) : null}
+      </DocumentsCard>
+
+      <ReadinessCard
+        status={currentStatus}
+        items={[...contactItems, { label: 'At least one document', ready: hasUsableDocument }]}
+        locality={
+          selectedLocality
+            ? { name: selectedLocality.name, fromDevice: detection.localityFilled }
+            : null
+        }
+      >
+        {formError ? (
+          <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
+            {formError}
+          </Notice>
+        ) : null}
+        {formSuccess ? <Success>{formSuccess}</Success> : null}
+        {currentStatus === 'approved' ? null : (
+          <HostButton
+            label={returned ? 'Resubmit application' : 'Submit application'}
+            variant="primary"
+            disabled={!editable}
+            loading={saving === 'submit'}
+            onPress={() => void handleSave('submit')}
+          />
+        )}
+        {isLocked ? null : (
+          <HostButton
+            label="Save draft"
+            disabled={isBusy}
+            loading={saving === 'draft'}
+            onPress={() => void handleSave('draft')}
+          />
+        )}
+        {children}
+      </ReadinessCard>
+    </View>
+  );
+}
+
+function Success({ children }: { children: string }) {
+  return (
+    <View style={styles.success} accessibilityLiveRegion="polite">
+      <CheckCircle2 size={16} color={tones.success.accent} accessible={false} />
+      <Text style={styles.successText}>{children}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: 16 },
+  grow: { flex: 1 },
   centerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  stepsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  stepPill: {
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    backgroundColor: t.colors.surface,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  stepPillActive: {
-    borderColor: t.colors.violet,
-    backgroundColor: t.colors.lavender,
-  },
-  stepText: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.slate },
-  stepTextActive: { color: t.colors.violet },
-  feedbackBox: {
+  status: { gap: 6 },
+  banner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
-    marginTop: 8,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: t.colors.warningBg,
+    gap: 10,
     borderWidth: 1,
-    borderColor: t.colors.warningText,
+    borderRadius: 14,
+    padding: 14,
   },
-  feedbackTitle: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.warningText },
-  feedbackBody: { fontFamily: t.fonts.body, fontSize: 13, color: t.colors.charcoal },
-  privacyBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: t.colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-  },
-  privacyText: { flex: 1, fontFamily: t.fonts.body, fontSize: 12, color: t.colors.slate },
-  sectionBlock: { gap: 8 },
-  label: { fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.charcoal },
-  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: 48,
-    minWidth: 48,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: t.colors.borderStrong,
-    backgroundColor: t.colors.surface,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  chipActive: { borderColor: t.colors.violet, backgroundColor: t.colors.lavender },
-  chipText: { fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.charcoal },
-  chipTextActive: { color: t.colors.violet },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  errorText: { flex: 1, fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.errorText },
-  successText: { flex: 1, fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.successText },
-  actionsRow: { gap: 10, marginTop: 4 },
-  docsList: { gap: 8, marginTop: 4 },
-  docRow: {
+  bannerBody: { flex: 1, gap: 4 },
+  bannerStrong: { fontFamily: t.fonts.bold, fontSize: 14, lineHeight: 20 },
+  bannerText: { fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20 },
+  next: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: t.colors.border,
+    gap: 6,
   },
-  docMeta: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  docTitle: { flex: 1, fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.charcoal },
+  nextText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: host.violetText,
+    flexShrink: 1,
+  },
+  success: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  successText: {
+    flex: 1,
+    fontFamily: t.fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: tones.success.text,
+  },
 });

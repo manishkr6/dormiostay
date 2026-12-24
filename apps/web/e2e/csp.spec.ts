@@ -99,7 +99,7 @@ test('W4 private document and listing photo uploads stay within the policy', asy
     buffer: png(40, 40, [49, 46, 129]),
   });
   await expect(page.getByRole('list', { name: 'Uploaded verification documents' })).toContainText(
-    'image/png',
+    'PNG',
   );
   expect(watch.providers).toContain('dormiostay-e2e.r2.cloudflarestorage.com');
 

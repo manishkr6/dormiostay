@@ -154,6 +154,12 @@ describe('Accurate disclosures', () => {
       'so that views by the listing’s owner or an administrator are not counted',
     ])
       expect(app).toContain(fact);
+    // Change this sentence and the version when a location module is added (device-location.ts).
+    expect(app).toContain('The current version of the app does not read your device’s location.');
+    expect(Object.keys(mobilePackage.dependencies)).not.toContain('expo-location');
+    expect(textOf('privacy', 'On the website')).toContain(
+      'coordinates are sent through our server to Geoapify',
+    );
     expect(textOf('privacy', 'Error reports')).toContain('Sentry');
     expect(textOf('privacy', 'On the website')).toContain(
       'Names that start with dormiostay:t21:step',

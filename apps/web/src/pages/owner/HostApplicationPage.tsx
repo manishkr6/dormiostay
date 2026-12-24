@@ -1,13 +1,28 @@
-import { useRef, useLayoutEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useLayoutEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, FileText, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowDown, CircleAlert, Clock, Lock } from 'lucide-react';
+import { DocumentsCard } from '../../components/owner/host-application/DocumentsCard';
+import { LocalityField } from '../../components/owner/host-application/LocalityField';
+import { LocationCard } from '../../components/owner/host-application/LocationCard';
+import { ReadinessPanel } from '../../components/owner/host-application/ReadinessPanel';
+import {
+  Pill,
+  RequiredLabel,
+  StepCard,
+  type HostTone,
+} from '../../components/owner/host-application/StepCard';
 import { PageHead } from '../../components/seo/PageHead';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { Card } from '../../components/ui/card';
+import { ErrorState } from '../../components/ui/error-state';
 import { Input } from '../../components/ui/input';
-import { Select } from '../../components/ui/select';
 import { Textarea } from '../../components/ui/textarea';
+import {
+  ADDRESS_MAX_LENGTH,
+  useLocalityDetection,
+  type LocalityChoice,
+} from '../../hooks/use-locality-detection';
+import { ApiError } from '../../lib/api-client';
+import { cleanPhoneInput, contactPhoneError } from '../../lib/contact-phone';
 import {
   confirmOwnerDocument,
   containsFullAadhaarNumber,
@@ -27,29 +42,31 @@ import { getMyProfileApi } from '../../lib/profile-api';
 import { useToast } from '../../lib/toast-context';
 import { ownerProfileQueryKey } from '../../lib/visits-session';
 
+const FORM_ID = 'host-application-form';
+
 const STATUS_META: Record<
   HostApplicationStatus | 'not_started',
-  { label: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'error'; hint: string }
+  { label: string; tone: HostTone; hint: string }
 > = {
   not_started: {
     label: 'Not started',
     tone: 'neutral',
-    hint: 'Complete your contact details and upload at least one verification document to submit.',
+    hint: 'Save a draft at any time and come back to it later.',
   },
   draft: {
     label: 'Draft',
-    tone: 'info',
-    hint: 'Saved privately. Upload at least one verification document and submit when ready.',
+    tone: 'draft',
+    hint: 'Your saved draft is private until you submit it.',
   },
   submitted: {
     label: 'Submitted for review',
-    tone: 'info',
-    hint: 'Your application is locked while our team reviews your verification documents.',
+    tone: 'submitted',
+    hint: 'Your details are read-only while our team reviews them.',
   },
   needs_info: {
     label: 'More information requested',
     tone: 'warning',
-    hint: 'Review the feedback below, update your details or upload a replacement document, and resubmit.',
+    hint: 'Update your details or upload a replacement document, then resubmit.',
   },
   approved: {
     label: 'Approved',
@@ -59,17 +76,9 @@ const STATUS_META: Record<
   rejected: {
     label: 'Rejected',
     tone: 'error',
-    hint: 'Review the rejection reason below, correct your details or documents, and resubmit.',
+    hint: 'Correct your details or documents, then resubmit.',
   },
 };
-
-const STEPS: { key: HostApplicationStatus; label: string }[] = [
-  { key: 'draft', label: 'Draft' },
-  { key: 'submitted', label: 'Submitted' },
-  { key: 'needs_info', label: 'Needs info' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
-];
 
 export function HostApplicationPage() {
   const { user, status } = useAuth();
@@ -110,13 +119,66 @@ function ApprovalCheck({ ownerId, onChecked }: { ownerId: string; onChecked: () 
   };
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3">
-      <Button variant="secondary" loading={checking} onClick={() => void check()}>
+    <div className="space-y-1 text-center">
+      <Button
+        variant="ghost"
+        size="medium"
+        className="w-full"
+        loading={checking}
+        onClick={() => void check()}
+      >
         Check approval status
       </Button>
-      <p role="status" className="text-sm text-muted">
-        {result || 'The rest of DormioStay opens once we approve your host application.'}
+      <p role="status" className="text-xs text-muted">
+        {result || 'You can list rooms as soon as your application is approved.'}
       </p>
+    </div>
+  );
+}
+
+/** The reviewer's own words, or what a submitted application is waiting for. */
+function StatusBanner({
+  status,
+  feedback,
+}: {
+  status: HostApplicationStatus | 'not_started';
+  feedback: string | null;
+}) {
+  const submitted = status === 'submitted';
+  // A corrected application may be a draft again, and still needs the earlier feedback.
+  if (!submitted && !feedback && status !== 'needs_info' && status !== 'rejected') return null;
+  const tone = submitted ? 'submitted' : status === 'rejected' ? 'error' : 'warning';
+  const accent = submitted
+    ? ''
+    : status === 'rejected'
+      ? 'border-l-4 border-l-[#b91c1c]'
+      : 'border-l-4 border-l-[#d97706]';
+  const Icon = submitted ? Clock : CircleAlert;
+  return (
+    <div
+      role="status"
+      className={`host-tone-${tone} ${accent} flex items-start gap-3 rounded-lg border p-4 text-sm sm:p-5`}
+    >
+      <Icon aria-hidden="true" />
+      <div className="min-w-0 space-y-1">
+        {submitted && (
+          <>
+            <p className="font-semibold">Your application is with our review team</p>
+            <p>You can’t edit it until they have answered.</p>
+          </>
+        )}
+        {!submitted && !feedback && (
+          <p className="font-semibold">
+            Your application needs changes. Check your details and documents, then resubmit.
+          </p>
+        )}
+        {feedback && (
+          <>
+            <p className="font-semibold">Reviewer feedback</p>
+            <p className="whitespace-pre-line break-words">{feedback}</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -130,6 +192,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
   }, []);
   const queryClient = useQueryClient();
   const showToast = useToast();
+  const lock = useOwnerLock();
   const appQuery = useOwnHostApplication(ownerId);
   const masterData = usePublicMasterData(['locations']);
   const upsertMutation = useUpsertHostApplicationMutation(ownerId);
@@ -138,7 +201,9 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
   const [businessNameOverride, setBusinessNameOverride] = useState<string | null>(null);
   const [contactPhoneOverride, setContactPhoneOverride] = useState<string | null>(null);
   const [propertyAddressOverride, setPropertyAddressOverride] = useState<string | null>(null);
-  const [cityLocationIdOverride, setCityLocationIdOverride] = useState<string | null>(null);
+  // An unfinished number is pointed out on leaving the field, a missing one only on saving.
+  const [phoneChecked, setPhoneChecked] = useState<'no' | 'left' | 'saved'>('no');
+  const [localityOverride, setLocalityOverride] = useState<LocalityChoice | null>(null);
   const [notesOverride, setNotesOverride] = useState<string | null>(null);
   const [docType, setDocType] = useState<DocumentType>('property_proof');
   const [formError, setFormError] = useState<string | null>(null);
@@ -150,7 +215,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
   const businessName = businessNameOverride ?? app?.business_name ?? '';
   const contactPhone = contactPhoneOverride ?? app?.contact_phone ?? '';
   const propertyAddress = propertyAddressOverride ?? app?.property_address ?? '';
-  const cityLocationId = cityLocationIdOverride ?? app?.city_location_id ?? '';
+  const locality = localityOverride ?? { id: app?.city_location_id ?? '', text: null };
   const notes = notesOverride ?? app?.notes ?? '';
   const currentStatus = app?.status ?? 'not_started';
   const isLocked = !verified || currentStatus === 'submitted' || currentStatus === 'approved';
@@ -159,6 +224,36 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
   const activeLocations = (masterData.locations.data ?? []).filter(
     (l) => l.type === 'city' || l.type === 'neighbourhood',
   );
+  const detection = useLocalityDetection({
+    locations: activeLocations,
+    locality,
+    address: propertyAddress,
+    onLocality: setLocalityOverride,
+    onAddress: setPropertyAddressOverride,
+  });
+
+  // The server does not count a document that the reviewer turned down.
+  const documents = app?.documents ?? [];
+  const hasUsableDocument = documents.some((document) => document.status !== 'rejected');
+  const phoneError = contactPhoneError(contactPhone);
+  const shownPhoneError =
+    !isLocked &&
+    (phoneChecked === 'saved' || (phoneChecked === 'left' && contactPhone.trim() !== ''))
+      ? phoneError
+      : null;
+  const contactReady = {
+    legalName: legalName.trim().length >= 2,
+    contactPhone: phoneError === null,
+    propertyAddress: propertyAddress.trim().length >= 5,
+  };
+  // Every count and check mark on the page comes from these items.
+  const contactItems = [
+    { label: 'Legal full name', ready: contactReady.legalName },
+    { label: 'Contact phone', ready: contactReady.contactPhone },
+    { label: 'Property address', ready: contactReady.propertyAddress },
+  ];
+  const contactLeft = contactItems.filter((item) => !item.ready).length;
+  const selectedLocality = activeLocations.find((location) => location.id === locality.id);
 
   function buildPayload(action: 'draft' | 'submit') {
     return {
@@ -167,22 +262,24 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
       business_name: businessName.trim() || null,
       contact_phone: contactPhone.trim(),
       property_address: propertyAddress.trim(),
-      city_location_id: cityLocationId || null,
+      city_location_id: locality.id || null,
       notes: notes.trim() || null,
     };
   }
 
   function validateForm(action: 'draft' | 'submit'): string | null {
-    if (legalName.trim().length < 2) return 'Enter your full legal name (at least 2 characters).';
-    if (contactPhone.trim().length < 7) return 'Enter a valid contact phone number.';
-    if (propertyAddress.trim().length < 5)
-      return 'Enter the property address (at least 5 characters).';
+    if (!contactReady.legalName) return 'Enter your full legal name (at least 2 characters).';
+    if (phoneError) return phoneError;
+    if (!contactReady.propertyAddress) return 'Enter the property address (at least 5 characters).';
+    // Only a listed locality can be stored, so typed text must not be dropped silently.
+    if (!locality.id && locality.text?.trim())
+      return 'Pick your locality from the list, or clear it.';
     for (const val of [legalName, businessName, propertyAddress, notes]) {
       if (containsFullAadhaarNumber(val)) {
         return 'Do not enter a full 12-digit Aadhaar number.';
       }
     }
-    if (action === 'submit' && (app?.documents.length ?? 0) === 0) {
+    if (action === 'submit' && !hasUsableDocument) {
       return 'Upload at least one verification document before submitting.';
     }
     return null;
@@ -190,7 +287,10 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
 
   async function handleSave(action: 'draft' | 'submit', event?: FormEvent) {
     event?.preventDefault();
+    // A late position must not change a form that is being saved.
+    detection.cancel();
     setFormError(null);
+    setPhoneChecked('saved');
     const err = validateForm(action);
     if (err) {
       setFormError(err);
@@ -213,12 +313,15 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
     }
   }
 
-  async function handleFileSelect(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  async function handleFiles(files: File[]) {
+    const [file] = files;
     if (!file) return;
 
     setDocError(null);
+    if (files.length > 1) {
+      setDocError('Upload one file at a time.');
+      return;
+    }
     const fileErr = validateVerificationFile(file);
     if (fileErr) {
       setDocError(fileErr);
@@ -272,260 +375,253 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
       showToast({ message: 'Verification document uploaded securely.', tone: 'success' });
     } catch (error) {
       if (lifetime.current.signal.aborted) return;
-      setDocError(error instanceof Error ? error.message : 'Document upload failed.');
+      setDocError(
+        error instanceof ApiError && error.status === 503
+          ? 'Document uploads are temporarily unavailable (503). Your saved details are safe. Please try again later.'
+          : error instanceof Error
+            ? error.message
+            : 'Document upload failed.',
+      );
       void queryClient.invalidateQueries({ queryKey: ['owner', 'host-application', ownerId] });
     } finally {
       setUploading(false);
     }
   }
 
-  if (appQuery.isPending) return <p role="status">Loading your application…</p>;
+  if (appQuery.isPending)
+    return (
+      <p role="status" className="host-theme py-16 text-center text-sm text-muted">
+        Loading your application…
+      </p>
+    );
   if (appQuery.isError)
     return (
-      <div role="alert">
-        Unable to load your application.{' '}
-        <Button onClick={() => void appQuery.refetch()}>Retry</Button>
+      <div className="host-theme host-card mx-auto max-w-xl p-6">
+        <ErrorState
+          title="Unable to load your application."
+          description="Check your connection and try again."
+          onRetry={() => void appQuery.refetch()}
+        />
       </div>
     );
+
+  const pending = upsertMutation.isPending ? upsertMutation.variables?.payload.action : undefined;
+  const busy = upsertMutation.isPending || uploading;
+  const returned = currentStatus === 'needs_info' || currentStatus === 'rejected';
+  const goToDocuments = (event: MouseEvent) => {
+    event.preventDefault();
+    const heading = document.getElementById('host-documents');
+    heading?.scrollIntoView?.({ behavior: 'smooth' });
+    heading?.focus({ preventScroll: true });
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="host-theme space-y-6 lg:space-y-8">
       <PageHead
         title="Host Verification Application"
         description="Submit your owner verification details and private documents."
       />
 
+      <div>
+        {lock.state !== 'open' && (
+          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#ede9fe] bg-[#f4f0ff] px-3 py-1 text-xs font-semibold text-primary-900">
+            <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+            Owner onboarding · Locked view
+          </p>
+        )}
+        <h1 className="text-[28px]! leading-9! lg:text-4xl! lg:leading-[44px]!">
+          Host verification application
+        </h1>
+        <p className="mt-2 text-muted">
+          Add your contact details and at least one verification document to submit.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Pill tone={statusMeta.tone}>{statusMeta.label}</Pill>
+          <p className="text-sm text-muted">{statusMeta.hint}</p>
+        </div>
+      </div>
+
       {!verified && (
-        <p role="status">
+        <p role="status" className="host-tone-warning rounded-lg border p-4 text-sm">
           Verify your email before editing your application or uploading documents.
         </p>
       )}
-      <Card className="p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-ink">Host verification application</h1>
-            <p className="text-sm text-muted">{statusMeta.hint}</p>
-          </div>
-          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-        </div>
-        <ApprovalCheck ownerId={ownerId} onChecked={() => void appQuery.refetch()} />
+      <StatusBanner status={currentStatus} feedback={app?.review_notes ?? null} />
 
-        <ol
-          aria-label="Application status tracker"
-          className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5"
-        >
-          {STEPS.map((step) => {
-            const active = currentStatus === step.key;
-            return (
-              <li
-                aria-current={active ? 'step' : undefined}
-                key={step.key}
-                className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-                  active
-                    ? 'border-violet bg-violet/10 text-violet'
-                    : 'border-border bg-surface text-muted'
-                }`}
-              >
-                {step.label}
-              </li>
-            );
-          })}
-        </ol>
-
-        {app?.review_notes && (
-          <div
-            role="status"
-            className="mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.86fr)_minmax(320px,1fr)] lg:gap-8">
+        <div className="min-w-0 space-y-6">
+          <StepCard
+            number="01"
+            id="host-details"
+            title="Host & property details"
+            description="Tell us who you are and where the property is. Fields marked * are required."
+            complete={contactLeft === 0}
+            progress={contactLeft === 0 ? 'Complete' : `${contactLeft} required left`}
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <p className="font-medium">Reviewer feedback</p>
-              <p>{app.review_notes}</p>
-            </div>
-          </div>
-        )}
-      </Card>
+            <form id={FORM_ID} onSubmit={(e) => void handleSave('submit', e)} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  id="host-legal-name"
+                  label={<RequiredLabel>Legal full name</RequiredLabel>}
+                  aria-required="true"
+                  maxLength={120}
+                  value={legalName}
+                  disabled={isLocked}
+                  onChange={(e) => setLegalNameOverride(e.target.value)}
+                  placeholder="e.g. Karma Bhutia"
+                />
+                <Input
+                  id="host-business-name"
+                  label="PG / Hostel name (optional)"
+                  maxLength={160}
+                  value={businessName}
+                  disabled={isLocked}
+                  onChange={(e) => setBusinessNameOverride(e.target.value)}
+                  placeholder="e.g. Sikkim Student Stay"
+                />
+              </div>
 
-      <Card className="p-6">
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-surface p-3 text-xs text-muted">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-violet" />
-          <p>
-            We collect only the minimum details needed to verify property ownership. Do not enter
-            full 12-digit Aadhaar numbers. Mask them in every file before upload. Your documents are
-            stored in a private bucket without public links. You can add listings once your
-            application is approved.
-          </p>
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <Input
+                  id="host-contact-phone"
+                  label={<RequiredLabel>Contact phone</RequiredLabel>}
+                  aria-required="true"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  {...(shownPhoneError ? { error: shownPhoneError } : {})}
+                  className="tabular-nums"
+                  value={contactPhone}
+                  disabled={isLocked}
+                  onChange={(e) => {
+                    const input = e.target;
+                    const cleaned = cleanPhoneInput(input.value);
+                    if (cleaned !== input.value) {
+                      // Keeps the caret in place when a character is refused mid-number.
+                      const caret = cleanPhoneInput(
+                        input.value.slice(0, input.selectionStart ?? undefined),
+                      ).length;
+                      input.value = cleaned;
+                      input.setSelectionRange(caret, caret);
+                    }
+                    setContactPhoneOverride(cleaned);
+                  }}
+                  onBlur={() => setPhoneChecked((now) => (now === 'saved' ? now : 'left'))}
+                  placeholder="+91 98765 43210"
+                />
+                <LocalityField
+                  locations={activeLocations}
+                  listState={
+                    masterData.locations.isSuccess
+                      ? 'ready'
+                      : masterData.locations.isError
+                        ? 'failed'
+                        : 'loading'
+                  }
+                  onRetry={() => void masterData.locations.refetch()}
+                  value={locality}
+                  disabled={isLocked}
+                  detection={detection}
+                />
+              </div>
+
+              <div className="relative">
+                <Textarea
+                  id="host-property-address"
+                  label={<RequiredLabel>Property address</RequiredLabel>}
+                  aria-required="true"
+                  maxLength={ADDRESS_MAX_LENGTH}
+                  className={detection.addressFilled ? 'host-flash min-h-[72px]' : 'min-h-[72px]'}
+                  value={propertyAddress}
+                  disabled={isLocked}
+                  onChange={(e) => {
+                    // A late answer must not replace what is being typed.
+                    detection.cancel();
+                    setPropertyAddressOverride(e.target.value);
+                  }}
+                  rows={2}
+                  placeholder="Street / landmark near campus (never enter full ID numbers)"
+                />
+                {detection.addressFilled && !isLocked && (
+                  <span className="absolute -top-1 right-0">
+                    <Pill tone="draft">Auto-filled</Pill>
+                  </span>
+                )}
+                <LocationCard detection={detection} disabled={isLocked} />
+              </div>
+
+              <Textarea
+                id="host-notes"
+                label="Additional notes (optional)"
+                maxLength={1000}
+                className="min-h-[72px]"
+                value={notes}
+                disabled={isLocked}
+                onChange={(e) => setNotesOverride(e.target.value)}
+                rows={2}
+                placeholder="Brief summary of rooms or ownership proof"
+              />
+            </form>
+            <a
+              href="#host-documents"
+              onClick={goToDocuments}
+              className="mt-4 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary-700 underline-offset-4 hover:underline"
+            >
+              Next: Verification documents
+              <ArrowDown aria-hidden="true" className="h-4 w-4" />
+            </a>
+          </StepCard>
+
+          <DocumentsCard
+            documents={documents}
+            docType={docType}
+            onDocTypeChange={setDocType}
+            onFiles={(files) => void handleFiles(files)}
+            uploading={uploading}
+            locked={isLocked}
+            error={docError}
+          />
         </div>
 
-        <form onSubmit={(e) => void handleSave('submit', e)} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              id="host-legal-name"
-              label="Legal full name"
-              required
-              value={legalName}
-              disabled={isLocked}
-              onChange={(e) => setLegalNameOverride(e.target.value)}
-              placeholder="e.g. Karma Bhutia"
-            />
-            <Input
-              id="host-business-name"
-              label="PG / Hostel name (optional)"
-              value={businessName}
-              disabled={isLocked}
-              onChange={(e) => setBusinessNameOverride(e.target.value)}
-              placeholder="e.g. Sikkim Student Stay"
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              id="host-contact-phone"
-              label="Contact phone"
-              required
-              value={contactPhone}
-              disabled={isLocked}
-              onChange={(e) => setContactPhoneOverride(e.target.value)}
-              placeholder="+91 98765 43210"
-            />
-            <Select
-              id="host-city-location"
-              label="Locality / City"
-              value={cityLocationId}
-              disabled={isLocked}
-              onChange={(e) => setCityLocationIdOverride(e.target.value)}
-            >
-              <option value="">Select locality (optional)</option>
-              {activeLocations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <Textarea
-            id="host-property-address"
-            label="Property address"
-            required
-            value={propertyAddress}
-            disabled={isLocked}
-            onChange={(e) => setPropertyAddressOverride(e.target.value)}
-            rows={2}
-            placeholder="Street / landmark near campus (never enter Aadhaar numbers)"
-          />
-
-          <Textarea
-            id="host-notes"
-            label="Additional notes (optional)"
-            value={notes}
-            disabled={isLocked}
-            onChange={(e) => setNotesOverride(e.target.value)}
-            rows={2}
-            placeholder="Brief summary of rooms or ownership proof"
-          />
-
+        <ReadinessPanel
+          status={currentStatus}
+          items={[...contactItems, { label: 'At least one document', ready: hasUsableDocument }]}
+          locality={
+            selectedLocality
+              ? { name: selectedLocality.name, fromDevice: detection.localityFilled }
+              : null
+          }
+        >
           {formError && (
-            <p role="alert" className="text-sm font-medium text-danger">
+            <p role="alert" className="host-tone-error rounded-md border p-3 text-sm font-medium">
               {formError}
             </p>
           )}
-
+          {currentStatus !== 'approved' && (
+            <Button
+              type="submit"
+              form={FORM_ID}
+              className="host-cta w-full"
+              disabled={isLocked || busy}
+              loading={pending === 'submit'}
+            >
+              {returned ? 'Resubmit application' : 'Submit application'}
+            </Button>
+          )}
           {!isLocked && (
-            <div className="flex flex-wrap gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={upsertMutation.isPending || uploading}
-                onClick={() => void handleSave('draft')}
-              >
-                {upsertMutation.isPending ? 'Saving…' : 'Save draft'}
-              </Button>
-              <Button type="submit" disabled={upsertMutation.isPending || uploading}>
-                {currentStatus === 'needs_info' || currentStatus === 'rejected'
-                  ? 'Resubmit application'
-                  : 'Submit application'}
-              </Button>
-            </div>
+            <Button
+              variant="secondary"
+              className="w-full"
+              disabled={busy}
+              loading={pending === 'draft'}
+              onClick={() => void handleSave('draft')}
+            >
+              Save draft
+            </Button>
           )}
-        </form>
-      </Card>
-
-      <Card className="p-6">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-ink">Private verification documents</h2>
-          <p className="text-sm text-muted">
-            Allowed formats: PDF, JPG, or PNG up to 5 MB. Files upload directly to private storage
-            with a 5-minute signed link.
-          </p>
-        </div>
-
-        {!isLocked && (
-          <div className="mt-4 flex flex-wrap items-end gap-4">
-            <div className="min-w-[200px]">
-              <Select
-                id="host-doc-type"
-                label="Document type"
-                value={docType}
-                onChange={(e) => setDocType(e.target.value as DocumentType)}
-              >
-                <option value="property_proof">Property ownership / lease proof</option>
-                <option value="government_id">Government ID (masked)</option>
-                <option value="business_license">Trade / hostel license</option>
-                <option value="other">Other supporting document</option>
-              </Select>
-            </div>
-
-            <div className="rounded-lg focus-within:ring-2 focus-within:ring-violet">
-              <label
-                htmlFor="host-doc-file"
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-muted/20"
-              >
-                <Upload className="h-4 w-4" />
-                {uploading ? 'Uploading…' : 'Choose & upload file'}
-              </label>
-              <input
-                id="host-doc-file"
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                disabled={uploading}
-                onChange={(e) => void handleFileSelect(e)}
-                className="sr-only"
-              />
-            </div>
-          </div>
-        )}
-
-        {docError && (
-          <p role="alert" className="mt-3 text-sm font-medium text-danger">
-            {docError}
-          </p>
-        )}
-
-        <ul className="mt-4 space-y-2" aria-label="Uploaded verification documents">
-          {(app?.documents ?? []).length === 0 ? (
-            <li className="text-sm text-muted">No verification documents uploaded yet.</li>
-          ) : (
-            (app?.documents ?? []).map((doc) => (
-              <li
-                key={doc.id}
-                className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
-              >
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-violet" />
-                  <span className="font-medium">{doc.doc_type}</span>
-                  <span className="text-xs text-muted">
-                    ({doc.content_type}, {Math.max(1, Math.round(doc.size_bytes / 1024))} KB)
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {doc.status}
-                </span>
-              </li>
-            ))
-          )}
-        </ul>
-      </Card>
+          <ApprovalCheck ownerId={ownerId} onChecked={() => void appQuery.refetch()} />
+        </ReadinessPanel>
+      </div>
     </div>
   );
 }

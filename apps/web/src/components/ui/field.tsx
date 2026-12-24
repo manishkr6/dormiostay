@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { CircleAlert, Check } from 'lucide-react';
 
 export type FieldProps = {
-  label: string;
+  label: ReactNode;
   helper?: string;
   error?: string;
   success?: string;

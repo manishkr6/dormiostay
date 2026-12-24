@@ -10,6 +10,7 @@ export interface BrandWordmarkProps {
   variant?: BrandWordmarkVariant;
   size?: BrandWordmarkSize;
   showLogo?: boolean;
+  showPeriod?: boolean;
   style?: StyleProp<TextStyle>;
 }
 
@@ -23,6 +24,7 @@ export function BrandWordmark({
   variant = 'light',
   size = 'md',
   showLogo = false,
+  showPeriod = false,
   style,
 }: BrandWordmarkProps) {
   const dormioColor =
@@ -38,7 +40,7 @@ export function BrandWordmark({
       style={[styles.base, { fontSize, lineHeight: Math.round(fontSize * 1.2) }, style]}
     >
       <Text style={{ color: dormioColor }}>Dormio</Text>
-      <Text style={{ color: stayColor }}>Stay</Text>
+      <Text style={{ color: stayColor }}>{showPeriod ? 'Stay.' : 'Stay'}</Text>
     </Text>
   );
 

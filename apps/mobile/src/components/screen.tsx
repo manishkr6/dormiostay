@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -22,6 +22,7 @@ export function Screen({
   bleedTop = false,
   noPadding = false,
   initialScrollY = 0,
+  scrollRef,
 }: {
   title?: string;
   subtitle?: string;
@@ -32,6 +33,7 @@ export function Screen({
   bleedTop?: boolean;
   noPadding?: boolean;
   initialScrollY?: number;
+  scrollRef?: Ref<ScrollView>;
 }) {
   const { fontScale } = useWindowDimensions();
   const [online, setOnline] = useState(onlineManager.isOnline());
@@ -56,6 +58,7 @@ export function Screen({
         keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
       >
         <ScrollView
+          {...(scrollRef ? { ref: scrollRef } : {})}
           contentOffset={initialScrollY > 0 ? { x: 0, y: initialScrollY } : undefined}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

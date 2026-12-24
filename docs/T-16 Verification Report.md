@@ -254,3 +254,48 @@ With all checks running in parallel, one Web test (`TenantVisits.test.tsx`) and 
 
 - A locked Owner who opens a public page directly can see it briefly while the session is checked. Public pages hold no private data.
 - Unverified Owners can still browse public pages.
+
+## 8. Host application redesign and current location (follow-up, 2026-12-24)
+
+- **Branch:** `feat/owner-application-ui-polish`
+- **Base revision:** `19d788f` (merge of PR #75)
+- **Status:** implemented and self-reviewed; independent review, PR CI, merge, post-merge CI and deployment are **PENDING**.
+- **Scope:** `/owner/application` on Web and Native, one new read-only API route, seed coordinates, one hosted header and the Privacy Policy. No migration, grant, secret, configuration variable or dependency change. The owner lock, its redirects and the host application API contract are unchanged.
+
+### Criteria, source and tests
+
+| Criterion | Source | Test |
+| --- | --- | --- |
+| Redesigned screen: locked header with only the brand and Sign out, two numbered steps, full-width location card under the address, readiness and actions once at the end, tracker `Draft` → `In review` → `Approved`, plain-language privacy note and a guide to masking an Aadhaar number | Web `components/owner/host-application/` (`StepCard`, `LocalityField`, `LocationCard`, `DocumentsCard`, `ReadinessPanel`), `layouts/OwnerLockedShell.tsx`, `pages/owner/HostApplicationPage.tsx`; Mobile `components/owner/host-application/` (the same parts, with `ReadinessCard`), `components/host-application-section.tsx`, `components/owner/OwnerLockedHeader.tsx` | Web `HostApplicationRedesign.test.tsx`; Mobile `host-application-redesign.test.tsx`; the lock tests of section 7 |
+| Contact phone drops letters when typed or pasted, needs at least 10 digits, and needs `+91` when it has 12 | `lib/contact-phone.ts` on both clients | Same |
+| Red `*` only on the three fields that the API requires; every counter comes from the same items (`X of 4 ready`); a document that the reviewer turned down does not count | Web `HostApplicationPage.tsx`; Mobile `host-application-section.tsx` | Same |
+| Locality / City is optional and searchable, and saves only the `city_location_id` of a listed locality; other text blocks saving | `LocalityField.tsx` on both clients | Same |
+| `GET /api/v1/geo/reverse`: any signed-in active account, including an Owner who is not approved; 20 requests a minute for each user, 10 without Redis; coordinates checked for range; neither coordinates nor addresses in application logs | `api/v1/geo.py`, `core/rate_limit.py`, `core/request_id.py`, `schemas/geo.py` | `test_geo_reverse.py`, `test_t45_route_matrix.py`, `test_t45_security_postgres.py` |
+| Current location: one retry after the server's 3-second provider timeout; a position less accurate than 1 km fills in only the locality; a failure or a place outside our area keeps what was typed; Undo keeps an address edited by hand | `hooks/use-locality-detection.ts`, `lib/geo-api.ts`, `lib/nearest-locality.ts` on both clients | The two redesign tests |
+| Coordinates for the eight Sikkim localities; saved coordinates are never replaced | `scripts/seed_locations.py` | `test_t15_master_data_postgres.py`, `test_geo_reverse.py` |
+| `Permissions-Policy: geolocation=(self)` | `render.yaml`, `docs/deployment-and-environments.md` | Web `config/web-security.test.ts` |
+| Privacy Policy `2026-12-25-draft` states where a position goes | `apps/legal-content.ts`, `core/policies.py` | `test_t44_policy_acceptances.py`; Web `LegalPage.test.tsx`; Mobile `t44m-legal.test.tsx` |
+
+Native shows "Use current location", but the app has no location module, so it explains that device GPS is not enabled and asks the Owner to type. Its automatic fill is tested with simulated positions only.
+
+### Automated results (local, 2026-12-24)
+
+| Check | API | Web | Mobile |
+| --- | --- | --- | --- |
+| Unit tests | **1,425 passed**, 8 skipped (they need a disposable PostgreSQL) | **1,054 passed** | **1,420 passed** (full run, before a last spacing change and the policy text); **164 passed** (affected suites, final code) |
+| Typecheck and lint | Passed | Passed | Passed |
+| Production build | Not applicable | Passed (temporary folder) | Not run |
+
+The format check from the repository root passed. It does not cover `docs/`, which `.prettierignore` excludes. The database tests affected by the seed and the new route passed earlier (11) on a disposable PostgreSQL container, which was then removed.
+
+### Pending
+
+- **PR CI:** Playwright W1–W5 (two selectors changed in `owner.spec.ts` and `csp.spec.ts`), the real Redis steps and the disposable database steps. None of the Playwright or real Redis tests were run locally.
+- **Deployment:** the API and Web must be deployed together. While only one has the new Privacy Policy version, a signup gets `409`.
+- **Hosted seed (needs owner approval):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. Confirm them before the seed runs, because it never replaces saved coordinates.
+- **Hosted logs:** the position is in the query string. Check that Render's own request logs do not keep it.
+- **Maestro:** `sub/owner-application.yaml` was updated by reading the code only. It is Git-ignored, so it is not in the PR, and it is unverified until a device run.
+- **Native GPS (deferred):** `expo-location`, the Android blocks and iOS usage message in `app.config.ts`, `device-location.ts`, the policy sentence, and a native rebuild.
+- **Devices:** keyboard, scrolling, large text, VoiceOver and TalkBack on the redesigned native screen.
+
+The readiness items are in the Operational Readiness Checklist, "Host application redesign and current location".

@@ -10,12 +10,13 @@ import { OWNER_APPLICATION_PATH } from '../lib/owner-lock';
 export function OwnerLockedShell({ children }: { children: ReactNode }) {
   const auth = useOptionalAuth();
   return (
-    <div className="layout layout-owner">
+    <div className="layout layout-owner host-theme host-canvas flex min-h-dvh flex-col">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <header className="site-header">
-        <div className="header-inner justify-between">
+      <header className="sticky top-0 z-20 border-b border-[#e7e2da]/90 bg-[#faf9f6]/88 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1140px] items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Leads to the page the owner is locked to, so it never navigates away from it. */}
           <Link
             className="brand"
             to={OWNER_APPLICATION_PATH}
@@ -26,19 +27,43 @@ export function OwnerLockedShell({ children }: { children: ReactNode }) {
             </span>
             <BrandWordmark variant="light" size="sm" showPeriod />
           </Link>
-          <Button size="small" onClick={() => void auth?.logout()}>
+          <Button
+            variant="secondary"
+            size="small"
+            className="border-[#ddd7ce] bg-transparent text-muted hover:bg-surface hover:text-primary-900"
+            onClick={() => void auth?.logout()}
+          >
             Sign out
           </Button>
         </div>
       </header>
-      {auth?.errorMessage && <p role="alert">{auth.errorMessage}</p>}
-      <main id="main-content" tabIndex={-1} className="page-container">
+      {auth?.errorMessage && (
+        <p
+          role="alert"
+          className="host-tone-error max-w-none border-b px-4 py-3 text-center text-sm font-medium"
+        >
+          {auth.errorMessage}
+        </p>
+      )}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1140px] flex-1 px-4 py-8 focus:outline-none sm:px-6 lg:py-12"
+      >
         {children}
       </main>
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <LegalLinks className="flex flex-wrap gap-x-5" />
-          <a href="mailto:dormiostay@gmail.com">dormiostay@gmail.com</a>
+      <footer className="bg-[#261c63] text-surface">
+        <div className="mx-auto flex max-w-[1140px] flex-col gap-4 px-4 py-8 text-sm sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <LegalLinks
+            className="flex flex-wrap gap-x-5"
+            linkClassName="inline-flex min-h-11 items-center text-[#ede9fe] underline-offset-4 hover:underline focus-visible:outline-surface"
+          />
+          <a
+            href="mailto:dormiostay@gmail.com"
+            className="inline-flex min-h-11 shrink-0 items-center font-semibold underline-offset-4 hover:underline focus-visible:outline-surface"
+          >
+            dormiostay@gmail.com
+          </a>
         </div>
       </footer>
     </div>

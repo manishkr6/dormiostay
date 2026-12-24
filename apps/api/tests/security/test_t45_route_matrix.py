@@ -90,7 +90,7 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         "POST /auth/admin/mfa/verify",
         "POST /auth/admin/mfa/recovery-codes/regenerate",
     ),
-    "any_user": ("GET /auth/me", "POST /auth/logout", "GET /geo/autocomplete"),
+    "any_user": ("GET /auth/me", "POST /auth/logout", "GET /geo/autocomplete", "GET /geo/reverse"),
     "account": (
         "GET /users/me/profile",
         "PATCH /users/me/profile",
@@ -262,7 +262,11 @@ class _Matrix:
         names = self.routes[key].param_convertors
         path = template.format(**{n: "a-pg" if n == "slug" else str(uuid4()) for n in names})
         body = {_UNKNOWN_FIELD: 1} if self.routes[key].body_field is not None else None
-        params = {"text": "tadong"} if path.endswith("/geo/autocomplete") else {}
+        params: dict[str, Any] = {}
+        if path.endswith("/geo/autocomplete"):
+            params = {"text": "tadong"}
+        elif path.endswith("/geo/reverse"):
+            params = {"lat": 27.3, "lon": 88.6}
         self.client.cookies.clear()
         response: httpx.Response = self.client.request(
             method, path, json=body, headers=headers, params={**params, **(query or {})}

@@ -235,6 +235,15 @@ RULE_GEO_AUTOCOMPLETE_USER = RateLimitRule(
     fallback_window_seconds=60,
 )
 
+# Reverse geocoding, one call per press of "Use current location": 20 per minute per user.
+RULE_GEO_REVERSE_USER = RateLimitRule(
+    name="geo_reverse_user",
+    max_requests=20,
+    window_seconds=60,
+    fallback_max_requests=10,
+    fallback_window_seconds=60,
+)
+
 # Property image upload signing (T-20): 60 per minute per authenticated Owner; fallback 20/min.
 RULE_PROPERTY_IMAGE_SIGN_USER = RateLimitRule(
     name="property_image_sign_user",
@@ -1152,12 +1161,30 @@ async def check_geo_autocomplete_rate_limit(
     settings: Settings,
 ) -> None:
     """Enforce authenticated per-user rate limit for Geoapify autocomplete (T-19)."""
+    await _check_geo_rate_limit(
+        response, "geo_autocomplete", RULE_GEO_AUTOCOMPLETE_USER, user_id, settings
+    )
+
+
+async def check_geo_reverse_rate_limit(
+    response: Response,
+    *,
+    user_id: object,
+    settings: Settings,
+) -> None:
+    """Enforce authenticated per-user rate limit for Geoapify reverse geocoding."""
+    await _check_geo_rate_limit(response, "geo_reverse", RULE_GEO_REVERSE_USER, user_id, settings)
+
+
+async def _check_geo_rate_limit(
+    response: Response, scope: str, rule: RateLimitRule, user_id: object, settings: Settings
+) -> None:
     if not settings.rate_limit_enabled:
         raise AppError(
             "GEO_UNAVAILABLE", "Address lookup is unavailable. Place the pin manually.", 503
         )
-    key = make_rate_limit_key("geo_autocomplete", "user", str(user_id))
-    result = await evaluate_rate_limit(key, RULE_GEO_AUTOCOMPLETE_USER, settings)
+    key = make_rate_limit_key(scope, "user", str(user_id))
+    result = await evaluate_rate_limit(key, rule, settings)
     enforce_rate_limit(result)
     set_rate_limit_headers(response, result)
 

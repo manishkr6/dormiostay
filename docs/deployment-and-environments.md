@@ -82,7 +82,7 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
   - `X-Frame-Options: DENY` (prevents clickjacking)
   - `X-Content-Type-Options: nosniff` (prevents MIME sniffing)
   - `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=()`. Our own pages may ask for the visitor's position, for "Use current location" on the host application; embedded pages may not. The browser still asks the visitor first.
 
 ### 3.2 FastAPI Backend (`dormiostay-api`)
 
