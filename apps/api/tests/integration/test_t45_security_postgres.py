@@ -37,7 +37,7 @@ from app.core.r2 import verify_r2_object
 from app.core.security import generate_action_token
 from app.db.grant_allowlist import read_runtime_privileges, unexpected_privileges
 from app.db.migration_inventory import REVISION_CHAIN
-from app.db.models import Property
+from app.db.models import Location, Property, PropertyLocation
 from app.db.session import (
     Role,
     create_engine,
@@ -872,6 +872,8 @@ async def test_t45_05_wrong_roles_cannot_decide_and_owners_stay_apart(
 
 # --------------------------------------------------------------------------- hostile input
 
+# Fuzzy place search compares three-letter groups and ignores punctuation. Each value therefore
+# needs enough letters outside 0-9a-f to stay unlike the random suffixes in the shared CI database.
 _HOSTILE = (
     "' OR '1'='1",
     "'; DROP TABLE public.users; --",
@@ -880,14 +882,54 @@ _HOSTILE = (
     "<script>alert(1)</script>",
     '"><img src=x onerror=alert(1)>',
     "../../../../etc/passwd",
-    "..%2f..%2fadmin",
+    "..%2f..%2fowner",
     "http://169.254.169.254/latest/meta-data/",
     "file:///etc/passwd",
-    "{{7*7}}${7*7}",
+    "zyxwv{{7*7}}${7*7}",
     "\u202egnp.exe",
     "%_%_%",
     "\\",
 )
+
+
+async def _searchable_lookalikes(h: _Suite, world: _World) -> None:
+    """List a home in areas whose random-looking suffixes are the closest possible to a payload.
+
+    Place search is fuzzy, and other suites leave areas with random hexadecimal suffixes behind.
+    `7` and `2fad` once resembled two payloads closely enough to match as ordinary text.
+    """
+    for prefix in ("7", "2fad"):
+        suffix = (prefix + uuid4().hex)[:8]
+        area = Location(
+            id=uuid4(),
+            name=f"Lookalike-{suffix}",
+            type="neighbourhood",
+            aliases=[f"Lkl-{suffix}"],
+            is_active=True,
+        )
+        async with verified_transaction(h.factory, world.admin.id, "admin") as session:
+            session.add(area)
+        listing = await h.listing(world.owner)
+        async with system_transaction(h.factory) as session:
+            session.add(
+                PropertyLocation(
+                    id=uuid4(),
+                    property_id=listing.id,
+                    location_id=area.id,
+                    private_full_address="House 6, Hidden Lane",
+                    public_address_text="Lookalike area",
+                    latitude=27.33,
+                    longitude=88.61,
+                    public_latitude=27.332,
+                    public_longitude=88.612,
+                    show_exact_location=False,
+                )
+            )
+        # The search does work and does reach this home, so an empty answer below means something.
+        found = await h.client.get(
+            "/api/v1/properties", params={"location_query": f"Lookalike-{suffix}"}
+        )
+        assert str(listing.id) in {item["id"] for item in found.json()["items"]}, found.text
 
 
 async def test_t45_06_hostile_search_slug_and_address_input_is_only_data(
@@ -895,6 +937,7 @@ async def test_t45_06_hostile_search_slug_and_address_input_is_only_data(
 ) -> None:
     async with _suite(monkeypatch) as h:
         world = await _world(h)
+        await _searchable_lookalikes(h, world)
         before = await _totals(h)
         for value in _HOSTILE:
             found = await h.client.get("/api/v1/properties", params={"location_query": value})
