@@ -67,7 +67,7 @@ export function DetailSection({
       id={id}
       aria-labelledby={`${id}-heading`}
       className={cn(
-        'scroll-mt-[150px] border-t border-border pt-8 lg:scroll-mt-[132px] lg:pt-10',
+        'scroll-mt-[150px] border-t border-border pt-8 lg:scroll-mt-[136px] lg:pt-10',
         className,
       )}
     >
@@ -103,7 +103,7 @@ export function SectionNav() {
   return (
     <nav
       aria-label="Property sections"
-      className="z-20 -mx-4 mt-6 border-b border-border bg-canvas px-4 sm:-mx-6 sm:px-6 lg:sticky lg:top-[76px] lg:mx-0 lg:mt-8 lg:px-0"
+      className="z-20 -mx-4 mt-6 border-b border-border bg-canvas px-4 sm:-mx-6 sm:px-6 lg:sticky lg:top-[var(--nav-offset)] lg:mx-0 lg:mt-8 lg:px-0"
     >
       <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {SECTION_LINKS.map((link) => (

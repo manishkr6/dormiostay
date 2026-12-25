@@ -19,9 +19,9 @@ const OffersSection = lazy(() =>
 const AllPgsSection = lazy(() =>
   import('../../components/home/AllPgsSection').then((m) => ({ default: m.AllPgsSection })),
 );
-const DormioStayStandardSection = lazy(() =>
-  import('../../components/home/DormioStayStandardSection').then((m) => ({
-    default: m.DormioStayStandardSection,
+const WhyTrustSection = lazy(() =>
+  import('../../components/home/WhyTrustSection').then((m) => ({
+    default: m.WhyTrustSection,
   })),
 );
 const TestimonialsSection = lazy(() =>
@@ -29,9 +29,9 @@ const TestimonialsSection = lazy(() =>
     default: m.TestimonialsSection,
   })),
 );
-const DiscoveryCategoriesAndSteps = lazy(() =>
-  import('../../components/home/DiscoveryCategoriesAndSteps').then((m) => ({
-    default: m.DiscoveryCategoriesAndSteps,
+const HowItWorksSection = lazy(() =>
+  import('../../components/home/HowItWorksSection').then((m) => ({
+    default: m.HowItWorksSection,
   })),
 );
 const OwnerCtaSection = lazy(() =>
@@ -41,7 +41,9 @@ const OwnerCtaSection = lazy(() =>
 const IS_DIAGNOSTIC_PREVIEW = import.meta.env.VITE_DIAGNOSTIC_PREVIEW === 'true';
 
 // Deferred sections hold anchor targets (#how-it-works, #offers, ...). The browser's
-// initial fragment scroll runs before they exist, so re-apply it once they mount.
+// initial fragment scroll runs before they exist, so re-apply it once they mount. Listings that
+// load above the target change its position, so keep it in place until the visitor takes over.
+const HASH_SETTLE_MS = 5000;
 function DeferredHashScroll() {
   useEffect(() => {
     let id: string;
@@ -50,7 +52,22 @@ function DeferredHashScroll() {
     } catch {
       return; // Malformed fragment such as `#%`: nothing to scroll to.
     }
-    if (id) document.getElementById(id)?.scrollIntoView();
+    const target = id ? document.getElementById(id) : null;
+    if (!target) return;
+    target.scrollIntoView();
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => target.scrollIntoView());
+    observer.observe(document.body);
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      inputs.forEach((name) => window.removeEventListener(name, stop));
+    };
+    const timer = setTimeout(stop, HASH_SETTLE_MS);
+    inputs.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    return stop;
   }, []);
   return null;
 }
@@ -117,19 +134,19 @@ export function HomePage() {
         {/* 4. Coupons & Offers (dev diagnostic preview only until T-49) */}
         <OffersSection offers={IS_DIAGNOSTIC_PREVIEW ? diagnosticData.offers : []} />
 
-        {/* 5. Compact 1-row All PGs in Sikkim with integrated Verified & Under ₹X tabs */}
+        {/* 5. All PGs in Sikkim: filter chips, listing grid and empty states */}
         <AllPgsSection budgetThreshold={budgetThreshold} />
 
-        {/* 6. Full-width mountain-themed DormioStay Standard (6 pillars) */}
-        <DormioStayStandardSection />
+        {/* 6. The DormioStay Standard: what is reviewed, costs, campuses, privacy and visits */}
+        <WhyTrustSection />
 
         {/* 7. Testimonials (dev diagnostic placeholders only until genuine reviews exist) */}
         <TestimonialsSection
           testimonials={IS_DIAGNOSTIC_PREVIEW ? diagnosticData.testimonials : []}
         />
 
-        {/* 8. Illustrated How DormioStay works */}
-        <DiscoveryCategoriesAndSteps />
+        {/* 8. How it works: three steps for students and for owners */}
+        <HowItWorksSection />
 
         {/* 9. Cinematic Owner CTA */}
         <OwnerCtaSection />

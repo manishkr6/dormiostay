@@ -87,10 +87,11 @@ describe('Web Content Security Policy (T-46)', () => {
     expect(handlers).toEqual([]);
     const scripts = [...page.querySelectorAll('script')];
     expect(scripts.map((script) => script.getAttribute('src'))).toEqual([
+      '/hero-preload.js',
       '/font-loader.js',
       '/src/main.tsx',
     ]);
-    expect(scripts.map((script) => script.textContent)).toEqual(['', '']);
+    expect(scripts.map((script) => script.textContent)).toEqual(['', '', '']);
   });
 });
 
@@ -120,5 +121,33 @@ describe('font-loader.js', () => {
 
   it('does nothing without the link', () => {
     expect(run).not.toThrow();
+  });
+});
+
+describe('hero-preload.js', () => {
+  const run = () => new Function(read('apps/web/public/hero-preload.js'))();
+  const preloads = () => [
+    ...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]'),
+  ];
+
+  afterEach(() => {
+    document.head.innerHTML = '';
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('preloads the photos that the homepage shows, one for each screen size', () => {
+    run();
+    expect(preloads().map((link) => [link.getAttribute('href'), link.media])).toEqual([
+      ['/assets/hero-bg-mobile.webp', '(max-width: 639px)'],
+      ['/assets/hero-bg.webp', '(min-width: 640px)'],
+    ]);
+    const hero = read('apps/web/src/components/home/DiscoveryHero.tsx');
+    for (const link of preloads()) expect(hero).toContain(link.getAttribute('href'));
+  });
+
+  it.each(['/about', '/for-owners', '/search', '/terms'])('downloads nothing on %s', (path) => {
+    window.history.replaceState(null, '', path);
+    run();
+    expect(preloads()).toEqual([]);
   });
 });

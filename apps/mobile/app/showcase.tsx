@@ -450,7 +450,9 @@ function ShowcaseContent() {
  * Guarded against direct navigation outside development.
  * In production or preview builds, redirects directly to / without rendering showcase components.
  */
-export default function ShowcaseScreen({ isDev = isDevelopment() }: { isDev?: boolean } = {}) {
+export default function ShowcaseScreen({
+  isDev = __DEV__ && isDevelopment(),
+}: { isDev?: boolean } = {}) {
   if (!isDev) {
     return <Redirect href="/" />;
   }

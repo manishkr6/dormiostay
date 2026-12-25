@@ -486,41 +486,23 @@ export function SearchResultsPage({
 
       <section
         aria-label="Explore student stays"
-        className="relative overflow-hidden bg-[#18133A] py-10 pb-16 sm:py-12 sm:pb-20"
+        className="-mt-[var(--page-inset)] border-b border-[#E7E5F0] bg-[#F8F7FB] pt-[calc(var(--page-inset)+1.5rem)] pb-14 sm:pt-[calc(var(--page-inset)+2rem)] sm:pb-16"
       >
-        <picture aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <source media="(max-width: 639px)" srcSet="/assets/hero-sikkim-mobile.webp" />
-          <img
-            src="/assets/hero-sikkim-desktop.webp"
-            alt=""
-            width={1024}
-            height={576}
-            className="h-full w-full object-cover object-center opacity-70"
-            loading="eager"
-            fetchPriority="high"
-            decoding="sync"
-          />
-        </picture>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#18133A]/80 via-[#18133A]/65 to-[#18133A]/90"
-        />
-
-        <div className="relative z-10 mx-auto max-w-[1280px] px-4 text-center sm:px-6 lg:px-8">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#C4B5FD] backdrop-blur-sm">
+        <div className="mx-auto max-w-[1280px] px-4 text-center sm:px-6 lg:px-8">
+          <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#6D4AFF]">
             <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>EXPLORE STAYS</span>
-          </div>
-          <h1 className="mt-3 font-heading text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-[42px]">
-            Explore student <span className="italic text-[#C4B5FD]">stays</span>
+            EXPLORE STAYS
+          </p>
+          <h1 className="mt-2 font-heading text-[1.75rem]! font-semibold! leading-[1.15]! tracking-tight text-[#1E1B4B] sm:text-4xl! sm:leading-[1.15]! lg:text-[42px]!">
+            Explore student <span className="italic text-[#6D4AFF]">stays</span>
           </h1>
-          <p className="mx-auto mt-2 text-sm text-[#E5DEFF] sm:text-base">
+          <p className="mx-auto mt-1.5 text-sm text-[#475569] sm:text-base">
             Find your next home in Sikkim.
           </p>
         </div>
       </section>
 
-      <div className="bg-canvas">
+      <div className="bg-white">
         <div className="relative z-30 mx-auto -mt-8 max-w-[1280px] px-4 sm:-mt-9 sm:px-6 lg:px-8">
           <ExploreSearchPanel
             params={committedFilters}
@@ -661,7 +643,7 @@ export function SearchResultsPage({
               aria-label="Search filters"
               className={cn(
                 splitLayout && 'lg:!hidden',
-                'hidden w-[280px] shrink-0 rounded-2xl border border-[#E5DEFF] bg-white p-5 shadow-[0_8px_24px_rgba(24,19,58,0.05)] lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto',
+                'hidden w-[280px] shrink-0 rounded-2xl border border-[#E5DEFF] bg-white p-5 shadow-[0_8px_24px_rgba(24,19,58,0.05)] lg:sticky lg:top-[96px] lg:block lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto',
               )}
             >
               <SearchFiltersPanel
@@ -950,7 +932,7 @@ export function SearchResultsPage({
             </div>
 
             {splitLayout && (
-              <div className="hidden min-w-0 lg:sticky lg:top-24 lg:block lg:h-[calc(100vh-7rem)] lg:w-[40%] lg:flex-none">
+              <div className="hidden min-w-0 lg:sticky lg:top-[96px] lg:block lg:h-[calc(100vh-112px)] lg:w-[40%] lg:flex-none">
                 {renderMap('h-full')}
               </div>
             )}

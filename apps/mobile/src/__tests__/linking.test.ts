@@ -21,6 +21,11 @@ describe('Deep Linking and Safe Path Redirection', () => {
     expect(safeIncomingPath('/tenant/notifications')).toBe('/tenant/notifications');
     expect(safeIncomingPath('/tenant/reports')).toBe('/tenant/reports');
     expect(safeIncomingPath('/tenant/profile')).toBe('/tenant/profile');
+    expect(safeIncomingPath('/tenant/explore')).toBe('/tenant/explore');
+    // Only the app itself may open the keyboard on Explore.
+    expect(safeIncomingPath('/search?location_query=Tadong&focus=1')).toBe(
+      '/search?location_query=Tadong',
+    );
   });
 
   it('allows approved owner shell routes', () => {
@@ -186,6 +191,22 @@ describe('Component Showcase Route Guarding', () => {
     expect(safeIncomingPath('/showcase', true)).toBe('/showcase');
     expect(safeIncomingPath('dormiostay-development://showcase', true)).toBe('/showcase');
     expect(safeIncomingPath('https://dormiostay.com/showcase', true)).toBe('/showcase');
+  });
+
+  it('rejects /showcase by default in a release bundle, whatever its variant', () => {
+    const variant = process.env.EXPO_PUBLIC_APP_VARIANT;
+    const runtime = globalThis as unknown as { __DEV__: boolean };
+    process.env.EXPO_PUBLIC_APP_VARIANT = 'development';
+    try {
+      expect(safeIncomingPath('/showcase')).toBe('/showcase');
+      runtime.__DEV__ = false;
+      expect(isAllowedRoute('/showcase')).toBe(false);
+      expect(safeIncomingPath('dormiostay-development://showcase')).toBe('/');
+    } finally {
+      runtime.__DEV__ = true;
+      if (variant === undefined) delete process.env.EXPO_PUBLIC_APP_VARIANT;
+      else process.env.EXPO_PUBLIC_APP_VARIANT = variant;
+    }
   });
 
   it('rejects /showcase in production and preview modes', () => {

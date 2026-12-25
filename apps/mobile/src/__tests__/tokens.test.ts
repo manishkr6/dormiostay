@@ -23,7 +23,7 @@ describe('DormioStay Mobile Brand Tokens', () => {
   });
 
   it('defines permanent two-colour brand wordmark tokens', () => {
-    expect(tokens.colors.brandWordmarkDormioLight).toBe('#312e81');
+    expect(tokens.colors.brandWordmarkDormioLight).toBe('#1e1b4b');
     expect(tokens.colors.brandWordmarkStayLight).toBe('#6d4aff');
     expect(tokens.colors.brandWordmarkDormioDark).toBe('#ffffff');
     expect(tokens.colors.brandWordmarkStayDark).toBe('#c4b5fd');

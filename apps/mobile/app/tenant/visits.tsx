@@ -85,7 +85,7 @@ function TenantVisits({ onReport }: { onReport: (target: ReportTarget) => void }
             </View>
           </View>
         </Screen>
-        <BottomTabBar />
+        <BottomTabBar activeTab="visits" />
       </View>
     );
   }
