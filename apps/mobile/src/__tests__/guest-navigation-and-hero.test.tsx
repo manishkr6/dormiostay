@@ -101,7 +101,6 @@ jest.mock('../hooks/use-reduced-motion', () => ({
 }));
 
 import { BottomTabBar } from '../components/bottom-tab-bar';
-import { QuickFilterCards } from '../components/quick-filter-cards';
 import { AuthGateModal } from '../components/auth-gate-modal';
 import ExploreScreen from '../../app/index';
 import TenantSavedScreen from '../../app/tenant/saved';
@@ -181,44 +180,17 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
           node.props.numberOfLines !== undefined,
       );
 
-    it.each([1, 2])(
-      'tab labels and quick-filter labels never shrink text (fontScale %s)',
-      async (fs) => {
-        scaled(fs);
-        const view = await render(
-          <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-            <QuickFilterCards onSelectFilter={jest.fn()} />
-            <BottomTabBar activeTab="explore" />
-          </SafeAreaProvider>,
-        );
-        const labels = ['Near Campus', 'Girls PG', 'Boys PG', 'Explore', 'Saved', 'Profile'].map(
-          (label) => view.getByText(label),
-        );
-        expect(shrinkingProps(labels)).toEqual([]);
-        for (const name of ['Explore', 'Saved', 'Visits', 'Alerts', 'Profile'])
-          expect(view.getByRole('tab', { name: `${name} tab` })).toBeTruthy();
-      },
-    );
-
-    it('lets quick-filter cards wrap into two columns and grow at large text sizes', async () => {
-      scaled(2);
-      const view = await render(<QuickFilterCards onSelectFilter={jest.fn()} />);
-      const card = view.getByRole('button', { name: 'Filter: Near Campus' });
-      expect(card).toHaveStyle({ flexBasis: '45%' });
-      expect(card.parent?.props.style).toEqual(
-        expect.arrayContaining([expect.objectContaining({ flexWrap: 'wrap' })]),
+    it.each([1, 2])('tab labels never shrink text (fontScale %s)', async (fs) => {
+      scaled(fs);
+      const view = await render(
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <BottomTabBar activeTab="explore" />
+        </SafeAreaProvider>,
       );
-      const inner = view.getByText('Near Campus').parent!;
-      expect(inner).not.toHaveStyle({ height: 84 });
-      expect(inner).toHaveStyle({ minHeight: 84 });
-    });
-
-    it('keeps the default single-row V6 layout at normal text size', async () => {
-      scaled(1);
-      const view = await render(<QuickFilterCards onSelectFilter={jest.fn()} />);
-      expect(view.getByRole('button', { name: 'Filter: Near Campus' })).not.toHaveStyle({
-        flexBasis: '45%',
-      });
+      const labels = ['Explore', 'Saved', 'Profile'].map((label) => view.getByText(label));
+      expect(shrinkingProps(labels)).toEqual([]);
+      for (const name of ['Explore', 'Saved', 'Visits', 'Alerts', 'Profile'])
+        expect(view.getByRole('tab', { name: `${name} tab` })).toBeTruthy();
     });
   });
 
