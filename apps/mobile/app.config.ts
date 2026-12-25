@@ -41,6 +41,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   return {
     ...config,
     name: variant === 'production' ? 'DormioStay' : `DormioStay ${variant}`,
+    owner: 'dormiostay',
     slug: 'dormiostay-mobile',
     version: '0.1.0',
     scheme,
@@ -62,8 +63,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       blockedPermissions: [
         'android.permission.CAMERA',
         'android.permission.RECORD_AUDIO',
-        'android.permission.ACCESS_FINE_LOCATION',
-        'android.permission.ACCESS_COARSE_LOCATION',
+        // "Use current location" reads the position once, while the app is open. Nothing else may.
+        'android.permission.ACCESS_BACKGROUND_LOCATION',
+        'android.permission.FOREGROUND_SERVICE_LOCATION',
         'android.permission.READ_CONTACTS',
         'android.permission.READ_MEDIA_IMAGES',
         'android.permission.READ_MEDIA_VIDEO',
@@ -114,6 +116,21 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           microphonePermission: false,
         },
       ],
+      // "Use current location" on the host application, in the foreground only. `false` leaves out a
+      // usage message that the plugin would otherwise add.
+      [
+        'expo-location',
+        {
+          locationWhenInUsePermission:
+            'When you tap “Use current location”, DormioStay uses your location to fill in your property’s locality and street address.',
+          locationAlwaysAndWhenInUsePermission: false,
+          locationAlwaysPermission: false,
+          motionUsagePermission: false,
+          isIosBackgroundLocationEnabled: false,
+          isAndroidBackgroundLocationEnabled: false,
+          isAndroidForegroundServiceEnabled: false,
+        },
+      ],
       // T-26M native maps (MapLibre React Native, MIT). Adds the iOS Podfile post-install hook.
       '@maplibre/maplibre-react-native',
       './plugins/with-ios-scene-delegate.cjs',
@@ -121,5 +138,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       './plugins/with-android-font-scale.cjs',
     ],
     experiments: { typedRoutes: true },
+    extra: {
+      ...config.extra,
+      eas: { projectId: '99c16a2f-a890-495e-a57b-9513015ea292' },
+    },
   };
 };

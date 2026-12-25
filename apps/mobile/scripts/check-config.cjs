@@ -48,11 +48,27 @@ function checkVariant(variant) {
     false,
     `iOS usesNonExemptEncryption must be false`,
   );
+  // Location is for "Use current location" only: in the foreground, never in the background.
   assert.deepStrictEqual(
-    exp.android?.permissions,
-    [],
-    `Android permissions must be empty for T-04M foundation`,
+    [...(exp.android?.permissions ?? [])].sort(),
+    ['android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'],
+    `Android permissions must be foreground location only`,
   );
+  for (const name of ['ACCESS_BACKGROUND_LOCATION', 'FOREGROUND_SERVICE_LOCATION'])
+    assert(
+      exp.android?.blockedPermissions?.includes(`android.permission.${name}`),
+      `Android must block ${name}`,
+    );
+  const location = exp.plugins?.find((plugin) => plugin[0] === 'expo-location')?.[1];
+  assert(location?.locationWhenInUsePermission, `iOS location usage message must be set`);
+  for (const option of [
+    'locationAlwaysAndWhenInUsePermission',
+    'locationAlwaysPermission',
+    'isIosBackgroundLocationEnabled',
+    'isAndroidBackgroundLocationEnabled',
+    'isAndroidForegroundServiceEnabled',
+  ])
+    assert.strictEqual(location[option], false, `expo-location ${option} must be false`);
   assert(
     Array.isArray(exp.android?.blockedPermissions) && exp.android.blockedPermissions.length > 0,
     `Android blockedPermissions must be defined`,

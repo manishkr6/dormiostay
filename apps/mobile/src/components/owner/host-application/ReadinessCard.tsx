@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Children, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle as Ring } from 'react-native-svg';
 import { Check, Circle } from 'lucide-react-native';
@@ -153,7 +153,9 @@ export function ReadinessCard({
         </View>
       ) : null}
 
-      {status === 'approved' ? null : <View style={styles.divider} />}
+      {status !== 'approved' && Children.toArray(children).length > 0 ? (
+        <View style={styles.divider} />
+      ) : null}
       {children}
     </HostCard>
   );

@@ -259,10 +259,10 @@ const go = async (path: string) => {
 const tabs = (ui: Ui) => ui.queryAllByLabelText(/^Owner .* Tab$/).length;
 const LOCKED = [null, 'not_available', 'draft', 'submitted', 'needs_info', 'rejected'] as const;
 const LABELS = {
-  not_available: 'Not started',
-  draft: 'Draft',
-  submitted: 'Submitted for review',
-  needs_info: 'More information requested',
+  not_available: 'In Progress',
+  draft: 'In Progress',
+  submitted: 'Submitted',
+  needs_info: 'Action Needed',
   rejected: 'Rejected',
 };
 const PATHS = [

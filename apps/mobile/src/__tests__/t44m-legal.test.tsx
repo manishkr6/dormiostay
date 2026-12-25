@@ -154,12 +154,22 @@ describe('Accurate disclosures', () => {
       'so that views by the listing’s owner or an administrator are not counted',
     ])
       expect(app).toContain(fact);
-    // Change this sentence and the version when a location module is added (device-location.ts).
-    expect(app).toContain('The current version of the app does not read your device’s location.');
-    expect(Object.keys(mobilePackage.dependencies)).not.toContain('expo-location');
-    expect(textOf('privacy', 'On the website')).toContain(
-      'coordinates are sent through our server to Geoapify',
+    // What device-location.ts does. Change these sentences and the version together with it.
+    expect(Object.keys(mobilePackage.dependencies)).toContain('expo-location');
+    const sent =
+      'The owner’s coordinates are sent through our server to Geoapify, which looks up the nearest address.';
+    expect(app).toContain(
+      `the app asks for permission first. It reads the location once for each tap, only while the app is open, and never in the background. ${sent}`,
     );
+    // The whole sentence, and what precedes it: no condition may be put in front of it again.
+    const website = textOf('privacy', 'On the website');
+    expect(website).toContain(`the browser asks for permission first. ${sent}`);
+    for (const text of [app, website]) {
+      expect(text).toContain(
+        'We do not write the coordinates or the address to our application logs.',
+      );
+      expect(text).toContain('for up to 24 hours, without account details');
+    }
     expect(textOf('privacy', 'Error reports')).toContain('Sentry');
     expect(textOf('privacy', 'On the website')).toContain(
       'Names that start with dormiostay:t21:step',
@@ -169,7 +179,7 @@ describe('Accurate disclosures', () => {
   it('has no third-party package that would make those statements untrue', () => {
     const names = Object.keys(mobilePackage.dependencies).join('\n');
     expect(names).not.toMatch(
-      /async-storage|notifications|analytics|firebase|segment|amplitude|mixpanel|posthog|expo-updates|expo-location|tracking/i,
+      /async-storage|notifications|analytics|firebase|segment|amplitude|mixpanel|posthog|expo-updates|tracking/i,
     );
   });
 

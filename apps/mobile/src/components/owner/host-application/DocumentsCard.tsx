@@ -7,7 +7,7 @@ import type {
   VerificationDocument,
 } from '../../../lib/host-application-api';
 import { tokens as t } from '../../../theme';
-import { Pill, StepCard, styles as shared } from './parts';
+import { HostPressable, Pill, StepCard, styles as shared } from './parts';
 import { host, tabular, tones } from './theme';
 
 const DOCUMENT_TYPES: Record<DocumentType, string> = {
@@ -151,23 +151,28 @@ export function DocumentsCard({
               })}
             </View>
           </View>
-          <Pressable
+          <HostPressable
             accessibilityRole="button"
             accessibilityLabel={uploadLabel ?? 'Choose & upload file'}
             accessibilityHint="PDF, JPG, or PNG, up to 5 MB"
             accessibilityState={{ disabled, busy: uploadLabel !== null }}
             disabled={disabled}
             onPress={onUpload}
-            style={({ pressed }) => [styles.upload, pressed ? styles.uploadPressed : null]}
+            style={[styles.upload, disabled && !uploadLabel ? styles.uploadDisabled : null]}
+            pressedStyle={styles.uploadPressed}
           >
-            {uploadLabel ? (
-              <ActivityIndicator color={host.violet} />
-            ) : (
-              <Upload size={24} color={host.violet} accessible={false} />
-            )}
-            <Text style={styles.uploadText}>{uploadLabel ?? 'Choose & upload file'}</Text>
-            <Text style={shared.mutedSmall}>PDF, JPG, or PNG · up to 5 MB</Text>
-          </Pressable>
+            <View style={styles.uploadIcon}>
+              {uploadLabel ? (
+                <ActivityIndicator size="small" color={host.violet} />
+              ) : (
+                <Upload size={20} color={host.violetPressed} accessible={false} />
+              )}
+            </View>
+            <View style={styles.grow}>
+              <Text style={styles.uploadText}>{uploadLabel ?? 'Choose & upload file'}</Text>
+              <Text style={shared.mutedSmall}>PDF, JPG, or PNG · up to 5 MB</Text>
+            </View>
+          </HostPressable>
         </>
       )}
 
@@ -281,10 +286,10 @@ const styles = StyleSheet.create({
   typeText: { flex: 1, fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20, color: host.text },
   typeTextChecked: { fontFamily: t.fonts.bold, color: host.heading },
   upload: {
-    minHeight: 120,
+    minHeight: 80,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    gap: 12,
     padding: 16,
     borderWidth: 1.5,
     borderStyle: 'dashed',
@@ -293,12 +298,21 @@ const styles = StyleSheet.create({
     backgroundColor: host.lavender,
   },
   uploadPressed: { backgroundColor: host.lavenderStrong },
+  uploadDisabled: { opacity: 0.5 },
+  uploadIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: host.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   uploadText: {
     fontFamily: t.fonts.bold,
     fontSize: 15,
     lineHeight: 22,
     color: host.heading,
-    textAlign: 'center',
   },
   documents: { gap: 8 },
   none: {

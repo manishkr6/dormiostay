@@ -8,7 +8,7 @@
 // signup rejects any other version.
 
 export const TERMS_VERSION = '2026-12-23-draft';
-export const PRIVACY_VERSION = '2026-12-25-draft';
+export const PRIVACY_VERSION = '2026-12-26-draft';
 
 export const SUPPORT_EMAIL = 'dormiostay@gmail.com';
 
@@ -143,7 +143,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
           'DormioStay counts listing views using a temporary visitor identifier kept only in the app’s memory. A listing counts at most once per visitor session. The identifier stops working after 24 hours or when the app process discards it, whichever comes first.',
           'The identifier holds no account details. Each request to count a view also carries a random value that prevents double counting. If you are signed in, it carries your session token too, so that views by the listing’s owner or an administrator are not counted.',
           'The app loads map images from Geoapify and photos from our photo storage provider, so those companies receive your IP address. Fonts are included in the app, so it does not request them from Google.',
-          'The current version of the app does not read your device’s location. Once a version does, choosing “Use current location” in the host application will ask for permission first, and then send the coordinates through our server to Geoapify to look up the nearest address, as described above for the website.',
+          'When an owner taps “Use current location” in the host application, the app asks for permission first. It reads the location once for each tap, only while the app is open, and never in the background. The owner’s coordinates are sent through our server to Geoapify, which looks up the nearest address. Geoapify does not receive the owner’s name, account or IP address with them. We do not write the coordinates or the address to our application logs. The address that was found stays in a temporary cache on our server for up to 24 hours, without account details. It becomes part of the application only when the owner saves it.',
         ],
         bullets: [
           'Secure storage on your device (SecureStore) holds the token that keeps you signed in, which is removed when you sign out, and dormiostay_welcome_seen, which remembers that you left the welcome page.',
