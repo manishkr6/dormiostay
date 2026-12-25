@@ -259,7 +259,7 @@ With all checks running in parallel, one Web test (`TenantVisits.test.tsx`) and 
 
 - **Branch:** `feat/owner-application-ui-polish`
 - **Base revision:** `19d788f` (merge of PR #75)
-- **Status:** implemented and self-reviewed; independent review, PR CI, merge, post-merge CI and deployment are **PENDING**.
+- **Status:** merged to `main` via PR #76 (`a14aab6`, 2026-12-24). PR CI and post-merge CI (`51586141118`) passed all 7 jobs, and both Render deployments succeeded (API `8820566245`, Web `8820566190`). Hosted checks that need sign-in are **PENDING**.
 - **Scope:** `/owner/application` on Web and Native, one new read-only API route, seed coordinates, one hosted header and the Privacy Policy. No migration, grant, secret, configuration variable or dependency change. The owner lock, its redirects and the host application API contract are unchanged.
 
 ### Criteria, source and tests
@@ -276,7 +276,7 @@ With all checks running in parallel, one Web test (`TenantVisits.test.tsx`) and 
 | `Permissions-Policy: geolocation=(self)` | `render.yaml`, `docs/deployment-and-environments.md` | Web `config/web-security.test.ts` |
 | Privacy Policy `2026-12-25-draft` states where a position goes | `apps/legal-content.ts`, `core/policies.py` | `test_t44_policy_acceptances.py`; Web `LegalPage.test.tsx`; Mobile `t44m-legal.test.tsx` |
 
-Native shows "Use current location", but the app has no location module, so it explains that device GPS is not enabled and asks the Owner to type. Its automatic fill is tested with simulated positions only.
+At this merge, Native showed "Use current location" but had no location module, so it asked the Owner to type. Section 9 adds it.
 
 ### Automated results (local, 2026-12-24)
 
@@ -290,12 +290,32 @@ The format check from the repository root passed. It does not cover `docs/`, whi
 
 ### Pending
 
-- **PR CI:** Playwright W1–W5 (two selectors changed in `owner.spec.ts` and `csp.spec.ts`), the real Redis steps and the disposable database steps. None of the Playwright or real Redis tests were run locally.
-- **Deployment:** the API and Web must be deployed together. While only one has the new Privacy Policy version, a signup gets `409`.
+- **PR CI (DONE):** Playwright W1–W5, the real Redis steps and the disposable database steps passed.
+- **Deployment (DONE):** the API and Web were deployed together from `a14aab6`. The hosted site sends `geolocation=(self)` and shows Privacy Policy `2026-12-25-draft`. `/geo/reverse` answers `404` while `AUTH_ENDPOINTS_ENABLED=false`.
 - **Hosted seed (needs owner approval):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. Confirm them before the seed runs, because it never replaces saved coordinates.
-- **Hosted logs:** the position is in the query string. Check that Render's own request logs do not keep it.
+- **Hosted logs:** the position is in the query string. Once sign-in is on, check that Render's own request logs do not keep it.
 - **Maestro:** `sub/owner-application.yaml` was updated by reading the code only. It is Git-ignored, so it is not in the PR, and it is unverified until a device run.
-- **Native GPS (deferred):** `expo-location`, the Android blocks and iOS usage message in `app.config.ts`, `device-location.ts`, the policy sentence, and a native rebuild.
+- **Native GPS:** see section 9.
 - **Devices:** keyboard, scrolling, large text, VoiceOver and TalkBack on the redesigned native screen.
 
 The readiness items are in the Operational Readiness Checklist, "Host application redesign and current location".
+
+## 9. Native current location (follow-up, 2026-12-24)
+
+- **Branch:** `feat/mobile-native-gps`, from `a14aab6`
+- **Status:** implemented, tested with a simulated location module and checked on the iOS Simulator. Real-device and Android checks, independent review, PR CI, merge and deployment are **PENDING**.
+- **Scope:** `expo-location` `57.0.24`, the native permission settings, `device-location.ts`, and the Privacy Policy. No API behaviour, migration, grant, secret or configuration variable changes.
+
+| Criterion | Source | Test |
+| --- | --- | --- |
+| One position for each tap, in the foreground only; a refusal, switched-off services, an error, an unusable position or 15 seconds without an answer keeps the form; no older or assumed position | `apps/mobile/src/lib/device-location.ts` | `device-location.test.ts`, `host-application-redesign.test.tsx` |
+| The address is still found after the permission dialog, which takes the app out of the foreground and makes it check the session again | `use-locality-detection.ts`, `host-application-section.tsx` | `host-application-redesign.test.tsx` |
+| Android allows only the two foreground permissions and blocks background location; iOS has only the when-in-use message | `apps/mobile/app.config.ts` | `scripts/check-config.cjs` (`npm run config:mobile`); `expo config --type introspect` on a copy without native folders |
+| Privacy Policy `2026-12-26-draft` describes this; tests check the whole Geoapify sentence | `apps/legal-content.ts`, `core/policies.py` | `test_t44_policy_acceptances.py`; Web `LegalPage.test.tsx`; Mobile `t44m-legal.test.tsx` |
+| Every pressable of the host application keeps its layout and colours. NativeWind drops a `Pressable` style that is given as a function, but Jest does not load that wrapping, so the other tests could not see it | `HostPressable` in `components/owner/host-application/parts.tsx` | `host-application-styles.test.tsx` (loads the wrapping) |
+| Locality is optional and has no `*`; a detected address never replaces one that the host entered; denied, switched-off, approximate and outside-area answers each say what to do, and searching by hand still works | `LocalityField.tsx`, `use-locality-detection.ts`, `device-location.ts` | `host-application-redesign.test.tsx`, `device-location.test.ts` |
+| The progress shows what is really there: three details, one document and the submission | `ProgressStepper.tsx`, `host-application-section.tsx` | `host-application-redesign.test.tsx` |
+
+**Simulator check (2026-12-25, iPhone 18 Pro, iOS 27.2, Debug build, local API over HTTPS):** with a simulated position in Gangtok and the permission reset, the system prompt appeared, and the locality and street address were filled in. The prompt, detected, manual search, Step 2 and Step 3 screens were inspected. Real devices, Android, uploading and submitting were not checked.
+
+Affected suites passed locally: Web 67, API policy parity 41, Mobile in the listed and neighbouring suites. Typecheck, lint, `config:mobile` and the root format check passed. The full Mobile suite passed on the final code (1,443 tests). The other full suites, Playwright and the database suites are left to PR CI.
