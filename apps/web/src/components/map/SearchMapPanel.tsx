@@ -250,7 +250,7 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
       role="region"
       aria-label="Map of stays on this results page"
       className={cn(
-        'relative overflow-hidden rounded-2xl border border-border bg-surface-muted',
+        'relative overflow-hidden rounded-2xl border border-[#E7E5F0] bg-[#F8F7FB]',
         className,
       )}
     >
@@ -279,7 +279,7 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
 
       {status === 'loading' && (
         <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-muted"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#F8F7FB]"
           role="status"
         >
           <p className="rounded-full bg-surface px-4 py-2 text-xs font-semibold text-primary-900 shadow-sm">
@@ -400,7 +400,7 @@ function MapNotice({
     <div
       role="status"
       className={cn(
-        'flex items-start gap-3 rounded-2xl border border-border bg-surface-muted p-5',
+        'flex items-start gap-3 rounded-2xl border border-[#E7E5F0] bg-[#F8F7FB] p-5',
         className,
       )}
     >
