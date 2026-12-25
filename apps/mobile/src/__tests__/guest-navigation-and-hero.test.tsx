@@ -79,6 +79,7 @@ jest.mock('../lib/master-data-api', () => ({
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
+const mockNavigate = jest.fn();
 
 // Mock expo-router without loading untransformed ESM node_modules
 jest.mock('expo-router', () => ({
@@ -86,6 +87,7 @@ jest.mock('expo-router', () => ({
     push: (...args: unknown[]) => mockPush(...args),
     replace: (...args: unknown[]) => mockReplace(...args),
     back: (...args: unknown[]) => mockBack(...args),
+    navigate: (...args: unknown[]) => mockNavigate(...args),
   }),
   useLocalSearchParams: () => ({}),
   Redirect: ({ href }: { href: string }) => {
@@ -137,24 +139,26 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
 
   describe('BottomTabBar Persistence', () => {
     it('renders all 5 consumer tabs with proper accessibility attributes', async () => {
-      const { getByLabelText } = await render(
+      const { getByLabelText, getAllByRole } = await render(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <BottomTabBar activeTab="explore" />
+          <BottomTabBar activeTab="home" />
         </SafeAreaProvider>,
       );
 
       expect(getByLabelText('Main Navigation Tabs')).toBeTruthy();
-      expect(getByLabelText('Explore tab')).toBeTruthy();
-      expect(getByLabelText('Saved tab')).toBeTruthy();
-      expect(getByLabelText('Visits tab')).toBeTruthy();
-      expect(getByLabelText('Alerts tab')).toBeTruthy();
-      expect(getByLabelText('Profile tab')).toBeTruthy();
+      expect(getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual([
+        'Home tab',
+        'Explore tab',
+        'Saved tab',
+        'Visits tab',
+        'Alerts tab',
+      ]);
     });
 
     it('navigates to the corresponding consumer destination on tab press', async () => {
       const { getByRole } = await render(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <BottomTabBar activeTab="explore" />
+          <BottomTabBar activeTab="home" />
         </SafeAreaProvider>,
       );
 
@@ -184,12 +188,12 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       scaled(fs);
       const view = await render(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <BottomTabBar activeTab="explore" />
+          <BottomTabBar activeTab="home" />
         </SafeAreaProvider>,
       );
-      const labels = ['Explore', 'Saved', 'Profile'].map((label) => view.getByText(label));
+      const labels = ['Home', 'Explore', 'Alerts'].map((label) => view.getByText(label));
       expect(shrinkingProps(labels)).toEqual([]);
-      for (const name of ['Explore', 'Saved', 'Visits', 'Alerts', 'Profile'])
+      for (const name of ['Home', 'Explore', 'Saved', 'Visits', 'Alerts'])
         expect(view.getByRole('tab', { name: `${name} tab` })).toBeTruthy();
     });
   });
@@ -313,7 +317,7 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
         pathname: '/search',
         params: { institution_id: '1e8f4b63-1f6f-4d2c-8b54-6b2d3e4f5a61' },
       });
-      await fireEvent.press(page.getByRole('button', { name: 'Search campus or area' }));
+      await fireEvent.press(page.getByRole('button', { name: 'Near Campus' }));
       await fireEvent.changeText(page.getByLabelText('Search areas and campuses'), '  Deorali  ');
       await fireEvent.press(
         page.getByRole('button', { name: 'Search stays matching the area “Deorali”' }),
@@ -322,6 +326,14 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
         pathname: '/search',
         params: { location_query: 'Deorali' },
       });
+    });
+
+    it('hands the Home search over to the search field on Explore', async () => {
+      respond();
+      const page = await renderWithProviders(<ExploreScreen />);
+      await fireEvent.press(page.getByRole('button', { name: 'Search campus or area' }));
+      expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/search', params: { focus: '1' } });
+      expect(page.queryByLabelText('Search areas and campuses')).toBeNull();
     });
 
     it('picks the Home area from the location chip without leaving Home', async () => {
@@ -414,7 +426,9 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
 
   describe('Guest Profile Screen', () => {
     it('shows genuine guest state with auth actions and public Sikkim guides', async () => {
-      const { getByText, getByLabelText } = await renderWithProviders(<TenantProfileScreen />);
+      const { getByText, getByLabelText, queryByRole } = await renderWithProviders(
+        <TenantProfileScreen />,
+      );
 
       expect(getByText('Guest Session')).toBeTruthy();
       expect(getByText('Welcome to DormioStay')).toBeTruthy();
@@ -427,8 +441,10 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(getByText('Safety & Student Support')).toBeTruthy();
       expect(getByText('Frequently Asked Questions')).toBeTruthy();
 
-      // Docked bottom tab bar remains visible
-      expect(getByLabelText('Profile tab')).toBeTruthy();
+      // Profile is not a tab: it has a way back to Home instead of the bar.
+      expect(queryByRole('tab')).toBeNull();
+      await fireEvent.press(getByLabelText('Back to Home'));
+      expect(mockNavigate).toHaveBeenCalledWith('/');
     });
   });
 

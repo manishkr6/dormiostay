@@ -1,18 +1,18 @@
 import { useRouter, type Href } from 'expo-router';
-import { Bell, Calendar, Heart, Home, LayoutDashboard, Search, User } from 'lucide-react-native';
+import { Bell, Calendar, Compass, Heart, Home, LayoutDashboard, User } from 'lucide-react-native';
+import { useExploreRoute } from '../hooks/use-explore-route';
 import { useOptionalAuth } from '../providers/auth-context';
 import { useOptionalNotifications } from '../providers/notifications-context';
 import { FloatingTabBar, type FloatingTab } from './floating-tab-bar';
 
-export type BottomTabKey = 'explore' | 'saved' | 'visits' | 'notifications' | 'profile';
+export type BottomTabKey = 'home' | 'explore' | 'saved' | 'visits' | 'notifications';
 
-export const TAB_ICONS = {
-  explore: Home,
+const TAB_ICONS = {
+  home: Home,
+  explore: Compass,
   saved: Heart,
   visits: Calendar,
   notifications: Bell,
-  profile: User,
-  search: Search,
   workspace: LayoutDashboard,
   account: User,
 } as const;
@@ -27,37 +27,42 @@ export const tabIcon = (key: TabKey): FloatingTab['icon'] => {
 
 export interface BottomTabBarProps {
   activeTab?: BottomTabKey;
-  exploreRoute?: '/' | '/tenant';
   /** Lets the page scroll underneath; the page must leave `useFloatingTabBarSpace()` free. */
   overlay?: boolean;
 }
 
 /** Tab bar of the public pages, which are outside the signed-in tab navigators. */
-export function BottomTabBar({
-  activeTab = 'explore',
-  exploreRoute = '/',
-  overlay = false,
-}: BottomTabBarProps) {
+export function BottomTabBar({ activeTab = 'home', overlay = false }: BottomTabBarProps) {
   const router = useRouter();
-  const isOwner = useOptionalAuth()?.user?.role === 'owner';
+  const user = useOptionalAuth()?.user;
+  const exploreRoute = useExploreRoute();
   const unread = useOptionalNotifications()?.unreadCount ?? 0;
 
-  const tabs: [TabKey, string, string][] = isOwner
-    ? // Owners browse the same public pages; Saved and Visits are for students.
-      [
-        ['explore', 'Explore', exploreRoute],
-        ['search', 'Search', '/search'],
-        ['workspace', 'Workspace', '/owner'],
-        ['notifications', 'Alerts', '/owner/notifications'],
-        ['account', 'Account', '/owner/account'],
-      ]
-    : [
-        ['explore', 'Explore', exploreRoute],
-        ['saved', 'Saved', '/tenant/saved'],
-        ['visits', 'Visits', '/tenant/visits'],
-        ['notifications', 'Alerts', '/tenant/notifications'],
-        ['profile', 'Profile', '/tenant/profile'],
-      ];
+  const tabs: [TabKey, string, string][] =
+    user?.role === 'owner'
+      ? // Owners browse the same public pages; Saved and Visits are for students.
+        [
+          ['home', 'Home', '/'],
+          ['explore', 'Explore', exploreRoute],
+          ['workspace', 'Workspace', '/owner'],
+          ['notifications', 'Alerts', '/owner/notifications'],
+          ['account', 'Account', '/owner/account'],
+        ]
+      : [
+          ['home', 'Home', '/'],
+          ['explore', 'Explore', exploreRoute],
+          ['saved', 'Saved', '/tenant/saved'],
+          ['visits', 'Visits', '/tenant/visits'],
+          ['notifications', 'Alerts', '/tenant/notifications'],
+        ];
+
+  const open = (key: TabKey, route: string) => {
+    if (key === activeTab) return;
+    // Leaving Explore goes back to a page that is already open instead of stacking a second copy.
+    // A guest is asked to sign in on top of Explore, so Back returns to the same results.
+    if (activeTab === 'explore' && (key === 'home' || user)) router.dismissTo(route as Href);
+    else router.push(route as Href);
+  };
 
   return (
     <FloatingTabBar
@@ -71,9 +76,7 @@ export function BottomTabBar({
           icon: tabIcon(key),
           active: key === activeTab,
           dot,
-          onPress: () => {
-            if (key !== activeTab) router.push(route as Href);
-          },
+          onPress: () => open(key, route),
         };
       })}
     />

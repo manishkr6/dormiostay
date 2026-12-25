@@ -549,7 +549,7 @@ describe('T-31M Native notification inbox', () => {
     await zeroView.unmount();
 
     // The signed-in tab bar: five tabs, the unread dot, and navigation that a screen may veto.
-    const names = ['index', 'saved', 'visits', 'notifications', 'reports', 'profile'];
+    const names = ['index', 'explore', 'saved', 'visits', 'notifications', 'reports', 'profile'];
     const emit = jest.fn(() => ({ defaultPrevented: false }));
     const navigate = jest.fn();
     const bar = (active: string) =>
@@ -564,12 +564,18 @@ describe('T-31M Native notification inbox', () => {
         navigation: { emit, navigate },
       });
     const tabs = await renderWithProviders(bar('index')!);
-    expect(tabs.getAllByRole('tab')).toHaveLength(5);
+    expect(tabs.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual([
+      'Home',
+      'Explore',
+      'Saved',
+      'Visits',
+      'Alerts',
+    ]);
     expect(tabs.getByTestId('tab-dot-notifications')).toBeTruthy();
-    await fireEvent.press(tabs.getByRole('tab', { name: 'Explore', selected: true }));
+    await fireEvent.press(tabs.getByRole('tab', { name: 'Home', selected: true }));
     expect(navigate).not.toHaveBeenCalled();
     await fireEvent.press(tabs.getByRole('tab', { name: 'Visits' }));
-    expect(navigate).toHaveBeenCalledWith('visits');
+    expect(navigate).toHaveBeenCalledWith('visits', undefined);
     emit.mockReturnValueOnce({ defaultPrevented: true });
     await fireEvent.press(tabs.getByRole('tab', { name: 'Saved' }));
     expect(navigate).toHaveBeenCalledTimes(1);

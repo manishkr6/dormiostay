@@ -21,6 +21,11 @@ describe('Deep Linking and Safe Path Redirection', () => {
     expect(safeIncomingPath('/tenant/notifications')).toBe('/tenant/notifications');
     expect(safeIncomingPath('/tenant/reports')).toBe('/tenant/reports');
     expect(safeIncomingPath('/tenant/profile')).toBe('/tenant/profile');
+    expect(safeIncomingPath('/tenant/explore')).toBe('/tenant/explore');
+    // Only the app itself may open the keyboard on Explore.
+    expect(safeIncomingPath('/search?location_query=Tadong&focus=1')).toBe(
+      '/search?location_query=Tadong',
+    );
   });
 
   it('allows approved owner shell routes', () => {

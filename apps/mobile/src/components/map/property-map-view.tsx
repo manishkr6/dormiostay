@@ -65,6 +65,14 @@ export interface PropertyMapViewProps {
    * keeps results clear of it, and Search this area uses only the visible part of the map.
    */
   obscuredBottom?: number;
+  /** Height covered while the results sheet is folded: what counts as in view, however far it is open. */
+  restingBottom?: number;
+  /** The stays with a marker in view, once the map has been still for a moment. Never mid-move. */
+  onInViewChange?: (ids: ReadonlySet<string>) => void;
+  /** Offers a way out when no stay is in view, or in the searched area. */
+  onViewAll?: (() => void) | undefined;
+  /** Counts requests to show every marker again. */
+  fitRequest?: number;
   /** Centre the map on a stay chosen from the results; `nonce` repeats a request for the same stay. */
   focusRequest?: { id: string; nonce: number } | null;
   /**
@@ -87,6 +95,12 @@ function boundsOfPoints(points: readonly { latitude: number; longitude: number }
   };
 }
 
+/** How long the map rests before the stays in view are worked out. */
+export const VIEW_SETTLE_MS = 300;
+
+/** Roughly the preview card with the map credit under it. */
+const PREVIEW_HEIGHT = 180;
+
 const FIT_PADDING = { top: 72, right: 48, bottom: 72, left: 48 };
 const fitPadding = (obscured: number) => ({
   ...FIT_PADDING,
@@ -107,6 +121,13 @@ function cameraTarget(
   return { bounds: toLngLatBounds(b), padding };
 }
 
+/** Everything inside an area that was searched is already loaded or offered as more stays. */
+const contains = (outer: MapBounds, inner: MapBounds) =>
+  inner.west >= outer.west &&
+  inner.south >= outer.south &&
+  inner.east <= outer.east &&
+  inner.north <= outer.north;
+
 function groupCenter(members: readonly Point[]): [number, number] {
   const lon = members.reduce((sum, p) => sum + p.longitude, 0) / members.length;
   const lat = members.reduce((sum, p) => sum + p.latitude, 0) / members.length;
@@ -126,6 +147,10 @@ export default function PropertyMapView({
   onOpenProperty,
   onFailure,
   obscuredBottom = 0,
+  restingBottom = obscuredBottom,
+  onInViewChange,
+  onViewAll,
+  fitRequest = 0,
   focusRequest = null,
   overlaysHidden = false,
 }: PropertyMapViewProps) {
@@ -135,7 +160,11 @@ export default function PropertyMapView({
   const pointById = useMemo(() => new Map(points.map((p) => [p.id, p])), [points]);
   const [groups, setGroups] = useState<MapMarkerGroup[] | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [draft, setDraft] = useState<BoundsValidation | null>(null);
+  // The area offered for searching, and the results it was offered over: a new search or a return
+  // to every marker withdraws it.
+  const offerKey = `${searchKey}|${fitRequest}`;
+  const [offer, setOffer] = useState<{ key: string; area: BoundsValidation } | null>(null);
+  const draft = offer?.key === offerKey ? offer.area : null;
   // A list of stays to choose from: those stacked at one spot, or every stay on the map. The
   // full list is the non-gesture way to reach each marker (Android exposes no marker to TalkBack).
   const [chooser, setChooser] = useState<{ title: string; ids: string[] } | null>(null);
@@ -146,6 +175,8 @@ export default function PropertyMapView({
   // tell that the map was resized under it.
   const mapSize = useRef({ width: 0, height: 0 });
   const obscured = useRef(obscuredBottom);
+  // Zooming keeps the offset of a stay shown from the results; without it the camera would slide it under the sheet.
+  const focusPadding = useRef<ReturnType<typeof fitPadding> | undefined>(undefined);
   useLayoutEffect(() => {
     obscured.current = obscuredBottom;
   }, [obscuredBottom]);
@@ -190,21 +221,97 @@ export default function PropertyMapView({
     void regroup();
   }, [regroup]);
 
+  // Which markers are in view. Every camera move, resize or new result starts the wait again, so the
+  // list never changes under a moving map; this only filters loaded stays and requests nothing.
+  const [inView, setInView] = useState<ReadonlySet<string> | null>(null);
+  const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const viewSeq = useRef(0);
+  const view = useRef({ points, loaded, restingBottom, onInViewChange, offerKey });
+  useLayoutEffect(() => {
+    view.current = { points, loaded, restingBottom, onInViewChange, offerKey };
+  });
+  const pauseInView = useCallback(() => {
+    clearTimeout(viewTimer.current);
+    viewSeq.current += 1;
+  }, []);
+  const refreshInView = useCallback(
+    (delay = VIEW_SETTLE_MS) => {
+      pauseInView();
+      const seq = viewSeq.current;
+      viewTimer.current = setTimeout(() => {
+        void (async () => {
+          const map = mapRef.current;
+          const now = view.current;
+          const { width, height } = mapSize.current;
+          const bottom = height - now.restingBottom;
+          if (!map || !now.loaded || width <= 0 || bottom <= 0) return;
+          try {
+            const spots = await Promise.all(
+              now.points.map(async (p) => ({
+                id: p.id,
+                at: await map.project([p.longitude, p.latitude]),
+              })),
+            );
+            if (seq !== viewSeq.current) return;
+            const ids = new Set(
+              spots
+                .filter(({ at: [x, y] }) => x >= 0 && x <= width && y >= 0 && y <= bottom)
+                .map(({ id }) => id),
+            );
+            setInView(ids);
+            now.onInViewChange?.(ids);
+          } catch {
+            // The previous answer stays; the next move tries again.
+          }
+        })();
+      }, delay);
+    },
+    [pauseInView],
+  );
+  useEffect(() => {
+    if (loaded) refreshInView();
+  }, [loaded, points, restingBottom, refreshInView]);
+  useEffect(() => pauseInView, [pauseInView]);
+
+  // Shows every marker. The earlier offer to search belonged to where the user had moved the map.
+  const fitAll = useCallback(
+    (duration: number) => {
+      userMove.current = false;
+      focusPadding.current = undefined;
+      drafted.current = false;
+      draftSeq.current += 1;
+      const target = cameraTarget(null, points, obscured.current);
+      if ('bounds' in target && target.bounds)
+        cameraRef.current?.fitBounds(target.bounds, {
+          padding: fitPadding(obscured.current),
+          duration,
+        });
+      else if ('center' in target && target.center)
+        cameraRef.current?.jumpTo({
+          center: target.center,
+          zoom: target.zoom ?? DEFAULT_MAP_ZOOM,
+        });
+      // A camera that is already there reports no move.
+      refreshInView(duration + VIEW_SETTLE_MS);
+    },
+    [points, refreshInView],
+  );
+
   // A new committed search refits the camera to its results (or keeps the committed area).
   const fittedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!loaded || fittedKey.current === searchKey || (points.length === 0 && searching)) return;
     fittedKey.current = searchKey;
     if (committedArea) return;
-    const target = cameraTarget(null, points, obscured.current);
-    if ('bounds' in target && target.bounds)
-      cameraRef.current?.fitBounds(target.bounds, {
-        padding: fitPadding(obscured.current),
-        duration: 0,
-      });
-    else if ('center' in target && target.center)
-      cameraRef.current?.jumpTo({ center: target.center, zoom: target.zoom ?? DEFAULT_MAP_ZOOM });
-  }, [loaded, searchKey, points, searching, committedArea]);
+    fitAll(0);
+  }, [loaded, searchKey, points, searching, committedArea, fitAll]);
+
+  const fitted = useRef(fitRequest);
+  useEffect(() => {
+    if (!loaded || fitted.current === fitRequest) return;
+    fitted.current = fitRequest;
+    fitAll(300);
+  }, [loaded, fitRequest, fitAll]);
 
   // A stay chosen from the results is brought into view at the current zoom.
   const focusedNonce = useRef<number | null>(null);
@@ -214,8 +321,20 @@ export default function PropertyMapView({
     if (!point) return;
     focusedNonce.current = focusRequest.nonce;
     userMove.current = false;
-    cameraRef.current?.easeTo({ center: [point.longitude, point.latitude], duration: 300 });
-  }, [loaded, focusRequest, pointById]);
+    // Centred in the part that neither the sheet nor the stay's own preview covers.
+    focusPadding.current = {
+      top: 0,
+      right: 0,
+      bottom: obscured.current + PREVIEW_HEIGHT,
+      left: 0,
+    };
+    cameraRef.current?.easeTo({
+      center: [point.longitude, point.latitude],
+      padding: focusPadding.current,
+      duration: 300,
+    });
+    refreshInView(300 + VIEW_SETTLE_MS);
+  }, [loaded, focusRequest, pointById, refreshInView]);
 
   // The usable viewport, read from the live native map: the north-west corner from the map's
   // top-left point and the south-east corner from the right end of the sheet's top edge (rotation
@@ -253,7 +372,7 @@ export default function PropertyMapView({
   const refreshDraft = useCallback(async () => {
     const seq = (draftSeq.current += 1);
     const next = await visibleArea();
-    if (seq === draftSeq.current && next) setDraft(next);
+    if (seq === draftSeq.current && next) setOffer({ key: view.current.offerKey, area: next });
   }, [visibleArea]);
 
   // Moving the sheet changes the usable viewport without a camera event: recompute the offered
@@ -264,6 +383,7 @@ export default function PropertyMapView({
 
   const onRegionDidChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     void regroup();
+    refreshInView();
     const { userInteraction } = event.nativeEvent;
     cameraMoves.current += 1;
     const byUser = userInteraction || userMove.current;
@@ -279,7 +399,7 @@ export default function PropertyMapView({
     draftSeq.current += 1;
     const area = await visibleArea();
     if (!area) return;
-    setDraft(area);
+    setOffer({ key: offerKey, area });
     if (area.ok && !boundsEqual(area.bounds, committedArea)) onSearchArea(area.bounds);
   };
 
@@ -288,6 +408,7 @@ export default function PropertyMapView({
     if (zoom === undefined) return;
     userMove.current = true;
     cameraRef.current?.zoomTo(Math.min(MAP_MAX_ZOOM, Math.max(1, zoom + delta)), {
+      ...(focusPadding.current && { padding: focusPadding.current }),
       duration: 200,
     });
   };
@@ -308,8 +429,9 @@ export default function PropertyMapView({
         .filter((p): p is Point => p !== undefined);
       if (members.length === 0) return;
       userMove.current = false;
+      focusPadding.current = undefined;
       cameraRef.current?.fitBounds(toLngLatBounds(boundsOfPoints(members)), {
-        padding: { top: 96, right: 72, bottom: 96, left: 72 },
+        padding: { top: 96, right: 72, bottom: 96 + obscured.current, left: 72 },
         duration: 300,
       });
     }
@@ -319,7 +441,7 @@ export default function PropertyMapView({
     draft === null
       ? null
       : draft.ok
-        ? boundsEqual(draft.bounds, committedArea)
+        ? committedArea && contains(committedArea, draft.bounds)
           ? null
           : { kind: 'search' as const, bounds: draft.bounds }
         : { kind: 'hint' as const, reason: draft.reason };
@@ -328,6 +450,7 @@ export default function PropertyMapView({
   const chooserPoints = chooser?.ids
     .map((id) => pointById.get(id))
     .filter((p): p is Point => p !== undefined);
+  const listed = inView ? points.filter((p) => inView.has(p.id)) : points;
 
   return (
     <View
@@ -339,6 +462,7 @@ export default function PropertyMapView({
         const { width, height } = e.nativeEvent.layout;
         if (width === mapSize.current.width && height === mapSize.current.height) return;
         mapSize.current = { width, height };
+        refreshInView();
       }}
     >
       <MapLibreMap
@@ -353,6 +477,7 @@ export default function PropertyMapView({
         touchPitch={false}
         onDidFinishLoadingMap={() => setLoaded(true)}
         onDidFailLoadingMap={fail}
+        onRegionWillChange={pauseInView}
         onRegionDidChange={onRegionDidChange}
         onPress={() => {
           setChooser(null);
@@ -446,7 +571,7 @@ export default function PropertyMapView({
             onPress={() => void searchVisibleArea()}
             style={styles.searchArea}
           >
-            <Search size={16} color={t.colors.indigo} accessible={false} />
+            <Search size={16} color={t.colors.navy} accessible={false} />
             <Text style={styles.searchAreaText}>Search this area</Text>
           </Pressable>
         ) : areaAction?.kind === 'hint' ? (
@@ -468,7 +593,7 @@ export default function PropertyMapView({
           style={styles.zoomButton}
           hitSlop={4}
         >
-          <Plus size={18} color={t.colors.indigo} accessible={false} />
+          <Plus size={18} color={t.colors.navy} accessible={false} />
         </Pressable>
         <View style={styles.zoomDivider} />
         <Pressable
@@ -478,7 +603,7 @@ export default function PropertyMapView({
           style={styles.zoomButton}
           hitSlop={4}
         >
-          <Minus size={18} color={t.colors.indigo} accessible={false} />
+          <Minus size={18} color={t.colors.navy} accessible={false} />
         </Pressable>
       </View>
 
@@ -527,15 +652,25 @@ export default function PropertyMapView({
               ))}
             </ScrollView>
           </View>
-        ) : points.length > 0 ? (
+        ) : onViewAll ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`List the ${points.length} ${points.length === 1 ? 'stay' : 'stays'} on this map`}
-            onPress={() => setChooser({ title: 'Stays on this map', ids: points.map((p) => p.id) })}
+            accessibilityLabel="View all PGs"
+            onPress={onViewAll}
+            style={styles.listStays}
+            testID="map-view-all"
+          >
+            <Text style={styles.listStaysText}>View all PGs</Text>
+          </Pressable>
+        ) : listed.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`List the ${listed.length} ${listed.length === 1 ? 'stay' : 'stays'} on this map`}
+            onPress={() => setChooser({ title: 'Stays on this map', ids: listed.map((p) => p.id) })}
             style={styles.listStays}
             testID="map-list-stays"
           >
-            <List size={16} color={t.colors.indigo} accessible={false} />
+            <List size={16} color={t.colors.navy} accessible={false} />
             <Text style={styles.listStaysText}>Stays on this map</Text>
           </Pressable>
         ) : null}
@@ -620,7 +755,12 @@ const styles = StyleSheet.create({
     ...shadow,
   },
   pillSelected: { backgroundColor: t.colors.violet, borderColor: t.colors.violet },
-  pillText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.indigo },
+  pillText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 13,
+    color: t.colors.navy,
+    fontVariant: ['tabular-nums'],
+  },
   pillTextSelected: { color: t.colors.surface },
   cluster: {
     width: 44,
@@ -628,7 +768,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: t.colors.indigo,
+    backgroundColor: t.colors.navy,
     borderWidth: 3,
     borderColor: t.colors.surface,
     ...shadow,
@@ -648,7 +788,7 @@ const styles = StyleSheet.create({
     borderColor: t.colors.border,
     ...shadow,
   },
-  searchAreaText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.indigo },
+  searchAreaText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.navy },
   status: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -656,7 +796,7 @@ const styles = StyleSheet.create({
     backgroundColor: t.colors.surface,
     ...shadow,
   },
-  statusText: { fontFamily: t.fonts.bold, fontSize: 12, color: t.colors.indigo },
+  statusText: { fontFamily: t.fonts.bold, fontSize: 12, color: t.colors.navy },
   zoom: {
     position: 'absolute',
     top: 12,
@@ -701,7 +841,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  previewPrice: { flexShrink: 1, fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.indigo },
+  previewPrice: { flexShrink: 1, fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
   previewOpen: {
     minHeight: 40,
     paddingHorizontal: 16,
@@ -734,9 +874,9 @@ const styles = StyleSheet.create({
     borderColor: t.colors.border,
     ...shadow,
   },
-  listStaysText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.indigo },
+  listStaysText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.navy },
   chooserName: { flex: 1, fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.charcoal },
-  chooserPrice: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.indigo },
+  chooserPrice: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.navy },
   credit: {
     alignSelf: 'flex-start',
     maxWidth: '100%',

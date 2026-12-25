@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { Share } from 'react-native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Share, StyleSheet } from 'react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { PublicPropertySearchItem } from '../../../discovery-search';
@@ -10,9 +10,13 @@ import '../test-support/query-notifications';
 import { ExploreHome } from '../components/explore-home';
 import { BottomTabBar } from '../components/bottom-tab-bar';
 import { HomeStayCard } from '../components/home-stay-card';
+import { shelfSizes, StayShelf } from '../components/stay-shelf';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, replace: jest.fn() }) }));
+const mockDismissTo = jest.fn();
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), dismissTo: mockDismissTo }),
+}));
 
 const mockApiClient = jest.fn();
 jest.mock('../lib/client', () => ({
@@ -183,7 +187,6 @@ describe('Home sections', () => {
       'How Visits Work',
       'Featured Residences',
       'Explore Stays',
-      '1. Browse → 2. Request visit → 3. Phone shared',
       'Browse by Student Belt',
       'Before You Visit Checklist',
       'Our Student Promise',
@@ -381,6 +384,175 @@ describe('Home sections', () => {
   });
 });
 
+describe('Explore Stays row', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const RN = require('react-native') as typeof import('react-native');
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...live, id: `p${i}`, name: `Stay ${i}` }));
+  const screenWidth = (width: number) =>
+    jest
+      .spyOn(RN, 'useWindowDimensions')
+      .mockReturnValue({ width, height: 800, scale: 3, fontScale: 1 });
+  const shelf = () => screen.getByTestId('stay-shelf');
+  const exploreAll = () =>
+    screen.getByRole('button', { name: 'Explore all stays, full list and map' });
+
+  it('shows at most six stays, then a way to all of them with the chosen filter', async () => {
+    respond(many(9));
+    await show(<ExploreHome />);
+    await screen.findByText('Stay 0');
+    expect(within(shelf()).getAllByText(/^Stay \d$/)).toHaveLength(6);
+    expect(shelf().props.horizontal).toBe(true);
+    expect(within(shelf()).getByTestId('explore-all-card')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Filter: Girls' }));
+    await screen.findByText('Stay 0');
+    await fireEvent.press(exploreAll());
+    const [target] = mockPush.mock.calls.at(-1)!;
+    // No `focus`, which is what opens the keyboard on Explore.
+    expect(target).toEqual({
+      pathname: '/search',
+      params: { location_id: TADONG, gender_policy: 'girls' },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'View all stays' }));
+    expect(mockPush.mock.calls.at(-1)![0]).toEqual(target);
+  });
+
+  it('goes back to the first stay when the search changes, and only then', async () => {
+    const refs = jest.spyOn(React, 'useRef');
+    const row = (searchKey: string) => (
+      <StayShelf
+        items={many(3)}
+        searchKey={searchKey}
+        cardActions={() => ({})}
+        onExploreAll={jest.fn()}
+      />
+    );
+    const view = await render(row('all'));
+    const scroller = refs.mock.results
+      .map(({ value }) => (value as { current: { scrollTo?: () => void } | null }).current)
+      .find((current) => typeof current?.scrollTo === 'function')!;
+    const scrollTo = jest.spyOn(scroller as { scrollTo: (to: object) => void }, 'scrollTo');
+    await view.rerender(row('all'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    await view.rerender(row('girls'));
+    expect(scrollTo.mock.calls).toEqual([[{ x: 0, animated: expect.any(Boolean) }]]);
+  });
+
+  it('keeps the empty state out of the row, and always offers a next step', async () => {
+    await show(<ExploreHome />);
+    expect(await screen.findByText('No stays in Tadong yet')).toBeTruthy();
+    expect(screen.queryByTestId('stay-shelf')).toBeNull();
+    expect(screen.queryByTestId('explore-all-card')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Browse all Sikkim' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Open Explore' }));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/search', params: {} });
+  });
+
+  it('keeps one stay at the normal width, without a scroll cue', async () => {
+    screenWidth(393);
+    respond(many(1));
+    const one = await show(<ExploreHome />);
+    const width = () => {
+      let node = screen.getByRole('button', { name: /^Stay 0\./ }).parent;
+      while (node && StyleSheet.flatten(node.props.style)?.width === undefined) node = node.parent;
+      return StyleSheet.flatten(node?.props.style).width;
+    };
+    await screen.findByText('Stay 0');
+    expect(width()).toBe(244);
+    expect(exploreAll()).toBeTruthy();
+    expect(screen.queryByTestId('shelf-progress')).toBeNull();
+    await one.unmount();
+    respond(many(2));
+    await show(<ExploreHome />);
+    await screen.findByText('Stay 0');
+    expect(width()).toBe(244);
+    expect(screen.getByTestId('shelf-progress', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it.each([320, 360, 393, 430])('leaves a clear part of the next card at %i pt', (width) => {
+    const { card, end, content, max, stops } = shelfSizes(width, 3);
+    const peek = (width - 20 - card - 12) / width;
+    expect(peek).toBeGreaterThanOrEqual(0.25);
+    expect(peek).toBeLessThanOrEqual(0.32);
+    // Each stop puts a card on the margin; the last one shows the whole end card.
+    expect(stops).toEqual([0, card + 12, 2 * (card + 12), max]);
+    expect(content - 20 - end - max).toBeGreaterThanOrEqual(0);
+    expect(content - 20 - max).toBe(width - 20);
+  });
+
+  it('makes all cards equally tall, with the price at the bottom edge', async () => {
+    respond([
+      live,
+      {
+        ...live,
+        id: 'p2',
+        name: 'With Wi-Fi',
+        amenities: [
+          { id: 'a', name: 'Wi-Fi', icon: 'wifi' },
+          { id: 'b', name: 'Meals', icon: 'utensils' },
+        ],
+      },
+    ]);
+    await show(<ExploreHome />);
+    await screen.findByText('Live Stay');
+    expect(StyleSheet.flatten(shelf().props.contentContainerStyle)).toMatchObject({
+      flexDirection: 'row',
+      alignItems: 'stretch',
+    });
+    expect(screen.getByText('Double · Wi-Fi · Meals')).toBeTruthy();
+    for (const price of screen.getAllByText('₹6,000/mo')) {
+      const foot = price.parent!.parent!;
+      expect(foot).toHaveStyle({ marginTop: 'auto' });
+      expect(foot.parent).toHaveStyle({ flexGrow: 1 });
+    }
+  });
+
+  it('holds the place of the row while stays load', async () => {
+    mockApiClient.mockImplementation(async (url: string) => {
+      if (url.startsWith('/properties')) return new Promise(() => undefined);
+      return { items: [] };
+    });
+    await show(<ExploreHome />);
+    expect(await screen.findByLabelText('Loading stays')).toBeTruthy();
+    const skeletons = screen.getAllByTestId('stay-skeleton');
+    expect(skeletons).toHaveLength(3);
+    expect(skeletons[0]).toHaveStyle({ borderRadius: 20 });
+  });
+});
+
+describe('Room under the Home content', () => {
+  it.each([
+    ['an iPhone home indicator', 34, 90],
+    ['Android gesture navigation', 24, 80],
+    ['Android buttons or no inset', 0, 76],
+  ])('covers everything behind and under the bar with %s', async (_name, bottom, barTop) => {
+    await render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })}
+      >
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 47, left: 0, right: 0, bottom },
+          }}
+        >
+          <ExploreHome />
+        </SafeAreaProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('No stays in Tadong yet');
+    const solid = screen.getByTestId('tab-bar-backdrop-solid');
+    expect(solid).toHaveStyle({ height: barTop, backgroundColor: '#ffffff' });
+    expect(solid.props.onStartShouldSetResponder()).toBe(true);
+    const frame = StyleSheet.flatten(screen.getByTestId('tab-bar-backdrop').props.style);
+    expect(frame.bottom).toBe(0);
+    // The page ends in enough space to lift its last line above the fade as well.
+    expect(
+      StyleSheet.flatten(screen.getByTestId('home-end').props.style).height,
+    ).toBeGreaterThanOrEqual(Number(frame.height));
+  });
+});
+
 describe('Home stay card', () => {
   const card = (over: Partial<PublicPropertySearchItem> = {}) =>
     show(<HomeStayCard item={{ ...live, ...over }} width={134} variant="grid" />);
@@ -422,6 +594,39 @@ describe('Floating tab bar', () => {
     expect(screen.getByTestId('tab-dot-notifications')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Alerts tab, 2 unread' })).toBeTruthy();
   });
+
+  it('gives guests and students the same five tabs, and owners their own', async () => {
+    const labels = () => screen.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel);
+    const student = ['Home tab', 'Explore tab', 'Saved tab', 'Visits tab', 'Alerts tab'];
+    const guest = await show(<BottomTabBar />);
+    expect(labels()).toEqual(student);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Explore tab' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/search');
+    await guest.unmount();
+
+    signIn('tenant', 'Karma');
+    const tenant = await show(<BottomTabBar />);
+    expect(labels()).toEqual(student);
+    await tenant.unmount();
+
+    signIn('owner', 'Karma');
+    await show(<BottomTabBar />);
+    expect(labels()).toEqual([
+      'Home tab',
+      'Explore tab',
+      'Workspace tab',
+      'Alerts tab',
+      'Account tab',
+    ]);
+  });
+
+  it('goes back to Home from Explore, but asks a guest to sign in on top of it', async () => {
+    await show(<BottomTabBar activeTab="explore" />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Home tab' }));
+    expect(mockDismissTo).toHaveBeenLastCalledWith('/');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Saved tab' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/tenant/saved');
+  });
 });
 
 describe('Pressable styles', () => {
@@ -429,6 +634,9 @@ describe('Pressable styles', () => {
   it.each([
     'bottom-tab-bar',
     'explore-home',
+    'explore/explore-header',
+    'explore/explore-screen',
+    'explore/stay-row',
     'explore-stays-section',
     'featured-residences-carousel',
     'floating-tab-bar',
@@ -443,10 +651,23 @@ describe('Pressable styles', () => {
     'home-top-bar',
     'home-trust-section',
     'home-visit-checklist',
-    'home-visit-guide',
+    'map/property-map-view',
+    'map/results-sheet',
+    'place-results',
     'public-property-card',
+    'search-filter-sheet',
+    'search-modal',
+    'search-sort-sheet',
+    'spring-sheet',
+    'stay-shelf',
     'stay-tags',
+    'stays-empty-state',
+    'tab-bar-backdrop',
     'visits-banner',
+    '../../app/search',
+    '../../app/tenant/_layout',
+    '../../app/tenant/explore',
+    '../../app/tenant/profile',
   ])('%s uses plain styles only', (name) => {
     const source = fs.readFileSync(path.join(__dirname, `../components/${name}.tsx`), 'utf8');
     expect(source).not.toMatch(/[sS]tyle=\{\s*(?:\([^)]*\)|\w+)\s*=>/);

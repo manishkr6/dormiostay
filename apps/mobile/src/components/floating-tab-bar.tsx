@@ -20,6 +20,11 @@ export interface FloatingTab {
 
 const useBottomGap = () => Math.max(useSafeAreaInsets().bottom - 8, 12);
 
+/** Height of the bar above the bottom edge of the screen, for controls that float above it. */
+export function useFloatingTabBarTop() {
+  return TAB_HEIGHT + 2 * PILL_PADDING + useBottomGap();
+}
+
 /** Space that content under an overlaid bar must leave free at its end. */
 export function useFloatingTabBarSpace() {
   return TAB_HEIGHT + 2 * PILL_PADDING + Math.max(useSafeAreaInsets().bottom, 12) + 24;
@@ -129,7 +134,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     borderWidth: 1.5,
     borderColor: t.colors.navy,
-    backgroundColor: '#a78bfa',
+    backgroundColor: t.colors.violet,
   },
   label: { fontFamily: t.fonts.medium, fontSize: 11, textAlign: 'center' },
   labelActive: { fontFamily: t.fonts.bold },

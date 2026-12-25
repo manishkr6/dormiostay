@@ -1,6 +1,8 @@
+import { useState, type ReactNode } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { type Href, useRouter } from 'expo-router';
 import {
+  ArrowLeft,
   User,
   ShieldCheck,
   HelpCircle,
@@ -8,18 +10,54 @@ import {
   ChevronRight,
   Sparkles,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '../../src/components/screen';
 import { Body, Button, Card, Heading } from '../../src/components/ui';
 import { LegalDocumentLinks, legalRoute } from '../../src/components/legal-document';
 import { OwnProfileSection } from '../../src/components/own-profile-section';
-import { BottomTabBar } from '../../src/components/bottom-tab-bar';
 import { useSession } from '../../src/providers/session-context';
 import { useOptionalAuth } from '../../src/providers/auth-context';
 import { isDevelopment } from '../../src/lib/config';
 import { tokens as t } from '../../src/theme';
 
+function MenuItem({
+  icon,
+  label,
+  description,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: ReactNode;
+  label: string;
+  description: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[styles.menuItem, pressed ? styles.menuItemPressed : null]}
+    >
+      <View style={styles.menuIconWrapper}>{icon}</View>
+      <View style={styles.menuContent}>
+        <Text style={styles.menuLabel}>{label}</Text>
+        <Text style={styles.menuDesc}>{description}</Text>
+      </View>
+      <ChevronRight size={18} color={t.colors.slate} />
+    </Pressable>
+  );
+}
+
+/** Opened from the avatar on Home; it is not a tab. */
 export default function TenantProfileScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [backPressed, setBackPressed] = useState(false);
   const { isGuest, setIntendedDestination } = useSession();
   const auth = useOptionalAuth();
   const showGuest = isGuest && !(auth?.status === 'loading' && auth.user?.role === 'tenant');
@@ -35,11 +73,22 @@ export default function TenantProfileScreen() {
   };
 
   return (
-    <View style={styles.screenWrapper}>
+    <View style={[styles.screenWrapper, { paddingTop: insets.top }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back to Home"
+        onPress={() => router.navigate(showGuest ? '/' : '/tenant')}
+        onPressIn={() => setBackPressed(true)}
+        onPressOut={() => setBackPressed(false)}
+        style={[styles.back, backPressed ? { opacity: 0.6 } : null]}
+      >
+        <ArrowLeft size={20} color={t.colors.navy} accessible={false} />
+        <Text style={styles.backText}>Home</Text>
+      </Pressable>
       <Screen
+        bleedTop
         title="Student Profile"
         subtitle="Manage your personal information and student preferences"
-        safeBottom={false}
       >
         {showGuest ? (
           /* Premium Guest Profile Presentation */
@@ -77,79 +126,37 @@ export default function TenantProfileScreen() {
         </View>
 
         <View style={styles.menuCard}>
-          <Pressable
-            accessibilityRole="button"
+          <MenuItem
+            icon={<Sparkles size={18} color={t.colors.violet} />}
+            label="How DormioStay Works"
+            description="What DormioStay does for students and owners"
             accessibilityLabel="How DormioStay works guide"
             onPress={() => router.push(legalRoute('about'))}
-            style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-          >
-            <View style={styles.menuIconWrapper}>
-              <Sparkles size={18} color={t.colors.violet} />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={styles.menuLabel}>How DormioStay Works</Text>
-              <Text style={styles.menuDesc}>What DormioStay does for students and owners</Text>
-            </View>
-            <ChevronRight size={18} color={t.colors.slate} />
-          </Pressable>
-
+          />
           <View style={styles.menuDivider} />
-
-          <Pressable
-            accessibilityRole="button"
+          <MenuItem
+            icon={<LifeBuoy size={18} color={t.colors.violet} />}
+            label="Help & Support"
+            description="Common questions and how to contact DormioStay"
             accessibilityLabel="Help and support"
             onPress={() => router.push('/help')}
-            style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-          >
-            <View style={styles.menuIconWrapper}>
-              <LifeBuoy size={18} color={t.colors.violet} />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={styles.menuLabel}>Help & Support</Text>
-              <Text style={styles.menuDesc}>Common questions and how to contact DormioStay</Text>
-            </View>
-            <ChevronRight size={18} color={t.colors.slate} />
-          </Pressable>
-
+          />
           <View style={styles.menuDivider} />
-
-          <Pressable
-            accessibilityRole="button"
+          <MenuItem
+            icon={<ShieldCheck size={18} color="#059669" />}
+            label="Safety & Student Support"
+            description="How to report a problem and what to do in an emergency"
             accessibilityLabel="Safety and student support"
             onPress={() => router.push(legalRoute('guidelines'))}
-            style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-          >
-            <View style={styles.menuIconWrapper}>
-              <ShieldCheck size={18} color="#059669" />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={styles.menuLabel}>Safety & Student Support</Text>
-              <Text style={styles.menuDesc}>
-                How to report a problem and what to do in an emergency
-              </Text>
-            </View>
-            <ChevronRight size={18} color={t.colors.slate} />
-          </Pressable>
-
+          />
           <View style={styles.menuDivider} />
-
-          <Pressable
-            accessibilityRole="button"
+          <MenuItem
+            icon={<HelpCircle size={18} color={t.colors.violet} />}
+            label="Frequently Asked Questions"
+            description="Searching, visits, rent payments and the Verified badge"
             accessibilityLabel="Frequently asked questions"
             onPress={() => router.push(legalRoute('faq'))}
-            style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-          >
-            <View style={styles.menuIconWrapper}>
-              <HelpCircle size={18} color={t.colors.violet} />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={styles.menuLabel}>Frequently Asked Questions</Text>
-              <Text style={styles.menuDesc}>
-                Searching, visits, rent payments and the Verified badge
-              </Text>
-            </View>
-            <ChevronRight size={18} color={t.colors.slate} />
-          </Pressable>
+          />
         </View>
 
         <Card>
@@ -175,9 +182,6 @@ export default function TenantProfileScreen() {
           </Card>
         )}
       </Screen>
-
-      {/* Docked Persistent Bottom Navigation Bar */}
-      <BottomTabBar activeTab="profile" exploreRoute={isGuest ? '/' : '/tenant'} />
     </View>
   );
 }
@@ -187,6 +191,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: t.colors.ivory,
   },
+  back: {
+    alignSelf: 'flex-start',
+    minHeight: t.target,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+  },
+  backText: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
   guestProfileCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,

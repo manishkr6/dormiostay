@@ -38,7 +38,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    // Very large text: the link moves below the title rather than splitting its words.
+    flexWrap: 'wrap',
+    columnGap: 12,
     paddingHorizontal: 20,
   },
   title: {
