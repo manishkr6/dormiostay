@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import '../test-support/query-notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FeedbackProvider } from '../providers/feedback';
@@ -147,7 +148,7 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(getByLabelText('Explore tab')).toBeTruthy();
       expect(getByLabelText('Saved tab')).toBeTruthy();
       expect(getByLabelText('Visits tab')).toBeTruthy();
-      expect(getByLabelText('Notifications tab')).toBeTruthy();
+      expect(getByLabelText('Alerts tab')).toBeTruthy();
       expect(getByLabelText('Profile tab')).toBeTruthy();
     });
 
@@ -194,7 +195,7 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
           (label) => view.getByText(label),
         );
         expect(shrinkingProps(labels)).toEqual([]);
-        for (const name of ['Explore', 'Saved', 'Visits', 'Notifications', 'Profile'])
+        for (const name of ['Explore', 'Saved', 'Visits', 'Alerts', 'Profile'])
           expect(view.getByRole('tab', { name: `${name} tab` })).toBeTruthy();
       },
     );
@@ -263,69 +264,69 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
 
     beforeEach(() => mockApiClient.mockReset());
 
-    it('renders the hero, quick filters and API-backed rails without login or sample data', async () => {
+    const lastPush = () => mockPush.mock.calls[mockPush.mock.calls.length - 1]?.[0];
+
+    it('renders search, shortcuts and live stays without login or sample data', async () => {
       respond();
       const page = await renderWithProviders(<ExploreScreen />);
-      expect(page.getByText(/Find a place that/)).toBeTruthy();
-      expect(page.getByText('home.')).toBeTruthy();
-      expect(
-        page.getByText('Discover verified PGs, hostels and student stays near your campus.'),
-      ).toBeTruthy();
-      expect(page.getByLabelText('Filter: Near Campus')).toBeTruthy();
-      expect(await page.findByLabelText('Filter: Up to ₹9,000')).toBeTruthy();
-      expect(page.getByLabelText('Filter: Girls PG')).toBeTruthy();
-      expect(page.getByLabelText('Filter: Boys PG')).toBeTruthy();
-      expect(page.getByText('Verified stays')).toBeTruthy();
-      expect(page.getByText('Budget-friendly stays')).toBeTruthy();
-      expect(await page.findByText('Stay 1')).toBeTruthy();
+      expect(page.getByText('Hello there')).toBeTruthy();
+      expect(page.getByRole('button', { name: 'Search campus or area' })).toBeTruthy();
+      for (const name of ['Near Campus', 'Single Room', 'Meals Incl.', 'Verified'])
+        expect(page.getByRole('button', { name })).toBeTruthy();
+      for (const name of ['All', 'Girls', 'Boys', 'Co-ed', 'Under ₹6,000', 'Verified'])
+        expect(page.getByRole('button', { name: `Filter: ${name}` })).toBeTruthy();
       expect(await page.findByText('Stay 2')).toBeTruthy();
-      // No sponsorship, editorial or sample listings on the production home.
-      expect(page.queryByText('Featured Stay')).toBeNull();
-      expect(page.queryByText(/Editor/)).toBeNull();
-      expect(page.queryByText('Handpicked for you')).toBeNull();
+      // No live featured or review source exists yet, so nothing may claim either.
+      expect(page.queryByText('Featured Residences')).toBeNull();
+      expect(page.queryByText(/reviews\)|★/)).toBeNull();
       expect(page.queryByText('Pine Ridge Student Residency')).toBeNull();
       const paths = mockApiClient.mock.calls.map(([path]) => path as string);
-      expect(paths).toEqual(
-        expect.arrayContaining([
-          '/homepage',
-          '/properties?verified_only=true&sort=recent&page=1',
-          '/properties?max_rent=9000&sort=price_asc&page=1',
-        ]),
-      );
+      expect(paths).toEqual(['/properties?location_query=Tadong&sort=relevance&page=1']);
       for (const call of mockApiClient.mock.calls)
         expect(call[1]).toMatchObject({ skipAuth: true });
     });
 
-    it('routes every discovery entry point to supported search filters', async () => {
+    it('keeps the area, and the filter, when opening search', async () => {
       respond();
-      const page = await renderWithProviders(<ExploreScreen />);
-      const press = async (name: string | RegExp) => {
-        await fireEvent.press(await page.findByRole('button', { name }));
-      };
-      const lastPush = () => mockPush.mock.calls[mockPush.mock.calls.length - 1]?.[0];
-      await press('Filter: Up to ₹9,000');
-      expect(lastPush()).toEqual({ pathname: '/search', params: { max_rent: '9000' } });
-      await press('Filter: Girls PG');
-      expect(lastPush()).toEqual({ pathname: '/search', params: { gender_policy: 'girls' } });
-      await press('Browse Co-ed stays');
-      expect(lastPush()).toEqual({ pathname: '/search', params: { gender_policy: 'coed' } });
-      await press('Browse Beds available');
-      expect(lastPush()).toEqual({ pathname: '/search', params: { available_only: 'true' } });
-      expect(page.queryByRole('button', { name: /co-living/i })).toBeNull();
-      await press('Stays in College Town · South District');
-      expect(lastPush()).toEqual({ pathname: '/search', params: { location_id: LOC } });
-      await press('See all verified stays');
-      expect(lastPush()).toEqual({ pathname: '/search', params: { verified_only: 'true' } });
-      await press('Explore all stays');
-      expect(lastPush()).toEqual({ pathname: '/search', params: {} });
-      await press(/^Stay 1\./);
-      expect(lastPush()).toEqual({ pathname: '/properties/[slug]', params: { slug: 'stay-1' } });
+      mockCatalog.southName = 'Majitar';
+      try {
+        const page = await renderWithProviders(<ExploreScreen />);
+        const press = async (name: string | RegExp) => {
+          await fireEvent.press(await page.findByRole('button', { name }));
+        };
+        // A town in the catalog is searched by its id.
+        await press('Area: Majitar');
+        expect(page.getByRole('button', { name: 'Area: Majitar', selected: true })).toBeTruthy();
+        await press('View all stays');
+        expect(lastPush()).toEqual({ pathname: '/search', params: { location_id: LOC } });
+        await press('Filter: Under ₹6,000');
+        await press('View all stays');
+        expect(lastPush()).toEqual({
+          pathname: '/search',
+          params: { location_id: LOC, max_rent: '5999' },
+        });
+        await press('Single Room');
+        expect(lastPush()).toEqual({
+          pathname: '/search',
+          params: { location_id: LOC, sharing_type: 'single' },
+        });
+        // Pressing the active area again removes it.
+        await fireEvent.press(page.getByRole('button', { name: 'Area: Majitar', selected: true }));
+        expect(page.getByRole('button', { name: 'Area: All of Sikkim' })).toBeTruthy();
+        await press('Verified');
+        expect(lastPush()).toEqual({ pathname: '/search', params: { verified_only: 'true' } });
+        await press('Filter: Verified');
+        await press(/^Stay 1\./);
+        expect(lastPush()).toEqual({ pathname: '/properties/[slug]', params: { slug: 'stay-1' } });
+      } finally {
+        mockCatalog.southName = 'College Town';
+      }
     });
 
     it('selects a campus or free-text area from the selector, never a property name', async () => {
       respond();
       const page = await renderWithProviders(<ExploreScreen />);
-      await fireEvent.press(page.getByRole('button', { name: 'Filter: Near Campus' }));
+      await fireEvent.press(page.getByRole('button', { name: 'Near Campus' }));
       await fireEvent.press(
         await page.findByRole('button', { name: /^Stays near Sikkim University/ }),
       );
@@ -334,13 +335,13 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
         params: { institution_id: INST, sort: 'distance' },
       });
       // A campus without public coordinates is searched without the distance sort the API refuses.
-      await fireEvent.press(page.getByRole('button', { name: 'Filter: Near Campus' }));
+      await fireEvent.press(page.getByRole('button', { name: 'Near Campus' }));
       await fireEvent.press(await page.findByRole('button', { name: /^Stays near Hill College/ }));
       expect(mockPush).toHaveBeenLastCalledWith({
         pathname: '/search',
         params: { institution_id: '1e8f4b63-1f6f-4d2c-8b54-6b2d3e4f5a61' },
       });
-      await fireEvent.press(page.getByRole('button', { name: /^Search stays/ }));
+      await fireEvent.press(page.getByRole('button', { name: 'Search campus or area' }));
       await fireEvent.changeText(page.getByLabelText('Search areas and campuses'), '  Deorali  ');
       await fireEvent.press(
         page.getByRole('button', { name: 'Search stays matching the area “Deorali”' }),
@@ -351,27 +352,41 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       });
     });
 
-    it('shows rail failures and disabled discovery instead of empty or sample results', async () => {
+    it('picks the Home area from the location chip without leaving Home', async () => {
+      respond();
+      const page = await renderWithProviders(<ExploreScreen />);
+      await fireEvent.press(page.getByA11yHint('Choose another area'));
+      await fireEvent.press(
+        await page.findByRole('button', { name: 'Stays in College Town · South District' }),
+      );
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(page.getByRole('button', { name: 'Area: College Town' })).toBeTruthy();
+      expect(mockApiClient).toHaveBeenLastCalledWith(
+        `/properties?location_id=${LOC}&sort=relevance&page=1`,
+        expect.anything(),
+      );
+    });
+
+    it('shows failures and disabled discovery instead of an empty or sample result', async () => {
       mockApiClient.mockImplementation(async (path: string) => {
-        if (path === '/homepage') throw new ApiError('NOT_FOUND', 'x', 404);
         if (path.includes('verified_only')) throw new ApiError('NOT_FOUND', 'x', 404);
         throw new ApiError('SERVER', 'x', 503);
       });
       const page = await renderWithProviders(<ExploreScreen />);
-      expect(await page.findByText('Public search is not enabled yet')).toBeTruthy();
       expect(await page.findByText('Could not load properties')).toBeTruthy();
-      expect(page.getByRole('button', { name: 'Retry Budget-friendly stays' })).toBeTruthy();
-      expect(page.queryByText('No stays here yet')).toBeNull();
-      // Homepage fallback keeps the default budget.
-      expect(page.getByLabelText('Filter: Up to ₹8,000')).toBeTruthy();
+      expect(page.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      expect(page.queryByText(/^No stays/)).toBeNull();
+      await fireEvent.press(page.getByRole('button', { name: 'Filter: Verified' }));
+      expect(await page.findByText('Public search is not enabled yet')).toBeTruthy();
+      expect(page.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
     it('opens AuthGateModal when a guest taps save, without simulating a save', async () => {
       respond();
       const page = await renderWithProviders(<ExploreScreen />);
-      await fireEvent.press(await page.findByRole('button', { name: 'Save Stay 1' }));
+      await fireEvent.press(await page.findByRole('button', { name: 'Save Stay 2' }));
       await waitFor(() => {
-        expect(page.getByText(/Sign in to save Stay 1/i)).toBeTruthy();
+        expect(page.getByText(/Sign in to save Stay 2/i)).toBeTruthy();
       });
       expect(page.getByText('Create student account')).toBeTruthy();
       expect(page.queryByText('Saved to your favorites')).toBeNull();

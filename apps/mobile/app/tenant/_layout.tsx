@@ -1,18 +1,23 @@
 import { useLayoutEffect } from 'react';
 import { Keyboard, ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Redirect, Tabs, usePathname } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bell, Bookmark, Calendar, Compass, User } from 'lucide-react-native';
 import { useAuth } from '../../src/providers/auth-context';
 import { useOptionalNotifications } from '../../src/providers/notifications-context';
-import { TabLabel, useTabBarHeight } from '../../src/components/tab-label';
+import { tabIcon, type BottomTabKey } from '../../src/components/bottom-tab-bar';
+import { FloatingTabBar } from '../../src/components/floating-tab-bar';
 import { tokens as t } from '../../src/theme';
+
+/** Tabs in the bar. Other routes of this navigator, such as reports, are opened from a page. */
+const TABS: Record<string, { key: BottomTabKey; label: string } | undefined> = {
+  index: { key: 'explore', label: 'Explore' },
+  saved: { key: 'saved', label: 'Saved' },
+  visits: { key: 'visits', label: 'Visits' },
+  notifications: { key: 'notifications', label: 'Alerts' },
+  profile: { key: 'profile', label: 'Profile' },
+};
 
 export default function TenantLayout() {
   const pathname = usePathname();
-  const insets = useSafeAreaInsets();
-  const bottomInset = Math.max(insets.bottom, 8);
-  const tabBarHeight = useTabBarHeight();
   const { status, user } = useAuth();
   const notifications = useOptionalNotifications();
   const unreadCount = notifications?.unreadCount ?? null;
@@ -65,6 +70,38 @@ export default function TenantLayout() {
         importantForAccessibility={revalidating ? 'no-hide-descendants' : 'auto'}
       >
         <Tabs
+          tabBar={({ state, descriptors, navigation }) => {
+            const current = state.routes[state.index]?.name;
+            // The profile page is also for guests, so it brings its own bar.
+            if (current === 'profile') return null;
+            return (
+              <FloatingTabBar
+                overlay={current === 'index'} // only Home leaves room for it at the end
+                tabs={state.routes.flatMap((route, index) => {
+                  const tab = TABS[route.name];
+                  const options = descriptors[route.key]?.options;
+                  if (!tab || !options) return [];
+                  return {
+                    key: tab.key,
+                    label: tab.label,
+                    accessibilityLabel: options.tabBarAccessibilityLabel ?? tab.label,
+                    icon: tabIcon(tab.key),
+                    active: index === state.index,
+                    dot: options.tabBarBadge !== undefined,
+                    onPress: () => {
+                      const event = navigation.emit({
+                        type: 'tabPress',
+                        target: route.key,
+                        canPreventDefault: true,
+                      });
+                      if (index !== state.index && !event.defaultPrevented)
+                        navigation.navigate(route.name);
+                    },
+                  };
+                })}
+              />
+            );
+          }}
           screenOptions={{
             headerStyle: { backgroundColor: t.colors.ivory },
             headerTintColor: t.colors.indigo,
@@ -74,17 +111,6 @@ export default function TenantLayout() {
               color: t.colors.indigo,
             },
             headerShadowVisible: false,
-            tabBarStyle: {
-              backgroundColor: t.colors.surface,
-              borderTopColor: t.colors.border,
-              borderTopWidth: 1,
-              height: tabBarHeight + bottomInset,
-              paddingBottom: bottomInset,
-              paddingTop: 6,
-            },
-            tabBarActiveTintColor: t.colors.violet,
-            tabBarInactiveTintColor: t.colors.slate,
-            tabBarLabel: TabLabel,
           }}
         >
           <Tabs.Screen
@@ -93,9 +119,6 @@ export default function TenantLayout() {
               title: 'Explore',
               headerShown: false,
               tabBarAccessibilityLabel: 'Tenant Explore Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Compass size={size} color={color} accessible={false} />
-              ),
             }}
           />
           <Tabs.Screen
@@ -103,9 +126,6 @@ export default function TenantLayout() {
             options={{
               title: 'Saved',
               tabBarAccessibilityLabel: 'Tenant Saved Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Bookmark size={size} color={color} accessible={false} />
-              ),
             }}
           />
           <Tabs.Screen
@@ -113,9 +133,6 @@ export default function TenantLayout() {
             options={{
               title: 'Visits',
               tabBarAccessibilityLabel: 'Tenant Visits Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Calendar size={size} color={color} accessible={false} />
-              ),
             }}
           />
           <Tabs.Screen
@@ -125,18 +142,11 @@ export default function TenantLayout() {
               ...(showBadge
                 ? {
                     tabBarBadge: unreadCount > 99 ? '99+' : unreadCount,
-                    tabBarBadgeStyle: {
-                      backgroundColor: t.colors.violet,
-                      color: t.colors.surface,
-                    },
                   }
                 : {}),
               tabBarAccessibilityLabel: showBadge
-                ? `Tenant Notifications Tab, ${unreadCount} unread`
-                : 'Tenant Notifications Tab',
-              tabBarIcon: ({ color, size }) => (
-                <Bell size={size} color={color} accessible={false} />
-              ),
+                ? `Tenant Alerts Tab, ${unreadCount} unread`
+                : 'Tenant Alerts Tab',
             }}
           />
           <Tabs.Screen name="reports" options={{ href: null, title: 'My reports' }} />
@@ -145,11 +155,7 @@ export default function TenantLayout() {
             options={{
               title: 'Profile',
               headerShown: false,
-              tabBarStyle: { display: 'none' },
               tabBarAccessibilityLabel: 'Tenant Profile Tab',
-              tabBarIcon: ({ color, size }) => (
-                <User size={size} color={color} accessible={false} />
-              ),
             }}
           />
         </Tabs>

@@ -4,7 +4,7 @@ import { BrandWordmark } from '../components/brand-wordmark';
 import { tokens } from '../theme';
 
 describe('BrandWordmark (Mobile)', () => {
-  it('renders light variant with Deep Indigo Dormio and Royal Violet Stay and accessible label DormioStay', async () => {
+  it('renders light variant with Navy Dormio and Royal Violet Stay and accessible label DormioStay', async () => {
     const { getByLabelText, getByText } = await render(<BrandWordmark variant="light" />);
     expect(getByLabelText('DormioStay')).toBeTruthy();
 
@@ -12,7 +12,7 @@ describe('BrandWordmark (Mobile)', () => {
     const stay = getByText('Stay');
     expect(dormio.props.style).toEqual({ color: tokens.colors.brandWordmarkDormioLight });
     expect(stay.props.style).toEqual({ color: tokens.colors.brandWordmarkStayLight });
-    expect(tokens.colors.brandWordmarkDormioLight).toBe('#312e81');
+    expect(tokens.colors.brandWordmarkDormioLight).toBe('#1e1b4b');
     expect(tokens.colors.brandWordmarkStayLight).toBe('#6d4aff');
   });
 

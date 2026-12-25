@@ -1,389 +1,228 @@
-import React, { type RefObject } from 'react';
-import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { type Href, useRouter } from 'expo-router';
-import { Bell, Search, SlidersHorizontal, User, MapPin, ChevronDown } from 'lucide-react-native';
-import Svg, { Path } from 'react-native-svg';
-import { tokens as t } from '../theme';
+import { useState, type RefObject } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  BedSingle,
+  Building2,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Utensils,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useOptionalAuth } from '../providers/auth-context';
-import { BrandWordmark } from './brand-wordmark';
-import heroMountainImage from '../../assets/hero-mountain-blended.png';
-import dormioStayLogo from '../../assets/dormiostay-logo.png';
+import { tokens as t } from '../theme';
+import { HomeChip, chipRow } from './home-chip';
+import { HomeTopBar } from './home-top-bar';
 
-export const DEFAULT_HERO_TITLE = 'Find a place that feels like home.';
+/** Towns offered as one-tap areas, in this order. */
+export const HOME_AREAS = ['Tadong', 'Majitar', 'Sichey', 'Deorali', 'Ranipool'] as const;
+
+export type HomeShortcut = 'campus' | 'single' | 'meals' | 'verified';
+
+const SHORTCUTS: readonly {
+  key: HomeShortcut;
+  label: string;
+  icon: LucideIcon;
+  tint: string;
+  background: string;
+}[] = [
+  {
+    key: 'campus',
+    label: 'Near Campus',
+    icon: Building2,
+    tint: '#047857',
+    background: '#d1fae5',
+  },
+  {
+    key: 'single',
+    label: 'Single Room',
+    icon: BedSingle,
+    tint: '#1d4ed8',
+    background: '#dbeafe',
+  },
+  { key: 'meals', label: 'Meals Incl.', icon: Utensils, tint: '#b45309', background: '#fef3c7' },
+  {
+    key: 'verified',
+    label: 'Verified',
+    icon: ShieldCheck,
+    tint: '#6d28d9',
+    background: '#ede9fe',
+  },
+];
+
+function Shortcut({
+  shortcut: { label, icon: Icon, tint, background },
+  onPress,
+}: {
+  shortcut: (typeof SHORTCUTS)[number];
+  onPress: () => void;
+}) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[styles.shortcut, pressed ? styles.pressed : null]}
+    >
+      <View style={[styles.shortcutIcon, { backgroundColor: background }]}>
+        <Icon size={25} color={tint} strokeWidth={1.8} accessible={false} />
+      </View>
+      <Text maxFontSizeMultiplier={1.5} style={styles.shortcutLabel}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 export interface HomeHeroProps {
   onOpenSearch: () => void;
   onOpenFilters?: () => void;
+  onOpenArea?: () => void;
+  onShortcut?: (shortcut: HomeShortcut) => void;
   /** Ref for the filter trigger so the filter sheet can return focus to it on close. */
   filterButtonRef?: RefObject<View | null>;
-  /** Opens the area/campus selector. */
-  onOpenLocation?: () => void;
-  activeFilterCount?: number;
-  /** Published homepage hero copy (GET /api/v1/homepage); the default keeps the styled headline. */
-  heroTitle?: string;
-  heroSubtitle?: string;
-  locationLabel?: string;
+  areaLabel?: string;
+  /** Name of the active area pill, or null while another area (or none) is chosen. */
+  activeArea?: string | null;
+  onToggleArea?: (name: string) => void;
 }
 
+/** Everything above the banner: account, greeting, search, area pills and shortcuts. */
 export function HomeHero({
   onOpenSearch,
   onOpenFilters,
+  onOpenArea,
+  onShortcut,
   filterButtonRef,
-  onOpenLocation,
-  activeFilterCount = 0,
-  heroTitle = DEFAULT_HERO_TITLE,
-  heroSubtitle = 'Discover verified PGs, hostels and student stays near your campus.',
-  locationLabel = 'Sikkim · Choose area or campus',
+  areaLabel = 'All of Sikkim',
+  activeArea = null,
+  onToggleArea,
 }: HomeHeroProps) {
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const isOwner = useOptionalAuth()?.user?.role === 'owner';
+  const [searchPressed, setSearchPressed] = useState(false);
+  const [filterPressed, setFilterPressed] = useState(false);
+  const firstName = useOptionalAuth()?.profile?.full_name.trim().split(/\s+/)[0];
 
   return (
-    <View style={[styles.heroContainer, { paddingTop: Math.max(insets.top, 8) }]}>
-      {/* 1. Header Bar: Brand Logo & Wordmark Left | Notification & Profile Right */}
-      <View style={styles.headerRow}>
-        {/* Brand Logo & Subtitle */}
-        <View style={styles.brandContainer}>
-          <View style={styles.brandTitleRow}>
-            {/* DormioStay Brand Emblem Logo */}
-            <Image
-              source={dormioStayLogo}
-              style={styles.brandLogoImage}
-              resizeMode="contain"
-              accessibilityLabel="DormioStay logo"
-            />
-            <BrandWordmark variant="light" size="md" />
-          </View>
-          <Text style={styles.brandSubtitle}>PGs • Hostels • Co-living</Text>
-        </View>
+    <View>
+      <HomeTopBar areaLabel={areaLabel} onOpenArea={onOpenArea ?? onOpenSearch} />
 
-        {/* Top-Right Action Icons */}
-        <View style={styles.headerActions}>
-          {/* Notification Bell with Badge Dot */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-            hitSlop={8}
-            onPress={() =>
-              router.push((isOwner ? '/owner/notifications' : '/tenant/notifications') as Href)
-            }
-          >
-            <View style={styles.actionButton}>
-              <Bell size={19} color="#0F172A" strokeWidth={2} />
-            </View>
-          </Pressable>
-
-          {/* Profile Avatar Button */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isOwner ? 'Owner Account' : 'Tenant Profile'}
-            hitSlop={8}
-            onPress={() => router.push(isOwner ? '/owner/account' : '/tenant/profile')}
-          >
-            <View style={styles.actionButton}>
-              <User size={19} color="#0F172A" strokeWidth={2} />
-            </View>
-          </Pressable>
-        </View>
+      <View style={styles.greeting}>
+        <Text accessibilityRole="header" style={styles.hello}>
+          {firstName ? `Hello ${firstName}` : 'Hello there'}
+        </Text>
+        <Text style={styles.subline}>Find a student stay near your campus</Text>
       </View>
 
-      {/* 2. Location Selector Pill (Strictly single-line, no wrapping) */}
-      <View style={styles.locationRow}>
+      <View style={styles.searchRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Choose area or campus. Current: ${locationLabel}`}
-          hitSlop={{ top: 9, bottom: 9 }} // 31 dp pill → 49 dp touch target without changing the V6 look
-          style={styles.locationPressable}
-          onPress={onOpenLocation ?? onOpenSearch}
-        >
-          <View style={styles.locationPill}>
-            <MapPin size={13} color="#7C3AED" strokeWidth={2.4} style={styles.locationPinIcon} />
-            <Text style={styles.locationText} numberOfLines={1}>
-              {locationLabel}
-            </Text>
-            <ChevronDown
-              size={13}
-              color="#64748B"
-              strokeWidth={2.2}
-              style={styles.locationChevron}
-            />
-          </View>
-        </Pressable>
-      </View>
-
-      {/* 3. Hero Visual Section: Text on Left, Mountain Photo Fading on Right */}
-      <View style={styles.heroContentSection}>
-        {/* Mountain Image on the Right (Fading seamlessly into white on left, top and bottom) */}
-        <View style={styles.mountainWrapper} pointerEvents="none">
-          <Image
-            source={heroMountainImage}
-            style={styles.mountainImage}
-            resizeMode="cover"
-            accessibilityLabel="Scenic Sikkim Himalayan snow peaks from Gangtok"
-          />
-        </View>
-
-        {/* Left-Aligned Headline & Subtitle */}
-        <View style={styles.heroTextWrapper}>
-          {heroTitle === DEFAULT_HERO_TITLE ? (
-            <Text accessibilityRole="header" style={styles.heroHeadline}>
-              Find a place that{'\n'}feels like <Text style={styles.purpleWord}>home.</Text>
-            </Text>
-          ) : (
-            <Text accessibilityRole="header" style={styles.heroHeadline}>
-              {heroTitle}
-            </Text>
-          )}
-          {/* Curved Purple Smile Underline directly below "home." */}
-          <View style={styles.smileCurveContainer} accessible={false}>
-            <Svg width={64} height={8} viewBox="0 0 64 8" fill="none">
-              <Path
-                d="M2 6 C 22 1, 42 1, 62 6"
-                stroke="#7C3AED"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-              />
-            </Svg>
-          </View>
-
-          <Text style={styles.heroSubtitle}>{heroSubtitle}</Text>
-        </View>
-      </View>
-
-      {/* 4. Rounded White Floating Search Bar (Single horizontal row) */}
-      {/* Search and Filter are sibling controls so each is reachable by screen readers. */}
-      <View style={styles.searchBarWrapper}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Search stays: Where do you want to stay?"
-          accessibilityHint="Choose an area or campus"
+          accessibilityLabel="Search campus or area"
           onPress={onOpenSearch}
+          onPressIn={() => setSearchPressed(true)}
+          onPressOut={() => setSearchPressed(false)}
+          style={[styles.search, searchPressed ? styles.pressed : null]}
         >
-          <View style={styles.searchBar}>
-            <Search size={18} color="#64748B" strokeWidth={2.2} style={styles.searchIcon} />
-            <Text style={styles.searchPlaceholder} numberOfLines={1}>
-              Where do you want to stay?
-            </Text>
-          </View>
+          <Search size={20} color={t.colors.slate} accessible={false} />
+          {/* The API searches areas and campuses, not property names. */}
+          <Text style={styles.searchHint} numberOfLines={1}>
+            Search campus or area
+          </Text>
         </Pressable>
         <Pressable
           ref={filterButtonRef}
           accessibilityRole="button"
-          accessibilityLabel={`Filter stays${activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}`}
+          accessibilityLabel="Filter stays"
           onPress={() => onOpenFilters?.()}
-          style={styles.filterButtonPressable}
+          onPressIn={() => setFilterPressed(true)}
+          onPressOut={() => setFilterPressed(false)}
+          style={[styles.filter, filterPressed ? styles.pressed : null]}
         >
-          <View style={styles.filterButton}>
-            <SlidersHorizontal size={18} color="#0F172A" strokeWidth={2.2} />
-            {activeFilterCount > 0 && <View style={styles.activeFilterDot} />}
-          </View>
+          <SlidersHorizontal size={20} color={t.colors.surface} accessible={false} />
         </Pressable>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={chipRow}
+        style={styles.areas}
+      >
+        {HOME_AREAS.map((name) => (
+          <HomeChip
+            key={name}
+            label={name}
+            accessibilityLabel={`Area: ${name}`}
+            selected={name === activeArea}
+            onPress={() => onToggleArea?.(name)}
+          />
+        ))}
+      </ScrollView>
+
+      <View style={styles.shortcuts}>
+        {SHORTCUTS.map((shortcut) => (
+          <Shortcut
+            key={shortcut.key}
+            shortcut={shortcut}
+            onPress={() => onShortcut?.(shortcut.key)}
+          />
+        ))}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  heroContainer: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  brandContainer: {
-    flexDirection: 'column',
-    flexShrink: 1, // large text wraps here instead of pushing the buttons off the screen
-  },
-  brandTitleRow: {
+  greeting: { paddingHorizontal: 20, paddingTop: 18, gap: 2 },
+  hello: { fontFamily: t.fonts.bold, fontSize: 25, lineHeight: 32, color: t.colors.navy },
+  subline: { fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20, color: '#475569' },
+  searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 14 },
+  search: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  brandLogoImage: {
-    width: 28,
-    height: 28,
-  },
-  brandTitle: {
-    fontSize: 22,
-    fontFamily: t.fonts.bold,
-    color: '#0F172A',
-    letterSpacing: -0.4,
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    fontFamily: t.fonts.medium,
-    color: '#64748B',
-    marginTop: 1,
-    marginLeft: 36,
-  },
-  headerActions: {
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  actionButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F8FAFC',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    position: 'relative',
-  },
-  actionButtonPressed: {
-    opacity: 0.7,
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  locationPressable: { flexShrink: 1 }, // large text: truncate inside the screen, never overflow
-  locationPill: {
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    flexWrap: 'nowrap',
-    gap: 6,
-    backgroundColor: '#F8FAFC',
     paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 9999,
+    borderRadius: 25,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  locationPillPressed: {
-    backgroundColor: '#F1F5F9',
-  },
-  locationPinIcon: {
-    flexShrink: 0,
-  },
-  locationChevron: {
-    flexShrink: 0,
-  },
-  locationText: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontFamily: t.fonts.bold,
-    color: '#1E293B',
-  },
-  heroContentSection: {
-    position: 'relative',
-    minHeight: 124,
-    justifyContent: 'center',
-    marginBottom: 12,
-    overflow: 'hidden',
-  },
-  mountainWrapper: {
-    position: 'absolute',
-    top: -12,
-    right: -10,
-    width: '68%',
-    height: 142,
-    zIndex: 0,
-  },
-  mountainImage: {
-    width: '100%',
-    height: '100%',
-  },
-  heroTextWrapper: {
-    zIndex: 1,
-    maxWidth: '74%',
-    paddingRight: 4,
-  },
-  heroHeadline: {
-    fontSize: 27,
-    fontFamily: t.fonts.bold,
-    color: '#0F172A',
-    lineHeight: 33,
-    letterSpacing: -0.5,
-  },
-  purpleWord: {
-    color: '#7C3AED',
-  },
-  smileCurveContainer: {
-    marginLeft: 98,
-    marginTop: -2,
-    marginBottom: 4,
-  },
-  heroSubtitle: {
-    fontSize: 13.5,
-    fontFamily: t.fonts.body,
-    color: '#475569',
-    lineHeight: 18.5,
-    marginTop: 4,
-    maxWidth: 260,
-  },
-  searchBarWrapper: {
-    width: '100%',
-    position: 'relative',
-  },
-  filterButtonPressable: {
-    position: 'absolute',
-    right: 4,
-    top: 2,
-    width: t.target,
-    height: t.target,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 9999,
-    paddingLeft: 16,
-    paddingRight: 56,
-    height: 52,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    borderColor: t.colors.cardOutline,
+    backgroundColor: t.colors.surface,
+    shadowColor: '#1e1b4b',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 2,
   },
-  searchBarPressed: {
-    backgroundColor: '#FAFAFA',
-  },
-  searchIcon: {
-    marginRight: 10,
+  searchHint: { flex: 1, fontFamily: t.fonts.body, fontSize: 14, color: t.colors.slate },
+  filter: {
+    width: 50,
+    height: 50,
     flexShrink: 0,
-  },
-  searchPlaceholder: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: t.fonts.body,
-    color: '#94A3B8',
-  },
-  filterButton: {
-    width: 36,
-    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    flexShrink: 0,
+    borderRadius: 16,
+    backgroundColor: t.colors.violet,
   },
-  activeFilterDot: {
-    position: 'absolute',
-    top: 5,
-    right: 5,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#7C3AED',
+  pressed: { opacity: 0.7 },
+  areas: { marginTop: 9 },
+  shortcuts: { flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingTop: 13 },
+  shortcut: { flex: 1, minWidth: 0, alignItems: 'center', gap: 7 },
+  shortcutIcon: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 28,
+  },
+  shortcutLabel: {
+    fontFamily: t.fonts.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    textAlign: 'center',
+    color: t.colors.navy,
   },
 });

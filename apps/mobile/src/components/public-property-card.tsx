@@ -12,10 +12,10 @@ import {
 import { useReducedMotion } from '../hooks/use-reduced-motion';
 import { tokens as t } from '../theme';
 import { PriceDisplay } from './price-display';
-import { TrustBadge } from './trust-badge';
+import { StayTags } from './stay-tags';
 import { Badge } from './ui';
 
-const IMAGE_ASPECT = 4 / 3;
+const IMAGE_ASPECT = 16 / 10;
 
 /**
  * Public HTTPS photos only. Cloudinary delivery URLs get a width-bounded, auto-format variant;
@@ -121,12 +121,7 @@ function PublicPropertyCardComponent({
               </View>
             )}
             <View style={styles.badgeRow} pointerEvents="none">
-              {verified && <TrustBadge kind="verified" />}
-              {gender && (
-                <View style={styles.genderTag}>
-                  <Text style={styles.genderText}>{gender}</Text>
-                </View>
-              )}
+              <StayTags item={item} />
             </View>
           </View>
 
@@ -215,7 +210,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: t.colors.cardBorder,
+    borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
   },
   pressed: { opacity: 0.85 },
@@ -245,15 +240,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
   },
-  genderTag: {
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  genderText: { fontFamily: t.fonts.bold, fontSize: 12, color: t.colors.indigo },
   body: { padding: 16, gap: 6 },
-  title: { fontFamily: t.fonts.bold, fontSize: 17, lineHeight: 22, color: t.colors.textHeading },
+  title: { fontFamily: t.fonts.bold, fontSize: 17, lineHeight: 22, color: t.colors.navy },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaText: { flex: 1, fontFamily: t.fonts.body, fontSize: 13, color: t.colors.slate },
   amenities: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.slate },

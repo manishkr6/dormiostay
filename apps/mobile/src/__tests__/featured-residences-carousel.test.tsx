@@ -1,115 +1,65 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor, cleanup, act } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { PublicPropertySearchItem } from '../../../discovery-search';
 import { FeaturedResidencesCarousel } from '../components/featured-residences-carousel';
-import { MOCK_LISTINGS } from '../fixtures/mock-listings';
 
-// Mock useReducedMotion
-jest.mock('../hooks/use-reduced-motion', () => ({
-  useReducedMotion: () => false,
-}));
+jest.mock('../hooks/use-reduced-motion', () => ({ useReducedMotion: () => true }));
+
+const stay = (n: number, over: Partial<PublicPropertySearchItem> = {}) =>
+  ({
+    id: `f${n}`,
+    name: `Placement ${n}`,
+    slug: `placement-${n}`,
+    category_id: 'c1',
+    category_name: 'PG',
+    gender_policy: 'girls',
+    verification_status: 'unverified',
+    published_at: null,
+    updated_at: '2026-12-01T00:00:00Z',
+    last_availability_update_at: null,
+    starting_monthly_rent: 6000,
+    matching_available_beds: null,
+    total_available_beds: 3,
+    sharing_types: ['double'],
+    location: null,
+    cover_image: null,
+    amenities: [],
+    distance_km: null,
+    distance_is_approximate: null,
+    distance_label: null,
+    ...over,
+  }) as PublicPropertySearchItem;
 
 describe('FeaturedResidencesCarousel', () => {
-  const featured = MOCK_LISTINGS.filter((l) => l.isFeatured);
-
-  afterEach(() => {
-    cleanup();
+  it('renders nothing at all without live placements', async () => {
+    const view = await render(<FeaturedResidencesCarousel items={[]} cardActions={() => ({})} />);
+    expect(view.toJSON()).toBeNull();
   });
 
-  it('renders section title, subtitle, and Sponsored badge', async () => {
-    await render(<FeaturedResidencesCarousel />);
-
-    expect(screen.getByText('Featured Residences')).toBeTruthy();
-    expect(
-      screen.getByText('Highlighted student stays selected for greater visibility.'),
-    ).toBeTruthy();
+  it('labels live placements as sponsored without implying they are Verified', async () => {
+    await render(
+      <FeaturedResidencesCarousel items={[stay(1), stay(2)]} cardActions={() => ({})} />,
+    );
+    expect(screen.getByRole('header', { name: 'Featured Residences' })).toBeTruthy();
     expect(screen.getByText('Sponsored')).toBeTruthy();
+    expect(screen.getByText('Placement 1')).toBeTruthy();
+    expect(screen.getByText('Placement 2')).toBeTruthy();
+    expect(screen.queryByText('Verified')).toBeNull();
   });
 
-  it('renders initial featured residence details', async () => {
-    await render(<FeaturedResidencesCarousel />);
-
-    expect(screen.getByText(featured[0]!.name)).toBeTruthy();
-    expect(screen.getByText(new RegExp(featured[0]!.area))).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'View residence' })).toBeTruthy();
-  });
-
-  it('cycles through slides using Next and Previous controls', async () => {
-    await render(<FeaturedResidencesCarousel />);
-
-    const nextBtn = screen.getByLabelText('Next featured residence');
-    const prevBtn = screen.getByLabelText('Previous featured residence');
-
-    expect(screen.getByText(featured[0]!.name)).toBeTruthy();
-
-    fireEvent.press(nextBtn);
-    await waitFor(() => {
-      expect(screen.getByText(featured[1]!.name)).toBeTruthy();
-    });
-
-    fireEvent.press(prevBtn);
-    await waitFor(() => {
-      expect(screen.getByText(featured[0]!.name)).toBeTruthy();
-    });
-  });
-
-  it('navigates via pagination tab dots', async () => {
-    await render(<FeaturedResidencesCarousel />);
-
-    const targetDot = screen.getByLabelText(`Go to slide 2: ${featured[1]!.name}`);
-    fireEvent.press(targetDot);
-
-    await waitFor(() => {
-      expect(screen.getByText(featured[1]!.name)).toBeTruthy();
-    });
-  });
-
-  it('advances automatically every 3 seconds during autoplay', async () => {
-    jest.useFakeTimers();
-    try {
-      await render(<FeaturedResidencesCarousel />);
-
-      expect(screen.getByText(featured[0]!.name)).toBeTruthy();
-
-      await act(async () => {
-        jest.advanceTimersByTime(3000);
-      });
-
-      expect(screen.getByText(featured[1]!.name)).toBeTruthy();
-    } finally {
-      cleanup();
-      jest.useRealTimers();
-    }
-  });
-
-  it('isolates the Save action without selecting the card', async () => {
-    const onToggleSave = jest.fn();
-    const onSelectResidence = jest.fn();
-
+  it('keeps opening and saving a placement separate', async () => {
+    const onPress = jest.fn();
+    const onSaveAttempt = jest.fn();
     await render(
       <FeaturedResidencesCarousel
-        onToggleSave={onToggleSave}
-        onSelectResidence={onSelectResidence}
-        savedIds={new Set(['prop-pg-001'])}
+        items={[stay(1)]}
+        cardActions={() => ({ onPress, onSaveAttempt })}
       />,
     );
-
-    const saveButton = screen.getByLabelText(
-      new RegExp(`Remove ${featured[0]!.name} from saved`, 'i'),
-    );
-    fireEvent.press(saveButton);
-
-    expect(onToggleSave).toHaveBeenCalledWith(featured[0]!.id);
-    expect(onSelectResidence).not.toHaveBeenCalled();
-  });
-
-  it('calls onSelectResidence when View residence CTA is pressed', async () => {
-    const onSelectResidence = jest.fn();
-
-    await render(<FeaturedResidencesCarousel onSelectResidence={onSelectResidence} />);
-
-    const viewButton = screen.getByRole('button', { name: 'View residence' });
-    fireEvent.press(viewButton);
-
-    expect(onSelectResidence).toHaveBeenCalledWith(featured[0]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save Placement 1' }));
+    expect(onSaveAttempt).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: /^Placement 1\./ }));
+    expect(onPress).toHaveBeenCalledWith(expect.objectContaining({ slug: 'placement-1' }));
   });
 });

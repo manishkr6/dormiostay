@@ -13,7 +13,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthInput } from '../components/auth-input';
 import { BottomTabBar } from '../components/bottom-tab-bar';
-import { HomeHero } from '../components/home-hero';
+import { HomeTopBar } from '../components/home-top-bar';
 import { TabLabel, useTabBarHeight } from '../components/tab-label';
 import { RequestVisitSheet } from '../components/visits/RequestVisitSheet';
 import LoginScreen from '../../app/auth/login';
@@ -168,7 +168,7 @@ describe('M6: large text', () => {
   it('limits how far the guest tab labels grow, and offers them enlarged on iOS', async () => {
     useWindow({ fontScale: 3.1 });
     await show(<BottomTabBar activeTab="explore" />);
-    for (const label of ['Explore', 'Saved', 'Visits', 'Notifications', 'Profile']) {
+    for (const label of ['Explore', 'Saved', 'Visits', 'Alerts', 'Profile']) {
       const text = screen.getByText(label);
       expect(text.props.maxFontSizeMultiplier).toBe(MAX);
       expect(text.props.allowFontScaling).not.toBe(false);
@@ -203,14 +203,14 @@ describe('M6: large text', () => {
     expect(StyleSheet.flatten(label.props.style).lineHeight).toBeUndefined();
   });
 
-  it('keeps the wordmark whole and the header buttons on the screen', async () => {
+  it('keeps the wordmark whole and the header button on the screen', async () => {
     useWindow({ fontScale: 3.1 });
-    await show(<HomeHero onOpenSearch={jest.fn()} />);
+    await show(<HomeTopBar areaLabel="Tadong, Gangtok" onOpenArea={jest.fn()} />);
     const wordmark = screen.getByLabelText('DormioStay');
     expect(wordmark.props.maxFontSizeMultiplier).toBe(MAX);
-    expect(screen.getByRole('button', { name: 'Notifications' }).parent).toHaveStyle({
+    expect(screen.getByRole('button', { name: 'Sign in' }).parent).toHaveStyle({
       flexShrink: 0,
     });
-    expect(screen.getByText('PGs • Hostels • Co-living').parent).toHaveStyle({ flexShrink: 1 });
+    expect(wordmark.parent).toHaveStyle({ flex: 1, minWidth: 0 });
   });
 });

@@ -25,10 +25,14 @@ const mockRedirect = jest.fn();
 const mockNavigationAddListener = jest.fn(() => jest.fn());
 let mockPathname = '/tenant/notifications';
 
+let mockTabBar: ((props: unknown) => React.ReactElement | null) | undefined;
 const capturedTabScreens: Record<string, Record<string, unknown>> = {};
 
 jest.mock('expo-router', () => {
-  const TabsComp = ({ children }: { children: React.ReactNode }) => children;
+  const TabsComp = ({ children, tabBar }: { children: React.ReactNode; tabBar?: unknown }) => {
+    mockTabBar = tabBar as typeof mockTabBar;
+    return children;
+  };
   TabsComp.Screen = (props: { name: string; options?: Record<string, unknown> }) => {
     capturedTabScreens[props.name] = props.options ?? {};
     return null;
@@ -521,7 +525,7 @@ describe('T-31M Native notification inbox', () => {
       expect(capturedTabScreens.notifications?.tabBarBadge).toBe(3);
     });
     expect(capturedTabScreens.notifications?.tabBarAccessibilityLabel).toBe(
-      'Tenant Notifications Tab, 3 unread',
+      'Tenant Alerts Tab, 3 unread',
     );
     expect(mockRedirect).not.toHaveBeenCalled();
     await view.unmount();
@@ -541,10 +545,37 @@ describe('T-31M Native notification inbox', () => {
     );
     await waitFor(() => expect(latest().unreadCount).toBe(0));
     expect(capturedTabScreens.notifications?.tabBarBadge).toBeUndefined();
-    expect(capturedTabScreens.notifications?.tabBarAccessibilityLabel).toBe(
-      'Tenant Notifications Tab',
-    );
+    expect(capturedTabScreens.notifications?.tabBarAccessibilityLabel).toBe('Tenant Alerts Tab');
     await zeroView.unmount();
+
+    // The signed-in tab bar: five tabs, the unread dot, and navigation that a screen may veto.
+    const names = ['index', 'saved', 'visits', 'notifications', 'reports', 'profile'];
+    const emit = jest.fn(() => ({ defaultPrevented: false }));
+    const navigate = jest.fn();
+    const bar = (active: string) =>
+      mockTabBar!({
+        state: { index: names.indexOf(active), routes: names.map((name) => ({ key: name, name })) },
+        descriptors: Object.fromEntries(
+          names.map((name) => [
+            name,
+            { options: { tabBarBadge: name === 'notifications' ? 3 : undefined } },
+          ]),
+        ),
+        navigation: { emit, navigate },
+      });
+    const tabs = await renderWithProviders(bar('index')!);
+    expect(tabs.getAllByRole('tab')).toHaveLength(5);
+    expect(tabs.getByTestId('tab-dot-notifications')).toBeTruthy();
+    await fireEvent.press(tabs.getByRole('tab', { name: 'Explore', selected: true }));
+    expect(navigate).not.toHaveBeenCalled();
+    await fireEvent.press(tabs.getByRole('tab', { name: 'Visits' }));
+    expect(navigate).toHaveBeenCalledWith('visits');
+    emit.mockReturnValueOnce({ defaultPrevented: true });
+    await fireEvent.press(tabs.getByRole('tab', { name: 'Saved' }));
+    expect(navigate).toHaveBeenCalledTimes(1);
+    await tabs.unmount();
+    // Profile brings its own bar.
+    expect(bar('profile')).toBeNull();
   });
 
   it('exposes Owner Notifications on Overview (including unapproved/error) & Account with honest unavailable copy', async () => {

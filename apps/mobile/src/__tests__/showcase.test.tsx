@@ -73,28 +73,42 @@ describe('Navigation Entry Points Showcase Guarding', () => {
     process.env.EXPO_PUBLIC_APP_VARIANT = originalExpoAppVariant;
   });
 
-  it('hides showcase link on ExploreScreen in production', async () => {
-    process.env.APP_VARIANT = 'production';
+  it.each(['development', 'production'])('never links to it from Home (%s)', async (variant) => {
+    process.env.APP_VARIANT = variant;
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
 
-    const { queryByText } = await render(
+    const { getByText, queryByText } = await render(
       <SafeAreaProvider initialMetrics={safeAreaMetrics}>
         <ExploreScreen />
       </SafeAreaProvider>,
     );
-    expect(queryByText('Open Component Showcase')).toBeNull();
+    expect(getByText('Explore Stays')).toBeTruthy();
+    expect(queryByText(/Component Showcase|Developer/)).toBeNull();
   });
 
-  it('shows showcase link on ExploreScreen in development', async () => {
+  it('is closed in a release bundle, even one built with the development variant', async () => {
     process.env.APP_VARIANT = 'development';
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
-
-    const { getByText } = await render(
-      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-        <ExploreScreen />
-      </SafeAreaProvider>,
-    );
-    expect(getByText('Open Component Showcase')).toBeTruthy();
+    const runtime = globalThis as unknown as { __DEV__: boolean };
+    runtime.__DEV__ = false;
+    try {
+      const route = await render(<ShowcaseScreen />);
+      expect(route.getByTestId('redirect-target')).toBeTruthy();
+      await route.unmount();
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      for (const screen of [<TenantProfileScreen key="t" />, <OwnerAccountScreen key="o" />]) {
+        const view = await render(
+          <QueryClientProvider client={queryClient}>
+            <SafeAreaProvider initialMetrics={safeAreaMetrics}>{screen}</SafeAreaProvider>
+          </QueryClientProvider>,
+        );
+        expect(view.getByText('Policies and help')).toBeTruthy();
+        expect(view.queryByText('Component Showcase')).toBeNull();
+        await view.unmount();
+      }
+    } finally {
+      runtime.__DEV__ = true;
+    }
   });
 
   it('hides showcase link on TenantProfileScreen in production', async () => {
