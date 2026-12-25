@@ -16,7 +16,7 @@ Preserve the specifications unless the owner explicitly requests an amendment. E
 
 ## Brand identity and UI standards
 
-All future DormioStay Web and native Mobile implementations must follow the authoritative two-colour brand-wordmark standard in `docs/Frontend Specification Document.md`. Reuse the centralized semantic wordmark tokens and existing `BrandWordmark` components. Use Deep Indigo `#312E81` `Dormio` and Royal Violet `#6D4AFF` `Stay` on light backgrounds, and White `#FFFFFF` `Dormio` and Light Lavender `#C4B5FD` `Stay` on dark or photographic backgrounds. Preserve the original logo (`dormiostay-logo.png`) and do not introduce independent branding colours or duplicated wordmark implementations.
+All future DormioStay Web and native Mobile implementations must follow the authoritative two-colour brand-wordmark standard in `docs/Frontend Specification Document.md`. Reuse the centralized semantic wordmark tokens and existing `BrandWordmark` components. Use Navy `#1E1B4B` `Dormio` and Royal Violet `#6D4AFF` `Stay` on light backgrounds (native Mobile keeps `#312E81` until its redesign pass), and White `#FFFFFF` `Dormio` and Light Lavender `#C4B5FD` `Stay` on dark or photographic backgrounds. Preserve the original logo (`dormiostay-logo.png`) and do not introduce independent branding colours or duplicated wordmark implementations.
 
 ## Seven-step development workflow
 
