@@ -199,7 +199,7 @@ export function ExploreSearchPanel({
         onSubmit={handleSubmit}
         role="search"
         aria-label="Search student stays"
-        className="flex flex-col gap-2 rounded-2xl border border-[#E5DEFF] bg-white p-2 shadow-[0_20px_50px_rgba(24,19,58,0.16)] sm:flex-row sm:items-center sm:gap-2 sm:rounded-full sm:p-2 sm:pl-5"
+        className="flex flex-col gap-2 rounded-3xl border border-[#EAE7F5] bg-white p-2 shadow-[0_18px_44px_rgb(30_27_75/0.18)] sm:flex-row sm:items-center sm:gap-2 sm:rounded-full sm:p-2 sm:pl-5"
       >
         <div className="relative flex min-w-0 flex-1 items-center gap-3 px-2 sm:px-0">
           <Search className="h-5 w-5 shrink-0 text-[#6D4AFF]" aria-hidden="true" />
@@ -242,7 +242,7 @@ export function ExploreSearchPanel({
 
         <Button
           type="submit"
-          className="h-11 w-full shrink-0 rounded-xl bg-gradient-to-r from-[#5B35EB] to-[#6D4AFF] px-6 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(91,53,235,0.28)] transition-all hover:from-[#4C28D4] hover:to-[#5B35EB] sm:w-auto sm:rounded-full"
+          className="h-11 w-full shrink-0 rounded-xl bg-[#6D4AFF] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#5B38F5] sm:w-auto sm:rounded-full"
         >
           Search Stays
         </Button>

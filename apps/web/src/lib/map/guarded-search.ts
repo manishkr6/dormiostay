@@ -6,7 +6,13 @@
 // place that issues it. The list and the map both render from the returned view, so neither can
 // show results, counts or markers the other does not.
 import { useContext, useEffect, useSyncExternalStore } from 'react';
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import {
+  queryOptions,
+  QueryClient,
+  QueryClientContext,
+  useQueries,
+  useQuery,
+} from '@tanstack/react-query';
 import {
   distanceSortSupport,
   reconcileDistanceSort,
@@ -16,6 +22,7 @@ import {
   buildPropertySearchQueryString,
   isDiscoveryUnavailableError,
   normalizeSearchParams,
+  type PublicPropertySearchItem,
   type PublicPropertySearchResponse,
 } from '../public-discovery-api';
 import { ApiError, apiClient } from '../api-client';
@@ -199,6 +206,30 @@ async function fetchGuardedPage(
 
 const fallbackClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+/** The one definition of a gated page request, shared by the first page and "Load more stays". */
+function guardedPageOptions(
+  client: QueryClient,
+  params: NormalizedSearch | null,
+  bounds: MapBounds | null,
+  wire: string | null,
+) {
+  const gate = discoveryGate(client);
+  return queryOptions({
+    enabled: params !== null,
+    queryKey: [...GUARDED_SEARCH_KEY_ROOT, params, wire],
+    queryFn: ({ signal }) => {
+      if (!params) throw new Error('Ineligible search request.');
+      return fetchGuardedPage(client, params, bounds, wire, signal);
+    },
+    // A late pre-cutoff response can settle after invalidation. Revisit it on remount.
+    staleTime: (q) => (isCurrent(gate, q.state.data) ? 30_000 : 0),
+    retry: false,
+    // Keep fetched response objects as-is: the gate identifies each response's request by
+    // object identity, which structural sharing would replace with copies.
+    structuralSharing: false,
+  });
+}
+
 export type GuardedSearchView =
   | { kind: 'pending-campus'; catalogFailed: boolean }
   | { kind: 'invalid-bounds' }
@@ -222,23 +253,7 @@ export function useGuardedPropertySearch(decision: SearchRequestDecision): Guard
   const bounds = eligible ? decision.bounds : null;
   const wire = bounds ? wireBbox(bounds) : null;
 
-  const query = useQuery(
-    {
-      enabled: eligible,
-      queryKey: [...GUARDED_SEARCH_KEY_ROOT, params, wire],
-      queryFn: ({ signal }) => {
-        if (!params) throw new Error('Ineligible search request.');
-        return fetchGuardedPage(client, params, bounds, wire, signal);
-      },
-      // A late pre-cutoff response can settle after invalidation. Revisit it on remount.
-      staleTime: (q) => (isCurrent(gate, q.state.data) ? 30_000 : 0),
-      retry: false,
-      // Keep fetched response objects as-is: the gate identifies each response's request by
-      // object identity, which structural sharing would replace with copies.
-      structuralSharing: false,
-    },
-    client,
-  );
+  const query = useQuery(guardedPageOptions(client, params, bounds, wire), client);
 
   const data = query.data;
   const displayable =
@@ -280,4 +295,62 @@ export function useGuardedPropertySearch(decision: SearchRequestDecision): Guard
     return { kind: 'area-unconfirmed', retry };
   }
   return { kind: 'loading' };
+}
+
+export interface GuardedMorePages {
+  /** Stays of the pages loaded so far, in order; a page that is missing ends the list. */
+  items: PublicPropertySearchItem[];
+  loadedPages: number;
+  isFetching: boolean;
+  /** Set when the next page failed. */
+  retry: (() => void) | null;
+}
+
+/**
+ * The `count` pages after the decision's own page, each requested only because the visitor asked
+ * for more. They pass the same gate and area confirmation as the first page.
+ */
+export function useGuardedMorePages(
+  decision: SearchRequestDecision,
+  count: number,
+): GuardedMorePages {
+  const client = useContext(QueryClientContext) ?? fallbackClient;
+  const gate = discoveryGate(client);
+  useSyncExternalStore(
+    (listener) => subscribe(gate, listener),
+    () => gate.version,
+  );
+  const eligible = decision.status === 'eligible';
+  const bounds = eligible ? decision.bounds : null;
+  const wire = bounds ? wireBbox(bounds) : null;
+  const queries = useQueries(
+    {
+      queries: Array.from({ length: eligible ? count : 0 }, (_, i) =>
+        guardedPageOptions(
+          client,
+          eligible ? { ...decision.params, page: decision.params.page + 1 + i } : null,
+          bounds,
+          wire,
+        ),
+      ),
+    },
+    client,
+  );
+  const items: PublicPropertySearchItem[] = [];
+  let loadedPages = 0;
+  for (const query of queries) {
+    const page = query.data;
+    if (page && isCurrent(gate, page) && confirmsArea(page, wire)) {
+      items.push(...page.items);
+      loadedPages += 1;
+      continue;
+    }
+    return {
+      items,
+      loadedPages,
+      isFetching: query.isFetching,
+      retry: query.isFetching ? null : () => void query.refetch(),
+    };
+  }
+  return { items, loadedPages, isFetching: false, retry: null };
 }

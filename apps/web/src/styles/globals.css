@@ -1609,6 +1609,22 @@
   font-size: clamp(2.35rem, 5.1vw, 4.75rem);
   line-height: 1.03;
 }
+/* For Owners: the arrow slides on as the visit flow reaches its next step. */
+@keyframes flow-arrow {
+  0% {
+    transform: translateX(-4px);
+  }
+  45% {
+    transform: translateX(3px) scale(1.15);
+    color: #6d4aff;
+  }
+  100% {
+    transform: none;
+  }
+}
+.flow-arrow {
+  animation: flow-arrow 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 @keyframes featured-fade {
   from {
     opacity: 0.35;

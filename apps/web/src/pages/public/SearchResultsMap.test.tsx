@@ -210,7 +210,7 @@ afterEach(() => {
 });
 
 describe('T-26 desktop map and list', () => {
-  it('renders the 60/40 split with public-coordinate markers, real prices, coverage and attribution', async () => {
+  it('renders the split with public-coordinate markers, real prices, honest counts and attribution', async () => {
     mockApis();
     renderPage();
     expect(await screen.findByRole('link', { name: 'Stay a' })).toBeInTheDocument();
@@ -224,13 +224,10 @@ describe('T-26 desktop map and list', () => {
     expect(markerFor('b')?.getAttribute('aria-label')).toContain('approximate location');
     expect(markerFor('d')?.textContent).toBe('Rent on request');
     expect(markerFor('c')).toBeNull(); // no public coordinates: listed only, never invented
+    expect(screen.getByText('3 stays in this area · 4 in total')).toBeInTheDocument();
+    expect(document.getElementById('property-card-c')).toBeNull();
     expect(
-      screen.getByText(
-        /Map shows 3 stays of 4 stays matching\. 1 without a public map location is listed only\./,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(document.getElementById('property-card-c')!).getByText('No public map location'),
+      screen.getByRole('button', { name: '1 no-pin stay · View in List' }),
     ).toBeInTheDocument();
     const attributions = map.controls.filter((c) => c instanceof FakeAttributionControl);
     expect(attributions).toHaveLength(1); // one attribution area
@@ -264,17 +261,23 @@ describe('T-26 desktop map and list', () => {
 
     await user.hover(document.getElementById('property-card-b')!);
     expect(markerFor('b')?.dataset.highlighted).toBe('true');
-    expect(screen.queryByRole('dialog')).toBeNull(); // hover never opens the preview
+    // Hover shows the preview without taking focus or adding a second set of controls.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('map-hover-preview')).toHaveAttribute('inert');
+    expect(screen.getByTestId('map-hover-preview')).toHaveTextContent('Stay b');
     await user.unhover(document.getElementById('property-card-b')!);
     expect(markerFor('b')?.dataset.highlighted).toBe('false');
+    expect(screen.queryByTestId('map-hover-preview')).toBeNull();
 
     await user.click(markerFor('a')!);
     expect(markerFor('a')).toHaveAttribute('aria-pressed', 'true');
     expect(document.getElementById('property-card-a')).toHaveAttribute('data-selected', 'true');
     const preview = await screen.findByRole('dialog', { name: 'Stay a' });
     expect(preview).toHaveFocus();
-    expect(within(preview).getByText('₹6,500 / month')).toBeInTheDocument();
-    expect(within(preview).getByText('4 beds left')).toBeInTheDocument();
+    expect(within(preview).getAllByText(/₹/)).toHaveLength(1);
+    expect(within(preview).getByText('₹6,500 /mo')).toBeInTheDocument();
+    expect(within(preview).getAllByText('Girls')).toHaveLength(1);
+    expect(within(preview).getByRole('link', { name: 'View stay: Stay a' })).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
 
     // Harmless map movement keeps the selection.
@@ -677,8 +680,8 @@ describe('T-26 mixed API deployments (applied_bbox)', () => {
     // No rows, counts, markers, pagination or empty-result claims from the unrestricted reply.
     expect(screen.queryByRole('link', { name: 'Stay zero' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Stay a' })).toBeNull();
-    expect(screen.queryByText(/61 properties/)).toBeNull();
-    expect(screen.queryByText(/No matching stays/)).toBeNull();
+    expect(screen.queryByText(/61/)).toBeNull();
+    expect(screen.queryByText(/No PGs|No stays/)).toBeNull();
     expect(screen.queryByRole('navigation', { name: /pagination/i })).toBeNull();
     expect(document.querySelectorAll('button[data-property-id]')).toHaveLength(0);
 
@@ -732,8 +735,7 @@ describe('T-26 rejected URL areas survive unrelated changes', () => {
     await waitFor(() => expect(currentSearch).not.toContain('institution_id'));
     expect(currentSearch).toContain('bbox=abc');
 
-    const filters = screen.getByRole('complementary', { name: 'Search filters' });
-    await user.click(within(filters).getByRole('switch', { name: /verified/i }));
+    await user.click(screen.getByRole('button', { name: 'Verified' }));
     await waitFor(() => expect(currentSearch).toContain('verified_only=true'));
     expect(currentSearch).toContain('bbox=abc');
 
@@ -792,14 +794,13 @@ describe('T-26 retained markers stay current', () => {
     renderPage();
     await screen.findByRole('link', { name: 'Stay a' });
     const map = await loadedMap();
-    const filters = screen.getByRole('complementary', { name: 'Search filters' });
-    await user.click(within(filters).getByRole('switch', { name: /verified/i }));
+    await user.click(screen.getByRole('button', { name: 'Verified' }));
     await waitFor(() => expect(markerFor('a')?.textContent).toBe('₹7,000'));
     expect(markerFor('b')).toBeNull();
     const markerA = markerFor('a')!;
     const markerD = markerFor('d')!;
     await user.click(markerA);
-    expect(screen.getByRole('dialog', { name: 'Stay a' })).toHaveTextContent('₹7,000 / month');
+    expect(screen.getByRole('dialog', { name: 'Stay a' })).toHaveTextContent('₹7,000 /mo');
 
     // Back serves the cached earlier result set immediately: same ids, different public data.
     await user.click(screen.getByRole('button', { name: 'Browser Back' }));
@@ -820,7 +821,7 @@ describe('T-26 retained markers stay current', () => {
     expect(markerA.getAttribute('aria-pressed')).toBe('true');
     // Card, marker and preview agree.
     let preview = screen.getByRole('dialog', { name: 'Stay a' });
-    expect(preview).toHaveTextContent('₹6,500 / month');
+    expect(preview).toHaveTextContent('₹6,500 /mo');
     expect(preview).not.toHaveTextContent('Approximate location shown');
 
     await user.click(screen.getByRole('button', { name: 'Browser Forward' }));
@@ -833,7 +834,7 @@ describe('T-26 retained markers stay current', () => {
     expect(liveA().lngLat).toEqual([88.605, 27.305]);
     expect(markerD.textContent).toBe('₹5,500');
     preview = screen.getByRole('dialog', { name: 'Stay a' });
-    expect(preview).toHaveTextContent('₹7,000 / month');
+    expect(preview).toHaveTextContent('₹7,000 /mo');
     expect(preview).toHaveTextContent('Approximate location shown');
     expect(FakeMarker.live.size).toBe(2);
   });
@@ -968,12 +969,16 @@ describe('T-26 accepted optional and nullable fields render through the real com
     await screen.findByRole('link', { name: 'Stay a' });
     await loadedMap();
 
+    // The list view holds every stay, with or without a pin.
+    await user.click(screen.getByRole('button', { name: 'List' }));
     const card = (id: string) => within(document.getElementById(`property-card-${id}`)!);
     // Omitted behaves as null: no distance text; zero stays displayable; numeric formatting kept.
     expect(card('a').queryByText(/straight-line/)).toBeNull();
     expect(card('b').getByText('0.0 km, straight-line')).toBeInTheDocument();
     expect(card('c').getByText('1.2 km, straight-line (approximate)')).toBeInTheDocument();
     expect(card('d').getByText('2.1 km, straight-line (approximate)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'List and map' }));
+    await loadedMap();
     expect(markerFor('a')?.getAttribute('aria-label')).toBe(
       'Stay a, from ₹6,500 per month, exact location',
     );
@@ -982,7 +987,7 @@ describe('T-26 accepted optional and nullable fields render through the real com
     await user.click(markerFor('a')!);
     const previewA = await screen.findByRole('dialog', { name: 'Stay a' });
     expect(within(previewA).queryByText(/straight-line/)).toBeNull();
-    expect(within(previewA).getByText('₹6,500 / month')).toBeInTheDocument();
+    expect(within(previewA).getByText('₹6,500 /mo')).toBeInTheDocument();
 
     await user.click(markerFor('b')!);
     const previewB = await screen.findByRole('dialog', { name: 'Stay b' });
@@ -1013,5 +1018,199 @@ describe('T-26 accepted optional and nullable fields render through the real com
       expect(screen.queryByText(/straight-line|stale label/)).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe('the list follows the part of the map in view', () => {
+  // Stay a is at 88.6, 27.3; b at 88.61, 27.31; c has no pin; d is at 88.63, 27.33.
+  const ONLY_B = { west: 88.605, south: 27.305, east: 88.615, north: 27.315 };
+  const NOWHERE = { west: 88.7, south: 27.4, east: 88.8, north: 27.5 };
+  const EVERYWHERE = { west: 88.55, south: 27.28, east: 88.68, north: 27.38 };
+  const rest = (ms = 360) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const names = () =>
+    screen.queryAllByRole('link', { name: /^Stay [a-z]$/ }).map((link) => link.textContent);
+  const inArea = 'No PGs in this area';
+
+  async function openMap(path = '/search', respond?: Respond) {
+    mockApis(respond);
+    renderPage(path);
+    await waitFor(() => expect(propertyRequests.length).toBeGreaterThan(0));
+    const map = await loadedMap();
+    await rest();
+    return map;
+  }
+
+  it('lists only the stays in view after the map rests, without asking the API', async () => {
+    const map = await openMap();
+    expect(names()).toEqual(['Stay a', 'Stay b', 'Stay d']);
+    const before = propertyRequests.length;
+    act(() => map.userMoveTo(ONLY_B));
+    await rest(120);
+    expect(names()).toHaveLength(3); // not yet still for long enough
+    act(() => map.emit('movestart'));
+    await rest();
+    expect(names()).toHaveLength(3); // moving again
+    act(() => map.userMoveTo(ONLY_B));
+    await rest();
+    expect(names()).toEqual(['Stay b']);
+    expect(screen.getByText('1 stay in this area · 4 in total')).toBeInTheDocument();
+    expect(propertyRequests).toHaveLength(before);
+  });
+
+  it('keeps a selection that stays in view and clears one that leaves it', async () => {
+    const map = await openMap();
+    const user = userEvent.setup();
+    await user.click(markerFor('b')!);
+    act(() => map.userMoveTo(ONLY_B));
+    await rest();
+    expect(screen.getByRole('dialog', { name: 'Stay b' })).toBeInTheDocument();
+    act(() => map.userMoveTo(NOWHERE));
+    await rest();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(markerFor('b')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('says when an area is empty and leads back to every pin, without a request', async () => {
+    const map = await openMap();
+    const user = userEvent.setup();
+    act(() => map.userMoveTo(NOWHERE));
+    await rest();
+    expect(screen.getByRole('heading', { name: inArea })).toBeInTheDocument();
+    expect(screen.getByText(/1 stay has no map pin\./)).toBeInTheDocument();
+    expect(screen.queryByText(/No stays/)).toBeNull();
+    const before = propertyRequests.length;
+    map.calls.length = 0;
+    await user.click(screen.getByRole('button', { name: 'View all PGs' }));
+    expect(map.calls.map((call) => call.method)).toEqual(['fitBounds']);
+    expect(screen.queryByRole('button', { name: 'Search this area' })).toBeNull();
+    map.bounds = EVERYWHERE;
+    act(() => map.emit('moveend', {}));
+    await rest();
+    expect(names()).toEqual(['Stay a', 'Stay b', 'Stay d']);
+    expect(propertyRequests).toHaveLength(before);
+  });
+
+  it('clears a searched area that holds nothing with View all PGs', async () => {
+    await openMap('/search?bbox=88.7,27.4,88.8,27.5', (url) => ({
+      status: 200,
+      body: url.searchParams.has('bbox')
+        ? { items: [], total: 0, page: 1, page_size: 12 }
+        : { items: PAGE_ONE, total: 4, page: 1, page_size: 12 },
+    }));
+    const user = userEvent.setup();
+    expect(screen.getByRole('heading', { name: inArea })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'View all PGs' }));
+    expect(await screen.findByRole('link', { name: 'Stay a' })).toBeInTheDocument();
+    expect(currentSearch).not.toContain('bbox');
+    expect(screen.queryByRole('button', { name: /Map area/ })).toBeNull();
+  });
+
+  it('opens the list when no stay has a pin', async () => {
+    await openMap('/search', () => ({
+      status: 200,
+      body: { items: [listing('c', null, null)], total: 1, page: 1, page_size: 12 },
+    }));
+    const user = userEvent.setup();
+    expect(screen.getByRole('heading', { name: inArea })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'View all PGs' }));
+    expect(screen.getByRole('link', { name: 'Stay c' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('leads from the no-pin note to the full list', async () => {
+    await openMap();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '1 no-pin stay · View in List' }));
+    expect(names()).toEqual(['Stay a', 'Stay b', 'Stay c', 'Stay d']);
+    expect(screen.getByText('4 stays')).toBeInTheDocument();
+    expect(screen.queryByText(/no-pin/)).toBeNull();
+  });
+
+  it.each([
+    ['/search', 'No stays live yet', 'No stays match these filters'],
+    ['/search?verified_only=true', 'No stays match these filters', 'No stays live yet'],
+  ])('keeps the true empty message for %s', async (path, shown, other) => {
+    await openMap(path, () => ({
+      status: 200,
+      body: { items: [], total: 0, page: 1, page_size: 12 },
+    }));
+    expect(screen.getByRole('heading', { name: shown })).toBeInTheDocument();
+    expect(screen.queryByText(other)).toBeNull();
+    expect(screen.queryByText(inArea)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View all PGs' })).toBeNull();
+  });
+
+  it('offers Search this area only outside the searched area, and does not move the map', async () => {
+    const map = await openMap();
+    const user = userEvent.setup();
+    const searchButton = () => screen.queryByRole('button', { name: 'Search this area' });
+    act(() => map.userMoveTo(EVERYWHERE));
+    map.calls.length = 0;
+    await user.click(searchButton()!);
+    await waitFor(() => expect(currentSearch).toContain('bbox='));
+    await screen.findByRole('button', { name: /Map area/ });
+    await rest();
+    expect(map.calls).toEqual([]); // it already shows exactly that area
+    act(() => map.userMoveTo(ONLY_B)); // inside it
+    expect(searchButton()).toBeNull();
+    act(() => map.userMoveTo(NOWHERE));
+    expect(searchButton()).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: /Map area/ }));
+    await waitFor(() => expect(currentSearch).not.toContain('bbox'));
+    await waitFor(() => expect(map.calls.map((call) => call.method)).toEqual(['fitBounds']));
+  });
+
+  it('loads more stays only from its button, and keeps them in the list view', async () => {
+    let failing = false;
+    const map = await openMap('/search', (url) => {
+      const page = Number(url.searchParams.get('page'));
+      if (page === 2 && failing) return { status: 500, body: { message: 'x' } };
+      return {
+        status: 200,
+        body: {
+          items: page === 1 ? PAGE_ONE : [PAGE_ONE[0], listing('e', 27.32, 88.62, 9000)],
+          total: 14,
+          page,
+          page_size: 12,
+        },
+      };
+    });
+    const user = userEvent.setup();
+    const before = propertyRequests.length;
+    act(() => map.userMoveTo(ONLY_B));
+    await rest();
+    expect(propertyRequests).toHaveLength(before);
+    expect(screen.queryByRole('navigation', { name: /pagination/i })).toBeNull();
+    failing = true;
+    await user.click(screen.getByRole('button', { name: 'Load more stays' }));
+    expect(await screen.findByText(/More stays could not load/)).toBeInTheDocument();
+    failing = false;
+    map.calls.length = 0;
+    await user.click(screen.getByRole('button', { name: 'Load more stays' }));
+    await waitFor(() => expect(markerFor('e')).not.toBeNull());
+    expect(map.calls).toEqual([]); // the map stays where it is
+    expect(names()).toEqual(['Stay b']);
+    expect(propertyRequests.at(-1)!.searchParams.get('page')).toBe('2');
+    expect(screen.queryByRole('button', { name: 'Load more stays' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'List' }));
+    // Stay a came back on page 2 as well, and is shown once.
+    expect(names()).toEqual(['Stay a', 'Stay b', 'Stay c', 'Stay d', 'Stay e']);
+  });
+
+  it('gives the map on a phone the same count, note and way back', async () => {
+    setViewport(false);
+    mockApis();
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole('link', { name: 'Stay a' });
+    await user.click(screen.getByRole('button', { name: 'Show map' }));
+    const map = await loadedMap();
+    await rest();
+    expect(screen.getAllByText('3 stays in this area · 4 in total').length).toBeGreaterThan(0);
+    act(() => map.userMoveTo(NOWHERE));
+    await rest();
+    map.calls.length = 0;
+    await user.click(screen.getByRole('button', { name: 'View all PGs' }));
+    expect(map.calls.map((call) => call.method)).toEqual(['fitBounds']);
   });
 });
