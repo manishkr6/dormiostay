@@ -16,14 +16,13 @@ import {
   type Ref,
 } from 'react';
 import { Link } from 'react-router';
-import { BedDouble, Layers, MapPinOff, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowRight, Home, MapPinOff, RefreshCw, Search, X } from 'lucide-react';
 import { describeAvailability } from '../../../../discovery-search';
 import { formatStraightLineDistance } from '../../lib/distance-text';
 import { formatRupees } from '../../lib/properties-api';
 import { propertyDetailPath } from '../../lib/property-detail-api';
 import type { PublicPropertySearchItem } from '../../lib/public-discovery-api';
 import {
-  boundsEqual,
   normalizeViewportBounds,
   type BoundsValidation,
   type MapBounds,
@@ -35,7 +34,7 @@ import {
 } from '../../lib/map/map-config';
 import { markerPriceLabel, type MapPropertyPoint } from '../../lib/map/map-features';
 import type { MapCanvasStatus, PropertyMapCanvasProps } from './PropertyMapCanvas';
-import { Badge } from '../ui/badge';
+import { StayTags } from '../explore/stay-tags';
 import { cn } from '../../lib/utils';
 
 const PropertyMapCanvas = lazy(() => import('./PropertyMapCanvas'));
@@ -58,20 +57,27 @@ export class MapChunkBoundary extends Component<
 
 export interface SearchMapPanelProps {
   points: readonly MapPropertyPoint[];
-  coverageText: string | null;
+  /** What the map shows, for layouts without a list beside it. */
+  summary?: ReactNode;
   fitKey: string | null;
+  /** Counts requests to show every marker again. */
+  fitRequest?: number;
   committedBounds: MapBounds | null;
   viewportSearchSupported: boolean;
   isSearching: boolean;
   selectedId: string | null;
   highlightedId: string | null;
   selectedItem: PublicPropertySearchItem | null;
+  /** A card under the pointer: previewed while nothing is selected. */
+  hoveredItem?: PublicPropertySearchItem | null;
   hasActiveRoomFilters: boolean;
   onSelect: (id: string) => void;
   onHover: (id: string) => void;
   onUnhover: (id: string) => void;
   onClearSelection: () => void;
   onSearchArea: (bounds: MapBounds) => void;
+  /** The visible area, once the map has come to rest. */
+  onViewSettled?: (bounds: MapBounds) => void;
   /** Reports whether a usable map is (or may become) available, so list controls can adapt. */
   onAvailabilityChange?: (available: boolean) => void;
   className?: string;
@@ -83,6 +89,13 @@ export interface SearchMapPanelProps {
   loadMapLibre?: PropertyMapCanvasProps['loadMapLibre'];
 }
 
+/** Everything inside an area that was already searched is loaded, or offered as more stays. */
+const contains = (outer: MapBounds, inner: MapBounds) =>
+  inner.west >= outer.west &&
+  inner.south >= outer.south &&
+  inner.east <= outer.east &&
+  inner.north <= outer.north;
+
 type PanelStatus = 'loading' | 'ready' | 'failed';
 
 interface Draft {
@@ -93,14 +106,16 @@ interface Draft {
 export function SearchMapPanel(props: SearchMapPanelProps) {
   const {
     points,
-    coverageText,
+    summary,
     fitKey,
+    fitRequest = 0,
     committedBounds,
     viewportSearchSupported,
     isSearching,
     selectedId,
     highlightedId,
     selectedItem,
+    hoveredItem = null,
     hasActiveRoomFilters,
     onSelect,
     onHover,
@@ -125,9 +140,10 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
   const focusPreviewFor = useRef<string | null>(null);
 
   // A new committed result set resets the draft: only later user movement offers a new search.
-  const [prevFitKey, setPrevFitKey] = useState(fitKey);
-  if (fitKey !== prevFitKey) {
-    setPrevFitKey(fitKey);
+  const shown = `${fitKey}|${fitRequest}`;
+  const [prevShown, setPrevShown] = useState(shown);
+  if (shown !== prevShown) {
+    setPrevShown(shown);
     setDraft(null);
     setGroupIds(null);
   }
@@ -237,7 +253,7 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
     viewportSearchSupported &&
     status === 'ready' &&
     draft?.userMoved === true &&
-    !(areaValidation?.ok && boundsEqual(areaValidation.bounds, committedBounds));
+    !(areaValidation?.ok && committedBounds && contains(committedBounds, areaValidation.bounds));
   const groupItems = groupIds
     ? groupIds
         .map((id) => points.find((p) => p.id === id))
@@ -250,7 +266,7 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
       role="region"
       aria-label="Map of stays on this results page"
       className={cn(
-        'relative overflow-hidden rounded-2xl border border-[#E7E5F0] bg-[#F8F7FB]',
+        'relative overflow-hidden rounded-[18px] border border-[#E6E2F2] bg-[#EEF4ED]',
         className,
       )}
     >
@@ -263,6 +279,8 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
             styleUrl={configuration.styleUrl}
             points={points}
             fitKey={fitKey}
+            fitRequest={fitRequest}
+            tinted
             committedBounds={committedBounds}
             selectedId={selectedId}
             highlightedId={highlightedId}
@@ -272,6 +290,7 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
             onShowGroup={setGroupIds}
             onViewportChange={handleViewportChange}
             onStatus={handleStatus}
+            {...(props.onViewSettled ? { onViewSettled: props.onViewSettled } : {})}
             {...(props.loadMapLibre ? { loadMapLibre: props.loadMapLibre } : {})}
           />
         </Suspense>
@@ -289,11 +308,10 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
       )}
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-start gap-2 pr-12">
-        {coverageText && (
-          <p className="pointer-events-auto max-w-full rounded-xl border border-border bg-surface/95 px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-card">
-            <Layers className="mr-1 inline h-3.5 w-3.5 text-primary-600" aria-hidden="true" />
-            {coverageText}
-          </p>
+        {summary && (
+          <div className="pointer-events-auto max-w-full rounded-2xl border border-[#E6E2F2] bg-white/95 px-3.5 py-2 text-xs text-[#1E1B4B] shadow-card">
+            {summary}
+          </div>
         )}
         {tilesDegraded && (
           <div
@@ -314,29 +332,28 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
             </button>
           </div>
         )}
+        {showAreaControl && (
+          <div className="pointer-events-auto self-center">
+            {areaValidation?.ok ? (
+              <button
+                type="button"
+                disabled={isSearching}
+                onClick={() => onSearchArea(areaValidation.bounds)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold text-primary-900 shadow-card hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2 disabled:opacity-70"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+                Search this area
+              </button>
+            ) : (
+              <p className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-primary-900 shadow-card">
+                {areaValidation?.reason === 'too-large'
+                  ? 'Zoom in to search this area'
+                  : 'Move the map to choose an area to search'}
+              </p>
+            )}
+          </div>
+        )}
       </div>
-
-      {showAreaControl && (
-        <div className="absolute inset-x-0 top-14 z-10 flex justify-center px-3">
-          {areaValidation?.ok ? (
-            <button
-              type="button"
-              disabled={isSearching}
-              onClick={() => onSearchArea(areaValidation.bounds)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold text-primary-900 shadow-card hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2 disabled:opacity-70"
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-              Search this area
-            </button>
-          ) : (
-            <p className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-primary-900 shadow-card">
-              {areaValidation?.reason === 'too-large'
-                ? 'Zoom in to search this area'
-                : 'Move the map to choose an area to search'}
-            </p>
-          )}
-        </div>
-      )}
 
       {groupItems.length > 0 && (
         <div
@@ -376,6 +393,13 @@ export function SearchMapPanel(props: SearchMapPanelProps) {
         </div>
       )}
 
+      {!selectedItem && hoveredItem && groupItems.length === 0 && (
+        <MapPropertyPreview
+          item={hoveredItem}
+          hasActiveRoomFilters={hasActiveRoomFilters}
+          institutionId={props.institutionId}
+        />
+      )}
       {selectedItem && (
         <MapPropertyPreview
           ref={previewRef}
@@ -412,8 +436,9 @@ function MapNotice({
 interface MapPropertyPreviewProps {
   item: PublicPropertySearchItem;
   hasActiveRoomFilters: boolean;
-  onClose: () => void;
-  ref: Ref<HTMLDivElement>;
+  /** Left out for a card that is only hovered: the card itself already offers all of this. */
+  onClose?: () => void;
+  ref?: Ref<HTMLDivElement>;
   institutionId?: string | null | undefined;
 }
 
@@ -424,82 +449,93 @@ function MapPropertyPreview({
   ref,
   institutionId,
 }: MapPropertyPreviewProps) {
+  const [photoFailed, setPhotoFailed] = useState<string | null>(null);
   const availability = describeAvailability(item, hasActiveRoomFilters);
   const area = item.location?.public_address_text || item.location?.location_name || 'Sikkim';
   const distance = formatStraightLineDistance(item);
   const headingId = `map-preview-${item.id}`;
+  const photo = item.cover_image && photoFailed !== item.id ? item.cover_image.url : null;
   return (
     <div
       ref={ref}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={headingId}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-      className="absolute inset-x-3 bottom-[calc(7rem+env(safe-area-inset-bottom))] z-20 flex gap-3 rounded-2xl border border-border bg-surface p-2.5 shadow-pop lg:bottom-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:left-auto sm:w-[352px]"
+      {...(onClose
+        ? {
+            tabIndex: -1,
+            role: 'dialog',
+            'aria-modal': false,
+            'aria-labelledby': headingId,
+            onKeyDown: (event) => {
+              if (event.key !== 'Escape') return;
+              event.stopPropagation();
+              onClose();
+            },
+          }
+        : { inert: true, 'data-testid': 'map-hover-preview' })}
+      className="absolute inset-x-3 bottom-[calc(7rem+env(safe-area-inset-bottom))] z-20 flex gap-3 rounded-2xl border border-[#E6E2F2] bg-white p-2.5 shadow-pop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] sm:right-auto sm:w-[340px] sm:max-w-[calc(100%-1.5rem)] lg:bottom-12"
     >
-      {item.cover_image ? (
+      {photo ? (
         <img
-          src={item.cover_image.url}
+          src={photo}
           alt=""
-          width={104}
+          width={92}
           height={104}
-          loading="lazy"
-          className="h-[104px] w-[104px] shrink-0 rounded-xl bg-surface-muted object-cover"
+          onError={() => setPhotoFailed(item.id)}
+          className="h-[104px] w-[92px] shrink-0 rounded-xl bg-[#F4F2FA] object-cover"
         />
       ) : (
         <div
           aria-hidden="true"
-          className="flex h-[104px] w-[104px] shrink-0 items-center justify-center rounded-xl bg-primary-100/60 text-primary-600"
+          className="flex h-[104px] w-[92px] shrink-0 items-center justify-center rounded-xl bg-[#F4F2FA] text-[#8B7BD8]"
         >
-          <BedDouble className="h-7 w-7" />
+          <Home className="h-6 w-6" strokeWidth={1.6} />
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-1">
           <p
             id={headingId}
-            className="pt-1 font-heading text-sm font-semibold leading-snug text-primary-900 line-clamp-2"
+            className="pt-0.5 text-sm font-bold leading-snug text-[#1E1B4B] line-clamp-2"
           >
             {item.name}
           </p>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={`Close preview of ${item.name}`}
-            className="-mr-1.5 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-900 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-        <p className="-mt-0.5 text-xs text-muted line-clamp-1">{area}</p>
-        {item.location && !item.location.is_exact_location && (
-          <p className="text-[11px] text-muted">Approximate location shown</p>
-        )}
-        {distance && <p className="text-[11px] text-muted line-clamp-1">{distance}</p>}
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="text-sm font-bold text-primary-900">
-            {item.starting_monthly_rent !== null
-              ? `${formatRupees(item.starting_monthly_rent)} / month`
-              : 'Rent on request'}
-          </p>
-          {availability && (
-            <Badge tone={availability.tone} className="text-[11px]">
-              {availability.label}
-            </Badge>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={`Close preview of ${item.name}`}
+              className="-mt-1.5 -mr-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#1E1B4B] hover:bg-[#F4F1FD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           )}
         </div>
-        <Link
-          to={propertyDetailPath(item.slug, { institutionId })}
-          className="mt-auto inline-flex min-h-11 items-center gap-1 self-start text-xs font-semibold text-primary-600 hover:text-primary-900 hover:underline underline-offset-2"
-        >
-          View details<span className="sr-only"> for {item.name}</span>
-        </Link>
+        <p className="text-xs text-[#5B5578] line-clamp-1">{area}</p>
+        {item.location && !item.location.is_exact_location && (
+          <p className="text-[11px] text-[#5B5578]">Approximate location shown</p>
+        )}
+        {distance && <p className="text-[11px] text-[#5B5578] line-clamp-1">{distance}</p>}
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          <StayTags item={item} className="px-2 text-[10px]" />
+          {availability?.tone === 'warning' && (
+            <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-semibold text-warning-text">
+              {availability.label}
+            </span>
+          )}
+        </div>
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 pt-1">
+          <p className="text-sm font-bold tabular-nums text-[#1E1B4B]">
+            {item.starting_monthly_rent !== null
+              ? `${formatRupees(item.starting_monthly_rent)} /mo`
+              : 'Rent on request'}
+          </p>
+          <Link
+            to={propertyDetailPath(item.slug, { institutionId })}
+            className="inline-flex min-h-9 items-center gap-1 rounded text-xs font-semibold text-[#4C28D4] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] pointer-coarse:min-h-11"
+          >
+            View stay<span className="sr-only">: {item.name}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </div>
   );

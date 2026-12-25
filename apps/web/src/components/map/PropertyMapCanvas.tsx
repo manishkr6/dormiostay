@@ -1,9 +1,10 @@
 // T-26 MapLibre canvas. This module is the lazy chunk: MapLibre GL JS and its CSS load only when
 // a map is actually shown, never as part of the initial property-list render.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './property-map.css';
-import type { MapBounds } from '../../lib/map/map-bounds';
+import { boundsEqual, normalizeViewportBounds, type MapBounds } from '../../lib/map/map-bounds';
 import { loadMapLibre } from '../../lib/map/load-maplibre';
 import {
   CLUSTER_RADIUS_PX,
@@ -15,6 +16,7 @@ import {
   prefersReducedMotion,
   STYLE_LOAD_TIMEOUT_MS,
 } from '../../lib/map/map-config';
+import { loadTintedStyle } from '../../lib/map/map-tint';
 import {
   groupMarkers,
   markerAccessibleLabel,
@@ -39,6 +41,10 @@ export interface PropertyMapCanvasProps {
   points: readonly MapPropertyPoint[];
   /** Changes only when a new committed result set arrives; the map refits only then. */
   fitKey: string | null;
+  /** Counts requests to show every marker again. */
+  fitRequest?: number;
+  /** Recolours the style with the Explore palette; falls back to the style as delivered. */
+  tinted?: boolean;
   committedBounds: MapBounds | null;
   selectedId: string | null;
   highlightedId: string | null;
@@ -47,14 +53,41 @@ export interface PropertyMapCanvasProps {
   onUnhover: (id: string) => void;
   onShowGroup: (ids: string[]) => void;
   onViewportChange: (bounds: MapBounds, userInitiated: boolean) => void;
+  /** The visible area, once the map has been still for a moment. Never while it moves. */
+  onViewSettled?: (bounds: MapBounds) => void;
   onStatus: (status: MapCanvasStatus) => void;
   loadMapLibre?: () => Promise<MapLibreModule>;
 }
 
 const defaultLoadMapLibre = loadMapLibre;
 
+/** How long the map rests before the visible area is reported. */
+export const VIEW_SETTLE_MS = 300;
+
 /** Clears the coverage note (top), attribution (bottom), zoom controls and half a price pill. */
 const FIT_PADDING = { top: 104, bottom: 72, left: 72, right: 96 };
+/** What the preview card covers: its width at the bottom left, and its height with the credits. */
+const PREVIEW_WIDTH = 400;
+const PREVIEW_HEIGHT = 264;
+const PREVIEW_HEIGHT_NARROW = 270; // above the "Show list" button
+
+function previewHeight(map: MapInstance) {
+  return map.getContainer().clientWidth < 480 ? PREVIEW_HEIGHT_NARROW : PREVIEW_HEIGHT;
+}
+
+/** Leaves room for the preview, so choosing a pin does not cover it. Less on a very low map. */
+function fitPadding(map: MapInstance) {
+  const height = map.getContainer().clientHeight;
+  return {
+    ...FIT_PADDING,
+    bottom: Math.max(FIT_PADDING.bottom, Math.min(previewHeight(map), height * 0.4)),
+  };
+}
+
+function visibleBounds(map: MapInstance): MapBounds {
+  const b = map.getBounds();
+  return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
+}
 
 interface MarkerEntry {
   marker: MarkerInstance;
@@ -121,6 +154,7 @@ function applyHighlight(
 
 export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
   const { styleUrl, points, fitKey, committedBounds, selectedId, highlightedId } = props;
+  const { fitRequest = 0, tinted = false } = props;
   const loadMapLibre = props.loadMapLibre ?? defaultLoadMapLibre;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const libRef = useRef<MapLibreModule | null>(null);
@@ -132,6 +166,15 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
   useEffect(() => {
     latest.current = { props, points, selectedId, highlightedId, committedBounds };
   });
+
+  // Every movement starts the wait again, so the list never changes under a moving map.
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const settleView = useCallback((moved: MapInstance) => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      latest.current.props.onViewSettled?.(visibleBounds(moved));
+    }, VIEW_SETTLE_MS);
+  }, []);
 
   // ---- Map lifecycle: one instance per mount/style; Strict Mode double-mount safe. ----
   useEffect(() => {
@@ -148,8 +191,12 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
 
     const start = async () => {
       let lib: MapLibreModule;
+      let style: StyleSpecification | null;
       try {
-        lib = await loadMapLibre();
+        [lib, style] = await Promise.all([
+          loadMapLibre(),
+          tinted ? loadTintedStyle(styleUrl) : null,
+        ]);
       } catch {
         report({ kind: 'failed', reason: 'init' });
         return;
@@ -158,7 +205,7 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
       try {
         instance = new lib.Map({
           container,
-          style: styleUrl,
+          style: style ?? styleUrl,
           center: DEFAULT_MAP_CENTER,
           zoom: DEFAULT_MAP_ZOOM,
           maxZoom: MAP_MAX_ZOOM,
@@ -214,12 +261,10 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
       });
       created.on('moveend', (event: { originalEvent?: unknown }) => {
         if (disposed) return;
-        const b = created.getBounds();
-        latest.current.props.onViewportChange(
-          { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() },
-          Boolean(event.originalEvent),
-        );
+        latest.current.props.onViewportChange(visibleBounds(created), Boolean(event.originalEvent));
+        settleView(created);
       });
+      created.on('movestart', () => clearTimeout(settleTimer.current));
     };
 
     // Never initialise inside a hidden or zero-sized container.
@@ -246,6 +291,7 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
     return () => {
       disposed = true;
       clearTimeout(timeout);
+      clearTimeout(settleTimer.current);
       sizeWatcher?.disconnect();
       for (const entry of markers.values()) entry.marker.remove();
       markers.clear();
@@ -254,14 +300,19 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
       libRef.current = null;
       setMap(null);
     };
-  }, [styleUrl, loadMapLibre]);
+  }, [styleUrl, loadMapLibre, tinted, settleView]);
 
   // ---- Fit only when a new committed result set arrives (not on hover/selection/movement). ----
   useEffect(() => {
     if (!map || fitKey === null) return;
     const animate = !prefersReducedMotion();
     const { points: current, committedBounds: area } = latest.current;
+    // Covers a camera that has nowhere to go; one that moves starts the wait again.
+    settleView(map);
     if (area) {
+      // Just searched from this very view: leave the map where the visitor put it.
+      const now = normalizeViewportBounds(visibleBounds(map));
+      if (now.ok && boundsEqual(now.bounds, area)) return;
       map.fitBounds(
         [
           [area.west, area.south],
@@ -281,10 +332,10 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
           [Math.min(...lons), Math.min(...lats)],
           [Math.max(...lons), Math.max(...lats)],
         ],
-        { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate },
+        { padding: fitPadding(map), maxZoom: FIT_MAX_ZOOM, animate },
       );
     }
-  }, [map, fitKey]);
+  }, [map, fitKey, fitRequest, settleView]);
 
   // ---- Markers: diffed by stable group key; regrouped on zoom and when results change. ----
   useEffect(() => {
@@ -386,6 +437,18 @@ export default function PropertyMapCanvas(props: PropertyMapCanvasProps) {
       map.off('zoomend', render);
     };
   }, [map, points]);
+
+  // ---- A chosen pin that its preview would cover: move the map just enough to show it. ----
+  useEffect(() => {
+    if (!map || selectedId === null) return;
+    const point = latest.current.points.find((p) => p.id === selectedId);
+    const { clientWidth, clientHeight } = map.getContainer();
+    if (!point || clientHeight === 0) return;
+    const { x, y } = map.project([point.longitude, point.latitude]);
+    const covered = y - (clientHeight - previewHeight(map));
+    if (covered <= 0 || (x > PREVIEW_WIDTH && clientWidth >= 480)) return;
+    map.panBy([0, covered], { animate: !prefersReducedMotion() });
+  }, [map, selectedId]);
 
   // ---- Highlight/selection: update existing marker DOM only; never recreate markers. ----
   useEffect(() => {

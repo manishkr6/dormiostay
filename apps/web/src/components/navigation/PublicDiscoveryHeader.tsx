@@ -75,7 +75,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
       role="banner"
       className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-3 text-[#1E1B4B] sm:px-5 md:pt-4 lg:px-6"
     >
-      <div className="pointer-events-auto mx-auto flex h-[60px] max-w-[1320px] items-center justify-between gap-3 rounded-2xl border border-[#E7E5F0] bg-white px-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] sm:px-4 md:h-16 md:rounded-full">
+      <div className="pointer-events-auto mx-auto flex h-[60px] max-w-[1320px] items-center justify-between gap-3 rounded-2xl border border-[#EAE7F5] bg-white/95 px-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] backdrop-blur-md sm:px-4 md:h-16 md:rounded-full">
         <Link
           to="/"
           className={cn(

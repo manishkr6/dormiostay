@@ -3,11 +3,11 @@ import {
   BedDouble,
   GraduationCap,
   IndianRupee,
+  ListChecks,
   MapPin,
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Sparkles,
   Users,
 } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -155,6 +155,9 @@ export function SearchFiltersPanel({
           checked={Boolean(value.verified_only)}
           onCheckedChange={(checked) => onChange({ ...value, verified_only: checked, page: 1 })}
         />
+        <p className="text-xs leading-relaxed text-[#5B5578]">
+          The Verified badge is not an in-person inspection.
+        </p>
         <Switch
           label="Available beds only"
           checked={Boolean(value.available_only)}
@@ -197,7 +200,7 @@ export function SearchFiltersPanel({
           className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#5B5578]"
         >
           <Search className="h-3.5 w-3.5 text-[#6D4AFF]" aria-hidden="true" />
-          <span>Search by area or property name</span>
+          <span>Search by area name</span>
         </label>
         <div className="flex gap-2">
           <input
@@ -448,7 +451,7 @@ export function SearchFiltersPanel({
 
       <fieldset className="border-t border-[#EFEAFF] pt-4">
         <legend className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#5B5578]">
-          <Sparkles className="h-3.5 w-3.5 text-[#6D4AFF]" aria-hidden="true" />
+          <ListChecks className="h-3.5 w-3.5 text-[#6D4AFF]" aria-hidden="true" />
           <span>Amenities (must include all)</span>
         </legend>
         {amenitiesError ? (
