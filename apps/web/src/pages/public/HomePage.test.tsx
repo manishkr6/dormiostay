@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Providers } from '../../app/providers';
 import { SavedPropertiesProvider } from '../../lib/saved-properties-context';
 import { PublicDiscoveryLayout } from '../../layouts/PublicDiscoveryLayout';
@@ -148,6 +148,17 @@ function mockHomeApis(options?: { homepageStatus?: number; item?: Record<string,
     );
   });
 }
+
+// HomePage loads these sections lazily. Loading them here keeps a slow first import, as on a busy CI
+// machine, out of the one second that the first test's findBy queries wait.
+beforeAll(async () => {
+  await Promise.all([
+    import('../../components/home/AllPgsSection'),
+    import('../../components/home/WhyTrustSection'),
+    import('../../components/home/HowItWorksSection'),
+    import('../../components/home/OwnerCtaSection'),
+  ]);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
