@@ -325,7 +325,10 @@ describe('SearchResultsPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'No matching stays found' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Deorali' })).toBeInTheDocument();
+    // The footer links to the same area, so look at the page itself.
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Deorali' }),
+    ).toBeInTheDocument();
     unmount();
 
     // 404 disabled feature

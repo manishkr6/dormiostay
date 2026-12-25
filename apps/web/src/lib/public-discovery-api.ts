@@ -1,5 +1,11 @@
 import { useContext } from 'react';
-import { keepPreviousData, QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  QueryClient,
+  QueryClientContext,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
 import { ApiError, apiClient } from './api-client';
 import type { GenderPolicy, PropertyVerificationStatus, SharingType } from './properties-api';
 
@@ -203,6 +209,25 @@ export function usePublicPropertySearch(
       ...(options?.keepPreviousResults ? { placeholderData: keepPreviousData } : {}),
       queryKey: ['public', 'properties', 'search', normalized],
       queryFn: ({ signal }) => searchPublicProperties(normalized, signal),
+      staleTime: 30_000,
+      retry: false,
+    },
+    client,
+  );
+}
+
+/** The same search, one page after another, for lists that load more in place. */
+export function usePublicPropertySearchPages(params: Omit<PublicPropertySearchParams, 'page'>) {
+  const client = useContext(QueryClientContext) ?? fallbackClient;
+  const normalized = normalizeSearchParams({ ...params, page: 1 });
+  return useInfiniteQuery(
+    {
+      queryKey: ['public', 'properties', 'search-pages', normalized],
+      initialPageParam: 1,
+      queryFn: ({ pageParam, signal }) =>
+        searchPublicProperties({ ...normalized, page: pageParam }, signal),
+      getNextPageParam: (last, _pages, page) =>
+        page < 500 && page * FIXED_PUBLIC_SEARCH_PAGE_SIZE < last.total ? page + 1 : undefined,
       staleTime: 30_000,
       retry: false,
     },

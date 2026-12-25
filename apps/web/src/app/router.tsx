@@ -73,6 +73,12 @@ const PrototypeShowcase = import.meta.env.DEV
 const LegalPage = lazy(() =>
   import('../pages/legal/LegalPage').then((m) => ({ default: m.LegalPage })),
 );
+const AboutPage = lazy(() =>
+  import('../pages/public/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+const ForOwnersPage = lazy(() =>
+  import('../pages/public/ForOwnersPage').then((m) => ({ default: m.ForOwnersPage })),
+);
 const Welcome = lazy(() => import('../pages/public/Welcome').then((m) => ({ default: m.Welcome })));
 const { HomePage, SearchResultsPage } = initialRoutes;
 const PropertyDetailPage = lazy(() =>
@@ -209,8 +215,14 @@ export function AppRoutes() {
                 <Route path="search" element={<SearchResultsPage />} />
                 <Route path="property/:slug" element={<PropertyDetailPage />} />
                 <Route path="properties/:slug" element={<LegacyPropertyRedirect />} />
+                <Route path="for-owners" element={<ForOwnersPage />} />
+                {/* The shared "about" text stays for Native Mobile. The Web has its own page. */}
                 {Object.values(LEGAL_DOCUMENTS).map(({ id, path }) => (
-                  <Route key={id} path={path} element={<LegalPage id={id} />} />
+                  <Route
+                    key={id}
+                    path={path}
+                    element={id === 'about' ? <AboutPage /> : <LegalPage id={id} />}
+                  />
                 ))}
               </Route>
               <Route element={<PublicLayout />}>

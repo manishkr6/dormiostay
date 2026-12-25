@@ -486,7 +486,7 @@ export function SearchResultsPage({
 
       <section
         aria-label="Explore student stays"
-        className="relative overflow-hidden bg-[#18133A] py-10 pb-16 sm:py-12 sm:pb-20"
+        className="relative overflow-hidden -mt-[var(--page-inset)] bg-[#18133A] pt-[calc(var(--page-inset)+2.5rem)] pb-16 sm:pb-20"
       >
         <picture aria-hidden="true" className="pointer-events-none absolute inset-0">
           <source media="(max-width: 639px)" srcSet="/assets/hero-sikkim-mobile.webp" />
@@ -661,7 +661,7 @@ export function SearchResultsPage({
               aria-label="Search filters"
               className={cn(
                 splitLayout && 'lg:!hidden',
-                'hidden w-[280px] shrink-0 rounded-2xl border border-[#E5DEFF] bg-white p-5 shadow-[0_8px_24px_rgba(24,19,58,0.05)] lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto',
+                'hidden w-[280px] shrink-0 rounded-2xl border border-[#E5DEFF] bg-white p-5 shadow-[0_8px_24px_rgba(24,19,58,0.05)] lg:sticky lg:top-[96px] lg:block lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto',
               )}
             >
               <SearchFiltersPanel
@@ -950,7 +950,7 @@ export function SearchResultsPage({
             </div>
 
             {splitLayout && (
-              <div className="hidden min-w-0 lg:sticky lg:top-24 lg:block lg:h-[calc(100vh-7rem)] lg:w-[40%] lg:flex-none">
+              <div className="hidden min-w-0 lg:sticky lg:top-[96px] lg:block lg:h-[calc(100vh-112px)] lg:w-[40%] lg:flex-none">
                 {renderMap('h-full')}
               </div>
             )}

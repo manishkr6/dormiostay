@@ -6,6 +6,17 @@
   * {
     box-sizing: border-box;
   }
+  :root {
+    /* Bottom edge of the floating public header: its top gap plus its height. */
+    --nav-offset: 72px;
+    /* Room a page leaves for that header. PublicDiscoveryLayout sets it. */
+    --page-inset: 0px;
+  }
+  @media (min-width: 768px) {
+    :root {
+      --nav-offset: 80px;
+    }
+  }
   html {
     scroll-padding-top: 100px;
   }
@@ -1533,6 +1544,67 @@
 .animate-scroll-dot {
   animation: scroll-dot 1.8s ease-in-out infinite;
 }
+.location-marquee {
+  overflow: hidden;
+}
+.location-marquee-track {
+  animation: location-marquee 30s linear infinite;
+}
+@keyframes location-marquee {
+  from {
+    transform: translateX(0%);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.location-marquee:hover .location-marquee-track,
+.location-marquee:focus-within .location-marquee-track {
+  animation-play-state: paused;
+}
+/* A keyboard user needs the focused town on screen, so the row goes back to its start and scrolls. */
+.location-marquee:has(:focus-visible) .location-marquee-track {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .location-marquee {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+/* Public mobile menu. Radix waits for the closing animation before it removes the panel. */
+@keyframes menu-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes menu-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+.menu-backdrop {
+  animation: menu-fade 220ms ease-out both;
+}
+.menu-panel {
+  animation: menu-slide 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.menu-backdrop[data-state='closed'] {
+  animation: menu-fade-out 180ms ease-in both;
+}
+.menu-panel[data-state='closed'] {
+  animation: menu-slide-out 180ms ease-in both;
+}
+@keyframes menu-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes menu-slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
 .hero-display-title {
   font-size: clamp(2.35rem, 5.1vw, 4.75rem);
   line-height: 1.03;
@@ -1547,26 +1619,6 @@
 }
 .animate-featured-fade {
   animation: featured-fade 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes dash-flow {
-  to {
-    stroke-dashoffset: -22;
-  }
-}
-.animate-dash-flow {
-  animation: dash-flow 1.8s linear infinite;
-}
-@keyframes float-subtle {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-.animate-float-subtle {
-  animation: float-subtle 4.5s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

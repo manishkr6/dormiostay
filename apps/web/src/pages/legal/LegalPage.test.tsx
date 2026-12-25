@@ -54,18 +54,24 @@ describe('policy and help pages (T-44)', () => {
     expect(Object.keys(LEGAL_DOCUMENTS)).toEqual(PAGES.map(([id]) => id));
   });
 
-  it.each(PAGES)('shows %s at %s to a guest, marked as pending review', async (id, path, title) => {
-    await open(path, title);
-    const main = screen.getByRole('main');
-    expect(within(main).getByRole('note')).toHaveTextContent(/pending legal review/i);
-    for (const section of LEGAL_DOCUMENTS[id].sections) {
-      expect(within(main).getByRole('heading', { level: 2, name: section.heading })).toBeVisible();
-      for (const text of [...(section.paragraphs ?? []), ...(section.bullets ?? [])])
-        expect(within(main).getByText(text)).toBeVisible();
-    }
-    expect(document.title).toBe(`${title} | DormioStay`);
-    expect(paths(screen.getByRole('contentinfo'))).toEqual(expect.arrayContaining(PATHS));
-  });
+  // The Web has its own About page: see MarketingPages.test.tsx.
+  it.each(PAGES.filter(([id]) => id !== 'about'))(
+    'shows %s at %s to a guest, marked as pending review',
+    async (id, path, title) => {
+      await open(path, title);
+      const main = screen.getByRole('main');
+      expect(within(main).getByRole('note')).toHaveTextContent(/pending legal review/i);
+      for (const section of LEGAL_DOCUMENTS[id].sections) {
+        expect(
+          within(main).getByRole('heading', { level: 2, name: section.heading }),
+        ).toBeVisible();
+        for (const text of [...(section.paragraphs ?? []), ...(section.bullets ?? [])])
+          expect(within(main).getByText(text)).toBeVisible();
+      }
+      expect(document.title).toBe(`${title} | DormioStay`);
+      expect(paths(screen.getByRole('contentinfo'))).toEqual(expect.arrayContaining(PATHS));
+    },
+  );
 
   it('shows the version that signup records', async () => {
     await open('/terms', 'Terms of Use');
@@ -107,7 +113,10 @@ describe('policy and help pages (T-44)', () => {
   it('says where the position goes when an owner uses it', async () => {
     await open('/privacy', 'Privacy Policy');
     const main = screen.getByRole('main');
-    expect(main).toHaveTextContent('coordinates are sent through our server to Geoapify');
+    // The whole sentence, and what precedes it: no condition may be put in front of it again.
+    expect(main).toHaveTextContent(
+      'the browser asks for permission first. The owner’s coordinates are sent through our server to Geoapify, which looks up the nearest address.',
+    );
     expect(main).toHaveTextContent(
       'We do not write the coordinates or the address to our application logs.',
     );

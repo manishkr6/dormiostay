@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -182,12 +182,14 @@ describe('HomePage', () => {
     expect(
       screen.queryByRole('heading', { name: 'Budget-friendly stays' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Why Trust DormioStay?' })).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: /Find Your Next Home in\s+Three Simple Steps/i }),
+      screen.getByRole('heading', { level: 2, name: 'Why Students & Owners Trust DormioStay' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: /Your property\.\s*Their next home\./i }),
+      screen.getByRole('heading', { name: 'From Search to Move-In in Three Steps' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Your property. Their next home.' }),
     ).toBeInTheDocument();
 
     // Production mode must NOT render illustrative future-ticket sections
@@ -198,7 +200,9 @@ describe('HomePage', () => {
     // Public-safe PropertyCard fields and image fallback
     const cardLinks = await screen.findAllByRole('link', { name: 'Kanchenjunga View PG' });
     expect(cardLinks.length).toBeGreaterThan(0);
-    expect(screen.getByText('₹6,500')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'All PGs in Sikkim' })).getByText('₹6,500'),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/private_full_address/i)).not.toBeInTheDocument();
 
     // Missing/failed image falls back gracefully
@@ -324,7 +328,7 @@ describe('HomePage', () => {
       </Providers>,
     );
 
-    const areaSelect = await screen.findByRole('combobox', { name: 'Area / Institution' });
+    const areaSelect = await screen.findByRole('combobox', { name: 'Campus or Area' });
     await waitFor(() =>
       expect(
         screen.getByRole('option', { name: 'Near ICFAI University Sikkim' }),
@@ -340,6 +344,31 @@ describe('HomePage', () => {
     });
   });
 
+  it('gives keyboards and screen readers each town of the moving strip once', async () => {
+    mockHomeApis();
+    render(
+      <Providers>
+        <MemoryRouter initialEntries={['/']}>
+          <SavedPropertiesProvider>
+            <HomePage />
+          </SavedPropertiesProvider>
+        </MemoryRouter>
+      </Providers>,
+    );
+    const strip = screen.getByRole('region', { name: 'Browse stays by location' });
+    expect(within(strip).getAllByRole('link')).toHaveLength(8);
+    await waitFor(() =>
+      expect(within(strip).getByRole('link', { name: 'TADONG' })).toHaveAttribute(
+        'href',
+        expect.stringContaining('location_id='),
+      ),
+    );
+    const copy = strip.querySelector('ul[aria-hidden="true"]')!;
+    const copies = [...copy.querySelectorAll('a')];
+    expect(copies).toHaveLength(8);
+    expect(copies.every((link) => link.tabIndex === -1)).toBe(true);
+  });
+
   it('scrolls to a deferred-section anchor after the lazy sections mount', async () => {
     mockHomeApis();
     const scrolled: string[] = [];
@@ -347,6 +376,20 @@ describe('HomePage', () => {
     Element.prototype.scrollIntoView = function (this: Element) {
       scrolled.push(this.id);
     };
+    const resized = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe() {
+          resized.add(this.notify);
+        }
+        unobserve() {}
+        disconnect() {
+          resized.delete(this.notify);
+        }
+      },
+    );
     window.history.replaceState(null, '', '/#how-it-works');
     try {
       render(
@@ -364,7 +407,17 @@ describe('HomePage', () => {
       );
       await waitFor(() => expect(scrolled).toContain('how-it-works'));
       expect(document.getElementById('how-it-works')).not.toBeNull();
+
+      // Listings that load above the target move it, until the visitor scrolls.
+      const count = scrolled.length;
+      act(() => resized.forEach((notify) => notify()));
+      expect(scrolled.length).toBeGreaterThan(count);
+      const settled = scrolled.length;
+      fireEvent.wheel(window);
+      act(() => resized.forEach((notify) => notify()));
+      expect(scrolled).toHaveLength(settled);
     } finally {
+      vi.unstubAllGlobals();
       Element.prototype.scrollIntoView = original;
       window.history.replaceState(null, '', '/');
     }
@@ -400,7 +453,7 @@ describe('HomePage', () => {
     }
   });
 
-  it('shows "No matching beds available" on budget-filtered cards with beds elsewhere', async () => {
+  it('shows "No matching beds" on budget-filtered cards with beds elsewhere', async () => {
     const user = userEvent.setup();
     mockHomeApis({ item: { matching_available_beds: 0, total_available_beds: 3 } });
     render(
@@ -416,9 +469,9 @@ describe('HomePage', () => {
         </MemoryRouter>
       </Providers>,
     );
-    expect(await screen.findByText('3 beds left')).toBeInTheDocument();
+    expect(await screen.findByText('3 beds open')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Up to ₹8,000' }));
-    expect(await screen.findByText('No matching beds available')).toBeInTheDocument();
+    expect(await screen.findByText('No matching beds')).toBeInTheDocument();
     expect(screen.queryByText('Currently full')).not.toBeInTheDocument();
   });
 });
