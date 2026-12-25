@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, FlatList } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -51,6 +51,7 @@ jest.mock('../lib/master-data-api', () => ({
 jest.mock('../hooks/use-reduced-motion', () => ({ useReducedMotion: () => true }));
 
 import * as mapConfig from '../lib/map-config';
+import { VIEW_SETTLE_MS } from '../components/map/property-map-view';
 import { sheetHeights } from '../components/map/results-sheet';
 import SearchResultsScreen from '../../app/search';
 
@@ -1072,6 +1073,50 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
       expect(screen.queryByTestId('map-preview')).toBeNull();
       expect(screen.getByTestId('map-marker-p2').props.accessibilityState).toEqual({
         selected: false,
+      });
+    });
+
+    describe('when the list shrinks before a failed scroll is tried again', () => {
+      const LIST = 'sheet-results-list';
+      const list = () => screen.getByTestId(LIST, { includeHiddenElements: true });
+      const wait = (ms: number) =>
+        act(async () => {
+          jest.advanceTimersByTime(ms);
+        });
+      afterEach(() => jest.useRealTimers());
+
+      /** Row 2 (Stay 2) cannot be reached yet; the list changes 50 ms later, before the retry. */
+      async function shrinkDuringRetry(bounds: number[]) {
+        await openMap();
+        jest.useFakeTimers();
+        const scroll = jest.spyOn(FlatList.prototype, 'scrollToIndex');
+        await moveMap(bounds);
+        await wait(VIEW_SETTLE_MS - 50);
+        expect(cards()).toEqual(['Stay 1', 'Stay 2']);
+        await act(async () => {
+          list().props.onScrollToIndexFailed({
+            index: 1,
+            highestMeasuredFrameIndex: 0,
+            averageItemLength: 100,
+          });
+        });
+        await wait(60);
+        return scroll;
+      }
+
+      it('scrolls to the same stay in its new row', async () => {
+        const scroll = await shrinkDuringRetry(ONLY_2);
+        expect(cards()).toEqual(['Stay 2']);
+        expect(scroll).not.toHaveBeenCalled();
+        await wait(200);
+        expect(scroll.mock.calls.map(([target]) => target.index)).toEqual([0]);
+      });
+
+      it('does not scroll to a stay that has gone', async () => {
+        const scroll = await shrinkDuringRetry(NEITHER);
+        expect(cards()).toEqual([]);
+        await wait(200);
+        expect(scroll).not.toHaveBeenCalled();
       });
     });
 
