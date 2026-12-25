@@ -387,9 +387,9 @@ export function DiscoveryHero({ heroTitle, heroSubtitle, bottomSlot }: Discovery
             aria-label="Search student accommodations"
             className="w-full rounded-b-2xl rounded-tr-2xl border border-white/35 bg-white/95 p-3 text-ink shadow-[0_20px_50px_rgba(0,0,0,0.38)] backdrop-blur-md sm:rounded-full sm:rounded-tl-none sm:py-2 sm:pl-4 sm:pr-2"
           >
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center sm:gap-0 sm:divide-x sm:divide-slate-200">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-center sm:gap-0 sm:max-lg:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)_auto] sm:divide-x sm:divide-slate-200">
               {/* Column 1: Campus or Area */}
-              <div className="col-span-2 flex min-w-0 items-center gap-2.5 px-3 py-1 max-sm:rounded-xl max-sm:border max-sm:border-[#E7E5F0] max-sm:py-2.5 sm:col-span-4">
+              <div className="col-span-2 flex min-w-0 items-center gap-2.5 px-3 py-1 max-sm:rounded-xl max-sm:border max-sm:border-[#E7E5F0] max-sm:py-2.5 sm:col-span-4 sm:max-lg:col-span-1">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-[#6D4AFF] max-sm:h-4 max-sm:w-4 max-sm:bg-transparent sm:max-lg:hidden">
                   <MapPin className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -435,7 +435,7 @@ export function DiscoveryHero({ heroTitle, heroSubtitle, bottomSlot }: Discovery
               </div>
 
               {/* Column 2: Room Type */}
-              <div className="flex min-w-0 items-center gap-2.5 px-3 py-1 max-sm:rounded-xl max-sm:border max-sm:border-[#E7E5F0] max-sm:px-2.5 max-sm:py-2 sm:col-span-3">
+              <div className="flex min-w-0 items-center gap-2.5 px-3 py-1 max-sm:rounded-xl max-sm:border max-sm:border-[#E7E5F0] max-sm:px-2.5 max-sm:py-2 sm:col-span-3 sm:max-lg:col-span-1">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-[#6D4AFF] max-lg:hidden">
                   <BedDouble className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -466,7 +466,7 @@ export function DiscoveryHero({ heroTitle, heroSubtitle, bottomSlot }: Discovery
               </div>
 
               {/* Column 3: Monthly Budget */}
-              <div className="flex min-w-0 items-center gap-2.5 px-3 py-1 max-sm:rounded-xl max-sm:border max-sm:border-[#E7E5F0] max-sm:px-2.5 max-sm:py-2 sm:col-span-3">
+              <div className="flex min-w-0 items-center gap-2.5 px-3 py-1 max-sm:rounded-xl max-sm:border max-sm:border-[#E7E5F0] max-sm:px-2.5 max-sm:py-2 sm:col-span-3 sm:max-lg:col-span-1">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-[#6D4AFF] max-lg:hidden">
                   <Wallet className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -491,10 +491,10 @@ export function DiscoveryHero({ heroTitle, heroSubtitle, bottomSlot }: Discovery
               </div>
 
               {/* Column 4: Search CTA */}
-              <div className="col-span-2 sm:pl-2">
+              <div className="col-span-2 sm:pl-2 sm:max-lg:col-span-1">
                 <Button
                   type="submit"
-                  className="h-11 w-full justify-center max-sm:min-h-0 max-sm:whitespace-nowrap rounded-xl bg-gradient-to-r from-[#7C5CFC] to-[#6D4AFF] px-4 text-sm font-semibold text-white shadow-lg shadow-[#6D4AFF]/30 transition-all hover:from-[#6D4AFF] hover:to-[#5B38F5] sm:h-[54px] sm:rounded-full"
+                  className="h-11 w-full justify-center max-sm:min-h-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#7C5CFC] to-[#6D4AFF] px-4 text-sm font-semibold text-white shadow-lg shadow-[#6D4AFF]/30 transition-all hover:from-[#6D4AFF] hover:to-[#5B38F5] sm:h-[54px] sm:rounded-full"
                 >
                   <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Search Stays</span>

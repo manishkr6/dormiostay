@@ -79,7 +79,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
         <Link
           to="/"
           className={cn(
-            'flex min-w-0 shrink-0 items-center gap-2.5 rounded-full [--brand-wordmark-dormio-light:#1E1B4B] sm:gap-3',
+            'flex min-w-0 shrink-0 items-center gap-2.5 rounded-full sm:gap-3',
             FOCUS_RING,
           )}
           aria-label="DormioStay home"

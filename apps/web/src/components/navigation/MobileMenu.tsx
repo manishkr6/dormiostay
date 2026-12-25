@@ -134,7 +134,7 @@ function MenuContent({
     <>
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E7E5F0] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5">
         <Dialog.Title className="sr-only">DormioStay menu</Dialog.Title>
-        <div className="flex min-w-0 items-center gap-2.5 [--brand-wordmark-dormio-light:#1E1B4B]">
+        <div className="flex min-w-0 items-center gap-2.5">
           <img
             src="/assets/dormiostay-logo.png"
             alt=""
