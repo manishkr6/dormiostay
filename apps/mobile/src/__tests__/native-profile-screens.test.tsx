@@ -77,6 +77,7 @@ async function renderWithProviders(ui: React.ReactElement, client = createTestQu
 
 describe('Native Profile & Account Screens (T-14P)', () => {
   const mockPush = jest.fn();
+  const mockNavigate = jest.fn();
   const mockReplace = jest.fn();
   const mockLogout = jest.fn().mockResolvedValue(undefined);
   const mockSyncProfile = jest.fn();
@@ -102,6 +103,7 @@ describe('Native Profile & Account Screens (T-14P)', () => {
     mockedUpdateProfile.mockReset();
     mockedUseRouter.mockReturnValue({
       push: mockPush,
+      navigate: mockNavigate,
       replace: mockReplace,
       back: jest.fn(),
     } as never);
@@ -138,7 +140,7 @@ describe('Native Profile & Account Screens (T-14P)', () => {
     expect(mockPush).toHaveBeenCalledWith('/auth/login');
   });
 
-  it('remeasures Tenant header and navigation when the system text size changes', async () => {
+  it('remeasures the Tenant header when the system text size changes', async () => {
     mockedUseSession.mockReturnValue({ isGuest: true } as never);
     const dimensions = jest.mocked(useWindowDimensions);
     const baseline = { width: 390, height: 844, scale: 3, fontScale: 1 };
@@ -147,16 +149,13 @@ describe('Native Profile & Account Screens (T-14P)', () => {
         <TenantProfileScreen />
       </SafeAreaProvider>
     );
-    const { rerender, getByLabelText, getByText } = await render(view());
+    const { rerender, getByText } = await render(view());
     const subtitle = 'Manage your personal information and student preferences';
     const originalSubtitle = getByText(subtitle);
-    const originalTab = getByLabelText('Profile tab');
     try {
       dimensions.mockReturnValue({ ...baseline, fontScale: 2 });
       await rerender(view());
       expect(getByText(subtitle)).not.toBe(originalSubtitle);
-      expect(getByLabelText('Profile tab')).not.toBe(originalTab);
-      expect(getByLabelText('Profile tab').props.accessibilityState.selected).toBe(true);
     } finally {
       dimensions.mockReturnValue(baseline);
     }
@@ -240,10 +239,9 @@ describe('Native Profile & Account Screens (T-14P)', () => {
 
     expect(await findByText('aarav@dormiostay.test')).toBeTruthy();
     expect(getByLabelText('Save Changes')).toHaveStyle({ minWidth: 48, minHeight: 48 });
-    expect(getByLabelText('Profile tab')).toHaveStyle({ minWidth: 48, minHeight: 48 });
-    expect(getByLabelText('Main Navigation Tabs').props.horizontal).toBe(true);
-    await fireEvent.press(getByLabelText('Explore tab'));
-    expect(mockPush).toHaveBeenCalledWith('/tenant');
+    expect(getByLabelText('Back to Home')).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(getByLabelText('Back to Home'));
+    expect(mockNavigate).toHaveBeenCalledWith('/tenant');
 
     await fireEvent.changeText(getByLabelText('Minimum monthly budget (INR)'), '15000');
     await fireEvent.changeText(getByLabelText('Maximum monthly budget (INR)'), '10000');

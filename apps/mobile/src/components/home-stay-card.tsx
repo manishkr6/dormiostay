@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import {
   BedDouble,
@@ -52,8 +52,11 @@ export type HomeStayCardActions = Pick<
 export interface HomeStayCardProps extends HomeStayCardActions {
   item: PublicPropertySearchItem;
   width: number;
-  /** `wide` is the featured carousel card, `grid` one of two columns. */
-  variant: 'wide' | 'grid';
+  /**
+   * `wide` is the featured carousel card, `grid` one of two columns, and `shelf` a card in a row
+   * whose cards are all as tall as the tallest: its price and amenities sit at the bottom edge.
+   */
+  variant: 'wide' | 'grid' | 'shelf';
 }
 
 /** Compact Home card. It shows only what the search API returned for this listing. */
@@ -69,10 +72,12 @@ export function HomeStayCard({
   showSave = true,
 }: HomeStayCardProps) {
   const reduced = useReducedMotion();
+  const { fontScale } = useWindowDimensions();
   const [failed, setFailed] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [savePressed, setSavePressed] = useState(false);
   const wide = variant === 'wide';
+  const shelf = variant === 'shelf';
   const uri = publicImageUri(item.cover_image?.url, width * 2);
   const area = publicAreaLabel(item);
   const distance = formatDistance(item);
@@ -95,7 +100,7 @@ export function HomeStayCard({
       label: amenity.name,
       icon: AMENITY_ICONS[amenity.icon ?? ''] ?? Tag,
     })),
-  ].slice(0, wide ? 3 : 2);
+  ].slice(0, variant === 'grid' ? 2 : 3);
   const summary = [
     item.name,
     area,
@@ -119,7 +124,7 @@ export function HomeStayCard({
   );
 
   return (
-    <View style={[styles.card, { width }]}>
+    <View style={[styles.card, shelf ? styles.shelfCard : null, { width }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={summary}
@@ -127,9 +132,15 @@ export function HomeStayCard({
         onPress={() => onPress?.(item)}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        style={[styles.body, pressed ? { opacity: 0.85 } : null]}
+        style={[styles.body, shelf ? styles.shelfBody : null, pressed ? { opacity: 0.85 } : null]}
       >
-        <View style={[styles.photo, { aspectRatio: wide ? 2.1 : 1 }]}>
+        <View
+          style={[
+            styles.photo,
+            { aspectRatio: PHOTO_RATIO[variant] },
+            shelf ? { backgroundColor: PORCELAIN } : null,
+          ]}
+        >
           {uri && !failed ? (
             <Image
               source={{ uri }}
@@ -142,18 +153,29 @@ export function HomeStayCard({
               onError={() => setFailed(true)}
             />
           ) : (
-            <View style={styles.noPhoto}>
+            <View
+              style={[
+                styles.noPhoto,
+                shelf && fontScale < 1.3 ? styles.shelfNoPhoto : null,
+                shelf && fontScale >= 1.3 ? { paddingBottom: 8 } : null,
+              ]}
+            >
               <Home size={24} color={t.colors.violet} accessible={false} />
-              <Text style={styles.noPhotoText}>No photo yet</Text>
+              <Text style={styles.noPhotoText} {...(shelf ? { maxFontSizeMultiplier: 1.6 } : {})}>
+                No photo yet
+              </Text>
             </View>
           )}
-          <View style={styles.tags} pointerEvents="none">
+          <View style={[styles.tags, shelf ? styles.shelfTags : null]} pointerEvents="none">
             <StayTags item={item} />
           </View>
         </View>
-        <View style={styles.text}>
+        <View style={[styles.text, shelf ? styles.shelfText : null]}>
           <View style={wide ? styles.titleRow : null}>
-            <Text style={[styles.name, wide ? { flex: 1 } : null]} numberOfLines={wide ? 1 : 2}>
+            <Text
+              style={[styles.name, wide ? { flex: 1 } : null, shelf ? styles.shelfName : null]}
+              numberOfLines={variant === 'grid' ? 2 : 1}
+            >
               {item.name}
             </Text>
             {wide && price}
@@ -162,9 +184,21 @@ export function HomeStayCard({
             {area}
           </Text>
           {distance && <Text style={styles.area}>{distance}</Text>}
-          {!wide && price}
-          {full && <Text style={styles.full}>Currently full</Text>}
-          {facts.length > 0 && (
+          {shelf && (
+            <View style={styles.shelfFoot}>
+              {price}
+              {(full || facts.length > 0) && (
+                <Text style={styles.area}>
+                  {full && <Text style={styles.full}>Currently full</Text>}
+                  {full && facts.length > 0 && ' · '}
+                  {facts.map(({ label }) => label).join(' · ')}
+                </Text>
+              )}
+            </View>
+          )}
+          {variant === 'grid' && price}
+          {!shelf && full && <Text style={styles.full}>Currently full</Text>}
+          {!shelf && facts.length > 0 && (
             <View style={styles.facts}>
               {facts.map(({ key, label, icon: Icon }) => (
                 <View key={key} style={styles.fact}>
@@ -203,7 +237,51 @@ export function HomeStayCard({
   );
 }
 
+/** A `shelf` card without its listing: the same lines of text, so that it is equally tall. */
+export function HomeStayCardSkeleton({ width }: { width: number }) {
+  const line = (style: object, length: number) => (
+    <View style={{ justifyContent: 'center' }}>
+      <Text style={style}> </Text>
+      <View style={[styles.bar, { width: `${length}%` }]} />
+    </View>
+  );
+  return (
+    <View style={[styles.card, styles.shelfCard, { width }]} testID="stay-skeleton">
+      <View style={[styles.body, styles.shelfBody]}>
+        <View
+          style={[styles.photo, { aspectRatio: PHOTO_RATIO.shelf, backgroundColor: PORCELAIN }]}
+        />
+        <View style={[styles.text, styles.shelfText]}>
+          {line([styles.name, styles.shelfName], 70)}
+          {line(styles.area, 50)}
+          <View style={styles.shelfFoot}>
+            {line(styles.price, 45)}
+            {line(styles.area, 60)}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const PHOTO_RATIO = { wide: 2.1, grid: 1, shelf: 1.45 } as const;
+const PORCELAIN = '#f3f1fa';
+
 const styles = StyleSheet.create({
+  shelfCard: { borderRadius: 20, borderColor: '#e8e5f3', shadowOpacity: 0.05, shadowRadius: 10 },
+  shelfBody: { borderRadius: 19 },
+  shelfNoPhoto: { justifyContent: 'center', paddingTop: 30, paddingBottom: 0 },
+  // Clear of the save button, which takes the top-right 48 dp.
+  shelfTags: { left: 10, right: 54 },
+  shelfText: { flexGrow: 1, padding: 14 },
+  shelfName: { fontSize: 16, lineHeight: 22 },
+  shelfFoot: { marginTop: 'auto', paddingTop: 7, gap: 2 },
+  bar: {
+    position: 'absolute',
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#ebe8f5',
+  },
   card: {
     borderRadius: 18,
     borderWidth: 1,

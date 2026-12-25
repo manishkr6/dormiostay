@@ -30,6 +30,7 @@ jest.mock('expo-router', () => {
       replace: jest.fn(),
       back: jest.fn(),
       canGoBack: () => true,
+      dismissTo: jest.fn(),
       setParams: mockSetParams,
     }),
     useLocalSearchParams: () => useSyncExternalStore(subscribe, () => mockParams),
@@ -178,8 +179,10 @@ async function showMap() {
   });
 }
 
-/** Collapsed results sheet over the map: 76 dp plus the 34 dp bottom inset. */
-const COLLAPSED_COVER = 110;
+/** What the tab bar covers at the bottom: a 64 dp pill, 26 dp under it and 8 dp above it. */
+const BAR_COVER = 98;
+/** Collapsed results sheet over the map: 76 dp of its own above the tab bar. */
+const COLLAPSED_COVER = 174;
 
 /**
  * A live projection like the native map's: a screen point converts through the current camera
@@ -303,14 +306,13 @@ describe('T-26M native search map', () => {
     expect(
       screen.getByLabelText('Stay 2, from ₹6,002 per month, approximate location'),
     ).toBeTruthy();
-    // The collapsed sheet states marker coverage; the full sentence heads the expanded results.
-    expect(screen.getByText('3 stays · 2 on map')).toBeTruthy();
+    expect(screen.getByText('2 stays in this area')).toBeTruthy();
+    expect(screen.getByText('3 in total')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Expand results'));
-    expect(
-      screen.getByText(
-        'Map shows 2 of 3 loaded stays. 1 without a public map location is listed only.',
-      ),
-    ).toBeTruthy();
+    // The stay without a pin is not passed over: the sheet leads to it in the list.
+    await fireEvent.press(screen.getByLabelText('1 more stay has no map pin. View all in List'));
+    expect(await screen.findByLabelText('Show map')).toBeTruthy();
+    expect(screen.getByText('Stay 3')).toBeTruthy();
   });
 
   it('groups nearby markers with real counts and zooms into a cluster', async () => {
@@ -459,9 +461,9 @@ describe('T-26M native search map', () => {
     await screen.findByText('Stay 1');
     expect(paramsOf(searchCalls()[0] as string).get('bbox')).toBe(AREA_WIRE);
 
-    await fireEvent.press(screen.getByLabelText('Remove filter Up to ₹8,000'));
+    await fireEvent.press(screen.getByLabelText('Filter: Verified'));
     expect(mockSetParams).toHaveBeenLastCalledWith(
-      expect.objectContaining({ bbox: AREA_WIRE, max_rent: undefined }),
+      expect.objectContaining({ bbox: AREA_WIRE, max_rent: '8000', verified_only: 'true' }),
     );
     await waitFor(() => expect(searchCalls()).toHaveLength(2));
     expect(paramsOf(searchCalls()[1] as string).get('bbox')).toBe(AREA_WIRE);
@@ -469,15 +471,18 @@ describe('T-26M native search map', () => {
     await fireEvent.press(screen.getByLabelText('Remove map area'));
     expect(mockSetParams).toHaveBeenLastCalledWith(expect.objectContaining({ bbox: undefined }));
     await waitFor(() => expect(searchCalls()).toHaveLength(3));
-    expect(searchCalls()[2]).toBe('/properties?sort=relevance&page=1');
+    expect(searchCalls()[2]).toBe(
+      '/properties?max_rent=8000&verified_only=true&sort=relevance&page=1',
+    );
   });
 
-  it('clears the area with Clear all', async () => {
+  it('clears an empty area with View all PGs, keeping the filters', async () => {
+    mockApiClient.mockImplementation(respond([]));
     await renderResults({ map_fixture: '1', bbox: AREA_WIRE, verified_only: 'true' });
-    await screen.findByText('Stay 1');
-    await fireEvent.press(screen.getByLabelText('Clear all filters'));
+    expect(await screen.findByText('No PGs in this area')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('View all PGs'));
     expect(mockSetParams).toHaveBeenLastCalledWith(
-      expect.objectContaining({ bbox: undefined, verified_only: undefined }),
+      expect.objectContaining({ bbox: undefined, verified_only: 'true' }),
     );
   });
 
@@ -599,7 +604,40 @@ describe('T-26M native search map', () => {
     expect(screen.getByTestId('map-credit').props.children).toBe(mapConfig.FIXTURE_MAP_CREDIT);
   });
 
-  it('uses the OSM Bright Smooth style URL and Geoapify credit when a key is configured', async () => {
+  it('opens with the recoloured style, and with the original if that one fails to draw', async () => {
+    const url = mapConfig.buildGeoapifyStyleUrl('tint-key');
+    jest.spyOn(mapConfig, 'resolveNativeMapConfiguration').mockReturnValue({
+      ok: true,
+      mapStyle: url,
+      source: 'geoapify',
+      credit: mapConfig.GEOAPIFY_MAP_CREDIT,
+    });
+    const request = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: 8,
+        sources: {},
+        layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#fff' } }],
+      }),
+    } as Response);
+    await renderResults({});
+    await screen.findByText('Stay 1');
+    expect(request).not.toHaveBeenCalled();
+    await showMap();
+    expect(lib().mapProps?.mapStyle).toMatchObject({
+      layers: [{ id: 'background', paint: { 'background-color': '#EEF4ED' } }],
+    });
+    expect(screen.getByTestId('map-credit').props.children).toBe(mapConfig.GEOAPIFY_MAP_CREDIT);
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => (lib().mapProps?.onDidFailLoadingMap as () => void)());
+    expect(lib().mapProps?.mapStyle).toBe(url);
+    expect(screen.queryByText('The map could not be loaded')).toBeNull();
+    await act(async () => (lib().mapProps?.onDidFailLoadingMap as () => void)());
+    expect(screen.getByText('The map could not be loaded')).toBeTruthy();
+  });
+
+  it('falls back to the OSM Bright Smooth style URL, with the Geoapify credit', async () => {
+    jest.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
     jest.spyOn(mapConfig, 'resolveNativeMapConfiguration').mockReturnValue({
       ok: true,
       mapStyle: mapConfig.buildGeoapifyStyleUrl('native-test-key'),
@@ -637,13 +675,19 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
   });
 
   const sheet = () => screen.getByTestId('results-sheet');
+  /** From partly expanded: up once more, then folded away. */
+  const fold = async () => {
+    await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
+    await fireEvent.press(within(sheet()).getByLabelText('Collapse results'));
+  };
 
   it('opens a full-screen map with a collapsed sheet showing the actual result count', async () => {
     await renderResults({ map_fixture: '1' }, 7);
     await screen.findByText('Stay 1');
     await showMap();
     expect(sheet().props.accessibilityLabel).toBe('Results, collapsed');
-    expect(within(sheet()).getByText('7 stays · 2 on map')).toBeTruthy();
+    expect(within(sheet()).getByText('2 stays in this area')).toBeTruthy();
+    expect(within(sheet()).getByText('7 in total')).toBeTruthy();
     // Collapsed: the cards below the screen are hidden from screen readers too.
     expect(screen.queryByTestId('sheet-results-list')).toBeNull();
     expect(screen.getByTestId('sheet-results-list', { includeHiddenElements: true })).toBeTruthy();
@@ -652,24 +696,22 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     expect(screen.queryByLabelText('Show map')).toBeNull();
   });
 
-  it('moves between the three states with buttons as an alternative to dragging', async () => {
+  it('moves between the three states by pressing the handle, as an alternative to dragging', async () => {
     await renderResults();
     await screen.findByText('Stay 1');
     await showMap();
-    const collapse = () => within(sheet()).getByLabelText('Collapse results');
     const expand = () => within(sheet()).getByLabelText('Expand results');
-    expect(collapse().props.accessibilityState).toEqual({ disabled: true });
+    expect(within(sheet()).queryByLabelText('Collapse results')).toBeNull();
     await fireEvent.press(expand());
     expect(sheet().props.accessibilityLabel).toBe('Results, partly expanded');
     await fireEvent.press(expand());
     expect(sheet().props.accessibilityLabel).toBe('Results, expanded');
-    expect(expand().props.accessibilityState).toEqual({ disabled: true });
-    await fireEvent.press(collapse());
-    await fireEvent.press(collapse());
+    expect(within(sheet()).queryByLabelText('Expand results')).toBeNull();
+    await fireEvent.press(within(sheet()).getByLabelText('Collapse results'));
     expect(sheet().props.accessibilityLabel).toBe('Results, collapsed');
   });
 
-  it('reuses the property cards and lists stays without a public location as list-only', async () => {
+  it('lists each stay on the map in a compact row', async () => {
     await renderResults();
     await screen.findByText('Stay 1');
     await showMap();
@@ -677,8 +719,7 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     const list = within(screen.getByTestId('sheet-results-list'));
     expect(list.getByText('Stay 1')).toBeTruthy();
     expect(list.getByLabelText('Show Stay 1 on the map')).toBeTruthy();
-    expect(list.getByText('No public map location · listed only')).toBeTruthy();
-    expect(list.queryByLabelText('Show Stay 3 on the map')).toBeNull();
+    expect(list.queryByText('Stay 3')).toBeNull();
     // A card still opens the property.
     await fireEvent.press(list.getAllByLabelText(/Stay 1/)[0] as never);
     expect(mockPush).toHaveBeenCalledWith({
@@ -706,7 +747,7 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     expect(screen.getByTestId('map-marker-p2').props.accessibilityState).toEqual({
       selected: true,
     });
-    await fireEvent.press(within(sheet()).getByLabelText('Collapse results'));
+    await fold();
     expect(await screen.findByTestId('map-preview')).toBeTruthy();
   });
 
@@ -722,7 +763,13 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     expect(await screen.findByTestId('map-preview')).toBeTruthy();
     expect(lib().cameraCalls.at(-1)).toEqual({
       method: 'easeTo',
-      args: [{ center: [88.61, 27.31], duration: 300 }],
+      args: [
+        {
+          center: [88.61, 27.31],
+          padding: { top: 0, right: 0, bottom: COLLAPSED_COVER + 180, left: 0 },
+          duration: 300,
+        },
+      ],
     });
     // Centring is a programmatic move: it never offers or runs an area search.
     await moveMap(AREA_EVENT, false);
@@ -745,14 +792,15 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     await renderResults();
     await screen.findByText('14 stays · showing 12');
     await showMap();
-    expect(within(sheet()).getByText('14 stays · 12 on map')).toBeTruthy();
+    expect(within(sheet()).getByText('12 stays in this area')).toBeTruthy();
     await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
-    expect(screen.getByText('Map shows 12 of 12 loaded stays (14 match).')).toBeTruthy();
+    expect(screen.getByText('The map has 12 of 14 stays so far.')).toBeTruthy();
     expect(screen.queryByTestId('map-marker-p13')).toBeNull();
-    await fireEvent(screen.getByTestId('sheet-results-list'), 'endReached', {
-      distanceFromEnd: 0,
-    });
-    expect(await screen.findByText('Map shows 14 of 14 loaded stays.')).toBeTruthy();
+    // Only the button loads more: a short list of stays in view always shows its end.
+    expect(screen.getByTestId('sheet-results-list').props.onEndReached).toBeUndefined();
+    await fireEvent.press(screen.getByLabelText('Load more stays'));
+    expect(await within(sheet()).findByText('14 stays in this area')).toBeTruthy();
+    expect(screen.queryByLabelText('Load more stays')).toBeNull();
     expect(searchCalls().map((p) => paramsOf(p).get('page'))).toEqual(['1', '2']);
     // The list keeps the loaded pages when the map closes.
     await fireEvent.press(screen.getByLabelText('Show list'));
@@ -771,7 +819,7 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     };
     await moveMap(AREA_EVENT);
     // Both corners come from the live map: the top-left, and the right end of the collapsed
-    // sheet's top edge (76 dp plus the 34 dp bottom inset).
+    // sheet's top edge (76 dp above the tab bar).
     expect(seen).toEqual([
       [0, 0],
       [390, MAP_AREA_HEIGHT - COLLAPSED_COVER],
@@ -783,9 +831,9 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
 
   describe('the searched area is the live usable viewport at press time', () => {
     // Map area 700 dp wide 390 dp. The camera shows 88.6-88.66 by 27.3-27.4, so the sheet's top
-    // edge is at 27.315714 collapsed (110 dp) and 27.35 partly expanded (350 dp).
+    // edge is at 27.324857 collapsed (174 dp) and 27.35 partly expanded (350 dp).
     const EVENT = [88.6, 27.3, 88.66, 27.4];
-    const PARTLY_EXPANDED = sheetHeights(MAP_AREA_HEIGHT, 34).half;
+    const PARTLY_EXPANDED = sheetHeights(MAP_AREA_HEIGHT, BAR_COVER).half;
     const settle = () =>
       act(async () => {
         await new Promise((r) => setTimeout(r, 20));
@@ -821,7 +869,7 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
       await pannedMap();
       await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
       await moveMap(EVENT);
-      await fireEvent.press(within(sheet()).getByLabelText('Collapse results'));
+      await fold();
       await fireEvent.press(await screen.findByText('Search this area'));
       await waitFor(() => expect(searchCalls()).toHaveLength(2));
       expectEdges(searchCalls()[1] as string, usableViewport(COLLAPSED_COVER));
@@ -853,7 +901,7 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
       await pannedMap();
       await moveMap(EVENT);
       await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
-      await fireEvent.press(within(sheet()).getByLabelText('Collapse results'));
+      await fold();
       await settle();
       expect(searchCalls()).toHaveLength(1);
       await moveMap([88.61, 27.31, 88.67, 27.4]);
@@ -870,9 +918,13 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
       await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
       await settle();
       expect(searchCalls()).toHaveLength(2);
+      // Still inside the searched area, so there is nothing new to fetch until the map moves on.
+      expect(screen.queryByText('Search this area')).toBeNull();
+      const [west, south, east, north] = live.bounds as [number, number, number, number];
+      await moveMap([west + 0.02, south, east + 0.02, north]);
       await fireEvent.press(await screen.findByText('Search this area'));
       await waitFor(() => expect(searchCalls()).toHaveLength(3));
-      const partly = sheetHeights(MAP_AREA_HEIGHT - 64, 34).half;
+      const partly = sheetHeights(MAP_AREA_HEIGHT - 64, BAR_COVER).half;
       expectEdges(searchCalls()[2] as string, usableViewport(partly));
       // The map's top edge moved down by 32 dp: the stale camera north is not reused.
       expect(bboxOf(searchCalls()[2] as string)[3]).toBeLessThan(committedNorth - 0.004);
@@ -887,9 +939,11 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
       expect(screen.queryByText('Search this area')).toBeNull();
       // The next search after a sheet move reads the resized map, not the size at the last pan.
       await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
-      await fireEvent.press(within(sheet()).getByLabelText('Collapse results'));
+      await fold();
       await settle();
       expect(searchCalls()).toHaveLength(2);
+      const [west, south, east, north] = live.bounds as [number, number, number, number];
+      await moveMap([west + 0.02, south, east + 0.02, north]);
       await fireEvent.press(await screen.findByText('Search this area'));
       await waitFor(() => expect(searchCalls()).toHaveLength(3));
       expectEdges(searchCalls()[2] as string, usableViewport(COLLAPSED_COVER));
@@ -909,6 +963,10 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
       await resizeMap(MAP_AREA_HEIGHT);
       await settle();
       expect(searchCalls()).toHaveLength(2);
+      // The map went back to every stay, so the offer for the earlier place is gone.
+      expect(lib().cameraCalls.at(-1)?.method).toBe('fitBounds');
+      expect(screen.queryByText('Search this area')).toBeNull();
+      await moveMap([88.61, 27.31, 88.67, 27.4]);
       await fireEvent.press(await screen.findByText('Search this area'));
       await waitFor(() => expect(searchCalls()).toHaveLength(3));
       expectEdges(searchCalls()[2] as string, usableViewport(COLLAPSED_COVER));
@@ -947,14 +1005,135 @@ describe('T-26M map mode: full-screen map and results sheet', () => {
     });
   });
 
+  describe('the sheet follows the part of the map in view', () => {
+    // Stay 1 is at 88.61, 27.31 and Stay 2 at 88.62, 27.32.
+    const BOTH = [88.6, 27.28, 88.63, 27.33];
+    const ONLY_2 = [88.615, 27.3, 88.645, 27.33];
+    const NEITHER = [88.7, 27.3, 88.73, 27.33];
+    const rest = (ms = 380) =>
+      act(async () => {
+        await new Promise((r) => setTimeout(r, ms));
+      });
+    const cards = () =>
+      within(screen.getByTestId('sheet-results-list', { includeHiddenElements: true }))
+        .queryAllByText(/^Stay \d$/, { includeHiddenElements: true })
+        .map((node) => node.props.children as string);
+    async function openMap(rows = results) {
+      mockApiClient.mockImplementation(respond(rows));
+      await renderResults();
+      await screen.findByText(rows[0]!.name);
+      await showMap();
+      live.bounds = BOTH;
+      lib().project = ([lng, lat]) => {
+        const [west, south, east, north] = live.bounds as [number, number, number, number];
+        return [
+          ((lng - west) / (east - west)) * live.width,
+          ((north - lat) / (north - south)) * live.height,
+        ];
+      };
+      await rest();
+    }
+
+    it('lists only the stays in view once the map rests, and asks the API for nothing', async () => {
+      await openMap();
+      expect(cards()).toEqual(['Stay 1', 'Stay 2']);
+      await moveMap(ONLY_2);
+      // Not before the map has been still for a moment.
+      await rest(120);
+      expect(cards()).toEqual(['Stay 1', 'Stay 2']);
+      await act(async () => (lib().mapProps?.onRegionWillChange as () => void)());
+      await rest();
+      expect(cards()).toEqual(['Stay 1', 'Stay 2']); // moving again
+      await moveMap(ONLY_2);
+      await rest();
+      expect(cards()).toEqual(['Stay 2']);
+      expect(within(sheet()).getByText('1 stay in this area')).toBeTruthy();
+      expect(within(sheet()).getByText('3 in total')).toBeTruthy();
+      expect(screen.getByLabelText('List the 1 stay on this map')).toBeTruthy();
+      expect(searchCalls()).toHaveLength(1);
+    });
+
+    it('keeps its stays when it opens over them', async () => {
+      await openMap();
+      // Stay 1 lies in the strip that the half-open sheet covers and the folded one does not.
+      await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
+      await rest();
+      expect(cards()).toEqual(['Stay 1', 'Stay 2']);
+    });
+
+    it('drops a selection that leaves the view, and keeps one that stays', async () => {
+      await openMap();
+      await fireEvent.press(await screen.findByTestId('map-marker-p2'));
+      await moveMap(ONLY_2);
+      await rest();
+      expect(screen.getByTestId('map-preview')).toBeTruthy();
+      await moveMap(NEITHER);
+      await rest();
+      expect(screen.queryByTestId('map-preview')).toBeNull();
+      expect(screen.getByTestId('map-marker-p2').props.accessibilityState).toEqual({
+        selected: false,
+      });
+    });
+
+    it('says when an area is empty, and leads back to every stay', async () => {
+      await openMap();
+      await moveMap(NEITHER);
+      await rest();
+      expect(within(sheet()).getByText('No PGs in this area')).toBeTruthy();
+      await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
+      const note = within(screen.getByTestId('nothing-in-view'));
+      expect(note.getByText(/1 stay has no map pin\./)).toBeTruthy();
+      lib().cameraCalls.length = 0;
+      await fireEvent.press(note.getByLabelText('View all PGs'));
+      expect(lib().cameraCalls).toEqual([
+        { method: 'fitBounds', args: [[88.61, 27.31, 88.62, 27.32], expect.anything()] },
+      ]);
+      expect(screen.queryByText('Search this area')).toBeNull();
+      await moveMap(BOTH, false);
+      await rest();
+      expect(cards()).toEqual(['Stay 1', 'Stay 2']);
+      expect(searchCalls()).toHaveLength(1);
+    });
+
+    it('offers the way back on the map while the sheet is folded', async () => {
+      await openMap();
+      await moveMap(NEITHER);
+      await rest();
+      lib().cameraCalls.length = 0;
+      await fireEvent.press(screen.getByTestId('map-view-all'));
+      expect(lib().cameraCalls.map(({ method }) => method)).toEqual(['fitBounds']);
+    });
+
+    it('goes to the list when no stay has a pin', async () => {
+      await openMap([item(3)]);
+      expect(within(sheet()).getByText('No PGs in this area')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('map-view-all'));
+      expect(await screen.findByLabelText('Show map')).toBeTruthy();
+      expect(screen.getByText('Stay 3')).toBeTruthy();
+    });
+
+    it('keeps the usual empty message when nothing matches anywhere', async () => {
+      mockApiClient.mockImplementation(respond([]));
+      await renderResults();
+      await screen.findByText('No stays live yet');
+      await showMap();
+      await rest();
+      expect(within(sheet()).getByText('0 stays')).toBeTruthy();
+      await fireEvent.press(within(sheet()).getByLabelText('Expand results'));
+      expect(screen.getAllByText('No stays live yet').length).toBeGreaterThan(0);
+      expect(screen.queryByText('No PGs in this area')).toBeNull();
+      expect(screen.queryByLabelText('View all PGs')).toBeNull();
+    });
+  });
+
   it('keeps the attribution credit above the sheet', async () => {
     await renderResults();
     await screen.findByText('Stay 1');
     await showMap();
     const style = (id: string) =>
       [screen.getByTestId(id).props.style].flat(3).reduce((a, b) => ({ ...a, ...b }), {});
-    // Collapsed sheet (76 + 34 dp): the credit sits just above it.
-    expect(style('map-overlay').bottom).toBe(110 + 8);
+    // Collapsed sheet: the credit sits just above it.
+    expect(style('map-overlay').bottom).toBe(COLLAPSED_COVER + 8);
     expect(screen.getByTestId('map-credit')).toBeTruthy();
     // Partly expanded: the overlay moves up with the sheet (half of the 700 dp area).
     await fireEvent.press(within(sheet()).getByLabelText('Expand results'));

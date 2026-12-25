@@ -2,8 +2,8 @@ import type { RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { SEARCH_SORTS, SORT_LABELS, type PropertySearchSort } from '../../../discovery-search';
-import { BottomSheet } from './overlay';
 import { tokens as t } from '../theme';
+import { SpringSheet } from './spring-sheet';
 
 export interface SearchSortSheetProps {
   visible: boolean;
@@ -29,9 +29,10 @@ export function SearchSortSheet({
   returnFocus,
 }: SearchSortSheetProps) {
   return (
-    <BottomSheet
+    <SpringSheet
       visible={visible}
       title="Sort stays"
+      closeLabel="Close sort options"
       onClose={onClose}
       {...(returnFocus ? { returnFocus } : {})}
     >
@@ -68,7 +69,7 @@ export function SearchSortSheet({
           );
         })}
       </View>
-    </BottomSheet>
+    </SpringSheet>
   );
 }
 
@@ -84,11 +85,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: t.colors.border,
+    borderColor: t.colors.cardOutline,
   },
   optionSelected: { borderColor: t.colors.violet, backgroundColor: t.colors.lavender },
-  pressed: { opacity: 0.8 },
   label: { flex: 1, fontFamily: t.fonts.medium, fontSize: 15, color: t.colors.charcoal },
-  labelSelected: { fontFamily: t.fonts.bold, color: t.colors.indigo },
+  labelSelected: { fontFamily: t.fonts.bold, color: t.colors.navy },
   labelDisabled: { color: t.colors.slate },
 });

@@ -31,6 +31,7 @@ jest.mock('expo-router', () => {
       replace: jest.fn(),
       back: jest.fn(),
       canGoBack: () => true,
+      dismissTo: jest.fn(),
       setParams: mockSetParams,
     }),
     useLocalSearchParams: () => useSyncExternalStore(subscribe, () => mockParams),
@@ -178,6 +179,14 @@ async function renderResults(params: Params = {}) {
   return { view, client };
 }
 
+/** Pull to refresh. */
+const pull = () => {
+  const { refreshControl } = screen.getByTestId('search-results-list').props as {
+    refreshControl: React.ReactElement<{ onRefresh: () => void }>;
+  };
+  return act(async () => refreshControl.props.onRefresh());
+};
+
 const endReached = async () => {
   await fireEvent(screen.getByTestId('search-results-list'), 'endReached', { distanceFromEnd: 0 });
   await settle();
@@ -237,7 +246,7 @@ describe('Search results screen', () => {
     await endReached();
     await screen.findByText('30 stays · showing 24');
     mockApiClient.mockClear();
-    await fireEvent.press(screen.getByRole('button', { name: 'Refresh results' }));
+    await pull();
     expect(await screen.findByText('30 stays · showing 12')).toBeTruthy();
     expect(searchCalls()).toEqual(['/properties?sort=relevance&page=1']);
   });
@@ -249,7 +258,7 @@ describe('Search results screen', () => {
       return Promise.resolve(page(1, [7], 1));
     });
     await renderResults({ gender_policy: 'girls' });
-    await fireEvent.press(await screen.findByRole('button', { name: 'Remove filter Girls' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Filter: Girls' }));
     expect(await screen.findByText('1 stay')).toBeTruthy();
     await act(async () => slow.resolve(page(1, range(1, 12), 50)));
     expect(screen.getByText('1 stay')).toBeTruthy();
@@ -273,7 +282,7 @@ describe('Search results screen', () => {
     mockApiClient.mockRejectedValue(new ApiError('NOT_FOUND', 'x', 404));
     await renderResults();
     expect(await screen.findByText('Public search is not enabled yet')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Return to Explore' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to Home' })).toBeTruthy();
     expect(screen.queryByText(/0 stays/)).toBeNull();
     await settle();
   });
@@ -282,7 +291,7 @@ describe('Search results screen', () => {
     mockApiClient.mockResolvedValue(page(1, [], 0));
     await renderResults({ verified_only: 'true' });
     expect(await screen.findByText('No stays match these filters')).toBeTruthy();
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Clear all filters' })[0]!);
+    await fireEvent.press(screen.getByRole('button', { name: 'Reset filters' }));
     expect(mockParams).toEqual({});
   });
 
@@ -322,7 +331,7 @@ describe('Search results screen', () => {
     const changeCampus = async (name: string) => {
       await fireEvent.press(screen.getByRole('button', { name: /^Filters/ }));
       await fireEvent.press(screen.getByRole('radio', { name }));
-      await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply Filters' }));
     };
 
     it('falls back to relevance when the new campus has no coordinates', async () => {
@@ -353,7 +362,7 @@ describe('Search results screen', () => {
       await settle();
     });
 
-    it('resets distance when the campus is removed in the sheet or by its chip', async () => {
+    it('resets distance when the campus is removed in the sheet or the search field', async () => {
       await renderResults({ institution_id: CAMPUS_A, sort: 'distance' });
       await screen.findByText('1 stay');
       await changeCampus('Any campus');
@@ -361,7 +370,7 @@ describe('Search results screen', () => {
 
       mockParams = { institution_id: CAMPUS_A, sort: 'distance' };
       await act(async () => mockListeners.forEach((listener) => listener()));
-      await fireEvent.press(await screen.findByRole('button', { name: 'Remove filter Campus A' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Clear search' }));
       expect(mockParams).toEqual({});
       expect(searchCalls().every((p) => !p.includes('sort=distance') || p.includes(CAMPUS_A))).toBe(
         true,
@@ -389,9 +398,8 @@ describe('Search results screen', () => {
       });
       await renderResults();
       await screen.findByText('30 stays · showing 12');
-      expect(screen.getAllByText('2 beds left').length).toBeGreaterThan(0);
       disabled = true;
-      await fireEvent.press(screen.getByRole('button', { name: 'Refresh results' }));
+      await pull();
       expect(await screen.findByText('Public search is not enabled yet')).toBeTruthy();
       assertDisabledOnly();
       // Pagination is off: reaching the end requests nothing more.
@@ -426,7 +434,7 @@ describe('Search results screen', () => {
       await endReached();
       await screen.findByText('Loading more stays…');
       disabled = true;
-      await fireEvent.press(screen.getByRole('button', { name: 'Refresh results' }));
+      await pull();
       expect(await screen.findByText('Public search is not enabled yet')).toBeTruthy();
       await act(async () => slowPage2.resolve(page(2, range(13, 24), 30)));
       await settle();
@@ -442,7 +450,7 @@ describe('Search results screen', () => {
       await renderResults();
       await screen.findByText('2 stays');
       failing = true;
-      await fireEvent.press(screen.getByRole('button', { name: 'Refresh results' }));
+      await pull();
       expect(
         await screen.findByText('You appear to be offline. Showing earlier results.'),
       ).toBeTruthy();
@@ -463,7 +471,7 @@ describe('Search results screen', () => {
     try {
       await renderResults();
       await screen.findByText('1 stay');
-      for (const action of ['Apply filters', 'Cancel']) {
+      for (const action of ['Apply Filters', 'Close filters']) {
         focusSpy.mockClear();
         handleSpy.mockClear();
         await fireEvent.press(screen.getByRole('button', { name: /^Filters/ }));
@@ -535,9 +543,7 @@ describe('Search results screen', () => {
         expect(screen.getByLabelText('Loading stays')).toBeTruthy();
         await settle();
         expect(searchCalls()).toEqual([]);
-        // Pull-to-refresh while unknown reloads the catalog, never the search (the Refresh
-        // button is disabled while nothing has loaded).
-        expect(screen.getByRole('button', { name: 'Refresh results' })).toBeDisabled();
+        // Pull-to-refresh while unknown reloads the catalog, never the search.
         const control = screen.getByTestId('search-results-list').props
           .refreshControl as React.ReactElement<{ onRefresh: () => Promise<void> }>;
         await act(async () => {
@@ -595,7 +601,6 @@ describe('Search results screen', () => {
   });
 
   describe('disabled-discovery boundary survives retries and cache writes', () => {
-    const refreshBtn = () => screen.getByRole('button', { name: 'Refresh results' });
     const noRows = () => {
       expect(screen.queryByRole('button', { name: /^Stay \d+\./ })).toBeNull();
       expect(screen.queryByText(/\d+ stays?( ·|$)/)).toBeNull();
@@ -616,7 +621,7 @@ describe('Search results screen', () => {
       await endReached();
       await screen.findByText('30 stays · showing 24');
       phase = 'disabled';
-      await fireEvent.press(refreshBtn());
+      await pull();
       await screen.findByText('Public search is not enabled yet');
       noRows();
       phase = 'next';
@@ -625,7 +630,7 @@ describe('Search results screen', () => {
     it('success → 404 → refresh pending: no cached rows', async () => {
       const pending = deferred<unknown>();
       await populatedThenDisabled(() => pending.promise);
-      await fireEvent.press(refreshBtn());
+      await pull();
       expect(screen.getByText('Public search is not enabled yet')).toBeTruthy();
       noRows();
       await act(async () => pending.reject(new ApiError('NOT_FOUND', 'x', 404)));
@@ -635,7 +640,7 @@ describe('Search results screen', () => {
 
     it('success → 404 → offline failure: no cached rows', async () => {
       await populatedThenDisabled(() => Promise.reject(new ApiError('NETWORK_ERROR', 'offline')));
-      await fireEvent.press(refreshBtn());
+      await pull();
       expect(await screen.findByText('You appear to be offline')).toBeTruthy();
       noRows();
       // Pull-to-refresh / Try again again: still nothing from before the 404.
@@ -646,7 +651,7 @@ describe('Search results screen', () => {
 
     it('success → 404 → recovery: only the recovered results appear', async () => {
       await populatedThenDisabled(() => Promise.resolve(page(1, [90, 91], 2)));
-      await fireEvent.press(refreshBtn());
+      await pull();
       expect(await screen.findByText('2 stays')).toBeTruthy();
       expect(screen.getByRole('button', { name: /^Stay 90\./ })).toBeTruthy();
       expect(screen.queryByRole('button', { name: /^Stay (1|12|24)\./ })).toBeNull();
@@ -667,11 +672,11 @@ describe('Search results screen', () => {
       await screen.findByText('30 stays · showing 12');
       await endReached();
       phase = 'disabled';
-      await fireEvent.press(refreshBtn());
+      await pull();
       await screen.findByText('Public search is not enabled yet');
       await act(async () => latePage.resolve(page(2, range(13, 24), 30)));
       phase = 'pending';
-      await fireEvent.press(refreshBtn());
+      await pull();
       await settle();
       noRows();
       await act(async () => pendingRefresh.reject(new ApiError('NETWORK_ERROR', 'offline')));
@@ -690,7 +695,7 @@ describe('Search results screen', () => {
       await renderResults({ gender_policy: 'girls' });
       await screen.findByText('2 stays');
       phase = 'b404';
-      await fireEvent.press(screen.getByRole('button', { name: 'Remove filter Girls' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Filter: Girls' }));
       await screen.findByText('Public search is not enabled yet');
       // Back to the first filter set, whose results are still in the cache from before the 404.
       phase = 'refetchA';

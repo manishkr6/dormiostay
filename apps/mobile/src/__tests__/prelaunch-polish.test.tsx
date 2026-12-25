@@ -167,8 +167,8 @@ describe('M6: large text', () => {
 
   it('limits how far the guest tab labels grow, and offers them enlarged on iOS', async () => {
     useWindow({ fontScale: 3.1 });
-    await show(<BottomTabBar activeTab="explore" />);
-    for (const label of ['Explore', 'Saved', 'Visits', 'Alerts', 'Profile']) {
+    await show(<BottomTabBar activeTab="home" />);
+    for (const label of ['Home', 'Explore', 'Saved', 'Visits', 'Alerts']) {
       const text = screen.getByText(label);
       expect(text.props.maxFontSizeMultiplier).toBe(MAX);
       expect(text.props.allowFontScaling).not.toBe(false);

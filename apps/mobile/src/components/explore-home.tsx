@@ -8,6 +8,7 @@ import {
   type PublicPropertySearchItem,
   type PublicPropertySearchParams,
 } from '../../../discovery-search';
+import { useExploreRoute } from '../hooks/use-explore-route';
 import { useSaveAttempt } from '../hooks/use-save-attempt';
 import { usePublicMasterData } from '../lib/master-data-api';
 import { useDiscoveryQueryClient } from '../lib/public-discovery-api';
@@ -24,11 +25,12 @@ import { HomeStudentBelts } from './home-student-belts';
 import { HomeCompactBar } from './home-top-bar';
 import { HomeTrustSection } from './home-trust-section';
 import { VisitChecklistCard } from './home-visit-checklist';
-import { VisitSteps } from './home-visit-guide';
 import { legalRoute } from './legal-document';
 import { Screen } from './screen';
 import { SearchFilterSheet } from './search-filter-sheet';
-import { SearchModal, type CatalogSelection } from './search-modal';
+import type { CatalogSelection } from './place-results';
+import { SearchModal } from './search-modal';
+import { TabBarBackdrop } from './tab-bar-backdrop';
 import { VisitsBanner } from './visits-banner';
 
 // The public API has no featured placements yet (T-48), so there is nothing live to show.
@@ -40,11 +42,12 @@ export interface ExploreHomeProps {
 }
 
 /**
- * Explore homepage for guests (`/`) and the Tenant Explore tab. Listings come only from the
+ * Home for guests (`/`) and the Tenant Home tab. Listings come only from the
  * public API; no sample listings, ratings or invented counts.
  */
 export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   const router = useRouter();
+  const exploreRoute = useExploreRoute();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useFloatingTabBarSpace();
   const queryClient = useDiscoveryQueryClient();
@@ -58,8 +61,8 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   } = useSaveAttempt({
     returnTo: '/',
   });
-  /** `area` picks the Home area; the others open the search results. */
-  const [selector, setSelector] = useState<'area' | 'search' | 'campus' | null>(null);
+  /** `area` picks the Home area; `campus` opens the stays near one. */
+  const [selector, setSelector] = useState<'area' | 'campus' | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [bannerEnd, setBannerEnd] = useState(Infinity);
@@ -92,7 +95,9 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   const area = chosen && { name: chosen.name, params: areaParams(chosen.name, row ?? undefined) };
 
   const openResults = (params: PublicPropertySearchParams) =>
-    router.push({ pathname: '/search', params: toSearchRouteParams(params) });
+    router.push({ pathname: exploreRoute, params: toSearchRouteParams(params) });
+  // Only the search fields ask for the keyboard; every other way into Explore shows results.
+  const openSearch = () => router.push({ pathname: exploreRoute, params: { focus: '1' } });
 
   const onSelectCatalog = (selection: CatalogSelection) => {
     const pickingArea = selector === 'area';
@@ -162,7 +167,7 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
           activeArea={chosen?.name ?? null}
           onToggleArea={(name) => setChosen(name === chosen?.name ? null : { name })}
           onOpenArea={() => setSelector('area')}
-          onOpenSearch={() => setSelector('search')}
+          onOpenSearch={openSearch}
           onOpenFilters={openFilters}
           filterButtonRef={filterTriggerRef}
           onShortcut={onShortcut}
@@ -185,7 +190,6 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
           cardActions={cardActions}
         />
 
-        <VisitSteps />
         <HomeStudentBelts onOpenArea={(name) => openResults(areaParams(name))} />
         <VisitChecklistCard />
 
@@ -195,15 +199,12 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
         <HomeFooter />
         <HomeFooterBanner />
 
-        <View style={{ height: tabBarSpace }} />
+        <View style={{ height: tabBarSpace }} testID="home-end" />
       </Screen>
+      <TabBarBackdrop color={t.colors.surface} />
 
       {scrolledPast && (
-        <HomeCompactBar
-          top={insets.top}
-          areaLabel={areaLabel}
-          onOpenSearch={() => setSelector('search')}
-        />
+        <HomeCompactBar top={insets.top} areaLabel={areaLabel} onOpenSearch={openSearch} />
       )}
 
       <SearchModal

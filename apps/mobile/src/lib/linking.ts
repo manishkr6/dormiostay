@@ -13,6 +13,7 @@ const baseRoutes = new Set([
   '/auth/forgot-password',
   '/auth/reset-password',
   '/tenant',
+  '/tenant/explore',
   '/tenant/saved',
   '/tenant/visits',
   '/tenant/notifications',

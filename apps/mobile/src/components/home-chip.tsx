@@ -1,16 +1,24 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import { tokens as t } from '../theme';
 
 export interface HomeChipProps {
   label: string;
   accessibilityLabel: string;
   selected: boolean;
+  icon?: LucideIcon;
   onPress: () => void;
 }
 
 /** Pressed feedback uses state and plain styles: NativeWind drops function-style Pressable styles. */
-export function HomeChip({ label, accessibilityLabel, selected, onPress }: HomeChipProps) {
+export function HomeChip({
+  label,
+  accessibilityLabel,
+  selected,
+  icon: Icon,
+  onPress,
+}: HomeChipProps) {
   const [pressed, setPressed] = useState(false);
   return (
     <Pressable
@@ -23,6 +31,9 @@ export function HomeChip({ label, accessibilityLabel, selected, onPress }: HomeC
       onPressOut={() => setPressed(false)}
       style={[styles.chip, selected ? styles.selected : null, pressed ? { opacity: 0.7 } : null]}
     >
+      {Icon && (
+        <Icon size={15} color={selected ? t.colors.surface : t.colors.violet} accessible={false} />
+      )}
       <Text style={[styles.label, selected ? { color: t.colors.surface } : null]}>{label}</Text>
     </Pressable>
   );
@@ -34,7 +45,10 @@ export const chipRow = { gap: 8, paddingHorizontal: 20, paddingVertical: 5 } as 
 const styles = StyleSheet.create({
   chip: {
     minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 999,

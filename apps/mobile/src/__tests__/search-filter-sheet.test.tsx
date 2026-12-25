@@ -38,6 +38,8 @@ jest.mock('../lib/master-data-api', () => ({
           name: 'Sikkim University',
           location_id: '6b34e2c7-ea08-4b8b-9c09-8086cfea4edd',
           aliases: [],
+          latitude: null,
+          longitude: null,
         },
       ],
       isError: false,
@@ -68,11 +70,10 @@ describe('SearchFilterSheet', () => {
       wrap(<SearchFilterSheet visible filters={EMPTY} onApply={onApply} onClose={jest.fn()} />),
     );
 
-    expect(screen.getByText('Filter stays')).toBeTruthy();
+    expect(screen.getByText('Filters')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'Tadong' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'Sikkim University' }));
-    await fireEvent.changeText(screen.getByLabelText('Minimum rent'), '4000');
-    await fireEvent.changeText(screen.getByLabelText('Maximum rent'), '8000');
+    await fireEvent.press(screen.getByRole('radio', { name: '₹6,000 – ₹8,000' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'Double' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'Co-ed' }));
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Wi-Fi' }));
@@ -81,38 +82,80 @@ describe('SearchFilterSheet', () => {
       'valueChange',
       true,
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Price: Low to High' }));
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByText('The Verified badge is not an in-person inspection.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply Filters' }));
 
     expect(onApply).toHaveBeenCalledWith(
       normalizeSearchParams({
         location_id: LOC,
         institution_id: INST,
-        min_rent: 4000,
+        min_rent: 6000,
         max_rent: 8000,
         sharing_type: 'double',
         gender_policy: 'coed',
         amenities: [AM],
         verified_only: true,
+        sort: 'price_asc',
       }),
     );
   });
 
-  it('blocks Apply for a contradictory rent range and explains why', async () => {
+  it('keeps a rent range from a link that is not one of the presets', async () => {
+    const onApply = jest.fn();
+    const committed = normalizeSearchParams({ min_rent: 4000, max_rent: 9500 });
+    await render(
+      wrap(<SearchFilterSheet visible filters={committed} onApply={onApply} onClose={jest.fn()} />),
+    );
+    expect(screen.getByRole('radio', { name: '₹4,000 – ₹9,500' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Under ₹6,000' }));
+    expect(screen.getByRole('radio', { name: '₹4,000 – ₹9,500' })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: '₹4,000 – ₹9,500' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply Filters' }));
+    expect(onApply).toHaveBeenCalledWith(committed);
+  });
+
+  it('clears the filters but keeps the area and sort, while Reset all clears everything', async () => {
+    const onApply = jest.fn();
+    const place = { location_id: LOC, institution_id: INST, sort: 'recent' } as const;
+    const committed = normalizeSearchParams({
+      ...place,
+      gender_policy: 'girls',
+      max_rent: 5999,
+      amenities: [AM],
+      verified_only: true,
+    });
+    await render(
+      wrap(<SearchFilterSheet visible filters={committed} onApply={onApply} onClose={jest.fn()} />),
+    );
+    const apply = () => fireEvent.press(screen.getByRole('button', { name: 'Apply Filters' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Clear filters/ }));
+    await apply();
+    expect(onApply).toHaveBeenLastCalledWith(normalizeSearchParams(place));
+    await fireEvent.press(screen.getByRole('button', { name: 'Reset all filters' }));
+    await apply();
+    expect(onApply).toHaveBeenLastCalledWith(EMPTY);
+  });
+
+  it('closes from the backdrop without applying, and offers distance only with a campus', async () => {
+    const onClose = jest.fn();
     const onApply = jest.fn();
     await render(
-      wrap(<SearchFilterSheet visible filters={EMPTY} onApply={onApply} onClose={jest.fn()} />),
+      wrap(<SearchFilterSheet visible filters={EMPTY} onApply={onApply} onClose={onClose} />),
     );
-    await fireEvent.changeText(screen.getByLabelText('Minimum rent'), '9000');
-    await fireEvent.changeText(screen.getByLabelText('Maximum rent'), '8000');
-    expect(screen.getByText('Maximum rent must be at least the minimum rent.')).toBeTruthy();
-    const apply = screen.getByRole('button', { name: 'Apply filters' });
-    expect(apply.props.accessibilityState).toMatchObject({ disabled: true });
-    await fireEvent.press(apply);
+    expect(screen.getByRole('radio', { name: 'Distance (Select Campus First)' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Sikkim University' }));
+    expect(
+      screen.getByRole('radio', { name: 'Distance (Campus Location Unavailable)' }),
+    ).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('filters-backdrop', { includeHiddenElements: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it('discards the draft on Cancel and restarts from committed filters', async () => {
-    const committed = normalizeSearchParams({ location_id: LOC, max_rent: 8000 });
+  it('discards the draft on Close and restarts from committed filters', async () => {
+    const committed = normalizeSearchParams({ location_id: LOC, max_rent: 5999 });
     const onApply = jest.fn();
     const onClose = jest.fn();
     const view = await render(
@@ -121,11 +164,13 @@ describe('SearchFilterSheet', () => {
     expect(screen.getByRole('radio', { name: 'Tadong' }).props.accessibilityState).toMatchObject({
       checked: true,
     });
-    await fireEvent.press(screen.getByRole('button', { name: 'Clear all' }));
-    expect(screen.getByRole('radio', { name: 'Any area' }).props.accessibilityState).toMatchObject({
+    await fireEvent.press(screen.getByRole('button', { name: 'Reset all filters' }));
+    expect(
+      screen.getByRole('radio', { name: 'All Sikkim' }).props.accessibilityState,
+    ).toMatchObject({
       checked: true,
     });
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close filters' }));
     expect(onClose).toHaveBeenCalled();
     expect(onApply).not.toHaveBeenCalled();
 
@@ -145,7 +190,7 @@ describe('SearchFilterSheet', () => {
     expect(screen.getByRole('radio', { name: 'Tadong' }).props.accessibilityState).toMatchObject({
       checked: true,
     });
-    expect(screen.getByLabelText('Maximum rent').props.value).toBe('8000');
+    expect(screen.getByRole('radio', { name: 'Under ₹6,000' })).toBeChecked();
   });
 
   it('offers Boys, Girls and Co-ed only; no Co-living option exists', async () => {
@@ -244,14 +289,12 @@ describe('SearchSortSheet', () => {
       );
       for (let i = 1; i <= 19; i += 1)
         await fireEvent.press(screen.getByRole('checkbox', { name: `Amenity ${i}` }));
-      expect(screen.getByText('Choose up to 20 amenities (19 selected).')).toBeTruthy();
+      expect(screen.queryByText(/is the limit/)).toBeNull();
       // The 20th is still allowed.
       await fireEvent.press(screen.getByRole('checkbox', { name: 'Amenity 20' }));
       expect(screen.getByRole('checkbox', { name: 'Amenity 20' })).toBeChecked();
       expect(
-        screen.getByText(
-          'Limit reached: 20 of 20 amenities selected. Remove one to choose another.',
-        ),
+        screen.getByText('20 amenities is the limit. Remove one to choose another.'),
       ).toBeTruthy();
       // The 21st is disabled and pressing it changes nothing.
       const blocked = screen.getByRole('checkbox', { name: 'Amenity 21' });
@@ -269,7 +312,7 @@ describe('SearchSortSheet', () => {
       expect(screen.getByRole('checkbox', { name: 'Amenity 21' })).toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'Amenity 22' })).toBeDisabled();
 
-      await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply Filters' }));
       const applied = onApply.mock.calls[0]![0].amenities as string[];
       const expected = [1, 2, ...Array.from({ length: 17 }, (_, i) => i + 4), 21].map(amenityId);
       expect(applied).toEqual(expected);
@@ -287,7 +330,7 @@ describe('SearchSortSheet', () => {
         ),
       );
       expect(screen.getByRole('checkbox', { name: 'Amenity 22' })).toBeDisabled();
-      await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply Filters' }));
       expect(onApply.mock.calls[0]![0].amenities).toEqual(committed.amenities);
     });
   });

@@ -7,7 +7,7 @@ import { useOptionalAuth } from '../src/providers/auth-context';
 import { useSession } from '../src/providers/session-context';
 import { tokens as t } from '../src/theme';
 
-/** Public Explore: browsing needs no account or stored credential. */
+/** Public Home: browsing needs no account or stored credential. */
 export default function ExploreScreen() {
   const router = useRouter();
   const auth = useOptionalAuth();
@@ -33,7 +33,7 @@ export default function ExploreScreen() {
   return (
     <View style={styles.screen}>
       <ExploreHome />
-      <BottomTabBar activeTab="explore" overlay />
+      <BottomTabBar activeTab="home" overlay />
     </View>
   );
 }

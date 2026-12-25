@@ -7,13 +7,13 @@ import { tabIcon, type BottomTabKey } from '../../src/components/bottom-tab-bar'
 import { FloatingTabBar } from '../../src/components/floating-tab-bar';
 import { tokens as t } from '../../src/theme';
 
-/** Tabs in the bar. Other routes of this navigator, such as reports, are opened from a page. */
+/** Tabs in the bar. Other routes of this navigator, such as the profile, are opened from a page. */
 const TABS: Record<string, { key: BottomTabKey; label: string } | undefined> = {
-  index: { key: 'explore', label: 'Explore' },
+  index: { key: 'home', label: 'Home' },
+  explore: { key: 'explore', label: 'Explore' },
   saved: { key: 'saved', label: 'Saved' },
   visits: { key: 'visits', label: 'Visits' },
   notifications: { key: 'notifications', label: 'Alerts' },
-  profile: { key: 'profile', label: 'Profile' },
 };
 
 export default function TenantLayout() {
@@ -53,6 +53,7 @@ export default function TenantLayout() {
   // notifications and own reports, verified or not.
   if (
     !user.email_verified &&
+    pathname !== '/tenant/explore' && // public listings, as at /search
     pathname !== '/tenant/saved' &&
     pathname !== '/tenant/visits' &&
     pathname !== '/tenant/notifications' &&
@@ -72,11 +73,11 @@ export default function TenantLayout() {
         <Tabs
           tabBar={({ state, descriptors, navigation }) => {
             const current = state.routes[state.index]?.name;
-            // The profile page is also for guests, so it brings its own bar.
+            // Opened from Home, with its own way back.
             if (current === 'profile') return null;
             return (
               <FloatingTabBar
-                overlay={current === 'index'} // only Home leaves room for it at the end
+                overlay={current === 'index' || current === 'explore'} // these leave room for it
                 tabs={state.routes.flatMap((route, index) => {
                   const tab = TABS[route.name];
                   const options = descriptors[route.key]?.options;
@@ -95,7 +96,7 @@ export default function TenantLayout() {
                         canPreventDefault: true,
                       });
                       if (index !== state.index && !event.defaultPrevented)
-                        navigation.navigate(route.name);
+                        navigation.navigate(route.name, route.params); // Explore keeps its filters
                     },
                   };
                 })}
@@ -115,6 +116,14 @@ export default function TenantLayout() {
         >
           <Tabs.Screen
             name="index"
+            options={{
+              title: 'Home',
+              headerShown: false,
+              tabBarAccessibilityLabel: 'Tenant Home Tab',
+            }}
+          />
+          <Tabs.Screen
+            name="explore"
             options={{
               title: 'Explore',
               headerShown: false,
@@ -152,11 +161,7 @@ export default function TenantLayout() {
           <Tabs.Screen name="reports" options={{ href: null, title: 'My reports' }} />
           <Tabs.Screen
             name="profile"
-            options={{
-              title: 'Profile',
-              headerShown: false,
-              tabBarAccessibilityLabel: 'Tenant Profile Tab',
-            }}
+            options={{ href: null, title: 'Profile', headerShown: false }}
           />
         </Tabs>
       </View>

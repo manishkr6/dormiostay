@@ -1,27 +1,11 @@
-import { locationLabels } from '../../../catalog-filters';
 import { MAX_LOCATION_QUERY_LENGTH } from '../../../discovery-search';
-import { useMemo, useState } from 'react';
-import {
-  Keyboard,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { Keyboard, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, GraduationCap, MapPin, Search, X } from 'lucide-react-native';
+import { ArrowLeft, Search, X } from 'lucide-react-native';
 import { useReducedMotion } from '../hooks/use-reduced-motion';
-import { usePublicMasterData } from '../lib/master-data-api';
 import { tokens as t } from '../theme';
-import { Button } from './ui';
-
-export type CatalogSelection =
-  | { kind: 'location'; location_id: string; label: string }
-  | { kind: 'institution'; institution_id: string; label: string; has_coordinates: boolean }
-  | { kind: 'query'; location_query: string; label: string };
+import { PlaceResults, toLocationQuery, type CatalogSelection } from './place-results';
 
 export interface SearchModalProps {
   visible: boolean;
@@ -29,10 +13,6 @@ export interface SearchModalProps {
   onSelect: (selection: CatalogSelection) => void;
   /** Shows campuses first, e.g. for the Near Campus shortcut. */
   initialMode?: 'all' | 'campus';
-}
-
-function matches(text: string, needle: string, aliases: readonly string[] = []) {
-  return [text, ...aliases].some((value) => value.toLowerCase().includes(needle));
 }
 
 /**
@@ -44,29 +24,6 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
-  const { locations, institutions } = usePublicMasterData(
-    visible ? ['locations', 'institutions'] : [],
-  );
-  const needle = query.trim().toLowerCase();
-
-  const { areaOptions, campusOptions } = useMemo(() => {
-    const rows = locations.data ?? [];
-    const labels = locationLabels(rows);
-    const areaOptions = rows
-      .filter((row) => row.type === 'city' || row.type === 'neighbourhood')
-      .filter((row) => !needle || matches(row.name, needle, row.aliases))
-      .map((row) => ({ id: row.id, label: labels.get(row.id) ?? row.name }));
-    const campusOptions = (institutions.data ?? [])
-      .filter((row) => !needle || matches(row.name, needle, row.aliases))
-      .map((row) => ({
-        id: row.id,
-        label: row.name,
-        area: labels.get(row.location_id) ?? null,
-        hasCoordinates: row.latitude != null && row.longitude != null,
-      }));
-    return { areaOptions, campusOptions };
-  }, [locations.data, institutions.data, needle]);
-
   const close = () => {
     Keyboard.dismiss();
     setQuery('');
@@ -77,67 +34,6 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
     setQuery('');
     onSelect(selection);
   };
-
-  const loading = locations.isLoading || institutions.isLoading;
-  const failed = locations.isError || institutions.isError;
-  const freeText = query.trim().replace(/\s+/g, ' ').slice(0, MAX_LOCATION_QUERY_LENGTH);
-
-  const campusSection = (
-    <View style={styles.block} key="campus">
-      <Text accessibilityRole="header" style={styles.heading}>
-        Campuses
-      </Text>
-      {campusOptions.map((option) => (
-        <Pressable
-          key={option.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Stays near ${option.label}${option.area ? `, ${option.area}` : ''}`}
-          onPress={() =>
-            choose({
-              kind: 'institution',
-              institution_id: option.id,
-              label: option.label,
-              has_coordinates: option.hasCoordinates,
-            })
-          }
-          style={[styles.row]}
-        >
-          <GraduationCap size={18} color={t.colors.violet} accessible={false} />
-          <View style={styles.rowText}>
-            <Text style={styles.rowTitle}>{option.label}</Text>
-            {option.area && <Text style={styles.rowSubtitle}>{option.area}</Text>}
-          </View>
-        </Pressable>
-      ))}
-      {!loading && !failed && campusOptions.length === 0 && (
-        <Text style={styles.muted}>No campuses match.</Text>
-      )}
-    </View>
-  );
-  const areaSection = (
-    <View style={styles.block} key="area">
-      <Text accessibilityRole="header" style={styles.heading}>
-        Areas
-      </Text>
-      {areaOptions.map((option) => (
-        <Pressable
-          key={option.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Stays in ${option.label}`}
-          onPress={() => choose({ kind: 'location', location_id: option.id, label: option.label })}
-          style={[styles.row]}
-        >
-          <MapPin size={18} color={t.colors.violet} accessible={false} />
-          <View style={styles.rowText}>
-            <Text style={styles.rowTitle}>{option.label}</Text>
-          </View>
-        </Pressable>
-      ))}
-      {!loading && !failed && areaOptions.length === 0 && (
-        <Text style={styles.muted}>No areas match.</Text>
-      )}
-    </View>
-  );
 
   return (
     <Modal
@@ -170,7 +66,8 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
               maxLength={MAX_LOCATION_QUERY_LENGTH}
               accessibilityLabel="Search areas and campuses"
               onSubmitEditing={() => {
-                if (freeText) choose({ kind: 'query', location_query: freeText, label: freeText });
+                const text = toLocationQuery(query);
+                if (text) choose({ kind: 'query', location_query: text, label: text });
               }}
             />
             {query.length > 0 && (
@@ -186,48 +83,13 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
           </View>
         </View>
 
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          {freeText.length > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Search stays matching the area “${freeText}”`}
-              onPress={() => choose({ kind: 'query', location_query: freeText, label: freeText })}
-              style={[styles.row, styles.queryRow]}
-            >
-              <Search size={18} color={t.colors.indigo} accessible={false} />
-              <Text style={styles.rowTitle}>Search areas matching “{freeText}”</Text>
-            </Pressable>
-          )}
-          {loading && (
-            <Text style={styles.muted} accessibilityLiveRegion="polite">
-              Loading areas and campuses…
-            </Text>
-          )}
-          {failed && (
-            <View style={styles.block} accessibilityLiveRegion="polite">
-              <Text accessibilityRole="alert" style={styles.muted}>
-                Areas and campuses could not load. You can still search by typing an area.
-              </Text>
-              <Button
-                label="Retry"
-                variant="secondary"
-                onPress={() => {
-                  void locations.refetch();
-                  void institutions.refetch();
-                }}
-              />
-            </View>
-          )}
-          {!loading &&
-            !failed &&
-            (initialMode === 'campus'
-              ? [campusSection, areaSection]
-              : [areaSection, campusSection])}
-        </ScrollView>
+        <PlaceResults
+          query={query}
+          enabled={visible}
+          campusFirst={initialMode === 'campus'}
+          bottomSpace={insets.bottom + 24}
+          onChoose={choose}
+        />
       </View>
     </Modal>
   );
@@ -276,29 +138,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: { padding: 16, gap: 20 },
-  block: { gap: 6 },
-  heading: {
-    fontFamily: t.fonts.bold,
-    fontSize: 13,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: t.colors.slate,
-  },
-  row: {
-    minHeight: t.target,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: t.colors.surface,
-  },
-  queryRow: { borderWidth: 1, borderColor: t.colors.lavender },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { flexShrink: 1, fontFamily: t.fonts.medium, fontSize: 15, color: t.colors.charcoal },
-  rowSubtitle: { fontFamily: t.fonts.body, fontSize: 13, color: t.colors.slate },
-  pressed: { opacity: 0.75 },
-  muted: { fontFamily: t.fonts.body, fontSize: 14, color: t.colors.slate },
 });

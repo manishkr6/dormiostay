@@ -68,7 +68,7 @@ function RootNavigator() {
       <Stack.Screen
         name="index"
         options={{
-          title: 'Explore',
+          title: 'Home',
           headerShown: false,
         }}
       />
@@ -82,7 +82,8 @@ function RootNavigator() {
       />
       <Stack.Screen
         name="search"
-        options={{ title: 'Explore stays', headerBackTitle: 'Explore' }}
+        // A tab for everyone without the signed-in tabs: no slide, and no edge swipe over the map.
+        options={{ title: 'Explore', headerShown: false, animation: 'none', gestureEnabled: false }}
       />
       <Stack.Screen
         name="properties/[slug]"

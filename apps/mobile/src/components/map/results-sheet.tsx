@@ -1,12 +1,15 @@
 // T-26M results bottom sheet over the search map. Three snap states: collapsed (the result count),
 // half (cards with the map still visible) and full (the scrollable results). Built on React
 // Native's own Animated and PanResponder: dragging works on the handle and header, so it never
-// competes with scrolling the list, and the Expand / Collapse buttons are the non-gesture route.
+// competes with scrolling the list; pressing the handle is the non-gesture route.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useReducedMotion } from '../../hooks/use-reduced-motion';
 import { tokens as t } from '../../theme';
+
+/** Movement before a touch on the header stops being a press, and the least that may move the sheet. */
+const DRAG_START = 6;
+const FLICK_DISTANCE = 24;
 
 export type SheetState = 'collapsed' | 'half' | 'full';
 const ORDER: SheetState[] = ['collapsed', 'half', 'full'];
@@ -16,15 +19,21 @@ const STATE_LABEL: Record<SheetState, string> = {
   full: 'expanded',
 };
 
-/** Handle plus one title row; the bottom safe-area inset is added on top of this. */
+/** Handle plus one title row; the covered height at the bottom is added on top of this. */
 export const SHEET_COLLAPSED_HEIGHT = 76;
 
-/** Visible sheet height for each state within the map area. */
+/**
+ * Visible sheet height for each state within the map area. `bottomInset` is the height that the
+ * floating tab bar and the safe area cover at the bottom.
+ */
 export function sheetHeights(areaHeight: number, bottomInset: number) {
   const collapsed = Math.min(areaHeight, SHEET_COLLAPSED_HEIGHT + bottomInset);
   const full = Math.max(collapsed, areaHeight);
-  // Half keeps at least 40% of the map visible and never drops below the collapsed height.
-  const half = Math.max(collapsed, Math.min(Math.round(areaHeight * 0.5), full - 120));
+  // Half shows part of a card above the tab bar even on a short screen, and always some map.
+  const half = Math.max(
+    collapsed,
+    Math.min(Math.max(Math.round(areaHeight * 0.5), collapsed + 110), full - 120),
+  );
   return { collapsed, half, full } satisfies Record<SheetState, number>;
 }
 
@@ -34,6 +43,7 @@ export function ResultsSheet({
   state,
   onStateChange,
   title,
+  subtitle,
   actions,
   children,
 }: {
@@ -42,6 +52,7 @@ export function ResultsSheet({
   state: SheetState;
   onStateChange: (next: SheetState) => void;
   title: string;
+  subtitle?: string | undefined;
   /** Extra header controls, such as Show list. */
   actions?: ReactNode;
   children: ReactNode;
@@ -79,27 +90,42 @@ export function ResultsSheet({
 
   // The refs are read only inside gesture callbacks, never during render; the rule cannot tell
   // PanResponder callbacks from render-time calls.
+  // Only a one-finger, mostly vertical drag moves the sheet. Any other movement that begins on the
+  // header is taken too, so that it cannot end as a press on the handle, but it leaves the sheet
+  // where it is: a sideways pan along the map's edge, or a pinch with one finger on the header.
+  const ignored = useRef(false);
   // eslint-disable-next-line react-hooks/refs
   const [responder] = useState(() =>
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponder: (_e, g) => {
+        // Decided here: the distances start again from zero once the drag is granted.
+        ignored.current = g.numberActiveTouches > 1 || Math.abs(g.dy) <= Math.abs(g.dx);
+        return Math.hypot(g.dx, g.dy) > DRAG_START;
+      },
       onPanResponderGrant: () => {
         dragStart.current = current.current;
-        translate.stopAnimation();
+        if (!ignored.current) translate.stopAnimation();
       },
       onPanResponderMove: (_e, g) => {
+        if (ignored.current) return;
+        if (g.numberActiveTouches > 1) {
+          ignored.current = true;
+          translate.setValue(dragStart.current);
+          return;
+        }
         const { heights: h, areaHeight: area } = live.current;
         const min = area - h.full;
         const max = area - h.collapsed;
         translate.setValue(Math.min(max, Math.max(min, dragStart.current + g.dy)));
       },
       onPanResponderRelease: (_e, g) => {
+        if (ignored.current) return;
         const { heights: h, areaHeight: area, state: s, onStateChange: change } = live.current;
         const visible =
           area - Math.min(area - h.collapsed, Math.max(area - h.full, dragStart.current + g.dy));
         // A flick moves one state in its direction; otherwise snap to the nearest state.
         let next: SheetState;
-        if (Math.abs(g.vy) > 0.6) {
+        if (Math.abs(g.vy) > 0.6 && Math.abs(g.dy) > FLICK_DISTANCE) {
           const i = ORDER.indexOf(s) + (g.vy < 0 ? 1 : -1);
           next = ORDER[Math.max(0, Math.min(ORDER.length - 1, i))] as SheetState;
         } else {
@@ -118,6 +144,7 @@ export function ResultsSheet({
         } else change(next);
       },
       onPanResponderTerminate: () => {
+        if (ignored.current) return;
         const { heights: h, areaHeight: area, state: s } = live.current;
         translate.setValue(area - h[s]);
       },
@@ -137,8 +164,8 @@ export function ResultsSheet({
       : 1;
 
   const index = ORDER.indexOf(state);
-  const canExpand = index < ORDER.length - 1;
-  const canCollapse = index > 0;
+  // One press per state on the way up; from the top it folds away.
+  const next = ORDER[index + 1] ?? 'collapsed';
 
   return (
     <Animated.View
@@ -147,40 +174,38 @@ export function ResultsSheet({
       accessibilityLabel={`Results, ${STATE_LABEL[state]}`}
     >
       <View {...responder.panHandlers} style={styles.header} testID="results-sheet-handle">
-        <View style={styles.grabber} accessible={false} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={next === 'collapsed' ? 'Collapse results' : 'Expand results'}
+          onPress={() => onStateChange(next)}
+          hitSlop={{ bottom: 22 }}
+          style={styles.handle}
+        >
+          <View style={styles.grabber} />
+        </Pressable>
         <View style={styles.titleRow}>
-          {/* Two lines on narrow screens, so the map count is never cut off. */}
-          <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
-            {title}
-          </Text>
+          <View style={styles.titles}>
+            <Text
+              style={styles.title}
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.2}
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
+            {subtitle && (
+              <Text style={styles.subtitle} maxFontSizeMultiplier={1.2} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            )}
+          </View>
           {actions}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Collapse results"
-            accessibilityState={{ disabled: !canCollapse }}
-            disabled={!canCollapse}
-            onPress={() => onStateChange(ORDER[index - 1] as SheetState)}
-            style={[styles.round, !canCollapse && styles.disabled]}
-            hitSlop={4}
-          >
-            <ChevronDown size={18} color={t.colors.indigo} accessible={false} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Expand results"
-            accessibilityState={{ disabled: !canExpand }}
-            disabled={!canExpand}
-            onPress={() => onStateChange(ORDER[index + 1] as SheetState)}
-            style={[styles.round, !canExpand && styles.disabled]}
-            hitSlop={4}
-          >
-            <ChevronUp size={18} color={t.colors.indigo} accessible={false} />
-          </Pressable>
         </View>
       </View>
       {/* Collapsed: the cards sit below the screen, so they are hidden from screen readers too. */}
       <Animated.View
         style={[styles.body, { opacity: bodyOpacity }]}
+        pointerEvents={state === 'collapsed' ? 'none' : 'auto'}
         testID="results-sheet-body"
         accessibilityElementsHidden={state === 'collapsed'}
         importantForAccessibility={state === 'collapsed' ? 'no-hide-descendants' : 'auto'}
@@ -197,42 +222,28 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
-    backgroundColor: t.colors.ivory,
-    borderTopLeftRadius: t.radius.modal,
-    borderTopRightRadius: t.radius.modal,
+    backgroundColor: t.colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     shadowColor: '#171923',
     shadowOpacity: 0.14,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: -2 },
     elevation: 12,
   },
-  header: { paddingTop: 8, paddingBottom: 6, paddingHorizontal: 16 },
-  grabber: {
+  header: { paddingBottom: 6, paddingHorizontal: 16 },
+  // Only the middle: the rest of the edge is where people drag the map.
+  handle: {
+    width: 96,
+    height: 22,
     alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: t.colors.borderStrong,
-    marginBottom: 6,
-  },
-  titleRow: { minHeight: t.target, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: {
-    flex: 1,
-    fontFamily: t.fonts.bold,
-    fontSize: 16,
-    lineHeight: 20,
-    color: t.colors.indigo,
-  },
-  round: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: t.colors.surface,
-    borderWidth: 1,
-    borderColor: t.colors.border,
   },
-  disabled: { opacity: 0.35 },
+  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#dcd6f7' },
+  titleRow: { minHeight: t.target, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titles: { flex: 1, minWidth: 0 },
+  title: { fontFamily: t.fonts.bold, fontSize: 17, lineHeight: 22, color: t.colors.navy },
+  subtitle: { fontFamily: t.fonts.body, fontSize: 12, lineHeight: 17, color: '#475569' },
   body: { flex: 1 },
 });
