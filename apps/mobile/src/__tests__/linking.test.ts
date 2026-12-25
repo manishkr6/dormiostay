@@ -188,6 +188,22 @@ describe('Component Showcase Route Guarding', () => {
     expect(safeIncomingPath('https://dormiostay.com/showcase', true)).toBe('/showcase');
   });
 
+  it('rejects /showcase by default in a release bundle, whatever its variant', () => {
+    const variant = process.env.EXPO_PUBLIC_APP_VARIANT;
+    const runtime = globalThis as unknown as { __DEV__: boolean };
+    process.env.EXPO_PUBLIC_APP_VARIANT = 'development';
+    try {
+      expect(safeIncomingPath('/showcase')).toBe('/showcase');
+      runtime.__DEV__ = false;
+      expect(isAllowedRoute('/showcase')).toBe(false);
+      expect(safeIncomingPath('dormiostay-development://showcase')).toBe('/');
+    } finally {
+      runtime.__DEV__ = true;
+      if (variant === undefined) delete process.env.EXPO_PUBLIC_APP_VARIANT;
+      else process.env.EXPO_PUBLIC_APP_VARIANT = variant;
+    }
+  });
+
   it('rejects /showcase in production and preview modes', () => {
     expect(isAllowedRoute('/showcase', false)).toBe(false);
     expect(safeIncomingPath('/showcase', false)).toBe('/');

@@ -62,7 +62,10 @@ const ALLOWED_HTTPS_HOSTS = new Set([
  * Validates whether a given path is an approved target route.
  * Component Showcase (/showcase) is strictly guarded and allowed only in development.
  */
-export function isAllowedRoute(route: string, isDev: boolean = isDevelopment()): boolean {
+export function isAllowedRoute(
+  route: string,
+  isDev: boolean = __DEV__ && isDevelopment(),
+): boolean {
   if (route === '/showcase') {
     return isDev;
   }
@@ -156,7 +159,10 @@ export function propertyLinkTarget(path: string): PropertyLinkTarget | null {
  * validated slug and an optional valid `institution_id`; anything else returns the safe home.
  * Supports allowlisted HTTPS domains (dormiostay.com, *.dormiostay.com) and custom schemes.
  */
-export function safeIncomingPath(path: string, isDev: boolean = isDevelopment()): string {
+export function safeIncomingPath(
+  path: string,
+  isDev: boolean = __DEV__ && isDevelopment(),
+): string {
   try {
     // Checked before `new URL`, which drops some control characters. \p{Cc} is all of them.
     if (/[\s#\\\p{Cc}]/u.test(path) || hasUnsafeRawPath(path)) return '/';

@@ -4,6 +4,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  type ScrollViewProps,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -23,6 +24,8 @@ export function Screen({
   noPadding = false,
   initialScrollY = 0,
   scrollRef,
+  onScroll,
+  backgroundColor = t.colors.ivory,
 }: {
   title?: string;
   subtitle?: string;
@@ -34,6 +37,8 @@ export function Screen({
   noPadding?: boolean;
   initialScrollY?: number;
   scrollRef?: Ref<ScrollView>;
+  onScroll?: NonNullable<ScrollViewProps['onScroll']>;
+  backgroundColor?: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const [online, setOnline] = useState(onlineManager.isOnline());
@@ -50,7 +55,7 @@ export function Screen({
             ? ['top', 'left', 'right', 'bottom']
             : ['top', 'left', 'right']
       }
-      style={{ flex: 1, backgroundColor: t.colors.ivory }}
+      style={{ flex: 1, backgroundColor }}
     >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -59,6 +64,7 @@ export function Screen({
       >
         <ScrollView
           {...(scrollRef ? { ref: scrollRef } : {})}
+          {...(onScroll ? { onScroll, scrollEventThrottle: 32 } : {})}
           contentOffset={initialScrollY > 0 ? { x: 0, y: initialScrollY } : undefined}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

@@ -158,7 +158,7 @@ export default function TenantProfileScreen() {
         </Card>
 
         {/* Development Tools */}
-        {isDevelopment() && (
+        {__DEV__ && isDevelopment() && (
           <Card>
             <Heading>Developer Tools</Heading>
             <Body muted>

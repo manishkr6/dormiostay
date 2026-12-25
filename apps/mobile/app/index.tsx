@@ -33,7 +33,7 @@ export default function ExploreScreen() {
   return (
     <View style={styles.screen}>
       <ExploreHome />
-      <BottomTabBar activeTab="explore" />
+      <BottomTabBar activeTab="explore" overlay />
     </View>
   );
 }
