@@ -18,6 +18,9 @@ const STEP_META: readonly {
   { step: 3, short: 'Step 3', label: 'Review & Submit', lines: 'Review &\nSubmit' },
 ];
 
+/** Three columns have no room for more. The caption below them grows with the text size. */
+const LABEL_MAX_SCALE = 1.3;
+
 export function ProgressStepper({
   activeStep,
   completedSteps,
@@ -102,12 +105,16 @@ export function ProgressStepper({
                   <View style={styles.connectorSpacer} />
                 )}
               </View>
-              <Text style={[styles.stepShort, isCurrent ? styles.stepShortActive : null]}>
+              <Text
+                style={[styles.stepShort, isCurrent ? styles.stepShortActive : null]}
+                maxFontSizeMultiplier={LABEL_MAX_SCALE}
+              >
                 {item.short}
               </Text>
               <Text
                 style={[styles.stepLabel, isCurrent ? styles.stepLabelActive : null]}
                 numberOfLines={2}
+                maxFontSizeMultiplier={LABEL_MAX_SCALE}
               >
                 {item.lines}
               </Text>
@@ -134,6 +141,7 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,

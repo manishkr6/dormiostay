@@ -303,7 +303,7 @@ The readiness items are in the Operational Readiness Checklist, "Host applicatio
 ## 9. Native current location (follow-up, 2026-12-24)
 
 - **Branch:** `feat/mobile-native-gps`, from `a14aab6`
-- **Status:** implemented, tested with a simulated location module, checked on the iOS Simulator and the Android emulator, and independently reviewed (PR #78). CI on the final revision, merge and deployment are **PENDING**. Physical-device checks are an open pre-release gate, not a condition of this PR (owner decision, 2026-12-26).
+- **Status:** implemented, tested with a simulated location module, checked on the iOS Simulator and the Android emulator, and independently reviewed (PR #78). PR CI `51895041898` on `70ee8e5` passed all 7 jobs. **Merged** as `9969f15` (`2026-12-26T04:22:02Z`); post-merge CI `51896106759` passed all 7 jobs. The Render deployments of the API (GitHub `8855852243`) and Web (`8855852237`) succeeded, and `/healthz` and `/readyz` answered `200`. Physical-device checks are an open pre-release gate, not a condition of this PR (owner decision, 2026-12-26).
 - **Scope:** `expo-location` `57.0.24`, the native permission settings, `device-location.ts`, and the Privacy Policy. No API behaviour, migration, grant, secret or configuration variable changes.
 
 | Criterion | Source | Test |
@@ -343,7 +343,7 @@ An emulator does not show GPS accuracy or real indoor reception. Both stay open 
 - The loading and error states scroll again, and the offline and slow-server badges are back.
 - The keyboard offset meant for a navigation bar was removed on iOS. See the keyboard check below.
 
-One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. `auth-context.tsx` is unchanged from `main`, any switch between apps can cause it, and a change would touch the session contract.
+One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. In PR #78 `auth-context.tsx` was unchanged from `main`; any switch between apps can cause it. The entries are now kept in memory on `fix/t45-mobile-followups-and-docs` (PENDING CI and merge); see the T-45 report, section 22.
 
 **Keyboard check (2026-12-26, iPhone 18 Pro Simulator, iOS 27.2, and `Pixel_8_Pro` emulator, Android 17).** The first iOS check, on `acf9d0c`, failed: Property Address, tapped low on the screen, stayed behind the Save and Continue bar while text was typed. iOS scrolled it to the keyboard, without the bar. An earlier Android screenshot showed the phone field clipped by the bar. The form now scrolls the focused field into the part that the bar leaves visible (`use-reveal-focused-field.ts`, tested by `use-reveal-focused-field.test.tsx`). With the fix, on both platforms:
 
@@ -355,6 +355,6 @@ One was left as a follow-up: if the session check after a system dialog fails be
 | Property Address, starting directly above the bar | PASS; also while the field grew to four lines | PASS |
 | Additional Notes, starting low | PASS | PASS |
 
-PASS means that the label and the whole field were visible above the bar, and that the bar sat directly on the keyboard with both buttons visible. Save Draft worked with the keyboard open, and the bar stayed at the bottom in Steps 2 and 3, which have no text fields. Physical phones, large text and landscape were not checked.
+PASS means that the label and the whole field were visible above the bar, and that the bar sat directly on the keyboard with both buttons visible. Save Draft worked with the keyboard open, and the bar stayed at the bottom in Steps 2 and 3, which have no text fields. Physical phones and landscape were not checked. Large text was checked later; see the T-45 report, section 22.
 
 **Automated checks (2026-12-26, with PRs #82–#84 merged in):** Mobile 1,573 tests, Web 1,140 and API policy tests 48 passed, with typecheck and lint for both clients, `config:mobile` and the root format check. In the first Web run, two tests of `t45-journeys.test.tsx` failed (one of them on the 5-second limit); the file then passed three times alone, and the full suite passed. On `c6fa58a`, before these corrections, PR CI passed all 7 jobs, including Playwright and the database suites.

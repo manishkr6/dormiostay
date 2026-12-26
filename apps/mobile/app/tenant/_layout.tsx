@@ -5,6 +5,7 @@ import { useAuth } from '../../src/providers/auth-context';
 import { useOptionalNotifications } from '../../src/providers/notifications-context';
 import { tabIcon, type BottomTabKey } from '../../src/components/bottom-tab-bar';
 import { FloatingTabBar } from '../../src/components/floating-tab-bar';
+import { TabTitle } from '../../src/components/tab-label';
 import { tokens as t } from '../../src/theme';
 
 /** Tabs in the bar. Other routes of this navigator, such as the profile, are opened from a page. */
@@ -106,6 +107,7 @@ export default function TenantLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: t.colors.ivory },
             headerTintColor: t.colors.indigo,
+            headerTitle: TabTitle,
             headerTitleStyle: {
               fontFamily: t.fonts.heading,
               fontSize: 20,

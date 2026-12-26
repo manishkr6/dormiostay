@@ -3,11 +3,13 @@ import {
   AccessibilityInfo,
   findNodeHandle,
   ActivityIndicator,
+  Keyboard,
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -21,11 +23,7 @@ import {
   FileCheck2,
   FileText,
 } from 'lucide-react-native';
-import {
-  ADDRESS_MAX_LENGTH,
-  useLocalityDetection,
-  type LocalityChoice,
-} from '../hooks/use-locality-detection';
+import { ADDRESS_MAX_LENGTH, useLocalityDetection } from '../hooks/use-locality-detection';
 import { ConnectionBadges } from './screen';
 import { useRevealFocusedField } from '../hooks/use-reveal-focused-field';
 import { ApiError } from '../lib/api-client';
@@ -50,6 +48,12 @@ import {
   type DocumentType,
   type HostApplicationStatus,
 } from '../lib/host-application-api';
+import {
+  hasEntries,
+  keepHostApplicationEntries,
+  keptHostApplicationEntries,
+  type HostApplicationEntries,
+} from '../lib/host-application-draft';
 import { usePublicMasterData } from '../lib/master-data-api';
 import { useAuth } from '../providers/auth-context';
 import { tokens as t } from '../theme';
@@ -112,6 +116,18 @@ const STATUS_META: Record<
     tone: 'error',
     hint: 'Correct your details or documents, then resubmit.',
   },
+};
+
+/** Above this text size, a bar that stays on the screen would leave no room for the form. */
+const PAGE_ACTIONS_FONT_SCALE = 1.5;
+
+const NO_ENTRIES: HostApplicationEntries = {
+  legalName: undefined,
+  businessName: undefined,
+  contactPhone: undefined,
+  propertyAddress: undefined,
+  locality: undefined,
+  notes: undefined,
 };
 
 const UPLOAD_LABELS: Record<UploadStage, string> = {
@@ -252,19 +268,15 @@ function OwnerForm({
   const focusedStep = useRef<ApplicationStep>(1);
   const errorSummary = useRef<View>(null);
   const currentSessionKey = `${userId ?? ''}:${sessionGeneration}`;
-  const [draftState, setDraftState] = useState<{
-    sessionKey: string;
-    legalName?: string;
-    businessName?: string;
-    contactPhone?: string;
-    propertyAddress?: string;
-    locality?: LocalityChoice;
-    notes?: string;
-    formError?: string | null;
-    formSuccess?: string | null;
-    docError?: string | null;
-    uploadStage?: UploadStage;
-  }>({ sessionKey: currentSessionKey });
+  const [draftState, setDraftState] = useState<
+    HostApplicationEntries & {
+      sessionKey: string;
+      formError?: string | null;
+      formSuccess?: string | null;
+      docError?: string | null;
+      uploadStage?: UploadStage;
+    }
+  >(() => ({ sessionKey: currentSessionKey, ...keptHostApplicationEntries(userId) }));
 
   const activeDraft =
     draftState.sessionKey === currentSessionKey ? draftState : { sessionKey: currentSessionKey };
@@ -278,7 +290,21 @@ function OwnerForm({
     }));
   };
 
+  // Before paint, so that nothing typed is written after a sign-out has erased it.
+  useLayoutEffect(() => {
+    const { legalName, businessName, contactPhone, propertyAddress, locality, notes } = draftState;
+    keepHostApplicationEntries(userId, {
+      legalName,
+      businessName,
+      contactPhone,
+      propertyAddress,
+      locality,
+      notes,
+    });
+  }, [draftState, userId]);
+
   const [docType, setDocType] = useState<DocumentType>('property_proof');
+  const largeText = useWindowDimensions().fontScale > PAGE_ACTIONS_FONT_SCALE;
   const [activeStep, setActiveStep] = useState<ApplicationStep>(1);
   const scrollView = useRef<ScrollView>(null);
   const { scrollProps, contentProps } = useRevealFocusedField(scrollView);
@@ -290,6 +316,8 @@ function OwnerForm({
   const app = appQuery.data ?? null;
   const currentStatus = app?.status ?? 'not_started';
   const isLocked = currentStatus === 'submitted' || currentStatus === 'approved';
+  // Submitted, even if the answer to that request was lost: old entries must not come back later.
+  if (isLocked && hasEntries(draftState)) setDraftState((prev) => ({ ...prev, ...NO_ENTRIES }));
   const edits: Partial<typeof draftState> = isLocked ? {} : activeDraft;
   const legalName = edits.legalName ?? app?.legal_name ?? '';
   const businessName = edits.businessName ?? app?.business_name ?? '';
@@ -391,6 +419,8 @@ function OwnerForm({
     if (isBusy || isLocked) return;
     // A late position must not change a form that is being saved.
     detection.cancel();
+    // The answer appears in the page, which would otherwise scroll back to the focused field.
+    if (largeText) Keyboard.dismiss();
     setPhoneChecked('saved');
     patchDraft({ formError: null, formSuccess: null, docError: null });
 
@@ -417,6 +447,8 @@ function OwnerForm({
       queryClient.setQueryData(queryKey, result);
       void queryClient.invalidateQueries({ queryKey: ['own-profile'] });
       patchDraft({
+        // The server now has these entries, and its copy is shown from here on.
+        ...NO_ENTRIES,
         formSuccess:
           action === 'submit'
             ? 'Host application submitted for review.'
@@ -623,6 +655,60 @@ function OwnerForm({
           Complete your verification to list properties and start hosting guests on DormioStay.
         </Text>
       </View>
+    </View>
+  );
+
+  const actions = isLocked ? null : (
+    <View testID="host-actions" style={largeText ? styles.pageActions : styles.stickyFooter}>
+      {messages}
+      {currentStep !== 2 && isUploading ? (
+        <Text style={shared.muted}>{UPLOAD_LABELS[uploadStage]}</Text>
+      ) : null}
+      {currentStep !== 2 && docError ? (
+        <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
+          {docError}
+        </Notice>
+      ) : null}
+      <View style={largeText ? styles.pageButtons : styles.footerButtons}>
+        <HostButton
+          label="Save Draft"
+          variant="quiet"
+          disabled={isBusy}
+          loading={saving === 'draft'}
+          onPress={() => void handleSave('draft')}
+          {...(largeText ? {} : { style: styles.saveDraftBtn })}
+        />
+        {currentStep < 3 ? (
+          <HostButton
+            label="Continue"
+            variant="primary"
+            disabled={isBusy}
+            icon={<ArrowRight size={18} color="#FFFFFF" accessible={false} />}
+            iconPosition="right"
+            onPress={() => goToStep(currentStep === 1 ? 2 : 3)}
+            {...(largeText ? {} : { style: styles.continueBtn })}
+          />
+        ) : (
+          <HostButton
+            label={returned ? 'Resubmit application' : 'Submit application'}
+            variant="primary"
+            disabled={!editable}
+            loading={saving === 'submit'}
+            onPress={() => void handleSave('submit')}
+            {...(largeText ? {} : { style: styles.continueBtn })}
+          />
+        )}
+      </View>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="Need help? Contact dormiostay@gmail.com"
+        onPress={() => void Linking.openURL('mailto:dormiostay@gmail.com')}
+        style={styles.helpLink}
+      >
+        <Text style={styles.helpText}>
+          Need help? Contact <Text style={styles.helpEmail}>dormiostay@gmail.com</Text>
+        </Text>
+      </Pressable>
     </View>
   );
 
@@ -852,64 +938,13 @@ function OwnerForm({
               </ReadinessCard>
             </View>
           )}
+          {largeText ? actions : null}
           {/* An Owner needs the approval check and the policies at every step, not only once locked. */}
           {isLocked ? null : children}
         </View>
       </ScrollView>
 
-      {!isLocked ? (
-        <View style={styles.stickyFooter}>
-          {messages}
-          {currentStep !== 2 && isUploading ? (
-            <Text style={shared.muted}>{UPLOAD_LABELS[uploadStage]}</Text>
-          ) : null}
-          {currentStep !== 2 && docError ? (
-            <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
-              {docError}
-            </Notice>
-          ) : null}
-          <View style={styles.footerButtons}>
-            <HostButton
-              label="Save Draft"
-              variant="quiet"
-              disabled={isBusy}
-              loading={saving === 'draft'}
-              onPress={() => void handleSave('draft')}
-              style={styles.saveDraftBtn}
-            />
-            {currentStep < 3 ? (
-              <HostButton
-                label="Continue"
-                variant="primary"
-                disabled={isBusy}
-                icon={<ArrowRight size={18} color="#FFFFFF" accessible={false} />}
-                iconPosition="right"
-                onPress={() => goToStep(currentStep === 1 ? 2 : 3)}
-                style={styles.continueBtn}
-              />
-            ) : (
-              <HostButton
-                label={returned ? 'Resubmit application' : 'Submit application'}
-                variant="primary"
-                disabled={!editable}
-                loading={saving === 'submit'}
-                onPress={() => void handleSave('submit')}
-                style={styles.continueBtn}
-              />
-            )}
-          </View>
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="Need help? Contact dormiostay@gmail.com"
-            onPress={() => void Linking.openURL('mailto:dormiostay@gmail.com')}
-            style={styles.helpLink}
-          >
-            <Text style={styles.helpText}>
-              Need help? Contact <Text style={styles.helpEmail}>dormiostay@gmail.com</Text>
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
+      {largeText ? null : actions}
     </View>
   );
 }
@@ -988,6 +1023,7 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -1083,6 +1119,8 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 8,
   },
+  pageActions: { gap: 12 },
+  pageButtons: { gap: 10 },
   footerButtons: {
     flexDirection: 'row',
     alignItems: 'center',

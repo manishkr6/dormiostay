@@ -9,6 +9,7 @@ import {
   type LegalDocumentId,
 } from '../../../legal-content';
 import { tokens as t } from '../theme';
+import { StyledPressable } from './styled-pressable';
 import { Button } from './ui';
 
 export const LEGAL_DOCUMENT_IDS = Object.keys(LEGAL_DOCUMENTS) as LegalDocumentId[];
@@ -99,16 +100,17 @@ export function LegalDocumentLinks({
   return (
     <View>
       {LEGAL_DOCUMENT_IDS.filter((id) => id !== exclude).map((id) => (
-        <Pressable
+        <StyledPressable
           key={id}
           accessibilityRole="link"
           accessibilityLabel={LEGAL_DOCUMENTS[id].title}
           onPress={() => onOpen(id)}
-          style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
+          style={styles.linkRow}
+          pressedStyle={styles.pressed}
         >
           <Text style={styles.linkText}>{LEGAL_DOCUMENTS[id].title}</Text>
           <ChevronRight size={18} color={t.colors.slate} accessible={false} />
-        </Pressable>
+        </StyledPressable>
       ))}
     </View>
   );

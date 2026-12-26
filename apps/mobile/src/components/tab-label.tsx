@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, useWindowDimensions, type ColorValue } from 'react-native';
+import { Animated, StyleSheet, Text, useWindowDimensions, type ColorValue } from 'react-native';
 import { tokens as t } from '../theme';
 
 /**
@@ -33,6 +33,30 @@ export function TabLabel({ color, children }: { color: ColorValue; children: str
     >
       {children}
     </Text>
+  );
+}
+
+/** The header above the signed-in tabs has a fixed height, so its title grows up to this limit. */
+export const TAB_TITLE_MAX_SCALE = 1.5;
+
+/** Title of the signed-in tab screens. Without a limit, large text is cut off by the header. */
+export function TabTitle({
+  children,
+  style,
+}: {
+  children: string;
+  style?: React.ComponentProps<typeof Animated.Text>['style'];
+}) {
+  return (
+    <Animated.Text
+      role="heading"
+      aria-level={1}
+      numberOfLines={1}
+      maxFontSizeMultiplier={TAB_TITLE_MAX_SCALE}
+      style={style}
+    >
+      {children}
+    </Animated.Text>
   );
 }
 

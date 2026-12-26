@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Minus, Plus } from 'lucide-react-native';
 import {
   roomKey,
@@ -9,6 +9,7 @@ import {
 import type { OwnerDashboardRoomItem } from '../../lib/owner-dashboard-api';
 import { formatRupees, sharingLabel } from '../../lib/owner-properties-api';
 import { tokens as t } from '../../theme';
+import { StyledPressable } from '../styled-pressable';
 import { Badge, Body, Button } from '../ui';
 
 function StepButton({
@@ -23,20 +24,17 @@ function StepButton({
   Icon: typeof Minus;
 }) {
   return (
-    <Pressable
+    <StyledPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.step,
-        pressed && { backgroundColor: t.colors.lavender },
-        disabled && { opacity: 0.4 },
-      ]}
+      style={[styles.step, disabled && { opacity: 0.4 }]}
+      pressedStyle={{ backgroundColor: t.colors.lavender }}
     >
       <Icon size={20} color={t.colors.indigo} accessible={false} />
-    </Pressable>
+    </StyledPressable>
   );
 }
 

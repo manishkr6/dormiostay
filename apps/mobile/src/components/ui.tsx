@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { AlertCircle, Check, CheckCircle2, ChevronDown, Info } from 'lucide-react-native';
 import { tokens as t } from '../theme';
+import { StyledPressable } from './styled-pressable';
 
 export function Body({ children, muted = false }: { children: ReactNode; muted?: boolean }) {
   return <Text style={[styles.body, muted && { color: t.colors.slate }]}>{children}</Text>;
@@ -226,25 +227,20 @@ export function Checkbox({
   disabled?: boolean | undefined;
 }) {
   return (
-    <Pressable
+    <StyledPressable
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
       onPress={() => onChange(!value)}
-      style={({ pressed }) => [
-        styles.controlRow,
-        {
-          opacity: disabled ? 0.5 : 1,
-          backgroundColor: pressed ? t.colors.lavender : t.colors.transparent,
-        },
-      ]}
+      style={[styles.controlRow, { opacity: disabled ? 0.5 : 1 }]}
+      pressedStyle={{ backgroundColor: t.colors.lavender }}
     >
       <View style={[styles.check, { backgroundColor: value ? t.colors.violet : t.colors.surface }]}>
         {value && <Check size={18} color={t.colors.surface} accessible={false} />}
       </View>
       <Text style={[styles.body, { flex: 1 }]}>{label}</Text>
-    </Pressable>
+    </StyledPressable>
   );
 }
 export function Switch({

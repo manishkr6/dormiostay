@@ -287,7 +287,7 @@ describe('NativeVisitsSession', () => {
     session.setDraft(VISIT_ID, { note: 'Keep me until session ends' });
     expect(session.getDraft(VISIT_ID).note).toBe('Keep me until session ends');
 
-    endSession();
+    endSession({ interrupted: false, nextUserId: null });
     expect(session.getSnapshot().known).toEqual({});
     expect(session.getSnapshot().drafts).toEqual({});
     expect(session.getSnapshot().announcement).toBe('');
@@ -768,7 +768,7 @@ describe('Replacing the session while React renders (T-44M, D9)', () => {
     second.closeDialog();
     expect(onSecond).toHaveBeenCalledTimes(1);
     // Sign-out does not happen during render, so it still tells every reader.
-    endSession();
+    endSession({ interrupted: false, nextUserId: null });
     expect(onSecond).toHaveBeenCalledTimes(2);
   });
 

@@ -16,6 +16,7 @@ import { SAVED_PROPERTY_LIMIT, type SavedPropertyEntry } from '../../../saved-pr
 import { propertyRoute } from '../../src/lib/linking';
 import { PublicPropertyCard } from '../../src/components/public-property-card';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
+import { StyledPressable } from '../../src/components/styled-pressable';
 import { Button, Card, EmptyState } from '../../src/components/ui';
 import { useOptionalAuth } from '../../src/providers/auth-context';
 import { useSavedProperties } from '../../src/providers/saved-properties-context';
@@ -183,21 +184,18 @@ export default function TenantSavedScreen() {
             The listing was removed or hidden by its owner or DormioStay.
           </Text>
         </View>
-        <Pressable
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel="Remove unavailable stay from saved"
           accessibilityState={{ busy: pending, disabled: pending }}
           disabled={pending}
           onPress={() => saved.remove({ id: item.property_id, name: null })}
-          style={({ pressed }) => [
-            styles.removeBtn,
-            pending && styles.removeBtnDisabled,
-            pressed && !pending && styles.removeBtnPressed,
-          ]}
+          style={[styles.removeBtn, pending && styles.removeBtnDisabled]}
+          pressedStyle={pending ? null : styles.removeBtnPressed}
         >
           <Trash2 size={16} color={t.colors.errorText} accessible={false} />
           <Text style={styles.removeBtnText}>{pending ? 'Removing…' : 'Remove'}</Text>
-        </Pressable>
+        </StyledPressable>
       </Card>
     );
   };

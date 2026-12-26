@@ -113,6 +113,7 @@ describe('About Us', () => {
       'href',
       '/search?location_query=Majitar',
     );
+    expect(within(main).getByText('Student stays across Sikkim')).toBeInTheDocument();
     expect(document.title).toBe('About Us | DormioStay');
   });
 
@@ -278,6 +279,7 @@ describe('For Owners', () => {
     expect(within(main).getByText('Direct Student Visit Requests')).toBeVisible();
     expect(within(main).getByRole('heading', { name: 'What to keep ready' })).toBeVisible();
     expect(within(main).getByText('An active phone number')).toBeVisible();
+    expect(within(main).getByText('Clear room details upfront')).toBeInTheDocument();
   });
 
   it('switches the stage in Your Path to Hosting and opens its part of the guide', async () => {

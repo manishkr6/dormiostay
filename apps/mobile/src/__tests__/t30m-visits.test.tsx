@@ -1864,6 +1864,7 @@ describe('T-30M OwnerVisitsScreen', () => {
 
   it('B10: executes Owner reject, suggest another time, mark no-show and Tenant confirm new time / I visited', async () => {
     const dueTime = '2020-01-01T05:30:00Z';
+    const futureTime = '2099-01-01T05:30:00Z'; // "I visited" is offered once the time has passed
     const vReject = makeVisit(
       {
         id: '66666666-6666-4666-8666-666666666611',
@@ -2091,8 +2092,8 @@ describe('T-30M OwnerVisitsScreen', () => {
     const tReschedule = makeVisit({
       id: '66666666-6666-4666-8666-666666666614',
       status: 'reschedule_requested',
-      proposed_datetime: '2026-12-26T05:30:00Z',
-      effective_scheduled_datetime: '2026-12-26T05:30:00Z',
+      proposed_datetime: futureTime,
+      effective_scheduled_datetime: futureTime,
       owner_phone: null,
       owner_response_note: null,
       events: [
@@ -2105,7 +2106,7 @@ describe('T-30M OwnerVisitsScreen', () => {
           from_status: 'pending',
           to_status: 'reschedule_requested',
           note: null,
-          scheduled_datetime: '2026-12-26T05:30:00Z',
+          scheduled_datetime: futureTime,
           created_at: '2026-12-21T09:00:00Z',
         },
       ],

@@ -19,7 +19,7 @@ import {
   type UserResponse,
 } from '../lib/auth-api';
 import { secureAuthStore } from '../lib/secure-auth-store';
-import { endSession } from '../lib/session-end';
+import { endSession, type SessionEnd } from '../lib/session-end';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'guest';
 
@@ -44,6 +44,8 @@ export interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const SIGNED_OUT: SessionEnd = { interrupted: false, nextUserId: null };
 
 const REVOKED_CODES = new Set([
   'UNAUTHORIZED',
@@ -99,17 +101,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const hideIdentity = useCallback(() => {
-    validated.current = false;
-    userIdRef.current = null;
-    emailRef.current = null;
-    credential.current = null;
-    setUser(null);
-    setProfile(null);
-    setStatus('guest');
-    endSession();
-    queryClient.clear();
-  }, [queryClient]);
+  const hideIdentity = useCallback(
+    (end: SessionEnd = SIGNED_OUT) => {
+      validated.current = false;
+      userIdRef.current = null;
+      emailRef.current = null;
+      credential.current = null;
+      setUser(null);
+      setProfile(null);
+      setStatus('guest');
+      endSession(end);
+      queryClient.clear();
+    },
+    [queryClient],
+  );
 
   const erase = useCallback(async () => {
     blockRestore.current = true;
@@ -166,7 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await fetchMeApi(token);
       if (epoch !== authEpochRef.current || !active.current) return null;
       if (credential.current !== token || userIdRef.current !== me.user.id) {
-        endSession();
+        endSession({ interrupted: false, nextUserId: me.user.id });
         queryClient.clear();
         setSessionGeneration(++generation.current);
       }
@@ -197,7 +202,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           );
         });
       } else {
-        hideIdentity();
+        // Offline or a failing server: not a sign-out, so unsaved work may wait for the same user.
+        hideIdentity({ interrupted: true });
         setSessionNotice(formatAuthError(error));
       }
       return null;
@@ -251,7 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await logoutApi(res.token).catch(() => undefined);
           throw error;
         }
-        endSession();
+        endSession({ interrupted: false, nextUserId: res.user.id });
         queryClient.clear();
         blockRestore.current = false;
         validated.current = active.current;

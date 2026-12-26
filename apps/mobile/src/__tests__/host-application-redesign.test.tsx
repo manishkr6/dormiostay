@@ -8,6 +8,7 @@ import { HostApplicationSection } from '../components/host-application-section';
 import { ApiError } from '../lib/api-client';
 import { cleanPhoneInput, contactPhoneError } from '../lib/contact-phone';
 import { readDevicePosition } from '../lib/device-location';
+import { endSession } from '../lib/session-end';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
@@ -86,6 +87,8 @@ const lookups = () => mockRequest.mock.calls.filter(([path]) => path.startsWith(
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Unsaved entries outlive the screen, so each test starts after a sign-out.
+  endSession({ interrupted: false, nextUserId: null });
   application = null;
   reverse = jest.fn(async () => ({
     result: { formatted: ADDRESS, suburb: 'Tadong', city: 'Gangtok', country_code: 'in' },

@@ -148,7 +148,7 @@ function Hero() {
               className="h-2 w-2 shrink-0 rounded-full bg-[#059669] ring-4 ring-[#059669]/15"
               aria-hidden="true"
             />
-            Sikkim’s Student Stay Standard
+            Student stays across Sikkim
           </p>
         </div>
       </div>
