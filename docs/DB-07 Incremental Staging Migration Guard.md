@@ -2,11 +2,11 @@
 
 **Status:** implemented and tested on local disposable databases; merged in PR #56 (`d9be14e`).
 
-**No hosted migration or grant has been executed.** A read-only Neon API check on 20 December 2026 found staging with exactly the objects of `0001_foundation`, and production never used. The Owner's read-only query on 26 December 2026 found staging still at `0001_foundation`, with no `SELECT` for `dormiostay_app` in the visible rows (7 of 12 tables) and no `locations` or `amenities` rows. DB-02, DB-06 and DB-07 remain pending.
+**Staging is at `0016_policy_acceptances`**, the end of the reviewed chain, with the `catalog` and `audit` grants and the catalog seed, all applied on 26 December 2026 (section 8). No other hosted migration or grant has been executed, and production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the remaining grants.
 
 ## 1. Why a second mode
 
-The existing guard allows a staging migration only into an empty schema. Staging already holds `0001_foundation`, so that guard correctly refuses it. The empty-schema rule is unchanged and remains the default. A separate mode, `MIGRATION_MODE=incremental`, moves an existing, verified revision forward by exactly one step.
+The existing guard allows a staging migration only into an empty schema. Staging is no longer empty, so that guard correctly refuses it. The empty-schema rule is unchanged and remains the default. A separate mode, `MIGRATION_MODE=incremental`, moves an existing, verified revision forward by exactly one step.
 
 | | Foundation mode (default) | Incremental mode |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Any other value of `MIGRATION_MODE`, including an empty one, is rejected.
 - The command is `alembic upgrade` with one full revision name. `head`, relative steps, ranges, abbreviations, downgrades, stamping, offline SQL and every other command are rejected.
 - The confirmation names the exact current and next revisions, so a skipped step cannot be confirmed.
 - `TEST_DATABASE_NAME` is unset, so a disposable target cannot be substituted.
-- The migration files are exactly the reviewed chain `0001` to `0015`: every revision and its predecessor, with no extra head, branch, dependency or inserted revision, whichever step is requested. A new migration stays blocked until it is added to the chain and the inventory.
+- The migration files are exactly the reviewed chain `0001` to `0016`: every revision and its predecessor, with no extra head, branch, dependency or inserted revision, whichever step is requested. A new migration stays blocked until it is added to the chain and the inventory.
 - The URL names the approved direct endpoint, `neondb` and `neondb_owner`, with `sslmode=verify-full`. Pooled endpoints and production are rejected.
 - The authenticated Neon API confirms the project, branch and endpoint.
 
@@ -72,7 +72,7 @@ Every revision is a separate run with its own approval.
 **Before the run**
 
 1. The Owner approves this revision on staging by name.
-2. Create a Neon snapshot of the staging branch. Record its ID, time and the revision it holds. The T-05 snapshot predates `0001_foundation` and is not a substitute.
+2. Create a Neon snapshot of the staging branch. Record its ID, time and the revision it holds.
 3. Before the first incremental migration, practise a restore on an isolated branch and record the result. Downgrades are rejected, so restoring is the only way back.
 4. Pause other database work on the staging branch, and confirm `AUTH_ENDPOINTS_ENABLED=false`.
 
@@ -83,18 +83,28 @@ Every revision is a separate run with its own approval.
   printf 'Direct staging URL: '; read -rs DATABASE_URL_DIRECT; echo
   printf 'Neon API key: '; read -rs NEON_API_KEY; echo
   export DATABASE_URL_DIRECT NEON_API_KEY
-  export PGSSLROOTCERT=/etc/ssl/cert.pem   # trusted CA bundle, as used for the T-05 audit
+  export PGSSLROOTCERT=/etc/ssl/cert.pem
   export MIGRATION_MODE=incremental MIGRATION_ENVIRONMENT=staging
-  export MIGRATION_CONFIRMATION='staging:0001_foundation:0002_email_outbox'
-  uv run --no-sync alembic upgrade 0002_email_outbox
+  export MIGRATION_CONFIRMATION='staging:0003_row_level_security:0004_admin_mfa'
+  uv run --no-sync alembic upgrade 0004_admin_mfa
 )
 ```
+
+**No output means success.** This project configures no Alembic logging, so a successful run returns to the prompt without printing anything. A failure prints `MIGRATION_TARGET_REJECTED` or `MIGRATION_FAILED`. Confirm the new revision with a read-only query, and do not run the block again.
+
+The block shows the `0003` to `0004` step. For another step, change both revision names in the confirmation and the one in the `alembic upgrade` line.
 
 **After the run**
 
 1. Record the command result, the new revision and the snapshot ID, without credentials.
 2. Request approval for each grant that becomes available at this revision (section 4).
 3. Ask for a new approval before the next revision.
+
+`/etc/ssl/cert.pem` is the trusted CA bundle used for the T-05 audit. The block has no `#` comments, because an interactive zsh rejects them when pasted.
+
+**The direct URL.** In Neon, choose the `staging` branch, `neondb`, `neondb_owner`, and connection pooling off. Neon ends the URL with `sslmode=require`; replace everything after `?` with `sslmode=verify-full`, or the guard rejects it.
+
+**Snapshots on the Free plan.** Neon allows one manual snapshot, so each new one means deleting the last. Do both back to back, while no other database work is running. Check that the new snapshot's `timestamp` is later than the end of the previous step.
 
 If the connection drops during the run, read the revision before doing anything else. Do not assume that the run failed.
 
@@ -122,10 +132,11 @@ If the connection drops during the run, read the revision before doing anything 
 | `visits` | `0011` | SELECT on `visits`, `visit_events`; INSERT on `visits` (`id`, `property_id`, `room_configuration_id`, `tenant_id`, `requested_datetime`, `message`); UPDATE on `visits` (`status`, `proposed_datetime`, `owner_response_note`, `tenant_confirmed_completed_at`, `updated_at`); EXECUTE on `dormiostay_visit_participants(uuid)` | T-29 |
 | `notifications` | `0014` | SELECT, INSERT; UPDATE on `read_at`, `updated_at` of `notifications`; SELECT on `admin_email_outbox_summary` | T-31, DB-09 |
 | `reports_moderation` | `0015` | SELECT on `reports`, `moderation_actions`; INSERT on `reports` (`id`, `reporter_id`, `target_type`, `target_id`, `visit_id`, `reason`, `details`); UPDATE on `reports` (`status`, `review_version`, `updated_at`); INSERT on `moderation_actions` (`id`, `report_id`, `admin_id`, `action`, `target_type`, `target_id`, `internal_note`, `user_facing_reason`); EXECUTE on `dormiostay_visit_counterparty(uuid)` | T-32, DB-10 |
+| `policy_acceptances` | `0016` | INSERT on `policy_acceptances` (`user_id`, `document`, `version`) | T-44 |
 
 `0012_owner_availability` (T23-D6) and `0013_lookup_function_context` need no grant.
 
-`0015` and its grants were merged in PR #65 (`81b3548`). `DB-09` (`0014`) and `DB-10` (`0015`) have not been applied to a hosted database, and both are required before `AUTH-02`.
+`0015` and its grants were merged in PR #65 (`81b3548`). The migrations of `DB-09` (`0014`) and `DB-10` (`0015`) were applied to staging on 26 December 2026. Their grants have not been applied, and both items are required before `AUTH-02`.
 
 Grants are built from structured entries, not from SQL. Schema-wide grants, PUBLIC, ownership changes, DDL, GRANT OPTION, functions that are not listed, and writes to `visit_events` cannot be expressed. No grant is available before `0003`, because forced row-level security does not protect the tables until then.
 
@@ -133,7 +144,7 @@ After `0009`, public listing reads fail closed until `public_owner_set` is grant
 
 ### Grants at a migration boundary
 
-The table above is cumulative: it says what the role may hold in the end. It does not authorize a migration to grant any of it. `BOUNDARY_GRANTS` in the same file does that, with one entry for each of the 12 steps.
+The table above is cumulative: it says what the role may hold in the end. It does not authorize a migration to grant any of it. `BOUNDARY_GRANTS` in the same file does that, with one entry for each of the 15 steps.
 
 The guard takes a snapshot before and after the migration and compares the difference with that entry. The comparison is exact:
 
@@ -153,7 +164,7 @@ No reviewed migration grants anything to `dormiostay_app`. Four functions keep P
 | `0002` to `0003` | PUBLIC EXECUTE on `dormiostay_current_user_id()` and `dormiostay_protect_users_sensitive_columns()` |
 | `0004` to `0005` | PUBLIC EXECUTE on `dormiostay_protect_host_application_review_columns()` |
 | `0010` to `0011` | PUBLIC EXECUTE on `dormiostay_protect_visit_columns()` |
-| The other nine | Nothing |
+| The other twelve | Nothing |
 
 A future migration that grants something itself must list it in both places: its boundary entry and the cumulative allowlist.
 
@@ -163,25 +174,53 @@ The snapshot includes roles and memberships, which are shared by the whole serve
 
 `apply_grant_delta` applies one delta with the same identity, lock, runtime-role and state checks as a migration, and rejects any added privilege that the delta does not list. It also rejects any privilege that disappears (`unauthorized_privilege_removal`), for any role. One case is not a removal: when the delta grants a privilege on a whole table, an allowed grant of it on a single column is no longer reported separately, but its catalog entry must remain. The retired Gate 4 runner stays retired.
 
-### Catalog grants and seed
+### Grant and seed command
 
-`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the `catalog` and `audit` deltas and the catalog seed, on staging only. The other deltas still need their own reviewed procedure.
+`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the 19 deltas above, one per run, and the catalog seed, on staging only. There is no option for several deltas or for all of them.
 
 | Command, from `apps/api` | `MIGRATION_CONFIRMATION` |
 | --- | --- |
-| `uv run --no-sync python -m scripts.staging_catalog grant catalog` | `staging:grant:catalog` |
-| `uv run --no-sync python -m scripts.staging_catalog grant audit` | `staging:grant:audit` |
+| `uv run --no-sync python -m scripts.staging_catalog grant <delta>` | `staging:grant:<delta>` |
 | `uv run --no-sync python -m scripts.staging_catalog seed` | `staging:seed:catalog` |
 
-- **Each run needs its own approval,** a new snapshot, and the revision `0003_row_level_security` or later.
+- **Each run needs its own approval,** and the revision in the "Available from" column or a later one.
+- **Snapshots.** Take a new one before each batch below, and before a seed. The Owner approved one per batch, instead of one per grant, on 26 December 2026: a grant changes no rows and can be revoked on its own. Restoring a snapshot also undoes the earlier grants of that batch.
 - **Set the environment as in section 3,** without `MIGRATION_MODE`. The command reads no env file.
 - **Run it with `--dry-run` first.** A dry run needs no confirmation. It makes the same checks and reports what is missing. For a grant it executes no `GRANT`; for the seed it adds the rows and rolls them back.
+- **Unlike Alembic, it reports success:** `Committed. Added: 2 of 2 privileges`.
 - **Checks.** The target, TLS, Neon identity, lock, runtime role, revision, objects and privileges are verified before the change and again before the commit.
+- **If the connection drops,** use `--dry-run` to read the state before another attempt.
+- **To undo a delta,** revoke exactly its privileges with a separately approved statement. The features that use it then fail again. Without `catalog` the catalog endpoints return HTTP 500; the seeded rows can stay.
+
+**Seed**
+
 - **The seed connects as the migration owner,** so it needs neither grant. The API needs `catalog` to read the rows. `audit` is for Admin changes.
 - **The Owner confirmed the three approximate points** (Tadong, Deorali and Sichey) on 26 December 2026. Check any later change to `LOCATION_COORDINATES` (`scripts/seed_locations.py`) before a run, because a second run cannot correct a saved point.
 - **The seed adds only missing rows** and coordinates that are empty. It runs twice in one transaction and rolls back if the second pass adds anything.
-- **If the connection drops,** use `--dry-run` to read the state before another attempt.
-- **To undo** the `catalog` delta, revoke it with a separately approved statement. The catalog endpoints then return HTTP 500 again. The seeded rows can stay.
+
+### Order of the remaining grants
+
+| Batch | Deltas, in order | Reason |
+| --- | --- | --- |
+| A. Accounts and email | `accounts`, `profile_update`, `email_outbox`, `email_verification`, `password_reset`, `policy_acceptances` | Later features read `users`. Signup needs `policy_acceptances`. **Check the Brevo webhook before `email_outbox`** (below) |
+| B. Admin | `admin_mfa`, `outbox_status` | Admin MFA also updates `user_sessions` |
+| C. Listings | `host_applications`, `public_owner_set`, `properties`, `property_images`, `public_locations` | The read policy on `properties` calls the `public_owner_set` function |
+| D. Tenants | `saved_properties`, `visits` | Their policies read `properties` |
+| E. Notices and reports | `notifications`, `reports_moderation` | Reports refer to visits and listings |
+
+**The command does not enforce this order.** A wrong order adds no privilege outside the allowlist, but features fail until the missing delta is applied.
+
+**Apply `public_owner_set` before `properties` and `public_locations`, in the same session.** Since `0009`, every read of `properties` or the public view by `dormiostay_app` fails without it, for guests, Users, Owners, Admins and system tasks alike. A PostgreSQL test covers this.
+
+**Batch A, before `email_outbox`: the Brevo webhook.** `POST /api/v1/webhooks/brevo` is mounted even while authentication is off, and this delta lets it read and update queued emails. Its only protection is `BREVO_WEBHOOK_SECRET`. Before running `email_outbox` on staging, set that secret on the API service, then send the body `[]` and record only the status codes:
+
+| Request | Expected | Otherwise |
+| --- | --- | --- |
+| No secret | 401 | 503 means that the secret is not set: do not apply the grant |
+| Wrong secret | 401 | Do not apply the grant |
+| Correct secret in the `X-Webhook-Secret` header | 200, `processed: 0` | 401 means that the value differs |
+
+An empty list reads no table, so all three work before the grant. Keep the secret out of the URL, shell history and records. Brevo's own configuration is `EMAIL-03`.
 
 ### Final decisions
 
@@ -208,11 +247,12 @@ CI applies exactly these privileges to its disposable database, and a unit test 
 ## 5. Owner approvals still required
 
 - Independent review, then commit, push, PR and merge of this work.
-- A staging snapshot and a practised restore.
-- Each of the 14 migrations, `0002` to `0015`, separately.
-- Each of the 18 grant deltas, separately, and the procedure for applying those other than `catalog` and `audit`. Also the catalog seed.
+- A new staging snapshot before each batch of grants (section 4) and each further migration.
+- No migration remains on staging. Any new one needs its own approval.
+- Each of the 17 remaining grant deltas, separately. The command that applies them (section 4) must first be reviewed and merged.
 - Verification on staging as the restricted pooled role after each step.
 - Authentication activation (AUTH-02). Production remains blocked in code.
+- Separate follow-up: test the possible `0014` deletion defect (section 8) before any permanent-deletion or data-erasure work. The grants do not test or correct it.
 
 ## 6. Corrections for the hosted owner and PostgreSQL version
 
@@ -229,7 +269,7 @@ The DB-04 row of `docs/Operational Readiness Checklist.md` now lists the nine `e
 
 - Offline: `tests/unit/test_incremental_migration.py`.
 - PostgreSQL, opt-in: `tests/integration/test_db07_incremental_migration_postgres.py`. It runs only against a disposable database named `dormiostay_t03_test_db07`, whose `public` schema it recreates. It replaces the TLS and Neon identity checks, which a loopback database cannot satisfy; the offline tests cover those. It requires `TEST_DATABASE_URL` as well as `DATABASE_URL_DIRECT`. The `migration-guard` CI job runs it on PostgreSQL 16, 17 and 18.
-- Enforcement: `scripts/check_t06_pg_junit.py --suite db07` requires all 119 test identities, with no missing, duplicate, unexpected, skipped, failed or errored test.
+- Enforcement: `scripts/check_t06_pg_junit.py --suite db07` requires all 121 test identities, with no missing, duplicate, unexpected, skipped, failed or errored test.
 
 Before the fixture drops `public`, it verifies the following in the same transaction as the drop. If anything differs, it stops without writing:
 
@@ -242,3 +282,39 @@ Before the fixture drops `public`, it verifies the following in the same transac
 Some of the tests migrate as a temporary owner that is not a superuser, once as an ordinary role and once with the attributes Neon gives `neondb_owner`. They run every step and grant, repair the first version of the lookup functions, and check the extension type count. The role is dropped afterwards.
 
 The CI job uses only its own service container. It has no Neon or other hosted credentials and cannot run a hosted migration.
+
+## 8. Staging record, 26 December 2026
+
+The Owner approved and ran each step separately: the snapshots and the restore in the Neon Console, the others with credentials typed at hidden prompts. Times are UTC. Each result was then read from staging through a read-only connection.
+
+| Step | Snapshot taken before it | Finished | Result |
+| --- | --- | --- | --- |
+| Practised restore | `snap-wandering-king-bi9pe147` | 07:25:16 | The restored branch `br-dark-moon-bijpoo2k` matched staging. Deleted afterwards |
+| `0002_email_outbox` | The same | 08:31:36 | 13 tables |
+| `0003_row_level_security` | `snap-empty-unit-bi7eryz7` | 08:41:25 | Forced RLS on all 12 application tables |
+| `catalog` grant | `snap-snowy-glade-biv61ddl` | 08:47:50 | Exactly 12 privileges. No DELETE, nothing for PUBLIC |
+| Catalog seed | `snap-autumn-hat-biswwhaj` | 08:54:28 | 11 locations, 1 institution, 8 amenities, 4 categories, 24 audit rows. A dry run afterwards found nothing to add |
+| `0004_admin_mfa` | `snap-hidden-shadow-bi4dr0c1` | Between 11:19:18 and 11:22:23 | 16 tables, 15 with forced RLS. The three MFA tables have nine policies, and `user_sessions.mfa_verified_at` exists. `dormiostay_app` kept its 12 catalog table privileges and has none on the MFA tables |
+| `0005_host_applications` | `snap-fragrant-tooth-bigh0l3z` | Between 11:32:17 and 11:34:59 | 18 tables, 17 with forced RLS. Five policies and the review trigger. PUBLIC EXECUTE added only on `dormiostay_protect_host_application_review_columns()`, as reviewed |
+| `0006_properties` | `snap-bold-silence-bib8vv68` | Between 11:36:30 and 11:39:55 | 23 tables, 22 with forced RLS. 16 policies, four triggers and five private functions. First hosted run of the corrected file |
+| `0007_property_moderation` | `snap-withered-mountain-biwga3jg` | Between 11:41:36 and 11:47:50 | Table counts unchanged. Seven columns on `properties`, nine tightened policies, five triggers and two new private functions |
+| `0008_public_property_locations` | `snap-cold-king-bim6yi8s` | Between 11:49:57 and 11:52:11 | Table counts unchanged. The security-barrier view shows only its seven public columns |
+| `0009_public_listing_owner_set` | `snap-bitter-wind-bivvn2tz` | Between 11:53:31 and 11:56:06 | Table counts unchanged. One private function, and three reader policies for `neondb_owner` only. Four read policies and the view use the new function |
+| `0010_saved_properties` | `snap-lucky-credit-biyj8prh` | Between 11:57:41 and 12:00:11 | 24 tables, 23 with forced RLS. Three policies, none for UPDATE |
+| `0011_visits` | `snap-hidden-recipe-biaf5ytl` | Between 12:02:06 and 12:04:31 | 26 tables, 25 with forced RLS. Five policies, two triggers and four functions. PUBLIC EXECUTE added only on `dormiostay_protect_visit_columns()`, as reviewed. First hosted run of the corrected file |
+| `0012_owner_availability` | `snap-dawn-bonus-biujbuno` | Between 12:08:17 and 12:11:16 | Table counts unchanged. One private function and one trigger on `audit_logs` |
+| `0013_lookup_function_context` | `snap-hidden-bread-bikzobyg` | Between 12:12:34 and 12:14:39 | Table counts unchanged. Both lookup function bodies had the same hash before and after |
+| `0014_notifications` | `snap-round-unit-biczb6gq` | Between 12:16:20 and 12:18:42 | 27 tables, 26 with forced RLS. Three policies, one trigger with a private function, and the view `admin_email_outbox_summary` |
+| `0015_reports_moderation` | `snap-proud-mud-bi00tia5` | Between 12:20:21 and 12:22:33 | 29 tables, 28 with forced RLS. Five policies, two triggers and three private functions |
+| `0016_policy_acceptances` | `snap-gentle-pine-bi480fer` | Between 12:23:57 and 12:26:12 | 30 tables, 29 with forced RLS. Two policies, one trigger with a private function, and the index `ix_audit_logs_created_at_id` |
+| `audit` grant | `snap-odd-queen-bisk9saq` | Between 12:29:51 and 12:36:00 | The command reported 2 of 2 privileges added: SELECT and INSERT on `audit_logs`. `dormiostay_app` then held exactly 14 table privileges, with no column grant and no UPDATE, DELETE or TRUNCATE on `audit_logs`. The 24 audit rows, forced RLS, both policies and the `audit_immutable` trigger were unchanged |
+
+- **Checks from `0004` to `0016`.** The guard ran its own checks in each migration. Read-only queries before and after each run confirmed the revision and that `dormiostay_app` held only its 12 catalog table privileges. The queries after each run also confirmed the new objects and, from `0005` on, that the seeded row counts were unchanged (24 audit rows among them). The finish time is given as the interval between those two queries, because staging does not record commit times.
+- **PUBLIC EXECUTE.** At `0016` it is held on exactly the six functions in section 4, decision 4.
+- **Comparison (not repeated from `0004` on).** At `0001`, `0002` and `0003`, hashes of the rows and of the tables, columns, constraints, indexes, policies, triggers, functions and table and column privileges were equal on staging and on a local PostgreSQL 18 database built from the same migrations.
+- **API.** Before the grant the catalog endpoints returned HTTP 500. After it all four returned 200 with empty lists, and after the seed with the seeded rows. `/healthz` and `/readyz` returned 200.
+- **Authentication stayed off.** `/api/v1/auth/csrf` returned 404, and the live OpenAPI document listed no auth route. Both were checked again after `0016`, when `/healthz`, `/readyz` and all four catalog endpoints returned 200. After the `audit` grant, `/api/v1/auth/csrf` still returned 404 and the same endpoints 200.
+- **Snapshots.** Only `snap-odd-queen-bisk9saq` (`pre-grants-staging-0016`) is kept. It was taken at 12:28:30, before the `audit` grant, and holds staging at `0016`, with the `catalog` grant and the seed. Each earlier snapshot was deleted when the next one was taken.
+- **Only the `catalog` and `audit` grants have been applied.** The command in section 4 now offers the other 17, but none has been run on staging. Each needs that change merged and its own approval. The API has not yet used the `audit` grant, because authentication is off.
+- **Possible defect in `0014`, not tested.** Deleting a listing or a queued email should set the link on its notifications to NULL. `dormiostay_protect_notification_columns()` appears to reject that update, so the deletion would fail. No code in `app/` or `scripts/` deletes listings or queued emails today. Test this before any permanent-deletion or data-erasure work, and correct it in a new migration if confirmed.
+- **Limit of the restore.** The only row was the migration version, so it proved structure and privileges, not the recovery of data. The timed restore for launch (T-46) remains open.

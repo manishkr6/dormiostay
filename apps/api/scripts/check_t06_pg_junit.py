@@ -263,6 +263,8 @@ EXPECTED_DB07_POSTGRES_TESTS: tuple[str, ...] = (
     "test_grants_need_their_revision_authorization_and_a_clean_state",
     "test_the_grant_command_changes_nothing_in_a_dry_run_and_then_only_its_delta[catalog]",
     "test_the_grant_command_changes_nothing_in_a_dry_run_and_then_only_its_delta[audit]",
+    "test_the_grant_command_applies_every_other_delta_in_order_as_on_staging",
+    "test_listing_reads_fail_for_every_role_until_the_owner_set_is_granted",
     "test_the_staging_command_is_blocked_before_row_level_security",
     "test_the_seed_command_adds_the_catalog_once_and_the_runtime_role_can_read_it",
     "test_the_staging_command_stops_on_a_modified_or_locked_database",

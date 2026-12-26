@@ -55,7 +55,7 @@ DormioStay strictly isolates development, staging, and production environments a
 | **`APP_ENV` Value**     | `development`                                          | `staging`                                                                 | `production`                                       |
 | **Database Target**     | Local PostgreSQL (Docker `5433`) or disposable test DB | Neon `staging` branch (isolated test data)                                | Neon `production` primary branch                   |
 | **Database Pooling**    | Direct connection or local pool                        | Neon Pooled Connection (`-pooler`)                                        | Neon Pooled Connection (`-pooler`)                 |
-| **Database Migrations** | Guarded disposable test DB (`TEST_DATABASE_NAME`)      | ALL remote migrations DISABLED (pending verified infrastructure)          | ALL remote migrations DISABLED in T-05             |
+| **Database Migrations** | Guarded disposable test DB (`TEST_DATABASE_NAME`)      | One approved revision at a time through the DB-07 guard                   | ALL remote migrations DISABLED in T-05             |
 | **Redis Cache Target**  | Local Redis (Docker `6380`) or Upstash dev DB          | Dedicated Upstash staging DB                                              | Dedicated Upstash production DB                    |
 | **Mobile App Variant**  | `development` (`app.dormiostay.mobile.development`)    | `preview` (`app.dormiostay.mobile.preview`)                               | `production` (`app.dormiostay.mobile`)             |
 | **Mobile API Target**   | Local HTTPS tunnel / dev server                        | `https://dormiostay-api.onrender.com/api/v1`                              | `https://api.dormiostay.com/api/v1`                |
@@ -160,24 +160,20 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
    - Accepted `localhost` targets are canonicalized to a literal loopback IP (`127.0.0.1`) before connection, preventing DNS resolution from redirecting to remote destinations. IPv6 loopback (`::1`) is supported safely.
    - Both upgrades and downgrades are permitted for local integration test suites.
    - Safe TLS configuration via `sslmode=require` (or `ssl=require`) is preserved and supported. Target parameter overrides (e.g. `host=`, `port=`, `database=`, `dsn=`, `service=`, `server_settings=`) and conflicting/duplicate TLS parameters (e.g. `ssl=disable&ssl=require`, `sslmode=require&ssl=require`) are strictly rejected.
-2. **All Remote Alembic Migrations: DISABLED:**
-   - For this T-05 handoff, **ALL remote database migrations are disabled** until independently verified staging infrastructure is available.
-   - This applies strictly to:
-     - Remote staging upgrades.
-     - Remote staging downgrades.
-     - Remote production upgrades.
-     - Remote production downgrades.
-     - Offline SQL generation targeting remote databases.
-   - Any remote target (any host not in `{"127.0.0.1", "localhost", "::1"}`) is rejected immediately before any SQL, DDL, or migration output is generated.
+2. **Remote Alembic Migrations: staging only, through the guard:**
+   - Staging moves one reviewed revision at a time with `MIGRATION_MODE=incremental`, as described in `docs/DB-07 Incremental Staging Migration Guard.md`. Each step needs its own Owner approval and a new snapshot. The original mode accepts only an empty staging schema.
+   - Production upgrades, all remote downgrades, and offline SQL generation for remote databases stay **disabled**.
+   - Any other remote target is rejected before any SQL, DDL, or migration output is generated.
 3. **No Caller-Controlled Authorization Override:**
    - Self-declared `APPROVED_STAGING_*` environment variables cannot authorize remote execution.
    - `MIGRATION_ACTION=upgrade` cannot bypass downgrade protection; programmatic `command.downgrade()` and CLI downgrade arguments are detected fail-safe.
 4. **Current Infrastructure & Review Status:**
    - Local disposable test database migrations: **PERMITTED** under existing safeguards.
-   - All remote Alembic migrations: **DISABLED**.
-   - Neon staging database provisioning: **VERIFIED** (`br-weathered-dust-bim5fibs` / `ep-cold-smoke-bir1s74t`, `0001_foundation` baseline).
+   - Remote Alembic migrations: staging only, through the DB-07 guard. Production: **DISABLED**.
+   - Neon staging database provisioning: **VERIFIED** (`br-weathered-dust-bim5fibs` / `ep-cold-smoke-bir1s74t`, now at `0016_policy_acceptances`).
    - Independent Neon identity verification: **VERIFIED** (Gate 4 read-only audit passed; production `br-holy-lake-bi0hc1lu` untouched).
-   - Future staging migration activation: the one-revision-at-a-time mechanism is implemented and tested locally (`docs/DB-07 Incremental Staging Migration Guard.md`). It awaits independent review and has **not** been used: no migration after `0001_foundation` has been applied to a hosted database. Each hosted migration still needs its own Owner approval.
+   - Staging migrations and grants: `0002` to `0016` were applied one at a time on 26 December 2026, with the `catalog` and `audit` grants. `dormiostay_app` holds exactly 14 table privileges. The other 17 staging grants are **PENDING**, each with its own Owner approval (`docs/DB-07 Incremental Staging Migration Guard.md`, sections 4 and 8).
+   - Production migrations and grants: **PENDING**. None has been applied, and the guard rejects production.
    - Render API destination and live `/api/v1/*` proxy routing: **VERIFIED** (direct & proxied `/healthz`, `/readyz`, 404 JSON, CORS, security headers, and live cold-start `WakingBanner` flow verified).
    - Both staging services deployed from `main` (`dormiostay-web` at `17594a74495a979a34ac973b13dd7f16fa11729f` / auto-deploying on doc merge; `dormiostay-api` at `5c1add50ce1349df7bea673b1a065afb6fcd6fd0`).
 
@@ -299,7 +295,8 @@ Local files, precedence and the complete variable inventory are in [Environment 
 
 ### 9.2 Database Schema Rollback & Remote Migration Policy
 
-- **All remote migrations are disabled, including upgrades, downgrades and forward fixes, until a separately reviewed enabling change is explicitly authorized.**
+- **Remote downgrades are disabled.** On staging, a snapshot restore is the only way back, and a forward fix is a new reviewed revision applied through the DB-07 guard.
+- **All production migrations are disabled until a separately reviewed enabling change is explicitly authorized.**
 - In local development and test environments, schema rollbacks are tested against authorized disposable databases (`TEST_DATABASE_NAME=dormiostay_t03_test_*`).
 
 ### 9.3 Web Security Headers and Blueprint Sync
