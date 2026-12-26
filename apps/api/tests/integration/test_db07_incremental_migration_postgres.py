@@ -59,6 +59,8 @@ from app.db.migration_inventory import (
     read_inventory,
 )
 from app.db.test_target import validate_test_url
+from scripts.seed_locations import SEED_RLS_ADMIN_UUID
+from scripts.staging_catalog import main as staging_catalog
 
 DATABASE = "dormiostay_t03_test_db07"
 CONFIG = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
@@ -532,6 +534,193 @@ def test_grants_need_their_revision_authorization_and_a_clean_state(
         _execute(undo)
         assert _state() == clean
     _apply_delta("accounts")
+
+
+# --- The staging grant and seed command ---
+
+CATALOG_TABLES = ("locations", "institutions", "amenities", "property_categories")
+SEEDED = {"locations": 11, "institutions": 1, "amenities": 8, "property_categories": 4}
+
+
+@pytest.fixture
+def catalog_command(staging: pytest.MonkeyPatch) -> Callable[..., int]:
+    """Run the real command against the disposable database at 0003, with its own confirmation."""
+    url = validate_test_url(_url(), DATABASE)
+    staging.setattr(incremental_migration, "resolve_grant_target", lambda *a, **k: (url, IDENTITY))
+    assert _upgrade(staging, SECOND) is None
+    assert _upgrade(staging, THIRD) is None
+
+    def run(*arguments: str, confirmation: str | None = None) -> int:
+        staging.delenv("MIGRATION_CONFIRMATION", raising=False)
+        if confirmation is not None:
+            staging.setenv("MIGRATION_CONFIRMATION", confirmation)
+        return staging_catalog(list(arguments))
+
+    return run
+
+
+def _rows() -> dict[str, list[str]]:
+    """Every catalog and audit row with the transaction that wrote it, read independently."""
+
+    async def action(connection: AsyncConnection) -> dict[str, list[str]]:
+        return {
+            table: list(
+                await connection.scalars(
+                    text(f"SELECT t.xmin::text || t::text FROM public.{table} t ORDER BY t.id")
+                )
+            )
+            for table in (*CATALOG_TABLES, "audit_logs")
+        }
+
+    rows: dict[str, list[str]] = asyncio.run(_with_connection(action))
+    return rows
+
+
+def _as_runtime(role: str, statement: str) -> list[Any]:
+    """Run one statement as the restricted runtime role under an application identity."""
+
+    async def action(connection: AsyncConnection) -> list[Any]:
+        async with connection.begin():
+            await connection.execute(
+                text(
+                    "SELECT set_config('app.role', :role, true), "
+                    "set_config('app.user_id', :user, true)"
+                ),
+                # As the application sets them: only an Admin has a user ID here.
+                {"role": role, "user": str(SEED_RLS_ADMIN_UUID) if role == "admin" else ""},
+            )
+            result = await connection.execute(text(statement))
+            return list(result.scalars()) if result.returns_rows else []
+
+    values: list[Any] = asyncio.run(_with_connection(action, _runtime_url()))
+    return values
+
+
+@pytest.mark.parametrize("delta_id", ["catalog", "audit"])
+def test_the_grant_command_changes_nothing_in_a_dry_run_and_then_only_its_delta(
+    catalog_command: Callable[..., int], capsys: pytest.CaptureFixture[str], delta_id: str
+) -> None:
+    delta = next(item for item in GRANT_DELTAS if item.delta_id == delta_id)
+    size = len(delta.tokens())
+    before, privileges = _state(), _snapshot()
+    assert catalog_command("grant", delta_id, "--dry-run") == 0
+    output = capsys.readouterr().out
+    assert all(grant.statement() in output for grant in delta.grants)
+    assert f"nothing changed. Would add: {size} of {size} privileges" in output
+    assert (_state(), _snapshot()) == (before, privileges)
+
+    # Another delta, the seed or no confirmation does not authorize it.
+    other = "audit" if delta_id == "catalog" else "catalog"
+    for wrong in (None, "staging", f"staging:grant:{other}", "staging:seed:catalog"):
+        assert catalog_command("grant", delta_id, confirmation=wrong) == 1
+        assert "confirmation_mismatch" in capsys.readouterr().err
+    assert (_state(), _snapshot()) == (before, privileges)
+
+    confirmation = f"staging:grant:{delta_id}"
+    assert catalog_command("grant", delta_id, confirmation=confirmation) == 0
+    assert f"Committed. Added: {size} of {size} privileges" in capsys.readouterr().out
+    assert _state()[2] - before[2] == delta.tokens()
+    after = _snapshot()
+    assert catalog_command("grant", delta_id, confirmation=confirmation) == 0
+    assert f"Added: 0 of {size} privileges" in capsys.readouterr().out
+    assert _snapshot() == after
+
+
+def test_the_staging_command_is_blocked_before_row_level_security(
+    catalog_command: Callable[..., int],
+    staging: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    asyncio.run(_recreate_public(_url(), _runtime_url()))
+    staging.delenv("MIGRATION_MODE")
+    staging.setenv("TEST_DATABASE_NAME", DATABASE)
+    # The fixture replaced the incremental resolver only, so this is the disposable mode.
+    staging.delenv("MIGRATION_ENVIRONMENT")
+    for revision in (FIRST, SECOND):
+        alembic.command.upgrade(CONFIG, revision)
+        before, rows = _state(), _rows()
+        with staging.context() as command:
+            command.delenv("TEST_DATABASE_NAME")
+            command.setenv("MIGRATION_ENVIRONMENT", "staging")
+            for arguments, confirmation, reason in (
+                (("grant", "catalog"), "staging:grant:catalog", "not available at this revision"),
+                (("grant", "audit"), "staging:grant:audit", "not available at this revision"),
+                (("seed",), "staging:seed:catalog", "seed_not_available_at_this_revision"),
+            ):
+                assert catalog_command(*arguments, confirmation=confirmation) == 1
+                assert reason in capsys.readouterr().err
+                assert catalog_command(*arguments, "--dry-run") == 1
+                assert reason in capsys.readouterr().err
+        assert (_state(), _rows()) == (before, rows)
+
+
+def test_the_seed_command_adds_the_catalog_once_and_the_runtime_role_can_read_it(
+    catalog_command: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    before, rows, privileges = _state(), _rows(), _snapshot()
+    assert not any(rows.values())
+    added = "locations=11, institutions=1, amenities=8, categories=4"
+    assert catalog_command("seed", "--dry-run") == 0
+    assert f"nothing changed. Would add: {added}" in capsys.readouterr().out
+    for wrong in (None, "staging", "staging:grant:catalog"):
+        assert catalog_command("seed", confirmation=wrong) == 1
+        assert "confirmation_mismatch" in capsys.readouterr().err
+    assert (_state(), _rows(), _snapshot()) == (before, rows, privileges)
+
+    assert catalog_command("seed", confirmation="staging:seed:catalog") == 0
+    assert f"Committed. Added: {added}" in capsys.readouterr().out
+    first = _rows()
+    assert {table: len(first[table]) for table in CATALOG_TABLES} == SEEDED
+    assert len(first["audit_logs"]) == sum(SEEDED.values())
+
+    assert catalog_command("seed", confirmation="staging:seed:catalog") == 0
+    nothing = "locations=0, institutions=0, amenities=0, categories=0"
+    assert f"Committed. Added: {nothing}" in capsys.readouterr().out
+    # The same rows from the same transactions: the second run did not even rewrite one.
+    assert _rows() == first
+    assert (_state(), _snapshot()) == (before, privileges)
+
+    # Without the grant the API's role is refused, which is the HTTP 500 of the hosted catalog.
+    with pytest.raises(DBAPIError, match="permission denied for table locations"):
+        _as_runtime("guest", "SELECT count(*) FROM locations")
+    assert catalog_command("grant", "catalog", confirmation="staging:grant:catalog") == 0
+    assert catalog_command("grant", "audit", confirmation="staging:grant:audit") == 0
+    for table, count in SEEDED.items():
+        assert _as_runtime("guest", f"SELECT count(*) FROM {table}") == [count]
+    for table in (*CATALOG_TABLES, "audit_logs"):
+        for role in ("guest", "admin", "system"):
+            for statement in (f"DELETE FROM {table}", f"TRUNCATE {table} CASCADE"):
+                with pytest.raises(DBAPIError, match="permission denied for table"):
+                    _as_runtime(role, statement)
+    assert _rows() == first
+
+
+def test_the_staging_command_stops_on_a_modified_or_locked_database(
+    catalog_command: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    runs = (("grant", "catalog", "staging:grant:catalog"), ("seed", "staging:seed:catalog"))
+
+    def rejected(reason: str) -> None:
+        before, rows = _state(), _rows()
+        for *arguments, confirmation in runs:
+            assert catalog_command(*arguments, confirmation=confirmation) == 1
+            assert reason in capsys.readouterr().err
+        assert (_state(), _rows()) == (before, rows)
+
+    _execute("CREATE TABLE unreviewed (id int)")
+    rejected("object_inventory_mismatch")
+    _execute("DROP TABLE unreviewed", "GRANT SELECT ON locations TO PUBLIC")
+    rejected("privilege_outside_allowlist")
+    _execute("REVOKE SELECT ON locations FROM PUBLIC")
+
+    async def hold(connection: AsyncConnection) -> None:
+        async with connection.begin():
+            await connection.execute(text(f"SELECT pg_advisory_xact_lock({COORDINATION_LOCK_KEY})"))
+            await asyncio.to_thread(rejected, "coordination_lock_held")
+
+    asyncio.run(_with_connection(hold))
+    for *arguments, confirmation in runs:
+        assert catalog_command(*arguments, confirmation=confirmation) == 0
 
 
 # --- Runtime role security and grant changes at the migration boundary ---
@@ -1070,6 +1259,31 @@ def _disposable_upgrade(monkeypatch: pytest.MonkeyPatch, url: str, target: str) 
 
 async def _no_parameter_privileges(connection: AsyncConnection) -> None:
     assert await connection.scalar(text("SELECT count(*) FROM pg_parameter_acl")) == 0
+
+
+def test_an_owner_that_is_not_a_superuser_can_grant_and_seed_the_catalog(
+    staging: pytest.MonkeyPatch, ordinary_owner: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The first owner is held to forced row-level security. The second bypasses it, as on Neon."""
+    target = (validate_test_url(ordinary_owner, DATABASE), IDENTITY)
+    staging.setattr(incremental_migration, "resolve_grant_target", lambda *a, **k: target)
+    for revision in (SECOND, THIRD):
+        assert _upgrade(staging, revision) is None
+    for *arguments, confirmation in (
+        ("grant", "catalog", "staging:grant:catalog"),
+        ("grant", "audit", "staging:grant:audit"),
+        ("seed", "staging:seed:catalog"),
+    ):
+        staging.setenv("MIGRATION_CONFIRMATION", confirmation)
+        assert staging_catalog(arguments) == 0
+    first = _rows()
+    assert {table: len(first[table]) for table in CATALOG_TABLES} == SEEDED
+    assert len(first["audit_logs"]) == sum(SEEDED.values())
+    assert staging_catalog(["seed"]) == 0
+    assert "locations=0, institutions=0, amenities=0, categories=0" in capsys.readouterr().out
+    assert _rows() == first
+    for table, count in SEEDED.items():
+        assert _as_runtime("guest", f"SELECT count(*) FROM {table}") == [count]
 
 
 def test_an_ordinary_owner_can_run_every_step_and_the_lookups_work(

@@ -2,7 +2,7 @@
 
 **Status:** implemented and tested on local disposable databases; merged in PR #56 (`d9be14e`).
 
-**No hosted migration or grant has been executed.** A read-only Neon API check on 20 December 2026 found staging with exactly the objects of `0001_foundation`, and production never used. DB-02, DB-06 and DB-07 remain pending.
+**No hosted migration or grant has been executed.** A read-only Neon API check on 20 December 2026 found staging with exactly the objects of `0001_foundation`, and production never used. The Owner's read-only query on 26 December 2026 found staging still at `0001_foundation`, with no `SELECT` for `dormiostay_app` in the visible rows (7 of 12 tables) and no `locations` or `amenities` rows. DB-02, DB-06 and DB-07 remain pending.
 
 ## 1. Why a second mode
 
@@ -161,7 +161,27 @@ The snapshot includes roles and memberships, which are shared by the whole serve
 
 ### Applying a grant
 
-`apply_grant_delta` applies one delta with the same identity, lock, runtime-role and state checks as a migration, and rejects any added privilege that the delta does not list. It also rejects any privilege that disappears (`unauthorized_privilege_removal`), for any role. One case is not a removal: when the delta grants a privilege on a whole table, an allowed grant of it on a single column is no longer reported separately, but its catalog entry must remain. No command calls it. Running it on staging needs its own reviewed procedure and approval. The retired Gate 4 runner stays retired.
+`apply_grant_delta` applies one delta with the same identity, lock, runtime-role and state checks as a migration, and rejects any added privilege that the delta does not list. It also rejects any privilege that disappears (`unauthorized_privilege_removal`), for any role. One case is not a removal: when the delta grants a privilege on a whole table, an allowed grant of it on a single column is no longer reported separately, but its catalog entry must remain. The retired Gate 4 runner stays retired.
+
+### Catalog grants and seed
+
+`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the `catalog` and `audit` deltas and the catalog seed, on staging only. The other deltas still need their own reviewed procedure.
+
+| Command, from `apps/api` | `MIGRATION_CONFIRMATION` |
+| --- | --- |
+| `uv run --no-sync python -m scripts.staging_catalog grant catalog` | `staging:grant:catalog` |
+| `uv run --no-sync python -m scripts.staging_catalog grant audit` | `staging:grant:audit` |
+| `uv run --no-sync python -m scripts.staging_catalog seed` | `staging:seed:catalog` |
+
+- **Each run needs its own approval,** a new snapshot, and the revision `0003_row_level_security` or later.
+- **Set the environment as in section 3,** without `MIGRATION_MODE`. The command reads no env file.
+- **Run it with `--dry-run` first.** A dry run needs no confirmation. It makes the same checks and reports what is missing. For a grant it executes no `GRANT`; for the seed it adds the rows and rolls them back.
+- **Checks.** The target, TLS, Neon identity, lock, runtime role, revision, objects and privileges are verified before the change and again before the commit.
+- **The seed connects as the migration owner,** so it needs neither grant. The API needs `catalog` to read the rows. `audit` is for Admin changes.
+- **The Owner confirmed the three approximate points** (Tadong, Deorali and Sichey) on 26 December 2026. Check any later change to `LOCATION_COORDINATES` (`scripts/seed_locations.py`) before a run, because a second run cannot correct a saved point.
+- **The seed adds only missing rows** and coordinates that are empty. It runs twice in one transaction and rolls back if the second pass adds anything.
+- **If the connection drops,** use `--dry-run` to read the state before another attempt.
+- **To undo** the `catalog` delta, revoke it with a separately approved statement. The catalog endpoints then return HTTP 500 again. The seeded rows can stay.
 
 ### Final decisions
 
@@ -190,7 +210,7 @@ CI applies exactly these privileges to its disposable database, and a unit test 
 - Independent review, then commit, push, PR and merge of this work.
 - A staging snapshot and a practised restore.
 - Each of the 14 migrations, `0002` to `0015`, separately.
-- Each of the 18 grant deltas, separately, and the procedure for applying them.
+- Each of the 18 grant deltas, separately, and the procedure for applying those other than `catalog` and `audit`. Also the catalog seed.
 - Verification on staging as the restricted pooled role after each step.
 - Authentication activation (AUTH-02). Production remains blocked in code.
 
@@ -209,7 +229,7 @@ The DB-04 row of `docs/Operational Readiness Checklist.md` now lists the nine `e
 
 - Offline: `tests/unit/test_incremental_migration.py`.
 - PostgreSQL, opt-in: `tests/integration/test_db07_incremental_migration_postgres.py`. It runs only against a disposable database named `dormiostay_t03_test_db07`, whose `public` schema it recreates. It replaces the TLS and Neon identity checks, which a loopback database cannot satisfy; the offline tests cover those. It requires `TEST_DATABASE_URL` as well as `DATABASE_URL_DIRECT`. The `migration-guard` CI job runs it on PostgreSQL 16, 17 and 18.
-- Enforcement: `scripts/check_t06_pg_junit.py --suite db07` requires all 112 test identities, with no missing, duplicate, unexpected, skipped, failed or errored test.
+- Enforcement: `scripts/check_t06_pg_junit.py --suite db07` requires all 119 test identities, with no missing, duplicate, unexpected, skipped, failed or errored test.
 
 Before the fixture drops `public`, it verifies the following in the same transaction as the drop. If anything differs, it stops without writing:
 
@@ -219,6 +239,6 @@ Before the fixture drops `public`, it verifies the following in the same transac
 - The second connection is `dormiostay_app` on the same server. It can log in, has no elevated attribute or membership, and has no CREATE on the database or schema.
 - The server refuses when that role tries to create a table or schema, change the schema's comment or become the owner. Each attempt is rolled back.
 
-Three of the tests migrate as a temporary owner that is not a superuser, once as an ordinary role and once with the attributes Neon gives `neondb_owner`. They run every step and grant, repair the first version of the lookup functions, and check the extension type count. The role is dropped afterwards.
+Some of the tests migrate as a temporary owner that is not a superuser, once as an ordinary role and once with the attributes Neon gives `neondb_owner`. They run every step and grant, repair the first version of the lookup functions, and check the extension type count. The role is dropped afterwards.
 
 The CI job uses only its own service container. It has no Neon or other hosted credentials and cannot run a hosted migration.

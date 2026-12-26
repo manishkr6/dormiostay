@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import os
 import urllib.request
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -32,7 +33,7 @@ from app.db.grant_allowlist import (
     read_runtime_privileges,
     unexpected_privileges,
 )
-from app.db.grant_guard import verify_grant_connection
+from app.db.grant_guard import resolve_grant_target, verify_grant_connection
 from app.db.migration_guard import (
     ApprovedTargetIdentity,
     detect_migration_action,
@@ -314,33 +315,76 @@ async def run_incremental_upgrade(
             raise IncrementalMigrationError("committed_but_unverified") from None
 
 
+def resolve_staging_operation(
+    direct_url: str | None,
+    *,
+    control_plane_transport: Any = None,
+    control_plane_opener: urllib.request.OpenerDirector | None = None,
+) -> tuple[URL, ApprovedTargetIdentity]:
+    """Validate the target of a grant or seed run before any database connection."""
+    if os.environ.get("TEST_DATABASE_NAME"):
+        raise IncrementalMigrationError("disposable_override_rejected")
+    if os.environ.get("MIGRATION_ENVIRONMENT") != "staging":
+        raise IncrementalMigrationError("staging_environment_required")
+    try:
+        return resolve_grant_target(
+            direct_url,
+            migration_env="staging",
+            migration_confirmation="staging",
+            target_role=RUNTIME_ROLE,
+            control_plane_transport=control_plane_transport,
+            control_plane_opener=control_plane_opener,
+        )
+    except Exception:
+        raise IncrementalMigrationError("target_rejected") from None
+
+
+@asynccontextmanager
+async def verified_staging_transaction(
+    connection: AsyncConnection, identity: ApprovedTargetIdentity, *, dry_run: bool
+) -> AsyncIterator[str]:
+    """Hold one locked transaction on a verified target and yield its revision.
+
+    Everything is verified again after the body. A dry run is always rolled back.
+    """
+    if connection.in_transaction():
+        raise IncrementalMigrationError("connection_already_in_transaction")
+    async with connection.begin() as transaction:
+        await _verify_identity_and_lock(connection, identity)
+        revision = str(
+            await connection.scalar(text("SELECT version_num FROM public.alembic_version"))
+        )
+        await verify_runtime_role_security(connection)
+        await verify_revision_state(connection, revision)
+        yield revision
+        await _verify_identity(connection, identity)
+        await verify_runtime_role_security(connection)
+        await verify_revision_state(connection, revision)
+        if dry_run:
+            await transaction.rollback()
+
+
 async def apply_grant_delta(
     connection: AsyncConnection,
     identity: ApprovedTargetIdentity,
     delta_id: str,
     authorization: str | None,
-) -> None:
+    *,
+    dry_run: bool = False,
+) -> frozenset[str]:
     """Apply one authorized grant delta under the same identity, lock and state checks.
 
-    `identity` must come from `resolve_grant_target`. There is deliberately no command that calls
-    this function: running it on staging needs its own Owner-approved procedure.
+    `identity` must come from `resolve_staging_operation`. Returns the privileges that were missing.
+    A dry run reads them and executes no grant.
     """
-    if connection.in_transaction():
-        raise IncrementalMigrationError("connection_already_in_transaction")
-    async with connection.begin():
-        await _verify_identity_and_lock(connection, identity)
-        revision = str(
-            await connection.scalar(text("SELECT version_num FROM public.alembic_version"))
-        )
+    async with verified_staging_transaction(connection, identity, dry_run=dry_run) as revision:
         delta = authorize_grant_delta(delta_id, authorization, revision)
-        await verify_runtime_role_security(connection)
-        await verify_revision_state(connection, revision)
-        before = await read_privilege_snapshot(connection)
-        for grant in delta.grants:
-            await connection.execute(text(grant.statement()))
-        await _verify_identity(connection, identity)
-        await verify_runtime_role_security(connection)
-        _verify_grant_delta(before, await read_privilege_snapshot(connection), delta)
-        await verify_revision_state(connection, revision)
-        if not delta.tokens() <= await read_runtime_privileges(connection):
-            raise IncrementalMigrationError("grant_not_effective")
+        missing = delta.tokens() - await read_runtime_privileges(connection)
+        if not dry_run:
+            before = await read_privilege_snapshot(connection)
+            for grant in delta.grants:
+                await connection.execute(text(grant.statement()))
+            _verify_grant_delta(before, await read_privilege_snapshot(connection), delta)
+            if not delta.tokens() <= await read_runtime_privileges(connection):
+                raise IncrementalMigrationError("grant_not_effective")
+    return missing

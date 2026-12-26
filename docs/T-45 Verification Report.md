@@ -471,7 +471,7 @@ These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and
 
 ## 22. Mobile follow-ups and `N8` again (`fix/t45-mobile-followups-and-docs`, 2026-12-26)
 
-- **Status:** implemented from `9969f15`, with local checks and an independent review done. PR CI, merge and deployment are **PENDING**.
+- **Status:** implemented from `9969f15`, with local checks and an independent review done. **Merged** in PR #85 as `4a17ec7` (`2026-12-26T05:54:37Z`). PR CI `51904856602` and post-merge CI `51905722550` passed all 7 jobs, and the Render deployment of Web (GitHub `8856923569`) succeeded. The API was not redeployed, because nothing in `apps/api` changed.
 - **Scope:** Mobile and Web clients and documents. No API, migration, grant, secret, variable or dependency changes.
 
 | Item | Change | Test |
