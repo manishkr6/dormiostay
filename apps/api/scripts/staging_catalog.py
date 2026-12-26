@@ -1,6 +1,6 @@
-"""Grant the catalog privileges and seed the catalog on the approved staging database.
+"""Apply one reviewed runtime grant, or seed the catalog, on the approved staging database.
 
-    python -m scripts.staging_catalog grant {catalog,audit} [--dry-run]
+    python -m scripts.staging_catalog grant <delta> [--dry-run]
     python -m scripts.staging_catalog seed [--dry-run]
 
 Staging only: production, local and unknown targets are rejected. The target, lock, runtime role,
@@ -33,8 +33,34 @@ from app.db.migration_inventory import REVISION_CHAIN
 from app.db.session import create_engine, set_session_identity
 from scripts.seed_locations import SEED_RLS_ADMIN_UUID, seed_master_data
 
-# The deltas this command may apply. The others wait for their own approved procedure.
-GRANTS = ("catalog", "audit")
+# The deltas this command may apply, one per run, in the order to apply them. The order is not
+# enforced. A new delta must be added here as well as to the allowlist.
+GRANTS = (
+    "catalog",
+    "audit",
+    # Batch A: accounts and email
+    "accounts",
+    "profile_update",
+    "email_outbox",
+    "email_verification",
+    "password_reset",
+    "policy_acceptances",
+    # Batch B: Admin
+    "admin_mfa",
+    "outbox_status",
+    # Batch C: listings. The read policy on properties calls the public_owner_set function.
+    "host_applications",
+    "public_owner_set",
+    "properties",
+    "property_images",
+    "public_locations",
+    # Batch D: tenants
+    "saved_properties",
+    "visits",
+    # Batch E: notices and reports
+    "notifications",
+    "reports_moderation",
+)
 SEED_CONFIRMATION = "staging:seed:catalog"
 _SEED_FROM = "0003_row_level_security"
 
@@ -84,7 +110,7 @@ async def _run(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Staging catalog grants and seed (DB-07).")
+    parser = argparse.ArgumentParser(description="Staging grants and catalog seed (DB-07).")
     commands = parser.add_subparsers(dest="command", required=True)
     grant = commands.add_parser("grant", help="apply one reviewed grant delta")
     grant.add_argument("delta", choices=GRANTS)

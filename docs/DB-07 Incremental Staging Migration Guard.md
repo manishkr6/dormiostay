@@ -174,25 +174,53 @@ The snapshot includes roles and memberships, which are shared by the whole serve
 
 `apply_grant_delta` applies one delta with the same identity, lock, runtime-role and state checks as a migration, and rejects any added privilege that the delta does not list. It also rejects any privilege that disappears (`unauthorized_privilege_removal`), for any role. One case is not a removal: when the delta grants a privilege on a whole table, an allowed grant of it on a single column is no longer reported separately, but its catalog entry must remain. The retired Gate 4 runner stays retired.
 
-### Catalog grants and seed
+### Grant and seed command
 
-`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the `catalog` and `audit` deltas and the catalog seed, on staging only. The other deltas still need their own reviewed procedure.
+`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the 19 deltas above, one per run, and the catalog seed, on staging only. There is no option for several deltas or for all of them.
 
 | Command, from `apps/api` | `MIGRATION_CONFIRMATION` |
 | --- | --- |
-| `uv run --no-sync python -m scripts.staging_catalog grant catalog` | `staging:grant:catalog` |
-| `uv run --no-sync python -m scripts.staging_catalog grant audit` | `staging:grant:audit` |
+| `uv run --no-sync python -m scripts.staging_catalog grant <delta>` | `staging:grant:<delta>` |
 | `uv run --no-sync python -m scripts.staging_catalog seed` | `staging:seed:catalog` |
 
-- **Each run needs its own approval,** a new snapshot, and the revision `0003_row_level_security` or later.
+- **Each run needs its own approval,** and the revision in the "Available from" column or a later one.
+- **Snapshots.** Take a new one before each batch below, and before a seed. The Owner approved one per batch, instead of one per grant, on 26 December 2026: a grant changes no rows and can be revoked on its own. Restoring a snapshot also undoes the earlier grants of that batch.
 - **Set the environment as in section 3,** without `MIGRATION_MODE`. The command reads no env file.
 - **Run it with `--dry-run` first.** A dry run needs no confirmation. It makes the same checks and reports what is missing. For a grant it executes no `GRANT`; for the seed it adds the rows and rolls them back.
+- **Unlike Alembic, it reports success:** `Committed. Added: 2 of 2 privileges`.
 - **Checks.** The target, TLS, Neon identity, lock, runtime role, revision, objects and privileges are verified before the change and again before the commit.
+- **If the connection drops,** use `--dry-run` to read the state before another attempt.
+- **To undo a delta,** revoke exactly its privileges with a separately approved statement. The features that use it then fail again. Without `catalog` the catalog endpoints return HTTP 500; the seeded rows can stay.
+
+**Seed**
+
 - **The seed connects as the migration owner,** so it needs neither grant. The API needs `catalog` to read the rows. `audit` is for Admin changes.
 - **The Owner confirmed the three approximate points** (Tadong, Deorali and Sichey) on 26 December 2026. Check any later change to `LOCATION_COORDINATES` (`scripts/seed_locations.py`) before a run, because a second run cannot correct a saved point.
 - **The seed adds only missing rows** and coordinates that are empty. It runs twice in one transaction and rolls back if the second pass adds anything.
-- **If the connection drops,** use `--dry-run` to read the state before another attempt.
-- **To undo** the `catalog` delta, revoke it with a separately approved statement. The catalog endpoints then return HTTP 500 again. The seeded rows can stay.
+
+### Order of the remaining grants
+
+| Batch | Deltas, in order | Reason |
+| --- | --- | --- |
+| A. Accounts and email | `accounts`, `profile_update`, `email_outbox`, `email_verification`, `password_reset`, `policy_acceptances` | Later features read `users`. Signup needs `policy_acceptances`. **Check the Brevo webhook before `email_outbox`** (below) |
+| B. Admin | `admin_mfa`, `outbox_status` | Admin MFA also updates `user_sessions` |
+| C. Listings | `host_applications`, `public_owner_set`, `properties`, `property_images`, `public_locations` | The read policy on `properties` calls the `public_owner_set` function |
+| D. Tenants | `saved_properties`, `visits` | Their policies read `properties` |
+| E. Notices and reports | `notifications`, `reports_moderation` | Reports refer to visits and listings |
+
+**The command does not enforce this order.** A wrong order adds no privilege outside the allowlist, but features fail until the missing delta is applied.
+
+**Apply `public_owner_set` before `properties` and `public_locations`, in the same session.** Since `0009`, every read of `properties` or the public view by `dormiostay_app` fails without it, for guests, Users, Owners, Admins and system tasks alike. A PostgreSQL test covers this.
+
+**Batch A, before `email_outbox`: the Brevo webhook.** `POST /api/v1/webhooks/brevo` is mounted even while authentication is off, and this delta lets it read and update queued emails. Its only protection is `BREVO_WEBHOOK_SECRET`. Before running `email_outbox` on staging, set that secret on the API service, then send the body `[]` and record only the status codes:
+
+| Request | Expected | Otherwise |
+| --- | --- | --- |
+| No secret | 401 | 503 means that the secret is not set: do not apply the grant |
+| Wrong secret | 401 | Do not apply the grant |
+| Correct secret in the `X-Webhook-Secret` header | 200, `processed: 0` | 401 means that the value differs |
+
+An empty list reads no table, so all three work before the grant. Keep the secret out of the URL, shell history and records. Brevo's own configuration is `EMAIL-03`.
 
 ### Final decisions
 
@@ -219,11 +247,12 @@ CI applies exactly these privileges to its disposable database, and a unit test 
 ## 5. Owner approvals still required
 
 - Independent review, then commit, push, PR and merge of this work.
-- A new staging snapshot before each further grant or migration.
+- A new staging snapshot before each batch of grants (section 4) and each further migration.
 - No migration remains on staging. Any new one needs its own approval.
-- Each of the 17 remaining grant deltas, separately. Each first needs a reviewed procedure, merged in its own PR.
+- Each of the 17 remaining grant deltas, separately. The command that applies them (section 4) must first be reviewed and merged.
 - Verification on staging as the restricted pooled role after each step.
 - Authentication activation (AUTH-02). Production remains blocked in code.
+- Separate follow-up: test the possible `0014` deletion defect (section 8) before any permanent-deletion or data-erasure work. The grants do not test or correct it.
 
 ## 6. Corrections for the hosted owner and PostgreSQL version
 
@@ -240,7 +269,7 @@ The DB-04 row of `docs/Operational Readiness Checklist.md` now lists the nine `e
 
 - Offline: `tests/unit/test_incremental_migration.py`.
 - PostgreSQL, opt-in: `tests/integration/test_db07_incremental_migration_postgres.py`. It runs only against a disposable database named `dormiostay_t03_test_db07`, whose `public` schema it recreates. It replaces the TLS and Neon identity checks, which a loopback database cannot satisfy; the offline tests cover those. It requires `TEST_DATABASE_URL` as well as `DATABASE_URL_DIRECT`. The `migration-guard` CI job runs it on PostgreSQL 16, 17 and 18.
-- Enforcement: `scripts/check_t06_pg_junit.py --suite db07` requires all 119 test identities, with no missing, duplicate, unexpected, skipped, failed or errored test.
+- Enforcement: `scripts/check_t06_pg_junit.py --suite db07` requires all 121 test identities, with no missing, duplicate, unexpected, skipped, failed or errored test.
 
 Before the fixture drops `public`, it verifies the following in the same transaction as the drop. If anything differs, it stops without writing:
 
@@ -286,6 +315,6 @@ The Owner approved and ran each step separately: the snapshots and the restore i
 - **API.** Before the grant the catalog endpoints returned HTTP 500. After it all four returned 200 with empty lists, and after the seed with the seeded rows. `/healthz` and `/readyz` returned 200.
 - **Authentication stayed off.** `/api/v1/auth/csrf` returned 404, and the live OpenAPI document listed no auth route. Both were checked again after `0016`, when `/healthz`, `/readyz` and all four catalog endpoints returned 200. After the `audit` grant, `/api/v1/auth/csrf` still returned 404 and the same endpoints 200.
 - **Snapshots.** Only `snap-odd-queen-bisk9saq` (`pre-grants-staging-0016`) is kept. It was taken at 12:28:30, before the `audit` grant, and holds staging at `0016`, with the `catalog` grant and the seed. Each earlier snapshot was deleted when the next one was taken.
-- **Only the `catalog` and `audit` grants have been applied.** The other 17 deltas each need a reviewed procedure, merged in its own PR, and then their own approval. The API has not yet used the `audit` grant, because authentication is off.
+- **Only the `catalog` and `audit` grants have been applied.** The command in section 4 now offers the other 17, but none has been run on staging. Each needs that change merged and its own approval. The API has not yet used the `audit` grant, because authentication is off.
 - **Possible defect in `0014`, not tested.** Deleting a listing or a queued email should set the link on its notifications to NULL. `dormiostay_protect_notification_columns()` appears to reject that update, so the deletion would fail. No code in `app/` or `scripts/` deletes listings or queued emails today. Test this before any permanent-deletion or data-erasure work, and correct it in a new migration if confirmed.
 - **Limit of the restore.** The only row was the migration version, so it proved structure and privileges, not the recovery of data. The timed restore for launch (T-46) remains open.

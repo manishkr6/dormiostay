@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from app.db import grant_guard
+from app.db.grant_allowlist import GRANT_DELTAS
 from app.db.migration_guard import (
     APPROVED_STAGING_HOST,
     PROTECTED_PRODUCTION_BRANCH_ID,
@@ -20,8 +21,7 @@ from scripts import staging_catalog
 SECRET = "never-print-this-password"
 STAGING = f"postgresql://neondb_owner:{SECRET}@{APPROVED_STAGING_HOST}/neondb?sslmode=verify-full"
 COMMANDS = (
-    ("grant", "catalog", "staging:grant:catalog"),
-    ("grant", "audit", "staging:grant:audit"),
+    *(("grant", delta, f"staging:grant:{delta}") for delta in staging_catalog.GRANTS),
     ("seed", "staging:seed:catalog"),
 )
 
@@ -142,7 +142,7 @@ def test_a_disposable_override_and_an_unverified_neon_target_are_rejected(
     assert _outcomes(target, capsys) == {"STAGING_CATALOG_REJECTED: target_rejected"}
 
 
-@pytest.mark.parametrize("command", COMMANDS, ids=["catalog", "audit", "seed"])
+@pytest.mark.parametrize("command", COMMANDS, ids=[*staging_catalog.GRANTS, "seed"])
 def test_a_run_needs_its_own_confirmation_and_a_dry_run_needs_none(
     target: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: tuple[str, ...]
 ) -> None:
@@ -159,8 +159,27 @@ def test_a_run_needs_its_own_confirmation_and_a_dry_run_needs_none(
         assert capsys.readouterr().err.startswith("STAGING_CATALOG_FAILED")  # It connected.
 
 
-@pytest.mark.parametrize("arguments", [[], ["grant"], ["grant", "accounts"], ["grant", "all"]])
-def test_other_deltas_are_not_offered(arguments: list[str]) -> None:
+def test_every_reviewed_delta_is_offered_once_in_a_working_order() -> None:
+    offered = staging_catalog.GRANTS
+    assert len(offered) == 19
+    assert sorted(offered) == sorted(delta.delta_id for delta in GRANT_DELTAS)
+    listings = [offered.index(d) for d in ("public_owner_set", "properties", "public_locations")]
+    assert listings == sorted(listings)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [],
+        ["grant"],
+        ["grant", "all"],
+        ["grant", "platform_settings"],
+        ["grant", "Accounts"],
+        ["grant", "accounts", "profile_update"],
+        ["grant", "accounts,profile_update"],
+    ],
+)
+def test_a_run_accepts_exactly_one_reviewed_delta(arguments: list[str]) -> None:
     with pytest.raises(SystemExit) as caught:
         staging_catalog.main(arguments)
     assert caught.value.code == 2

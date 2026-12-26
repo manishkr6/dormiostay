@@ -60,6 +60,7 @@ from app.db.migration_inventory import (
 )
 from app.db.test_target import validate_test_url
 from scripts.seed_locations import SEED_RLS_ADMIN_UUID
+from scripts.staging_catalog import GRANTS
 from scripts.staging_catalog import main as staging_catalog
 
 DATABASE = "dormiostay_t03_test_db07"
@@ -624,6 +625,77 @@ def test_the_grant_command_changes_nothing_in_a_dry_run_and_then_only_its_delta(
     assert catalog_command("grant", delta_id, confirmation=confirmation) == 0
     assert f"Added: 0 of {size} privileges" in capsys.readouterr().out
     assert _snapshot() == after
+
+
+def test_the_grant_command_applies_every_other_delta_in_order_as_on_staging(
+    catalog_command: Callable[..., int],
+    staging: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    deltas = {delta.delta_id: delta for delta in GRANT_DELTAS}
+    before = _snapshot()
+    later = [name for name in GRANTS if deltas[name].minimum_revision != THIRD]
+    for name in later:
+        assert catalog_command("grant", name, confirmation=f"staging:grant:{name}") == 1
+        assert "not available at this revision" in capsys.readouterr().err
+    assert len(later) == 11 and _snapshot() == before
+
+    for target in REVISION_CHAIN[3:]:
+        assert _upgrade(staging, target) is None
+    for name in GRANTS[:2]:
+        assert catalog_command("grant", name, confirmation=f"staging:grant:{name}") == 0
+    remaining = GRANTS[2:]
+    assert GRANTS[:2] == ("catalog", "audit") and len(remaining) == 17
+    capsys.readouterr()
+    for position, name in enumerate(remaining):
+        delta = deltas[name]
+        size = len(delta.tokens())
+        state, privileges = _state(), _snapshot()
+        assert catalog_command("grant", name, "--dry-run") == 0
+        output = capsys.readouterr().out
+        assert all(grant.statement() in output for grant in delta.grants)
+        assert f"nothing changed. Would add: {size} of {size} privileges" in output
+        neighbour = remaining[position - 1]
+        assert catalog_command("grant", name, confirmation=f"staging:grant:{neighbour}") == 1
+        assert "confirmation_mismatch" in capsys.readouterr().err
+        assert (_state(), _snapshot()) == (state, privileges)
+
+        confirmation = f"staging:grant:{name}"
+        assert catalog_command("grant", name, confirmation=confirmation) == 0
+        assert f"Committed. Added: {size} of {size} privileges" in capsys.readouterr().out
+        assert _state()[2] - state[2] == delta.tokens()
+        granted = _snapshot()
+        assert granted - privileges == delta.tokens() | delta.acl_tokens()
+        assert privileges <= granted
+        assert catalog_command("grant", name, confirmation=confirmation) == 0
+        assert f"Added: 0 of {size} privileges" in capsys.readouterr().out
+        assert _snapshot() == granted
+    held = {token for token in _state()[2] if not token.startswith("PUBLIC:")}
+    assert held == allowed_privileges(LAST)
+
+
+def test_listing_reads_fail_for_every_role_until_the_owner_set_is_granted(
+    catalog_command: Callable[..., int], staging: pytest.MonkeyPatch
+) -> None:
+    for target in REVISION_CHAIN[3:]:
+        assert _upgrade(staging, target) is None
+    for name in GRANTS:
+        if name != "public_owner_set":
+            assert catalog_command("grant", name, confirmation=f"staging:grant:{name}") == 0
+    reads = [
+        (role, f"SELECT count(*) FROM {relation}")
+        for role in ("guest", "user", "owner", "admin", "system")
+        for relation in ("properties", "public_property_locations")
+    ]
+    for role, statement in reads:
+        with pytest.raises(DBAPIError) as caught:
+            _as_runtime(role, statement)
+        assert getattr(caught.value.orig, "sqlstate", None) == "42501"
+        assert "function dormiostay_public_listing_owner_ids" in str(caught.value.orig)
+    name = "public_owner_set"
+    assert catalog_command("grant", name, confirmation=f"staging:grant:{name}") == 0
+    for role, statement in reads:
+        assert _as_runtime(role, statement) == [0]
 
 
 def test_the_staging_command_is_blocked_before_row_level_security(
