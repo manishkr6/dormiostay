@@ -303,7 +303,7 @@ The readiness items are in the Operational Readiness Checklist, "Host applicatio
 ## 9. Native current location (follow-up, 2026-12-24)
 
 - **Branch:** `feat/mobile-native-gps`, from `a14aab6`
-- **Status:** implemented, tested with a simulated location module and checked on the iOS Simulator. Real-device and Android checks, independent review, PR CI, merge and deployment are **PENDING**.
+- **Status:** implemented, tested with a simulated location module, checked on the iOS Simulator and the Android emulator, and independently reviewed (PR #78). CI on the final revision, merge and deployment are **PENDING**. Physical-device checks are an open pre-release gate, not a condition of this PR (owner decision, 2026-12-26).
 - **Scope:** `expo-location` `57.0.24`, the native permission settings, `device-location.ts`, and the Privacy Policy. No API behaviour, migration, grant, secret or configuration variable changes.
 
 | Criterion | Source | Test |
@@ -316,6 +316,33 @@ The readiness items are in the Operational Readiness Checklist, "Host applicatio
 | Locality is optional and has no `*`; a detected address never replaces one that the host entered; denied, switched-off, approximate and outside-area answers each say what to do, and searching by hand still works | `LocalityField.tsx`, `use-locality-detection.ts`, `device-location.ts` | `host-application-redesign.test.tsx`, `device-location.test.ts` |
 | The progress shows what is really there: three details, one document and the submission | `ProgressStepper.tsx`, `host-application-section.tsx` | `host-application-redesign.test.tsx` |
 
-**Simulator check (2026-12-25, iPhone 18 Pro, iOS 27.2, Debug build, local API over HTTPS):** with a simulated position in Gangtok and the permission reset, the system prompt appeared, and the locality and street address were filled in. The prompt, detected, manual search, Step 2 and Step 3 screens were inspected. Real devices, Android, uploading and submitting were not checked.
+**Simulator check (2026-12-25, iPhone 18 Pro, iOS 27.2, Debug build, local API over HTTPS):** with a simulated position in Gangtok and the permission reset, the system prompt appeared, and the locality and street address were filled in. The prompt, detected, manual search, Step 2 and Step 3 screens were inspected. Real devices, uploading and submitting were not checked.
 
-Affected suites passed locally: Web 67, API policy parity 41, Mobile in the listed and neighbouring suites. Typecheck, lint, `config:mobile` and the root format check passed. The full Mobile suite passed on the final code (1,443 tests). The other full suites, Playwright and the database suites are left to PR CI.
+**Android emulator check (2026-12-26, `Pixel_8_Pro`, Android 17, release-type build of the development variant).** The app used the real API code over local HTTPS, with a disposable database, synthetic accounts and a stand-in for Geoapify, so the address is the stand-in's fixed answer. Positions came from the emulator. Permission dialogs were answered on screen.
+
+| Case | Observed | Result |
+| --- | --- | --- |
+| Allow, precise (first dialog) | The session was checked again, then `/geo/reverse` answered `200`; locality Tadong and the street address were filled in | PASS |
+| Only this time | Locality and address filled in; Android marked the grant as one-time | PASS |
+| Approximate only | Only the locality was filled in, with the "too approximate" message. It named Deorali for a position in Tadong, because Android blurs the position by kilometres | PASS, with that limit |
+| Deny | "Location permission was denied", with Open Settings; typed phone and address kept | PASS |
+| Deny permanently (second refusal) | No further dialog; the same message; Open Settings led to the app's settings, and location worked after access was allowed there | PASS |
+| Location services off | "Location Services are switched off", with no permission dialog | PASS |
+| No position | With silent test providers, "Location access was unavailable" appeared about 17 seconds after permission was given (the 15-second limit plus the time to poll the screen); no lookup was sent | PASS (simulated) |
+| Address typed by hand | Kept, and the app said so | PASS |
+
+An emulator does not show GPS accuracy or real indoor reception. Both stay open for a physical phone. A real Geoapify answer was not checked here. The app's permission after a one-time grant has expired was not checked.
+
+**Independent review (2026-12-26).** It found no defect in the location, permission, privacy or policy-version changes, and twelve in the redesigned form. Eleven were corrected:
+
+- The phone field showed `+91` but stored the number without it. The code is now stored, and a `+91` number needs exactly ten more digits. Digits are never dropped for the host. A number from another country keeps its own code.
+- The locality input no longer disappears while a full name is typed.
+- Leaving Step 1 cancels a running location request, so nothing is filled in unseen.
+- "Draft saved" goes away after a further change. Messages stay visible once the application is locked, and an upload's progress or failure is shown at every step.
+- Screen-reader focus moves to the heading of the step that opens.
+- The loading and error states scroll again, and the offline and slow-server badges are back.
+- The keyboard offset meant for a navigation bar was removed on iOS. This was not checked on an iPhone or simulator.
+
+One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. `auth-context.tsx` is unchanged from `main`, any switch between apps can cause it, and a change would touch the session contract.
+
+**Automated checks (2026-12-26, with PRs #82–#84 merged in):** Mobile 1,568 tests, Web 1,140 and API policy tests 48 passed, with typecheck and lint for both clients, `config:mobile` and the root format check. In the first Web run, two tests of `t45-journeys.test.tsx` failed (one of them on the 5-second limit); the file then passed three times alone, and the full suite passed. On `c6fa58a`, before these corrections, PR CI passed all 7 jobs, including Playwright and the database suites.
