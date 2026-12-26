@@ -1064,6 +1064,33 @@ def test_webhook_secret_protection() -> None:
     assert resp_valid_bearer.status_code == status.HTTP_200_OK
 
 
+@pytest.mark.parametrize(
+    ("configured", "sent", "expected"),
+    [
+        (None, None, (503, {"detail": "WEBHOOK_SECRET_NOT_CONFIGURED"})),
+        (None, "secret-123", (503, {"detail": "WEBHOOK_SECRET_NOT_CONFIGURED"})),
+        ("secret-123", None, (401, {"detail": "INVALID_WEBHOOK_SECRET"})),
+        ("secret-123", "wrong-secret", (401, {"detail": "INVALID_WEBHOOK_SECRET"})),
+        ("secret-123", "secret-123", (200, {"status": "ok", "processed": 0})),
+    ],
+    ids=["not_configured", "not_configured_but_sent", "missing", "wrong", "valid"],
+)
+def test_webhook_empty_list_checks_the_secret_without_a_query(
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str | None,
+    sent: str | None,
+    expected: tuple[int, dict[str, Any]],
+) -> None:
+    """The staging check before the `email_outbox` grant (DB-07 guide, section 4)."""
+    execute = AsyncMock()
+    monkeypatch.setattr(MockAsyncSession, "execute", execute)
+    client, _ = create_webhook_test_client(InMemoryEmailOutboxDb(), secret=configured)
+    headers = {"X-Webhook-Secret": sent} if sent else {}
+    response = client.post("/api/v1/webhooks/brevo", headers=headers, json=[])
+    assert (response.status_code, response.json()) == expected
+    execute.assert_not_awaited()
+
+
 def test_webhook_delivery_event_transitions() -> None:
     """Verify 'delivered' event transitions outbox row to 'delivered' with timestamp."""
     db = InMemoryEmailOutboxDb()
