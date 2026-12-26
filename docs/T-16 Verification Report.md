@@ -341,8 +341,20 @@ An emulator does not show GPS accuracy or real indoor reception. Both stay open 
 - "Draft saved" goes away after a further change. Messages stay visible once the application is locked, and an upload's progress or failure is shown at every step.
 - Screen-reader focus moves to the heading of the step that opens.
 - The loading and error states scroll again, and the offline and slow-server badges are back.
-- The keyboard offset meant for a navigation bar was removed on iOS. This was not checked on an iPhone or simulator.
+- The keyboard offset meant for a navigation bar was removed on iOS. See the keyboard check below.
 
 One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. `auth-context.tsx` is unchanged from `main`, any switch between apps can cause it, and a change would touch the session contract.
 
-**Automated checks (2026-12-26, with PRs #82–#84 merged in):** Mobile 1,568 tests, Web 1,140 and API policy tests 48 passed, with typecheck and lint for both clients, `config:mobile` and the root format check. In the first Web run, two tests of `t45-journeys.test.tsx` failed (one of them on the 5-second limit); the file then passed three times alone, and the full suite passed. On `c6fa58a`, before these corrections, PR CI passed all 7 jobs, including Playwright and the database suites.
+**Keyboard check (2026-12-26, iPhone 18 Pro Simulator, iOS 27.2, and `Pixel_8_Pro` emulator, Android 17).** The first iOS check, on `acf9d0c`, failed: Property Address, tapped low on the screen, stayed behind the Save and Continue bar while text was typed. iOS scrolled it to the keyboard, without the bar. An earlier Android screenshot showed the phone field clipped by the bar. The form now scrolls the focused field into the part that the bar leaves visible (`use-reveal-focused-field.ts`, tested by `use-reveal-focused-field.test.tsx`). With the fix, on both platforms:
+
+| Step 1 field | iOS | Android |
+| --- | --- | --- |
+| Legal Full Name, PG / Hostel Name | PASS | PASS |
+| Contact Phone Number (number pad) | PASS | PASS; no longer clipped |
+| Locality / City, with its list visible below | PASS | PASS |
+| Property Address, starting directly above the bar | PASS; also while the field grew to four lines | PASS |
+| Additional Notes, starting low | PASS | PASS |
+
+PASS means that the label and the whole field were visible above the bar, and that the bar sat directly on the keyboard with both buttons visible. Save Draft worked with the keyboard open, and the bar stayed at the bottom in Steps 2 and 3, which have no text fields. Physical phones, large text and landscape were not checked.
+
+**Automated checks (2026-12-26, with PRs #82–#84 merged in):** Mobile 1,573 tests, Web 1,140 and API policy tests 48 passed, with typecheck and lint for both clients, `config:mobile` and the root format check. In the first Web run, two tests of `t45-journeys.test.tsx` failed (one of them on the 5-second limit); the file then passed three times alone, and the full suite passed. On `c6fa58a`, before these corrections, PR CI passed all 7 jobs, including Playwright and the database suites.

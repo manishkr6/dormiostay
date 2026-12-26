@@ -27,6 +27,7 @@ import {
   type LocalityChoice,
 } from '../hooks/use-locality-detection';
 import { ConnectionBadges } from './screen';
+import { useRevealFocusedField } from '../hooks/use-reveal-focused-field';
 import { ApiError } from '../lib/api-client';
 import {
   contactPhoneError,
@@ -280,6 +281,7 @@ function OwnerForm({
   const [docType, setDocType] = useState<DocumentType>('property_proof');
   const [activeStep, setActiveStep] = useState<ApplicationStep>(1);
   const scrollView = useRef<ScrollView>(null);
+  const { scrollProps, contentProps } = useRevealFocusedField(scrollView);
   const formError = activeDraft.formError ?? null;
   const formSuccess = activeDraft.formSuccess ?? null;
   const docError = activeDraft.docError ?? null;
@@ -630,226 +632,229 @@ function OwnerForm({
         ref={scrollView}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.scrollContent}
+        {...scrollProps}
       >
-        <ConnectionBadges />
-        {headerCard}
+        <View {...contentProps} style={styles.scrollContent}>
+          <ConnectionBadges />
+          {headerCard}
 
-        <ProgressStepper
-          activeStep={currentStep}
-          completedSteps={completedSteps}
-          percent={percent}
-          onSelectStep={goToStep}
-          locked={isLocked}
-        />
+          <ProgressStepper
+            activeStep={currentStep}
+            completedSteps={completedSteps}
+            percent={percent}
+            onSelectStep={goToStep}
+            locked={isLocked}
+          />
 
-        <StatusBanner status={currentStatus} feedback={app?.review_notes ?? null} />
-        {isLocked ? messages : null}
+          <StatusBanner status={currentStatus} feedback={app?.review_notes ?? null} />
+          {isLocked ? messages : null}
 
-        {(currentStep === 1 || isLocked) && (
-          <HostCard style={styles.step1Card}>
-            <View style={styles.sectionHeader}>
-              <Text ref={stepHeading} accessibilityRole="header" style={styles.sectionTitle}>
-                01. Host & Property Details
-              </Text>
-              <Pill tone={contactLeft === 0 ? 'success' : 'neutral'}>
-                {contactLeft === 0 ? 'Complete' : `${contactLeft} required left`}
-              </Pill>
-            </View>
+          {(currentStep === 1 || isLocked) && (
+            <HostCard style={styles.step1Card}>
+              <View style={styles.sectionHeader}>
+                <Text ref={stepHeading} accessibilityRole="header" style={styles.sectionTitle}>
+                  01. Host & Property Details
+                </Text>
+                <Pill tone={contactLeft === 0 ? 'success' : 'neutral'}>
+                  {contactLeft === 0 ? 'Complete' : `${contactLeft} required left`}
+                </Pill>
+              </View>
 
-            <HostField
-              label="Legal Full Name"
-              accessibilityLabel="Legal full name"
-              required
-              value={legalName}
-              editable={editable}
-              onChangeText={(v) => patchDraft({ legalName: v })}
-              placeholder="e.g. Karma Bhutia"
-              autoCapitalize="words"
-              maxLength={120}
-            />
-            <HostField
-              label="PG / Hostel Name (Optional)"
-              accessibilityLabel="PG / Hostel name (optional)"
-              value={businessName}
-              editable={editable}
-              onChangeText={(v) => patchDraft({ businessName: v })}
-              placeholder="e.g. Sikkim Student Stay"
-              maxLength={160}
-            />
-            <HostField
-              label="Contact Phone Number"
-              accessibilityLabel="Contact phone"
-              required
-              value={withoutIndianCode(contactPhone)}
-              editable={editable}
-              onChangeText={(v) => patchDraft({ contactPhone: withIndianCode(v) })}
-              onBlur={() => setPhoneChecked((now) => (now === 'saved' ? now : 'left'))}
-              error={shownPhoneError}
-              placeholder="98765 43210"
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              autoComplete="tel"
-              style={tabular}
-              leading={
-                indianPhone ? (
-                  <View style={styles.phonePrefix}>
-                    <Text style={styles.phoneFlag}>🇮🇳</Text>
-                    <Text style={styles.phoneCode}>+91</Text>
-                    <View style={styles.phoneDivider} />
-                  </View>
-                ) : null
-              }
-            />
-            <LocalityField
-              locations={activeLocations}
-              listState={locations.data ? 'ready' : locations.error ? 'failed' : 'loading'}
-              onRetry={() => void locations.refetch()}
-              value={locality}
-              locked={isLocked}
-              busy={isBusy}
-              detection={detection}
-            />
-            <HostField
-              label="Property Address"
-              accessibilityLabel="Property address"
-              required
-              value={propertyAddress}
-              editable={editable}
-              onChangeText={(v) => {
-                // A late answer must not replace what is being typed.
-                detection.cancel();
-                patchDraft({ propertyAddress: v });
-              }}
-              accessory={
-                detection.addressFilled && !isLocked ? <Pill tone="draft">Auto-filled</Pill> : null
-              }
-              highlighted={detection.addressFilled}
-              counter={ADDRESS_MAX_LENGTH}
-              placeholder="Street name, landmark near campus (never enter full 12-digit Aadhaar)"
-              multiline
-            />
-            <LocationCard detection={detection} locked={isLocked} busy={isBusy} />
-            <HostField
-              label="Additional Notes (Optional)"
-              accessibilityLabel="Additional notes (optional)"
-              value={notes}
-              editable={editable}
-              onChangeText={(v) => patchDraft({ notes: v })}
-              counter={1000}
-              placeholder="Brief summary of rooms, features, or ownership proof"
-              multiline
-            />
-          </HostCard>
-        )}
+              <HostField
+                label="Legal Full Name"
+                accessibilityLabel="Legal full name"
+                required
+                value={legalName}
+                editable={editable}
+                onChangeText={(v) => patchDraft({ legalName: v })}
+                placeholder="e.g. Karma Bhutia"
+                autoCapitalize="words"
+                maxLength={120}
+              />
+              <HostField
+                label="PG / Hostel Name (Optional)"
+                accessibilityLabel="PG / Hostel name (optional)"
+                value={businessName}
+                editable={editable}
+                onChangeText={(v) => patchDraft({ businessName: v })}
+                placeholder="e.g. Sikkim Student Stay"
+                maxLength={160}
+              />
+              <HostField
+                label="Contact Phone Number"
+                accessibilityLabel="Contact phone"
+                required
+                value={withoutIndianCode(contactPhone)}
+                editable={editable}
+                onChangeText={(v) => patchDraft({ contactPhone: withIndianCode(v) })}
+                onBlur={() => setPhoneChecked((now) => (now === 'saved' ? now : 'left'))}
+                error={shownPhoneError}
+                placeholder="98765 43210"
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                autoComplete="tel"
+                style={tabular}
+                leading={
+                  indianPhone ? (
+                    <View style={styles.phonePrefix}>
+                      <Text style={styles.phoneFlag}>🇮🇳</Text>
+                      <Text style={styles.phoneCode}>+91</Text>
+                      <View style={styles.phoneDivider} />
+                    </View>
+                  ) : null
+                }
+              />
+              <LocalityField
+                locations={activeLocations}
+                listState={locations.data ? 'ready' : locations.error ? 'failed' : 'loading'}
+                onRetry={() => void locations.refetch()}
+                value={locality}
+                locked={isLocked}
+                busy={isBusy}
+                detection={detection}
+              />
+              <HostField
+                label="Property Address"
+                accessibilityLabel="Property address"
+                required
+                value={propertyAddress}
+                editable={editable}
+                onChangeText={(v) => {
+                  // A late answer must not replace what is being typed.
+                  detection.cancel();
+                  patchDraft({ propertyAddress: v });
+                }}
+                accessory={
+                  detection.addressFilled && !isLocked ? (
+                    <Pill tone="draft">Auto-filled</Pill>
+                  ) : null
+                }
+                highlighted={detection.addressFilled}
+                counter={ADDRESS_MAX_LENGTH}
+                placeholder="Street name, landmark near campus (never enter full 12-digit Aadhaar)"
+                multiline
+              />
+              <LocationCard detection={detection} locked={isLocked} busy={isBusy} />
+              <HostField
+                label="Additional Notes (Optional)"
+                accessibilityLabel="Additional notes (optional)"
+                value={notes}
+                editable={editable}
+                onChangeText={(v) => patchDraft({ notes: v })}
+                counter={1000}
+                placeholder="Brief summary of rooms, features, or ownership proof"
+                multiline
+              />
+            </HostCard>
+          )}
 
-        {currentStep === 1 && !isLocked ? (
-          <HostPressable
-            testID="host-documents-peek"
-            accessibilityRole="button"
-            accessibilityLabel={`Verification documents, ${hasUsableDocument ? `${documents.length} uploaded` : 'Next step: Upload 1 proof'}`}
-            onPress={() => goToStep(2)}
-            style={styles.peekCard}
-            pressedStyle={styles.peekCardPressed}
-          >
-            <View style={styles.peekIconBox}>
-              <FileText size={20} color={host.violetPressed} accessible={false} />
-            </View>
-            <View style={styles.peekText}>
-              <Text style={styles.peekTitle}>Verification documents</Text>
-              <Text style={styles.peekSubtitle}>
-                {hasUsableDocument
-                  ? `${documents.length} uploaded • Tap to view or add`
-                  : 'Next step • Upload 1 proof'}
-              </Text>
-            </View>
-            <View style={styles.peekChevron}>
-              <ChevronRight size={18} color="#64748B" accessible={false} />
-            </View>
-          </HostPressable>
-        ) : null}
-
-        {(currentStep === 2 || isLocked) && (
-          <View style={styles.stepSection}>
-            {!isLocked ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Back to Host & Property Details"
-                onPress={() => goToStep(1)}
-                style={styles.backLink}
-              >
-                <ArrowLeft size={16} color={host.violetText} accessible={false} />
-                <Text style={styles.backLinkText}>Back to Host & Property Details</Text>
-              </Pressable>
-            ) : null}
-            <DocumentsCard
-              onLayout={(event) => {
-                offsets.current.documents = event.nativeEvent.layout.y;
-              }}
-              {...(isLocked ? {} : { headingRef: stepHeading })}
-              documents={documents}
-              docType={docType}
-              onDocTypeChange={setDocType}
-              onUpload={() => void handlePickAndUpload()}
-              uploadLabel={isUploading ? UPLOAD_LABELS[uploadStage] : null}
-              disabled={isBusy}
-              locked={isLocked}
+          {currentStep === 1 && !isLocked ? (
+            <HostPressable
+              testID="host-documents-peek"
+              accessibilityRole="button"
+              accessibilityLabel={`Verification documents, ${hasUsableDocument ? `${documents.length} uploaded` : 'Next step: Upload 1 proof'}`}
+              onPress={() => goToStep(2)}
+              style={styles.peekCard}
+              pressedStyle={styles.peekCardPressed}
             >
-              {uploadStage === 'completed' ? <Success>{UPLOAD_LABELS.completed}</Success> : null}
-              {uploadStage === 'cancelled' ? (
-                <Text style={shared.muted}>{UPLOAD_LABELS.cancelled}</Text>
-              ) : null}
-              {docError ? (
-                <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
-                  {docError}
-                </Notice>
-              ) : null}
-            </DocumentsCard>
-          </View>
-        )}
+              <View style={styles.peekIconBox}>
+                <FileText size={20} color={host.violetPressed} accessible={false} />
+              </View>
+              <View style={styles.peekText}>
+                <Text style={styles.peekTitle}>Verification documents</Text>
+                <Text style={styles.peekSubtitle}>
+                  {hasUsableDocument
+                    ? `${documents.length} uploaded • Tap to view or add`
+                    : 'Next step • Upload 1 proof'}
+                </Text>
+              </View>
+              <View style={styles.peekChevron}>
+                <ChevronRight size={18} color="#64748B" accessible={false} />
+              </View>
+            </HostPressable>
+          ) : null}
 
-        {(currentStep === 3 || isLocked) && (
-          <View style={styles.stepSection}>
-            {!isLocked ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Back to Verification Documents"
-                onPress={() => goToStep(2)}
-                style={styles.backLink}
-              >
-                <ArrowLeft size={16} color={host.violetText} accessible={false} />
-                <Text style={styles.backLinkText}>Back to Verification Documents</Text>
-              </Pressable>
-            ) : null}
-            <ReadinessCard
-              {...(isLocked ? {} : { headingRef: stepHeading })}
-              status={currentStatus}
-              items={[
-                ...contactItems,
-                { label: 'At least one document', ready: hasUsableDocument },
-              ]}
-              locality={
-                selectedLocality
-                  ? { name: selectedLocality.name, fromDevice: detection.localityFilled }
-                  : null
-              }
-            >
-              {isLocked && currentStatus !== 'approved' ? (
-                <HostButton
-                  label={returned ? 'Resubmit application' : 'Submit application'}
-                  variant="primary"
-                  disabled={!editable}
-                  loading={saving === 'submit'}
-                  onPress={() => void handleSave('submit')}
-                />
+          {(currentStep === 2 || isLocked) && (
+            <View style={styles.stepSection}>
+              {!isLocked ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to Host & Property Details"
+                  onPress={() => goToStep(1)}
+                  style={styles.backLink}
+                >
+                  <ArrowLeft size={16} color={host.violetText} accessible={false} />
+                  <Text style={styles.backLinkText}>Back to Host & Property Details</Text>
+                </Pressable>
               ) : null}
-              {isLocked ? children : null}
-            </ReadinessCard>
-          </View>
-        )}
-        {/* An Owner needs the approval check and the policies at every step, not only once locked. */}
-        {isLocked ? null : children}
+              <DocumentsCard
+                onLayout={(event) => {
+                  offsets.current.documents = event.nativeEvent.layout.y;
+                }}
+                {...(isLocked ? {} : { headingRef: stepHeading })}
+                documents={documents}
+                docType={docType}
+                onDocTypeChange={setDocType}
+                onUpload={() => void handlePickAndUpload()}
+                uploadLabel={isUploading ? UPLOAD_LABELS[uploadStage] : null}
+                disabled={isBusy}
+                locked={isLocked}
+              >
+                {uploadStage === 'completed' ? <Success>{UPLOAD_LABELS.completed}</Success> : null}
+                {uploadStage === 'cancelled' ? (
+                  <Text style={shared.muted}>{UPLOAD_LABELS.cancelled}</Text>
+                ) : null}
+                {docError ? (
+                  <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
+                    {docError}
+                  </Notice>
+                ) : null}
+              </DocumentsCard>
+            </View>
+          )}
+
+          {(currentStep === 3 || isLocked) && (
+            <View style={styles.stepSection}>
+              {!isLocked ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to Verification Documents"
+                  onPress={() => goToStep(2)}
+                  style={styles.backLink}
+                >
+                  <ArrowLeft size={16} color={host.violetText} accessible={false} />
+                  <Text style={styles.backLinkText}>Back to Verification Documents</Text>
+                </Pressable>
+              ) : null}
+              <ReadinessCard
+                {...(isLocked ? {} : { headingRef: stepHeading })}
+                status={currentStatus}
+                items={[
+                  ...contactItems,
+                  { label: 'At least one document', ready: hasUsableDocument },
+                ]}
+                locality={
+                  selectedLocality
+                    ? { name: selectedLocality.name, fromDevice: detection.localityFilled }
+                    : null
+                }
+              >
+                {isLocked && currentStatus !== 'approved' ? (
+                  <HostButton
+                    label={returned ? 'Resubmit application' : 'Submit application'}
+                    variant="primary"
+                    disabled={!editable}
+                    loading={saving === 'submit'}
+                    onPress={() => void handleSave('submit')}
+                  />
+                ) : null}
+                {isLocked ? children : null}
+              </ReadinessCard>
+            </View>
+          )}
+          {/* An Owner needs the approval check and the policies at every step, not only once locked. */}
+          {isLocked ? null : children}
+        </View>
       </ScrollView>
 
       {!isLocked ? (
