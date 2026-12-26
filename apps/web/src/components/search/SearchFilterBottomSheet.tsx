@@ -56,11 +56,15 @@ export function SearchFilterBottomSheet({
       title="Filter stays"
       description="Adjust filters and tap Apply to update search results."
       trigger={
-        <Button type="button" variant="secondary" className="h-10 gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-10 min-h-0 gap-2 rounded-full border-[#E6E2F2] bg-white px-4 text-sm font-semibold text-[#1E1B4B] hover:border-[#C4B5FD] hover:bg-white pointer-coarse:h-11"
+        >
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          <span>Filters</span>
+          <span>Filters</span>{' '}
           {activeFilterCount > 0 && (
-            <span className="rounded-full bg-primary-600 px-2 py-0.5 text-xs font-bold text-white">
+            <span className="rounded-full bg-[#1E1B4B] px-2 py-0.5 text-xs font-bold text-white">
               {activeFilterCount}
             </span>
           )}

@@ -264,15 +264,15 @@ describe('SearchResultsPage', () => {
       </Providers>,
     );
 
-    expect(await screen.findByRole('button', { name: /Verified only/ })).toBeInTheDocument();
+    const verified = () => screen.getByRole('button', { name: 'Verified' });
+    await screen.findByRole('button', { name: /Max: ₹8,000/ });
+    expect(verified()).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Browser Back' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Verified only/ })).not.toBeInTheDocument();
-    });
+    await waitFor(() => expect(verified()).toHaveAttribute('aria-pressed', 'false'));
     expect(screen.getByRole('button', { name: /Max: ₹8,000/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Browser Forward' }));
-    expect(await screen.findByRole('button', { name: /Verified only/ })).toBeInTheDocument();
+    await waitFor(() => expect(verified()).toHaveAttribute('aria-pressed', 'true'));
   });
 
   it('supports mobile bottom sheet draft Cancel vs Apply', async () => {
@@ -294,16 +294,22 @@ describe('SearchResultsPage', () => {
     await screen.findByRole('link', { name: 'Pine Ridge Hostel' });
     await user.click(screen.getByRole('button', { name: /Filters/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Filter stays' });
+    expect(
+      within(dialog).getByText('The Verified badge is not an in-person inspection.'),
+    ).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Girls' }));
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('button', { name: /Girls PG/ })).not.toBeInTheDocument();
+    const girls = () => screen.getByRole('button', { name: 'Girls' });
+    expect(girls()).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument(); // no count of 0
 
     await user.click(screen.getByRole('button', { name: /Filters/ }));
     const dialog2 = await screen.findByRole('dialog', { name: 'Filter stays' });
     await user.click(within(dialog2).getByRole('button', { name: 'Girls' }));
     await user.click(within(dialog2).getByRole('button', { name: 'Apply filters' }));
-    expect(await screen.findByRole('button', { name: /Girls PG/ })).toBeInTheDocument();
+    await waitFor(() => expect(girls()).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('button', { name: 'Filters 1' })).toBeInTheDocument();
   });
 
   it('shows nearby suggestions on empty results, honest 404 disabled state, and retry on 500', async () => {
@@ -323,7 +329,7 @@ describe('SearchResultsPage', () => {
     );
 
     expect(
-      await screen.findByRole('heading', { name: 'No matching stays found' }),
+      await screen.findByRole('heading', { name: 'No stays match these filters' }),
     ).toBeInTheDocument();
     // The footer links to the same area, so look at the page itself.
     expect(
@@ -347,7 +353,7 @@ describe('SearchResultsPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Public search is not enabled yet' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('No matching stays found')).not.toBeInTheDocument();
+    expect(screen.queryByText('No stays match these filters')).not.toBeInTheDocument();
     unmount404();
 
     // 500 error & retry

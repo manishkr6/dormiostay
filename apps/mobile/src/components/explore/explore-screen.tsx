@@ -252,6 +252,7 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
   const [fitRequest, setFitRequest] = useState(0);
   const sheetListRef = useRef<FlatList<PublicPropertySearchItem>>(null);
   const scrollRetries = useRef(0);
+  const scrollRetryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   /** Text in the search field while it is being edited, else null. */
@@ -368,6 +369,12 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
     const ids = inViewIds ?? new Set(mapPoints.points.map((point) => point.id));
     return items.filter((item) => ids.has(item.id));
   }, [items, mapPoints, inViewIds]);
+  // A scroll retry runs later, when the list may have changed, so it reads the list from here.
+  const latestSheetItems = useRef(sheetItems);
+  useLayoutEffect(() => {
+    latestSheetItems.current = sheetItems;
+  }, [sheetItems]);
+  useEffect(() => () => clearTimeout(scrollRetryTimer.current), []);
   const unmappedCount = mapPoints.unmappedIds.length;
   // A selection survives only while its marker is loaded and in view.
   useEffect(() => {
@@ -549,6 +556,7 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
     setSheetState('collapsed');
     const index = sheetItems.findIndex((row) => row.id === id);
     scrollRetries.current = 0;
+    clearTimeout(scrollRetryTimer.current);
     alignOnOpen.current = id;
     if (index >= 0)
       sheetListRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
@@ -1042,10 +1050,16 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
                           });
                           if (scrollRetries.current >= 3) return;
                           scrollRetries.current += 1;
-                          setTimeout(() => {
-                            if (index < sheetItems.length)
+                          const id = sheetItems[index]?.id;
+                          clearTimeout(scrollRetryTimer.current);
+                          scrollRetryTimer.current = setTimeout(() => {
+                            // Moving the map can shrink or reorder the list in the meantime.
+                            const row = latestSheetItems.current.findIndex(
+                              (item) => item.id === id,
+                            );
+                            if (row >= 0)
                               sheetListRef.current?.scrollToIndex({
-                                index,
+                                index: row,
                                 animated: false,
                                 viewPosition: 0,
                               });

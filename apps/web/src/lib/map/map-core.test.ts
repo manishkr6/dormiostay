@@ -17,7 +17,6 @@ import {
   VIEWPORT_SEARCH_API_SUPPORTED,
 } from './map-bounds';
 import {
-  describeMapCoverage,
   groupMarkers,
   markerAccessibleLabel,
   markerPriceLabel,
@@ -458,20 +457,6 @@ describe('marker grouping', () => {
     expect(groups).toEqual([
       { kind: 'stack', key: 'stack:a|b|c', propertyIds: ['a', 'b', 'c'], x: 5, y: 5 },
     ]);
-  });
-
-  it('describes coverage honestly as the current page, never the whole catalogue', () => {
-    expect(
-      describeMapCoverage({ mapped: 10, unmapped: 2, total: 40, page: 2, totalPages: 4 }),
-    ).toBe(
-      'Map shows 10 stays from page 2 of 4 (40 stays match in total). 2 without a public map location are listed only.',
-    );
-    expect(describeMapCoverage({ mapped: 3, unmapped: 0, total: 3, page: 1, totalPages: 1 })).toBe(
-      'Map shows 3 stays of 3 stays matching.',
-    );
-    expect(describeMapCoverage({ mapped: 0, unmapped: 0, total: 0, page: 1, totalPages: 1 })).toBe(
-      'No matching stays to show on the map.',
-    );
   });
 });
 

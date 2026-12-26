@@ -62,6 +62,12 @@ export class FakeMap {
     this.removed = true;
     this.handlers.clear();
   }
+  getContainer() {
+    return this.container;
+  }
+  panBy(...args: unknown[]) {
+    this.calls.push({ method: 'panBy', args });
+  }
   resize() {
     this.calls.push({ method: 'resize', args: [] });
   }
