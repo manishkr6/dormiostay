@@ -29,7 +29,7 @@ This list mirrors the launch gates in section 8.4 of the Product Requirements Do
 
 | Order | Gate | Owner | Due | Status | Pass when |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `DB-07`, then the hosted migrations one at a time up to `DB-09` (`0014`), `DB-10` (`0015`), `DB-11` (`0016`), each with its grants | _____ | _____ | OPEN | Hosted head is `0016_policy_acceptances`. Without `0016` every signup fails |
+| 1 | `DB-07`, then the hosted migrations one at a time up to `DB-09` (`0014`), `DB-10` (`0015`), `DB-11` (`0016`), each with its grants | _____ | _____ | OPEN | Hosted head is `0016_policy_acceptances`. Without `0016` every signup fails. Staging: migrations and grants applied 2026-12-26. Production: none applied |
 | 2 | `NET-01` Redis | _____ | _____ | OPEN | `REDIS_URL` is set with TLS, and limits are counted there |
 | 3 | **`NET-02` trusted proxy addresses — hard gate** | _____ | _____ | OPEN | `TRUSTED_PROXIES` is set from observed addresses, and two real clients on the website have **separate** allowances |
 | 4 | `EMAIL-01`–`EMAIL-05` sender, key, webhook, worker, real inbox test | _____ | _____ | OPEN | A real message moves from queued to accepted to delivered |

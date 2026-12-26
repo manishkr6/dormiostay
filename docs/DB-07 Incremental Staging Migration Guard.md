@@ -2,7 +2,7 @@
 
 **Status:** implemented and tested on local disposable databases; merged in PR #56 (`d9be14e`).
 
-**Staging is at `0016_policy_acceptances`**, the end of the reviewed chain, with the `catalog` and `audit` grants and the catalog seed, all applied on 26 December 2026 (section 8). No other hosted migration or grant has been executed, and production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the remaining grants.
+**Staging is at `0016_policy_acceptances`**, the end of the reviewed chain, with all 19 reviewed grants and the catalog seed, all applied on 26 December 2026 (section 8). Production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the runtime checks.
 
 ## 1. Why a second mode
 
@@ -136,7 +136,7 @@ If the connection drops during the run, read the revision before doing anything 
 
 `0012_owner_availability` (T23-D6) and `0013_lookup_function_context` need no grant.
 
-`0015` and its grants were merged in PR #65 (`81b3548`). The migrations of `DB-09` (`0014`) and `DB-10` (`0015`) were applied to staging on 26 December 2026. Their grants have not been applied, and both items are required before `AUTH-02`.
+`0015` and its grants were merged in PR #65 (`81b3548`). The migrations of `DB-09` (`0014`) and `DB-10` (`0015`) were applied to staging on 26 December 2026. Their grants followed the same day. Both items stay open for production and are required before `AUTH-02`.
 
 Grants are built from structured entries, not from SQL. Schema-wide grants, PUBLIC, ownership changes, DDL, GRANT OPTION, functions that are not listed, and writes to `visit_events` cannot be expressed. No grant is available before `0003`, because forced row-level security does not protect the tables until then.
 
@@ -198,7 +198,9 @@ The snapshot includes roles and memberships, which are shared by the whole serve
 - **The Owner confirmed the three approximate points** (Tadong, Deorali and Sichey) on 26 December 2026. Check any later change to `LOCATION_COORDINATES` (`scripts/seed_locations.py`) before a run, because a second run cannot correct a saved point.
 - **The seed adds only missing rows** and coordinates that are empty. It runs twice in one transaction and rolls back if the second pass adds anything.
 
-### Order of the remaining grants
+### Order of the other 17 grants
+
+Staging received them in this order on 26 December 2026 (section 8). Use the same order on any other target.
 
 | Batch | Deltas, in order | Reason |
 | --- | --- | --- |
@@ -246,11 +248,9 @@ CI applies exactly these privileges to its disposable database, and a unit test 
 
 ## 5. Owner approvals still required
 
-- Independent review, then commit, push, PR and merge of this work.
 - A new staging snapshot before each batch of grants (section 4) and each further migration.
-- No migration remains on staging. Any new one needs its own approval.
-- Each of the 17 remaining grant deltas, separately. The command that applies them (section 4) must first be reviewed and merged.
-- Verification on staging as the restricted pooled role after each step.
+- No migration or grant remains on staging. Any new one needs its own approval.
+- Verification on staging that the features work as the restricted pooled role. So far only catalog reads have been checked this way.
 - Authentication activation (AUTH-02). Production remains blocked in code.
 - Separate follow-up: test the possible `0014` deletion defect (section 8) before any permanent-deletion or data-erasure work. The grants do not test or correct it.
 
@@ -309,12 +309,40 @@ The Owner approved and ran each step separately: the snapshots and the restore i
 | `0016_policy_acceptances` | `snap-gentle-pine-bi480fer` | Between 12:23:57 and 12:26:12 | 30 tables, 29 with forced RLS. Two policies, one trigger with a private function, and the index `ix_audit_logs_created_at_id` |
 | `audit` grant | `snap-odd-queen-bisk9saq` | Between 12:29:51 and 12:36:00 | The command reported 2 of 2 privileges added: SELECT and INSERT on `audit_logs`. `dormiostay_app` then held exactly 14 table privileges, with no column grant and no UPDATE, DELETE or TRUNCATE on `audit_logs`. The 24 audit rows, forced RLS, both policies and the `audit_immutable` trigger were unchanged |
 
+**Batches A to E.** After PR #87 was merged (`26a05e9`) and its CI run on `main` (`51954125983`) passed, the Owner applied the other 17 grants, with a dry run and a separate confirmation for each. Each result was checked read-only before the next grant.
+
+| Batch | Delta | Snapshot taken before the batch | Finished | Added | Held by `dormiostay_app` afterwards |
+| --- | --- | --- | --- | --- | --- |
+| A | `accounts` | `snap-hidden-grass-bi154iro` | Between 13:38:21 and 13:43:00 | 8 | 22 table |
+| A | `profile_update` | `snap-hidden-grass-bi154iro` | Between 13:43:00 and 13:45:42 | 7 | 22 table, 7 column |
+| A | `email_outbox` | `snap-hidden-grass-bi154iro` | Between 13:45:42 and 13:48:34 | 11 | 24 table, 16 column |
+| A | `email_verification` | `snap-hidden-grass-bi154iro` | Between 13:48:34 and 13:51:08 | 3 | 27 table, 16 column |
+| A | `password_reset` | `snap-hidden-grass-bi154iro` | Between 13:51:08 and 13:53:11 | 3 | 30 table, 16 column |
+| A | `policy_acceptances` | `snap-hidden-grass-bi154iro` | Between 13:53:11 and 13:56:14 | 3 | 30 table, 19 column |
+| B | `admin_mfa` | `snap-royal-bar-bibbpkn5` | Between 13:58:12 and 14:00:25 | 9 | 39 table, 19 column |
+| B | `outbox_status` | `snap-royal-bar-bibbpkn5` | Between 14:00:25 and 14:02:42 | 1 | 40 table, 19 column |
+| C | `host_applications` | `snap-misty-meadow-bihja5ci` | Between 14:04:37 and 14:07:29 | 5 | 45 table, 19 column |
+| C | `public_owner_set` | `snap-misty-meadow-bihja5ci` | Between 14:07:29 and 14:09:28 | 1 | 45 table, 19 column, 1 function |
+| C | `properties` | `snap-misty-meadow-bihja5ci` | Between 14:09:28 and 14:12:31 | 15 | 58 table, 19 column, 3 function |
+| C | `property_images` | `snap-misty-meadow-bihja5ci` | Between 14:12:31 and 14:14:33 | 13 | 58 table, 32 column, 3 function |
+| C | `public_locations` | `snap-misty-meadow-bihja5ci` | Between 14:14:33 and 14:17:05 | 1 | 59 table, 32 column, 3 function |
+| D | `saved_properties` | `snap-weathered-cake-bix3t5ve` | Between 14:18:32 and 14:21:03 | 4 | 61 table, 34 column, 3 function |
+| D | `visits` | `snap-weathered-cake-bix3t5ve` | Between 14:21:03 and 14:24:33 | 14 | 63 table, 45 column, 4 function |
+| E | `notifications` | `snap-spring-grass-bidm7569` | Between 14:26:06 and 14:28:37 | 5 | 66 table, 47 column, 4 function |
+| E | `reports_moderation` | `snap-spring-grass-bidm7569` | Between 14:28:37 and 14:31:21 | 21 | 68 table, 65 column, 5 function |
+
+- **Final state, 14:31:21.** All 19 deltas are applied. `dormiostay_app` holds 138 privileges: 68 on tables and views, 65 on columns and 5 on functions. A hash of the sorted list was equal on staging and in the reviewed allowlist for `0016`. The table counts include the 14 from `catalog` and `audit`. The function counts exclude the six it has through PUBLIC.
+- **DELETE** is held only on `property_amenities` and `saved_properties`. `moderation_actions` has no UPDATE or DELETE, and its append-only trigger is enabled. No other role holds a privilege on a table, view or column in `public`, except the owner.
+- **Webhook secret.** Before `email_outbox`, the Owner set `BREVO_WEBHOOK_SECRET` and sent `[]`: 401 without a secret, 401 with a wrong one, 200 with `processed: 0` for the correct one. No real Brevo callback has been tested (`EMAIL-03`).
+- **Not tested on staging.** These checks prove the privileges, not the features. Authentication is off and there are no users, listings, visits or queued emails, so apart from the catalog reads the API has not used these grants.
+
+**Notes on the whole record**
+
 - **Checks from `0004` to `0016`.** The guard ran its own checks in each migration. Read-only queries before and after each run confirmed the revision and that `dormiostay_app` held only its 12 catalog table privileges. The queries after each run also confirmed the new objects and, from `0005` on, that the seeded row counts were unchanged (24 audit rows among them). The finish time is given as the interval between those two queries, because staging does not record commit times.
 - **PUBLIC EXECUTE.** At `0016` it is held on exactly the six functions in section 4, decision 4.
 - **Comparison (not repeated from `0004` on).** At `0001`, `0002` and `0003`, hashes of the rows and of the tables, columns, constraints, indexes, policies, triggers, functions and table and column privileges were equal on staging and on a local PostgreSQL 18 database built from the same migrations.
 - **API.** Before the grant the catalog endpoints returned HTTP 500. After it all four returned 200 with empty lists, and after the seed with the seeded rows. `/healthz` and `/readyz` returned 200.
-- **Authentication stayed off.** `/api/v1/auth/csrf` returned 404, and the live OpenAPI document listed no auth route. Both were checked again after `0016`, when `/healthz`, `/readyz` and all four catalog endpoints returned 200. After the `audit` grant, `/api/v1/auth/csrf` still returned 404 and the same endpoints 200.
-- **Snapshots.** Only `snap-odd-queen-bisk9saq` (`pre-grants-staging-0016`) is kept. It was taken at 12:28:30, before the `audit` grant, and holds staging at `0016`, with the `catalog` grant and the seed. Each earlier snapshot was deleted when the next one was taken.
-- **Only the `catalog` and `audit` grants have been applied.** The command in section 4 now offers the other 17, but none has been run on staging. Each needs that change merged and its own approval. The API has not yet used the `audit` grant, because authentication is off.
+- **Authentication stayed off.** `/api/v1/auth/csrf` returned 404, and the live OpenAPI document listed no auth route. Both were checked again after `0016`, when `/healthz`, `/readyz` and all four catalog endpoints returned 200. After the `audit` grant and after the last grant of Batch E, `/api/v1/auth/csrf` still returned 404 and the same endpoints 200.
+- **Snapshots.** Only `snap-spring-grass-bidm7569` (`pre-batch-e-staging-0016`) is kept. It was taken at 14:25:26, before Batch E, and holds staging at `0016` with the seed and every grant except `notifications` and `reports_moderation`. Each earlier snapshot was deleted when the next one was taken.
 - **Possible defect in `0014`, not tested.** Deleting a listing or a queued email should set the link on its notifications to NULL. `dormiostay_protect_notification_columns()` appears to reject that update, so the deletion would fail. No code in `app/` or `scripts/` deletes listings or queued emails today. Test this before any permanent-deletion or data-erasure work, and correct it in a new migration if confirmed.
 - **Limit of the restore.** The only row was the migration version, so it proved structure and privileges, not the recovery of data. The timed restore for launch (T-46) remains open.
