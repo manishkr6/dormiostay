@@ -259,7 +259,7 @@ With all checks running in parallel, one Web test (`TenantVisits.test.tsx`) and 
 
 - **Branch:** `feat/owner-application-ui-polish`
 - **Base revision:** `19d788f` (merge of PR #75)
-- **Status:** implemented and self-reviewed; independent review, PR CI, merge, post-merge CI and deployment are **PENDING**.
+- **Status:** merged to `main` via PR #76 (`a14aab6`, 2026-12-24). PR CI and post-merge CI (`51586141118`) passed all 7 jobs, and both Render deployments succeeded (API `8820566245`, Web `8820566190`). Hosted checks that need sign-in are **PENDING**.
 - **Scope:** `/owner/application` on Web and Native, one new read-only API route, seed coordinates, one hosted header and the Privacy Policy. No migration, grant, secret, configuration variable or dependency change. The owner lock, its redirects and the host application API contract are unchanged.
 
 ### Criteria, source and tests
@@ -276,7 +276,7 @@ With all checks running in parallel, one Web test (`TenantVisits.test.tsx`) and 
 | `Permissions-Policy: geolocation=(self)` | `render.yaml`, `docs/deployment-and-environments.md` | Web `config/web-security.test.ts` |
 | Privacy Policy `2026-12-25-draft` states where a position goes | `apps/legal-content.ts`, `core/policies.py` | `test_t44_policy_acceptances.py`; Web `LegalPage.test.tsx`; Mobile `t44m-legal.test.tsx` |
 
-Native shows "Use current location", but the app has no location module, so it explains that device GPS is not enabled and asks the Owner to type. Its automatic fill is tested with simulated positions only.
+At this merge, Native showed "Use current location" but had no location module, so it asked the Owner to type. Section 9 adds it.
 
 ### Automated results (local, 2026-12-24)
 
@@ -290,12 +290,71 @@ The format check from the repository root passed. It does not cover `docs/`, whi
 
 ### Pending
 
-- **PR CI:** Playwright W1–W5 (two selectors changed in `owner.spec.ts` and `csp.spec.ts`), the real Redis steps and the disposable database steps. None of the Playwright or real Redis tests were run locally.
-- **Deployment:** the API and Web must be deployed together. While only one has the new Privacy Policy version, a signup gets `409`.
+- **PR CI (DONE):** Playwright W1–W5, the real Redis steps and the disposable database steps passed.
+- **Deployment (DONE):** the API and Web were deployed together from `a14aab6`. The hosted site sends `geolocation=(self)` and shows Privacy Policy `2026-12-25-draft`. `/geo/reverse` answers `404` while `AUTH_ENDPOINTS_ENABLED=false`.
 - **Hosted seed (needs owner approval):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. Confirm them before the seed runs, because it never replaces saved coordinates.
-- **Hosted logs:** the position is in the query string. Check that Render's own request logs do not keep it.
+- **Hosted logs:** the position is in the query string. Once sign-in is on, check that Render's own request logs do not keep it.
 - **Maestro:** `sub/owner-application.yaml` was updated by reading the code only. It is Git-ignored, so it is not in the PR, and it is unverified until a device run.
-- **Native GPS (deferred):** `expo-location`, the Android blocks and iOS usage message in `app.config.ts`, `device-location.ts`, the policy sentence, and a native rebuild.
+- **Native GPS:** see section 9.
 - **Devices:** keyboard, scrolling, large text, VoiceOver and TalkBack on the redesigned native screen.
 
 The readiness items are in the Operational Readiness Checklist, "Host application redesign and current location".
+
+## 9. Native current location (follow-up, 2026-12-24)
+
+- **Branch:** `feat/mobile-native-gps`, from `a14aab6`
+- **Status:** implemented, tested with a simulated location module, checked on the iOS Simulator and the Android emulator, and independently reviewed (PR #78). CI on the final revision, merge and deployment are **PENDING**. Physical-device checks are an open pre-release gate, not a condition of this PR (owner decision, 2026-12-26).
+- **Scope:** `expo-location` `57.0.24`, the native permission settings, `device-location.ts`, and the Privacy Policy. No API behaviour, migration, grant, secret or configuration variable changes.
+
+| Criterion | Source | Test |
+| --- | --- | --- |
+| One position for each tap, in the foreground only; a refusal, switched-off services, an error, an unusable position or 15 seconds without an answer keeps the form; no older or assumed position | `apps/mobile/src/lib/device-location.ts` | `device-location.test.ts`, `host-application-redesign.test.tsx` |
+| The address is still found after the permission dialog, which takes the app out of the foreground and makes it check the session again | `use-locality-detection.ts`, `host-application-section.tsx` | `host-application-redesign.test.tsx` |
+| Android allows only the two foreground permissions and blocks background location; iOS has only the when-in-use message | `apps/mobile/app.config.ts` | `scripts/check-config.cjs` (`npm run config:mobile`); `expo config --type introspect` on a copy without native folders |
+| Privacy Policy `2026-12-26-draft` describes this; tests check the whole Geoapify sentence | `apps/legal-content.ts`, `core/policies.py` | `test_t44_policy_acceptances.py`; Web `LegalPage.test.tsx`; Mobile `t44m-legal.test.tsx` |
+| Every pressable of the host application keeps its layout and colours. NativeWind drops a `Pressable` style that is given as a function, but Jest does not load that wrapping, so the other tests could not see it | `HostPressable` in `components/owner/host-application/parts.tsx` | `host-application-styles.test.tsx` (loads the wrapping) |
+| Locality is optional and has no `*`; a detected address never replaces one that the host entered; denied, switched-off, approximate and outside-area answers each say what to do, and searching by hand still works | `LocalityField.tsx`, `use-locality-detection.ts`, `device-location.ts` | `host-application-redesign.test.tsx`, `device-location.test.ts` |
+| The progress shows what is really there: three details, one document and the submission | `ProgressStepper.tsx`, `host-application-section.tsx` | `host-application-redesign.test.tsx` |
+
+**Simulator check (2026-12-25, iPhone 18 Pro, iOS 27.2, Debug build, local API over HTTPS):** with a simulated position in Gangtok and the permission reset, the system prompt appeared, and the locality and street address were filled in. The prompt, detected, manual search, Step 2 and Step 3 screens were inspected. Real devices, uploading and submitting were not checked.
+
+**Android emulator check (2026-12-26, `Pixel_8_Pro`, Android 17, release-type build of the development variant).** The app used the real API code over local HTTPS, with a disposable database, synthetic accounts and a stand-in for Geoapify, so the address is the stand-in's fixed answer. Positions came from the emulator. Permission dialogs were answered on screen.
+
+| Case | Observed | Result |
+| --- | --- | --- |
+| Allow, precise (first dialog) | The session was checked again, then `/geo/reverse` answered `200`; locality Tadong and the street address were filled in | PASS |
+| Only this time | Locality and address filled in; Android marked the grant as one-time | PASS |
+| Approximate only | Only the locality was filled in, with the "too approximate" message. It named Deorali for a position in Tadong, because Android blurs the position by kilometres | PASS, with that limit |
+| Deny | "Location permission was denied", with Open Settings; typed phone and address kept | PASS |
+| Deny permanently (second refusal) | No further dialog; the same message; Open Settings led to the app's settings, and location worked after access was allowed there | PASS |
+| Location services off | "Location Services are switched off", with no permission dialog | PASS |
+| No position | With silent test providers, "Location access was unavailable" appeared about 17 seconds after permission was given (the 15-second limit plus the time to poll the screen); no lookup was sent | PASS (simulated) |
+| Address typed by hand | Kept, and the app said so | PASS |
+
+An emulator does not show GPS accuracy or real indoor reception. Both stay open for a physical phone. A real Geoapify answer was not checked here. The app's permission after a one-time grant has expired was not checked.
+
+**Independent review (2026-12-26).** It found no defect in the location, permission, privacy or policy-version changes, and twelve in the redesigned form. Eleven were corrected:
+
+- The phone field showed `+91` but stored the number without it. The code is now stored, and a `+91` number needs exactly ten more digits. Digits are never dropped for the host. A number from another country keeps its own code.
+- The locality input no longer disappears while a full name is typed.
+- Leaving Step 1 cancels a running location request, so nothing is filled in unseen.
+- "Draft saved" goes away after a further change. Messages stay visible once the application is locked, and an upload's progress or failure is shown at every step.
+- Screen-reader focus moves to the heading of the step that opens.
+- The loading and error states scroll again, and the offline and slow-server badges are back.
+- The keyboard offset meant for a navigation bar was removed on iOS. See the keyboard check below.
+
+One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. `auth-context.tsx` is unchanged from `main`, any switch between apps can cause it, and a change would touch the session contract.
+
+**Keyboard check (2026-12-26, iPhone 18 Pro Simulator, iOS 27.2, and `Pixel_8_Pro` emulator, Android 17).** The first iOS check, on `acf9d0c`, failed: Property Address, tapped low on the screen, stayed behind the Save and Continue bar while text was typed. iOS scrolled it to the keyboard, without the bar. An earlier Android screenshot showed the phone field clipped by the bar. The form now scrolls the focused field into the part that the bar leaves visible (`use-reveal-focused-field.ts`, tested by `use-reveal-focused-field.test.tsx`). With the fix, on both platforms:
+
+| Step 1 field | iOS | Android |
+| --- | --- | --- |
+| Legal Full Name, PG / Hostel Name | PASS | PASS |
+| Contact Phone Number (number pad) | PASS | PASS; no longer clipped |
+| Locality / City, with its list visible below | PASS | PASS |
+| Property Address, starting directly above the bar | PASS; also while the field grew to four lines | PASS |
+| Additional Notes, starting low | PASS | PASS |
+
+PASS means that the label and the whole field were visible above the bar, and that the bar sat directly on the keyboard with both buttons visible. Save Draft worked with the keyboard open, and the bar stayed at the bottom in Steps 2 and 3, which have no text fields. Physical phones, large text and landscape were not checked.
+
+**Automated checks (2026-12-26, with PRs #82–#84 merged in):** Mobile 1,573 tests, Web 1,140 and API policy tests 48 passed, with typecheck and lint for both clients, `config:mobile` and the root format check. In the first Web run, two tests of `t45-journeys.test.tsx` failed (one of them on the 5-second limit); the file then passed three times alone, and the full suite passed. On `c6fa58a`, before these corrections, PR CI passed all 7 jobs, including Playwright and the database suites.

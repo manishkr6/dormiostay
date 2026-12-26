@@ -13,6 +13,21 @@ import { onlineManager } from '@tanstack/react-query';
 import { requestTracker } from '../lib/request-state';
 import { Badge, Heading, Body } from './ui';
 import { tokens as t } from '../theme';
+/** Why a screen may be waiting: no connection, or a server that is still starting. */
+export function ConnectionBadges() {
+  const [online, setOnline] = useState(onlineManager.isOnline());
+  useEffect(() => onlineManager.subscribe(setOnline), []);
+  const requests = useSyncExternalStore(requestTracker.subscribe, requestTracker.getSnapshot);
+  return (
+    <>
+      {!online && <Badge label="You’re offline. Previews still work." tone="warning" />}
+      {requests.slow > 0 && (
+        <Badge label="Waking things up… this can take up to a minute." tone="info" />
+      )}
+    </>
+  );
+}
+
 export function Screen({
   title,
   subtitle,
@@ -41,9 +56,6 @@ export function Screen({
   backgroundColor?: string;
 }) {
   const { fontScale } = useWindowDimensions();
-  const [online, setOnline] = useState(onlineManager.isOnline());
-  useEffect(() => onlineManager.subscribe(setOnline), []);
-  const requests = useSyncExternalStore(requestTracker.subscribe, requestTracker.getSnapshot);
   return (
     <SafeAreaView
       edges={
@@ -89,10 +101,7 @@ export function Screen({
             alignSelf: 'center',
           }}
         >
-          {!online && <Badge label="You’re offline. Previews still work." tone="warning" />}
-          {requests.slow > 0 && (
-            <Badge label="Waking things up… this can take up to a minute." tone="info" />
-          )}
+          <ConnectionBadges />
           {title && (
             <View key={fontScale} style={{ gap: 4, width: '100%' }}>
               <Heading>{title}</Heading>

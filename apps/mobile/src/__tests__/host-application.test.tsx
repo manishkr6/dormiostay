@@ -398,14 +398,15 @@ describe('HostApplicationSection (T-16M)', () => {
         screen.getByLabelText('Property address'),
         'Tadong 1234 5678 9012 Gangtok',
       );
-      await fireEvent.press(screen.getByRole('button', { name: 'Save draft' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Save Draft' }));
       expect(await screen.findByText(/Do not enter a full 12-digit Aadhaar number/i)).toBeTruthy();
 
-      // Restore valid address and pick/upload document
+      // Restore valid address and navigate to Step 2 to pick/upload document
       await fireEvent.changeText(
         screen.getByLabelText('Property address'),
         'Tadong 5th Mile, Gangtok',
       );
+      await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
       await fireEvent.press(screen.getByRole('button', { name: 'Choose & upload file' }));
 
       await waitFor(() => {
@@ -428,6 +429,7 @@ describe('HostApplicationSection (T-16M)', () => {
       }
       expect(await screen.findByText('Verification document uploaded securely.')).toBeTruthy();
 
+      await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
       await fireEvent.press(screen.getByRole('button', { name: 'Submit application' }));
       await waitFor(() => {
         expect(mockClientFetch).toHaveBeenCalledWith('/owner/application', {
@@ -456,11 +458,11 @@ describe('HostApplicationSection (T-16M)', () => {
       .mockResolvedValue({ application: { ...app, status: 'approved' } });
     await renderSection();
     await fireEvent.changeText(await screen.findByDisplayValue('Saved Owner'), 'Unsaved edit');
-    await fireEvent.press(screen.getByRole('button', { name: 'Save draft' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save Draft' }));
     expect(await screen.findByDisplayValue('Saved Owner')).toBeTruthy();
     expect(screen.queryByDisplayValue('Unsaved edit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Choose & upload file' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull();
   });
 
   it('isolates drafts on account switch', async () => {
@@ -485,7 +487,9 @@ describe('HostApplicationSection (T-16M)', () => {
 
     const { rerender, qc } = await renderSection();
     expect(await screen.findByText('Upload clearer utility bill.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Step 3: Review & Submit' }));
     expect(screen.getByRole('button', { name: 'Resubmit application' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Step 1: Host & Property Details' }));
 
     await fireEvent.changeText(screen.getByLabelText('Legal full name'), 'Unsaved Owner One Edit');
 
@@ -522,6 +526,7 @@ it('discards a late picker result on unmount and cleans the copy without a write
     }),
   );
   const page = await renderSection();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));
   const button = await screen.findByRole('button', { name: 'Choose & upload file' });
   await fireEvent.press(button);
   await page.unmount();
@@ -554,6 +559,7 @@ it('stops before writing when picker resume cannot validate the original credent
   });
   const refresh = jest.spyOn(mockAuthState, 'refreshSession').mockResolvedValue(null as never);
   const page = await renderSection();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));
   const secondButton = await screen.findByRole('button', { name: 'Choose & upload file' });
   mockValidated = false;
   try {
@@ -585,6 +591,7 @@ it('aborts in-flight picker/upload on same-owner reauthentication without touchi
   );
 
   const page = await renderSection();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));
   const pickBtn = await screen.findByRole('button', { name: 'Choose & upload file' });
   await fireEvent.press(pickBtn);
 
@@ -649,6 +656,7 @@ it.each(['presign', 'PUT', 'confirm'] as const)(
       ],
     });
     const page = await renderSection();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Choose & upload file' }));
     const stageCalls = () =>
       stage === 'PUT'

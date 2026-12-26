@@ -683,19 +683,21 @@ describe('T-45 native owner journey', () => {
     await type('Legal full name', 'Karma Bhutia');
     await type('Contact phone', '+91 98000 00045');
     await type('Property address', '5th Mile, Tadong');
-    await press('Save draft');
+    await press('Save Draft');
     expect(server.application).toMatchObject({ status: 'draft', legal_name: 'Karma Bhutia' });
+    await press('Continue');
     await press('Choose & upload file');
     expect(server.uploads).toHaveLength(1);
     expect(count('POST', '/owner/documents')).toBe(1);
     // The picked copy of a private document does not stay in the app's cache.
     expect([...mockFiles].filter((uri) => uri.includes('DocumentPicker'))).toHaveLength(0);
+    await press('Continue');
     await press(/^Submit/);
     expect(server.approval).toBe('submitted');
 
     // Until approval the listing wizard leads back to the application.
     await go('/owner/properties/new');
-    expect(screen.getByText('Submitted for review')).toBeTruthy();
+    expect(screen.getByText('Submitted')).toBeTruthy();
     expect(screen.queryByLabelText('Property name')).toBeNull();
     expect(count('POST', '/owner/properties')).toBe(0);
 

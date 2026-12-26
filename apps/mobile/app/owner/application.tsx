@@ -1,8 +1,16 @@
-import { useCallback, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Lock } from 'lucide-react-native';
 import { LegalFooterLinks, legalRoute, SupportEmail } from '../../src/components/legal-document';
 import { HostApplicationSection } from '../../src/components/host-application-section';
 import {
@@ -13,7 +21,6 @@ import {
 } from '../../src/components/owner/host-application/parts';
 import { host, type HostTone } from '../../src/components/owner/host-application/theme';
 import { OwnerLockedHeader } from '../../src/components/owner/OwnerLockedHeader';
-import { Screen } from '../../src/components/screen';
 import type { OwnerAccess } from '../../src/hooks/use-owner-access';
 import { useOwnerLock } from '../../src/hooks/use-owner-lock';
 import { tokens as t } from '../../src/theme';
@@ -22,7 +29,6 @@ export default function OwnerApplicationScreen() {
   const router = useRouter();
   const { state, access } = useOwnerLock();
   const locked = state !== 'open';
-  const scroll = useRef<ScrollView>(null);
 
   // Tabs send Android's Back to the Overview, which the lock would only send back here.
   useFocusEffect(
@@ -37,35 +43,31 @@ export default function OwnerApplicationScreen() {
   );
 
   return (
-    <Screen safeBottom={locked} scrollRef={scroll}>
-      {locked ? <OwnerLockedHeader /> : null}
-      <View style={styles.hero}>
-        {locked ? (
-          <View style={styles.eyebrow}>
-            <Lock size={13} color={host.indigo} accessible={false} />
-            <Text style={styles.eyebrowText}>Owner onboarding · Locked view</Text>
-          </View>
-        ) : null}
-        <Text accessibilityRole="header" style={styles.heading}>
-          Host verification application
-        </Text>
-        <Text style={styles.subtitle}>
-          Add your contact details and at least one verification document to submit.
-        </Text>
-      </View>
-      <HostApplicationSection onScrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })}>
-        {locked ? <ApprovalCheck access={access} /> : null}
-      </HostApplicationSection>
-      {locked ? (
-        <HostCard>
-          <Text accessibilityRole="header" style={shared.title}>
-            Need help?
-          </Text>
-          <SupportEmail />
-          <LegalFooterLinks onOpen={(id) => router.push(legalRoute(id))} />
-        </HostCard>
-      ) : null}
-    </Screen>
+    <SafeAreaView
+      edges={locked ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      style={styles.safeArea}
+    >
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View style={styles.topBar}>
+          <OwnerLockedHeader />
+        </View>
+        <HostApplicationSection>
+          {locked ? <ApprovalCheck access={access} /> : null}
+          {locked ? (
+            <HostCard style={styles.helpCard}>
+              <Text accessibilityRole="header" style={shared.title}>
+                Need help?
+              </Text>
+              <SupportEmail />
+              <LegalFooterLinks onOpen={(id) => router.push(legalRoute(id))} />
+            </HostCard>
+          ) : null}
+        </HostApplicationSection>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -120,28 +122,16 @@ function ApprovalCheck({ access }: { access: OwnerAccess }) {
 }
 
 const styles = StyleSheet.create({
-  hero: { gap: 8 },
-  eyebrow: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: host.lavenderStrong,
-    borderRadius: 999,
-    backgroundColor: host.lavender,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+  safeArea: { flex: 1, backgroundColor: t.colors.ivory },
+  flex: { flex: 1 },
+  topBar: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: host.card,
+    borderBottomWidth: 1,
+    borderBottomColor: host.border,
   },
-  eyebrowText: {
-    fontFamily: t.fonts.bold,
-    fontSize: 12,
-    lineHeight: 18,
-    color: host.indigo,
-    flexShrink: 1,
-  },
-  heading: { fontFamily: t.fonts.heading, fontSize: 28, lineHeight: 36, color: host.heading },
-  subtitle: { fontFamily: t.fonts.body, fontSize: 15, lineHeight: 22, color: host.muted },
+  helpCard: { marginTop: 8 },
   check: { gap: 4 },
   centered: { textAlign: 'center' },
 });

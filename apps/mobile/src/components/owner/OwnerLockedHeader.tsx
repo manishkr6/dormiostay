@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { LogOut } from 'lucide-react-native';
 import { useAuth } from '../../providers/auth-context';
 import { tokens as t } from '../../theme';
 import { BrandWordmark } from '../brand-wordmark';
 import { HostButton } from './host-application/parts';
+import { host } from './host-application/theme';
 
-/** All a locked Owner gets for navigation: the brand, which leads nowhere, and Sign out. */
+/** Top bar with DormioStay brand wordmark and Sign out button. */
 export function OwnerLockedHeader() {
   const { logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
@@ -17,7 +19,14 @@ export function OwnerLockedHeader() {
   return (
     <View style={styles.row}>
       <BrandWordmark variant="light" size="md" showLogo showPeriod />
-      <HostButton label="Sign out" variant="quiet" compact loading={signingOut} onPress={signOut} />
+      <HostButton
+        label="Sign out"
+        variant="quiet"
+        compact
+        icon={<LogOut size={15} color={host.heading} accessible={false} />}
+        loading={signingOut}
+        onPress={signOut}
+      />
     </View>
   );
 }
