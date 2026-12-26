@@ -26,8 +26,14 @@ import {
   useLocalityDetection,
   type LocalityChoice,
 } from '../hooks/use-locality-detection';
+import { ConnectionBadges } from './screen';
 import { ApiError } from '../lib/api-client';
-import { cleanPhoneInput, contactPhoneError } from '../lib/contact-phone';
+import {
+  contactPhoneError,
+  showsIndianCode,
+  withIndianCode,
+  withoutIndianCode,
+} from '../lib/contact-phone';
 import {
   cleanupTemporaryDocumentCopy,
   pickVerificationDocument,
@@ -241,7 +247,8 @@ function OwnerForm({
   // An unfinished number is pointed out on leaving the field, a missing one only on saving.
   const [phoneChecked, setPhoneChecked] = useState<'no' | 'left' | 'saved'>('no');
   const offsets = useRef({ form: 0, documents: 0 });
-  const documentsHeading = useRef<Text>(null);
+  const stepHeading = useRef<Text>(null);
+  const focusedStep = useRef<ApplicationStep>(1);
   const errorSummary = useRef<View>(null);
   const currentSessionKey = `${userId ?? ''}:${sessionGeneration}`;
   const [draftState, setDraftState] = useState<{
@@ -264,6 +271,8 @@ function OwnerForm({
   const patchDraft = (updates: Partial<Omit<typeof draftState, 'sessionKey'>>) => {
     setDraftState((prev) => ({
       ...(prev.sessionKey === currentSessionKey ? prev : { sessionKey: currentSessionKey }),
+      // "Saved" is no longer true once anything else changes.
+      formSuccess: null,
       ...updates,
     }));
   };
@@ -329,10 +338,22 @@ function OwnerForm({
       const handle = findNodeHandle(errorSummary.current);
       if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
       AccessibilityInfo.announceForAccessibility((formError || docError)!);
-    } else if (uploadStage !== 'idle' || formSuccess) {
-      AccessibilityInfo.announceForAccessibility(formSuccess || UPLOAD_LABELS[uploadStage]);
     }
-  }, [docError, formError, formSuccess, uploadStage]);
+  }, [docError, formError]);
+  useEffect(() => {
+    if (formSuccess) AccessibilityInfo.announceForAccessibility(formSuccess);
+  }, [formSuccess]);
+  useEffect(() => {
+    if (uploadStage !== 'idle' && uploadStage !== 'failed')
+      AccessibilityInfo.announceForAccessibility(UPLOAD_LABELS[uploadStage]);
+  }, [uploadStage]);
+  // After the render, because the heading of a step exists only while that step is shown.
+  useEffect(() => {
+    if (focusedStep.current === activeStep) return;
+    focusedStep.current = activeStep;
+    const heading = findNodeHandle(stepHeading.current);
+    if (heading) AccessibilityInfo.setAccessibilityFocus(heading);
+  }, [activeStep]);
 
   function buildPayload(action: 'draft' | 'submit') {
     return {
@@ -512,30 +533,36 @@ function OwnerForm({
 
   if (appQuery.isLoading) {
     return (
-      <HostCard>
-        <View style={styles.centerRow} accessibilityLiveRegion="polite">
-          <ActivityIndicator accessibilityLabel="Loading host application" color={host.violet} />
-          <Text style={[shared.muted, styles.grow]}>Loading your host application…</Text>
-        </View>
-        {children}
-      </HostCard>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ConnectionBadges />
+        <HostCard>
+          <View style={styles.centerRow} accessibilityLiveRegion="polite">
+            <ActivityIndicator accessibilityLabel="Loading host application" color={host.violet} />
+            <Text style={[shared.muted, styles.grow]}>Loading your host application…</Text>
+          </View>
+          {children}
+        </HostCard>
+      </ScrollView>
     );
   }
 
   if (appQuery.isError) {
     return (
-      <HostCard>
-        <Text accessibilityRole="header" style={shared.title}>
-          Unable to load host application
-        </Text>
-        <Notice tone="error">
-          {appQuery.error instanceof Error
-            ? appQuery.error.message
-            : 'Check your connection and try again.'}
-        </Notice>
-        <HostButton label="Retry" onPress={() => void appQuery.refetch()} />
-        {children}
-      </HostCard>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ConnectionBadges />
+        <HostCard>
+          <Text accessibilityRole="header" style={shared.title}>
+            Unable to load host application
+          </Text>
+          <Notice tone="error">
+            {appQuery.error instanceof Error
+              ? appQuery.error.message
+              : 'Check your connection and try again.'}
+          </Notice>
+          <HostButton label="Retry" onPress={() => void appQuery.refetch()} />
+          {children}
+        </HostCard>
+      </ScrollView>
     );
   }
 
@@ -555,17 +582,26 @@ function OwnerForm({
     : Math.round((needed.filter(Boolean).length / needed.length) * 100);
 
   const goToStep = (step: ApplicationStep) => {
+    // A late position must not fill in fields that the host can no longer see.
+    detection.cancel();
     setActiveStep(step);
     scrollView.current?.scrollTo({ y: 0, animated: true });
     onScrollTo?.(0);
-    if (step === 2) {
-      const heading = findNodeHandle(documentsHeading.current);
-      if (heading) AccessibilityInfo.setAccessibilityFocus(heading);
-    }
   };
 
-  // Show local part next to the +91 prefix when the stored value begins with +91.
-  const displayPhone = contactPhone.replace(/^\+91\s*/, '');
+  const indianPhone = showsIndianCode(contactPhone);
+
+  // In the footer while it is there, and in the page once the application is locked.
+  const messages = (
+    <>
+      {formError ? (
+        <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
+          {formError}
+        </Notice>
+      ) : null}
+      {formSuccess ? <Success>{formSuccess}</Success> : null}
+    </>
+  );
 
   const headerCard = (
     <View style={styles.headerCard}>
@@ -597,6 +633,7 @@ function OwnerForm({
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.scrollContent}
       >
+        <ConnectionBadges />
         {headerCard}
 
         <ProgressStepper
@@ -608,11 +645,12 @@ function OwnerForm({
         />
 
         <StatusBanner status={currentStatus} feedback={app?.review_notes ?? null} />
+        {isLocked ? messages : null}
 
         {(currentStep === 1 || isLocked) && (
           <HostCard style={styles.step1Card}>
             <View style={styles.sectionHeader}>
-              <Text accessibilityRole="header" style={styles.sectionTitle}>
+              <Text ref={stepHeading} accessibilityRole="header" style={styles.sectionTitle}>
                 01. Host & Property Details
               </Text>
               <Pill tone={contactLeft === 0 ? 'success' : 'neutral'}>
@@ -644,9 +682,9 @@ function OwnerForm({
               label="Contact Phone Number"
               accessibilityLabel="Contact phone"
               required
-              value={displayPhone}
+              value={withoutIndianCode(contactPhone)}
               editable={editable}
-              onChangeText={(v) => patchDraft({ contactPhone: cleanPhoneInput(v) })}
+              onChangeText={(v) => patchDraft({ contactPhone: withIndianCode(v) })}
               onBlur={() => setPhoneChecked((now) => (now === 'saved' ? now : 'left'))}
               error={shownPhoneError}
               placeholder="98765 43210"
@@ -655,11 +693,13 @@ function OwnerForm({
               autoComplete="tel"
               style={tabular}
               leading={
-                <View style={styles.phonePrefix}>
-                  <Text style={styles.phoneFlag}>🇮🇳</Text>
-                  <Text style={styles.phoneCode}>+91</Text>
-                  <View style={styles.phoneDivider} />
-                </View>
+                indianPhone ? (
+                  <View style={styles.phonePrefix}>
+                    <Text style={styles.phoneFlag}>🇮🇳</Text>
+                    <Text style={styles.phoneCode}>+91</Text>
+                    <View style={styles.phoneDivider} />
+                  </View>
+                ) : null
               }
             />
             <LocalityField
@@ -747,7 +787,7 @@ function OwnerForm({
               onLayout={(event) => {
                 offsets.current.documents = event.nativeEvent.layout.y;
               }}
-              headingRef={documentsHeading}
+              {...(isLocked ? {} : { headingRef: stepHeading })}
               documents={documents}
               docType={docType}
               onDocTypeChange={setDocType}
@@ -783,6 +823,7 @@ function OwnerForm({
               </Pressable>
             ) : null}
             <ReadinessCard
+              {...(isLocked ? {} : { headingRef: stepHeading })}
               status={currentStatus}
               items={[
                 ...contactItems,
@@ -813,12 +854,15 @@ function OwnerForm({
 
       {!isLocked ? (
         <View style={styles.stickyFooter}>
-          {formError ? (
+          {messages}
+          {currentStep !== 2 && isUploading ? (
+            <Text style={shared.muted}>{UPLOAD_LABELS[uploadStage]}</Text>
+          ) : null}
+          {currentStep !== 2 && docError ? (
             <Notice tone="error" ref={errorSummary} accessibilityRole="alert">
-              {formError}
+              {docError}
             </Notice>
           ) : null}
-          {formSuccess ? <Success>{formSuccess}</Success> : null}
           <View style={styles.footerButtons}>
             <HostButton
               label="Save Draft"

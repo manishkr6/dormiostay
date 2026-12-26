@@ -81,6 +81,8 @@ export function LocalityField({
       locations.find((location) => normalize(location.name) === typed) ??
       locations.find((location) => location.aliases.some((alias) => normalize(alias) === typed));
     detection.choose({ id: exact?.id ?? '', text: next });
+    // The input stays while it is typed in, even when the text already names a locality.
+    setManualMode(true);
     setOpen(true);
   };
 
@@ -219,7 +221,10 @@ export function LocalityField({
               setFocused(true);
               setOpen(true);
             }}
-            onBlur={() => setFocused(false)}
+            onBlur={() => {
+              setFocused(false);
+              setManualMode(false);
+            }}
             style={styles.input}
           />
           {!disabled && (text || value.id) ? (

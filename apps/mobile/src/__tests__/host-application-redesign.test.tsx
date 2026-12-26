@@ -1,6 +1,6 @@
 import React from 'react';
-import { Linking } from 'react-native';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -234,11 +234,114 @@ describe('contact phone', () => {
     expect(readiness().getByLabelText('Contact phone, done')).toBeTruthy();
   });
 
+  it.each([
+    ['98765 43210', '+91 98765 43210', '98765 43210', true],
+    ['+91 98765 43210', '+91 98765 43210', '98765 43210', true],
+    ['+977 9812345678', '+977 9812345678', '+977 9812345678', false],
+  ])('saves %p with the code on screen, as %p', async (typed, stored, shown, code) => {
+    await open();
+    await type('Contact phone', typed);
+    expect(field('Contact phone').props.value).toBe(shown);
+    expect(screen.queryByText('+91') !== null).toBe(code);
+    await press('Save Draft');
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(JSON.stringify(saves()[0])).toContain(`"contact_phone":"${stored}"`);
+  });
+
+  it.each([
+    ['98765 432', /at least 10 digits/],
+    ['919876543210', /Enter only the 10 digits after \+91/],
+    ['912345678901', /Enter only the 10 digits after \+91/],
+    ['09876543210', /Enter only the 10 digits after \+91/],
+  ])('refuses %p after +91 and leaves the digits as typed', async (typed, message) => {
+    await open();
+    await type('Contact phone', typed);
+    expect(field('Contact phone').props.value).toBe(typed);
+    await press('Save Draft');
+    expect(screen.getAllByText(message)).toHaveLength(2);
+    expect(saves()).toHaveLength(0);
+  });
+
   it('is checked before a draft is saved', async () => {
     await open({ contact_phone: '919876543210' });
     await press('Save Draft');
     expect(screen.getAllByText(/Start a 12-digit/)).toHaveLength(2);
     expect(saves()).toHaveLength(0);
+  });
+});
+
+describe('messages and steps', () => {
+  it('takes back "saved" once something changes', async () => {
+    await open();
+    await press('Save Draft');
+    expect(await screen.findByText('Host application draft saved.')).toBeTruthy();
+    await type('Additional notes (optional)', 'Two rooms');
+    expect(screen.queryByText('Host application draft saved.')).toBeNull();
+  });
+
+  it('ignores a position that arrives after the host has left Step 1', async () => {
+    await open({ property_address: '' });
+    let answer!: (value: unknown) => void;
+    position.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await press('Use Current Location');
+    await press('Continue');
+    await act(async () =>
+      answer({
+        status: 'found',
+        position: { latitude: 27.3111, longitude: 88.5971, accuracyMetres: 12 },
+      }),
+    );
+    expect(lookups()).toHaveLength(0);
+    await pressTab('Step 1: Host & Property Details');
+    expect(field('Property address').props.value).toBe('');
+  });
+
+  it('moves screen-reader focus to each step once it is shown', async () => {
+    const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation();
+    // Only a heading that is on screen has a handle.
+    const handle = jest
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      .spyOn(require('react-native') as typeof import('react-native'), 'findNodeHandle')
+      .mockImplementation((node) => (node ? 7 : null));
+    await open();
+    expect(focus).not.toHaveBeenCalled();
+    await press('Continue');
+    await press('Continue');
+    await pressTab('Step 1: Host & Property Details');
+    expect(focus).toHaveBeenCalledTimes(3);
+    focus.mockRestore();
+    handle.mockRestore();
+  });
+
+  it('keeps the message when the application turns out to be locked', async () => {
+    await open();
+    mockRequest.mockImplementation(async (_path: string, options?: { body?: object }) => {
+      if (options?.body) throw new ApiError('APPLICATION_LOCKED', 'Application locked', 409);
+      return { application: { ...SAVED, status: 'submitted' } };
+    });
+    await press('Save Draft');
+    expect(await screen.findByText('Application locked')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull();
+  });
+
+  it('shows a failed upload on the other steps too', async () => {
+    await open();
+    await pressTab('Step 2: Verification Documents');
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockRejectedValueOnce(new Error('no picker'));
+    await press('Choose & upload file');
+    const shown = (await screen.findByRole('alert')).props;
+    expect(shown).toBeTruthy();
+    await pressTab('Step 3: Review & Submit');
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('keeps the locality input while a full name is typed, and closes it on leaving', async () => {
+    await open();
+    await fireEvent(field('Locality / City'), 'focus');
+    await type('Locality / City', 'Tadong');
+    expect(field('Locality / City').props.value).toBe('Tadong');
+    await fireEvent(field('Locality / City'), 'blur');
+    expect(screen.getByTestId('locality-detected-bar')).toBeTruthy();
   });
 });
 

@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import { Children, type ReactNode, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle as Ring } from 'react-native-svg';
 import { Check, Circle } from 'lucide-react-native';
@@ -17,7 +17,9 @@ export function ReadinessCard({
   items,
   locality,
   children,
+  headingRef,
 }: {
+  headingRef?: Ref<Text>;
   status: HostApplicationStatus | 'not_started';
   items: readonly { label: string; ready: boolean }[];
   /** The optional locality, when one is chosen. It is not one of the counted items. */
@@ -78,7 +80,7 @@ export function ReadinessCard({
           </View>
         </View>
         <View style={styles.headText}>
-          <Text accessibilityRole="header" style={shared.title}>
+          <Text ref={headingRef} accessibilityRole="header" style={shared.title}>
             Readiness
           </Text>
           <Pill tone={complete ? 'success' : 'draft'}>{`${ready} of ${items.length} ready`}</Pill>
