@@ -1,19 +1,17 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
-  type PressableProps,
-  type StyleProp,
   type TextInputProps,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import { Check, CircleAlert } from 'lucide-react-native';
 import { tokens as t } from '../../../theme';
+import { StyledPressable as HostPressable } from '../../styled-pressable';
 import { host, tabular, tones, type HostTone } from './theme';
 
 export function HostCard({ children, style, ...rest }: ViewProps) {
@@ -66,37 +64,7 @@ export function Notice({
   );
 }
 
-/**
- * A Pressable with a pressed look. NativeWind wraps Pressable and silently drops a style given as a
- * function (`style={({ pressed }) => …}`), which leaves no layout or colours at all, so the pressed
- * state is kept here and only plain styles are passed on.
- */
-export function HostPressable({
-  style,
-  pressedStyle,
-  onPressIn,
-  onPressOut,
-  ...rest
-}: Omit<PressableProps, 'style'> & {
-  style: StyleProp<ViewStyle>;
-  pressedStyle?: StyleProp<ViewStyle>;
-}) {
-  const [pressed, setPressed] = useState(false);
-  return (
-    <Pressable
-      {...rest}
-      onPressIn={(event) => {
-        setPressed(true);
-        onPressIn?.(event);
-      }}
-      onPressOut={(event) => {
-        setPressed(false);
-        onPressOut?.(event);
-      }}
-      style={[style, pressed ? pressedStyle : null]}
-    />
-  );
-}
+export { HostPressable };
 
 const BUTTONS = {
   primary: { background: host.violet, pressed: host.violetPressed, border: host.violet },

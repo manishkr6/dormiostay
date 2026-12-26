@@ -524,7 +524,7 @@ function Benefits() {
         text="Show rent, sharing type, house rules and photos clearly, so students know what to expect."
         className="lg:col-span-4"
       >
-        <BenefitLabel icon={Check}>Fewer mismatched visits</BenefitLabel>
+        <BenefitLabel icon={Check}>Clear room details upfront</BenefitLabel>
       </Benefit>
       <Benefit
         icon={BedDouble}

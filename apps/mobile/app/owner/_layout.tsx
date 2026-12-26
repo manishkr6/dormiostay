@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Building, Calendar, Clock, Compass, Home, User } from 'lucide-react-native';
 import { useOwnerLock } from '../../src/hooks/use-owner-lock';
 import { useAuth } from '../../src/providers/auth-context';
-import { TabLabel, useTabBarHeight } from '../../src/components/tab-label';
+import { TabLabel, TabTitle, useTabBarHeight } from '../../src/components/tab-label';
 import { tokens as t } from '../../src/theme';
 
 export default function OwnerLayout() {
@@ -115,6 +115,7 @@ function OwnerTabs() {
       screenOptions={{
         headerStyle: { backgroundColor: t.colors.ivory },
         headerTintColor: t.colors.indigo,
+        headerTitle: TabTitle,
         headerTitleStyle: {
           fontFamily: t.fonts.heading,
           fontSize: 20,

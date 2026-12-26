@@ -144,7 +144,7 @@ export function LocalityField({
             ) : (
               <LocateFixed size={15} color={host.violetPressed} accessible={false} />
             )}
-            <Text style={styles.locatePillText} numberOfLines={1}>
+            <Text style={styles.locatePillText} numberOfLines={2}>
               {detecting ? 'Detecting...' : 'Use Current Location'}
             </Text>
           </HostPressable>

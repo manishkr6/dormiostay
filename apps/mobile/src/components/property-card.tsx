@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, Text, View, Image, StyleSheet, Platform } from 'react-native';
+import { Text, View, Image, StyleSheet, Platform } from 'react-native';
 import { Heart, MapPin, Wifi, Utensils, Flame, Bath, Home } from 'lucide-react-native';
 import { tokens as t } from '../theme';
 import { TrustBadge } from './trust-badge';
 import { PriceDisplay } from './price-display';
+import { StyledPressable } from './styled-pressable';
 import { Badge } from './ui';
 import type { PropertyListing } from '../fixtures/mock-listings';
 
@@ -48,11 +49,12 @@ export function PropertyCard({
 
   return (
     <View style={styles.cardShadow}>
-      <Pressable
+      <StyledPressable
         accessibilityRole="button"
         accessibilityLabel={`${listing.name}, ${listing.area}. ${listing.distanceToCampus}. Rent from ${listing.monthlyRent} rupees.`}
         onPress={() => onPress?.(listing)}
-        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+        style={styles.card}
+        pressedStyle={styles.cardPressed}
       >
         {/* 4:3 Aspect Ratio Photo Frame (Top corners clipped to match card radius) */}
         <View style={styles.imageContainer}>
@@ -82,7 +84,7 @@ export function PropertyCard({
           </View>
 
           {/* Favorite Save Button (48x48dp Touch Target) */}
-          <Pressable
+          <StyledPressable
             accessibilityRole="button"
             accessibilityLabel={
               activeSaved
@@ -95,17 +97,15 @@ export function PropertyCard({
               e?.stopPropagation?.();
               handleToggle();
             }}
-            style={({ pressed }) => [
-              styles.heartButton,
-              pressed && { transform: [{ scale: 0.92 }] },
-            ]}
+            style={styles.heartButton}
+            pressedStyle={{ transform: [{ scale: 0.92 }] }}
           >
             <Heart
               size={20}
               color={activeSaved ? t.colors.coral : t.colors.charcoal}
               fill={activeSaved ? t.colors.coral : 'transparent'}
             />
-          </Pressable>
+          </StyledPressable>
 
           {/* Bottom Image Sharing Pill & Available Beds */}
           <View style={styles.bottomOverlay}>
@@ -174,7 +174,7 @@ export function PropertyCard({
         </View>
         {/* Crisp Border Overlay: Guaranteed to render on top of image and body */}
         <View pointerEvents="none" style={styles.borderOverlay} />
-      </Pressable>
+      </StyledPressable>
     </View>
   );
 }

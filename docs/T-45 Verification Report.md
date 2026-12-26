@@ -4,7 +4,7 @@
 
 **Branches:** `feat/t45-security-e2e` from `main` (`44750d74328285cd8721a872be75587d87fcae7c`), sections 1 to 11; `feat/t45-live-verification` from `main` (`93d177c4e43bf761bb8a67c96984eece24a5a93f`), sections 12 to 20; `feat/v1-prelaunch-polish`, section 21
 
-**Status (2026-12-24):** The automated layer was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). The live verification was merged through PR #73 (`9001b632cfe3d4da7b3e49aeeef6f036fc974e9f`, `2026-12-24T03:12:48Z`), and both Render deployments succeeded (section 20). Playwright passes 14/14, and Maestro `N1`–`N7` pass on both platforms. `N8` (large text) does not pass and is an open defect. **The ticket is not closed:** the physical-device checks, VoiceOver and TalkBack included, have not been run and must pass before T-46 launch (section 17).
+**Status (2026-12-24):** The automated layer was merged to `main` through PR #70 (`a5b066c4578918d0a19f929e8aeb016fe2a1f224`, `2026-12-23T08:17:44Z`), and both Render deployments succeeded (section 11). The live verification was merged through PR #73 (`9001b632cfe3d4da7b3e49aeeef6f036fc974e9f`, `2026-12-24T03:12:48Z`), and both Render deployments succeeded (section 20). Playwright passes 14/14, and Maestro `N1`–`N7` pass on both platforms. `N8` (large text) did not pass; it was checked again on 2026-12-26 and stays open for the screens not yet checked (section 22). **The ticket is not closed:** the physical-device checks, VoiceOver and TalkBack included, have not been run and must pass before T-46 launch (section 17).
 
 PR #70 added or changed no migration, grant, dependency, environment variable or GitHub setting, and touched no hosted service. Section 12 says what the second part adds.
 
@@ -379,7 +379,7 @@ M1 was checked in the accessibility tree, not by listening to VoiceOver.
 - **`EMAIL-01`–`05`:** live Brevo checks.
 - **`AUTH-04`:** verified HTTPS links. `N3` used the app's own link scheme only.
 - **T-46:** the timed hosted restore and the other live evidence in the T-46 report.
-- **Branch protection (`D6` in section 1; owner action):** require **all seven** CI jobs. A ruleset is active since 2026-12-24, but four of its check names must be corrected (section 21).
+- **Branch protection (`D6` in section 1; owner action):** require **all seven** CI jobs. DONE: the names were corrected, and PR #78 passed all seven (section 22).
 
 ### Deferred to a separate pre-launch pull request
 
@@ -467,4 +467,37 @@ These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and
 - **Side effects of removing the "Tenant workspace" page.** Students see "My profile" instead of "My workspace" in the site header. A failed sign-out now also shows on the public pages.
 - **`N8` stays an open defect** until it passes on both platforms. `VisitActionDialog.tsx` and `ReportSheet.tsx` use the same iOS sheet as M3 and were not changed; check them in the same run.
 - **`N3`** must also run again, because `app/index.tsx` changed. The `decode-uri-component` gate stays open.
-- **Branch protection (`D6`): active, but not correct yet.** Checked through the API on 2026-12-24: ruleset [`30392155`](https://github.com/manishkr6/dormiostay/rules/30392155) (`Protect main`) requires a pull request with 0 approvals and seven checks from GitHub Actions on the default branch, with no bypass. `Browser tests (Playwright)`, `DB-07 PG 16`, `DB-07 PG 17` and `DB-07 PG 18` match no CI job, so GitHub waits for them for ever and **no pull request can be merged**. Replace them with `Browser tests (Playwright W1-W5)` and `DB-07 migration guard (PostgreSQL 16)`, `(PostgreSQL 17)` and `(PostgreSQL 18)`. `D6` stays open until a pull request passes all seven.
+- **Branch protection (`D6`): active, but not correct yet.** Checked through the API on 2026-12-24: ruleset [`30392155`](https://github.com/manishkr6/dormiostay/rules/30392155) (`Protect main`) requires a pull request with 0 approvals and seven checks from GitHub Actions on the default branch, with no bypass. `Browser tests (Playwright)`, `DB-07 PG 16`, `DB-07 PG 17` and `DB-07 PG 18` match no CI job, so GitHub waits for them for ever and **no pull request can be merged**. Replace them with `Browser tests (Playwright W1-W5)` and `DB-07 migration guard (PostgreSQL 16)`, `(PostgreSQL 17)` and `(PostgreSQL 18)`. `D6` stays open until a pull request passes all seven. **Resolved on 2026-12-26; see section 22.**
+
+## 22. Mobile follow-ups and `N8` again (`fix/t45-mobile-followups-and-docs`, 2026-12-26)
+
+- **Status:** implemented from `9969f15`, with local checks and an independent review done. PR CI, merge and deployment are **PENDING**.
+- **Scope:** Mobile and Web clients and documents. No API, migration, grant, secret, variable or dependency changes.
+
+| Item | Change | Test |
+| --- | --- | --- |
+| `Pressable` styles | NativeWind drops a style given as a function. Six files still did this (PR #78 said eight): `property-card`, `legal-document`, `auth-gate-modal`, `ui`, `RoomAvailabilityEditor` and `saved`. All use `StyledPressable` now | `pressable-styles.test.tsx`, with a scan of all `.tsx` files |
+| Unsaved host application entries | Kept in memory for the same user when a session check fails because of the network. The screen stays hidden meanwhile. Sign-out, an ended session, another user, or a successful save or submission erases them. Closing the app loses them | `host-application-offline.test.tsx` (10 tests; two fail without the kept entries, and one without the review fix below) |
+| Large text | Above 1.5 times, Save Draft and Continue sit at the end of the page, and the keyboard closes on saving, so the answer stays in view. The sign-in dialog scrolls and its close button stays in reach. Signed-in tab titles grow up to 1.5 times and step labels up to 1.3 times. The step header, "Use Current Location" and the sign-up link wrap | `large-text.test.tsx` |
+| Web wording | "Sikkim’s Student Stay Standard" is now "Student stays across Sikkim"; "Fewer mismatched visits" is now "Clear room details upfront" | `MarketingPages.test.tsx` |
+
+**`N8`, checked by script and by eye** on the `Pixel_8_Pro` emulator (text scale 2.0) and the iPhone 18 Pro Simulator (largest accessibility size). The app used local services and synthetic accounts. The Maestro `N8` flow itself was not run again.
+
+| Screen | Android | iOS |
+| --- | --- | --- |
+| Host application, Steps 1 and 2 | First run: the progress badge and a step label were clipped. PASS after the fix | First run: **blocked**, the fixed buttons covered the form. PASS after the fix |
+| Save Draft | Error shown above the buttons: PASS. A successful save was not run | Error and successful save: PASS (three fields were typed at normal size, and the size was changed before saving) |
+| Sign-in dialog | PASS | First run: **blocked**, the close button was off the screen. PASS after the fix |
+| Sign-in page | First run: the sign-up link was clipped. PASS after the fix | Sign-in worked |
+| Availability buttons, amenity checkboxes | PASS | PASS |
+| Policy links | Not checked at large text | PASS |
+| Saved stays | PASS | Not checked at large text |
+| Signed-in tab titles | PASS | First run: clipped. After the fix, the longest title fits in the same kind of header on a temporary test screen; the signed-in screens were not opened again |
+
+- **Remaining limits, none blocking:** on iOS, long words break in the middle, and placeholders and the area name on Home are shortened. If the text size is changed while the app is open, some iOS text stays clipped until the app is restarted. On Android, the locality placeholder is cut off at its end.
+- **`N8` and `M6` stay open** for the visit dialogs and the report sheet (`VisitActionDialog.tsx`, `ReportSheet.tsx`), which were not checked, and for the gaps in the table. `M3` was not checked either. `M2` worked on both platforms: "Next" on the email field moved to the password.
+- **At normal text size,** the saved list and the policy links were viewed on both platforms; the availability buttons, amenity checkboxes and sign-in dialog on Android only. All were correct.
+- **Network drop in the real app: PASS on both platforms.** With entries typed and the connection cut, returning to the app showed the sign-in page with "Unable to reach DormioStay right now", and no entry was visible. After reconnecting and returning again, the entries were back.
+- **Independent review (2026-12-26):** one important finding, now corrected. If the answer to a submission was lost, the kept entries stayed in memory and could later cover newer data from the server. They are now erased as soon as the app loads the application as submitted or approved. One narrow case stays: if a reviewer returns the application before the app has loaded it as submitted, the old entries are still shown. This fix was tested with unit tests only, not in the running app.
+- **Branch protection (`D6`): DONE.** Ruleset `30392155`, read through the API on 2026-12-26, requires seven checks whose names all match our CI jobs. PR #78 passed all seven and was merged without a bypass.
+- **Local results:** Mobile 1,595 tests in 62 suites and Web 1,140 tests in 71 files passed, with typecheck and lint for both clients, `config:mobile`, the Web production build and the root format check.
