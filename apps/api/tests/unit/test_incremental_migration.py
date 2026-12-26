@@ -920,7 +920,7 @@ def test_the_expected_identities_match_the_collected_tests() -> None:
     )
     collected = [line.split("::", 1)[1] for line in result.stdout.splitlines() if "::" in line]
     assert tuple(collected) == EXPECTED_DB07_POSTGRES_TESTS
-    assert len(set(collected)) == len(collected) == 112
+    assert len(set(collected)) == len(collected) == 119
 
 
 def test_the_junit_checker_rejects_incomplete_or_invalid_evidence(
@@ -952,7 +952,7 @@ def test_the_junit_checker_rejects_incomplete_or_invalid_evidence(
 
     valid = suite(cases)
     assert check(valid) == 0
-    assert "DB07_PG_CI_ENFORCEMENT_PASSED: total=112, mandatory=112" in capsys.readouterr().out
+    assert "DB07_PG_CI_ENFORCEMENT_PASSED: total=119, mandatory=119" in capsys.readouterr().out
     for invalid in (
         suite([]),
         suite(cases[:-1]),
@@ -964,7 +964,7 @@ def test_the_junit_checker_rejects_incomplete_or_invalid_evidence(
             for tag in ("skipped", "failure", "error")
         ),
         *(valid.replace(f'{tag}="0"', f'{tag}="1"') for tag in ("skipped", "failures", "errors")),
-        valid.replace('tests="112"', 'tests="113"'),
+        valid.replace('tests="119"', 'tests="120"'),
         f"<testsuites>{valid}<error/></testsuites>",
         "<broken",
     ):

@@ -292,7 +292,7 @@ The format check from the repository root passed. It does not cover `docs/`, whi
 
 - **PR CI (DONE):** Playwright W1–W5, the real Redis steps and the disposable database steps passed.
 - **Deployment (DONE):** the API and Web were deployed together from `a14aab6`. The hosted site sends `geolocation=(self)` and shows Privacy Policy `2026-12-25-draft`. `/geo/reverse` answers `404` while `AUTH_ENDPOINTS_ENABLED=false`.
-- **Hosted seed (needs owner approval):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. Confirm them before the seed runs, because it never replaces saved coordinates.
+- **Hosted seed (needs owner approval):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. The Owner confirmed them on 2026-12-26.
 - **Hosted logs:** the position is in the query string. Once sign-in is on, check that Render's own request logs do not keep it.
 - **Maestro:** `sub/owner-application.yaml` was updated by reading the code only. It is Git-ignored, so it is not in the PR, and it is unverified until a device run.
 - **Native GPS:** see section 9.
@@ -343,7 +343,7 @@ An emulator does not show GPS accuracy or real indoor reception. Both stay open 
 - The loading and error states scroll again, and the offline and slow-server badges are back.
 - The keyboard offset meant for a navigation bar was removed on iOS. See the keyboard check below.
 
-One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. In PR #78 `auth-context.tsx` was unchanged from `main`; any switch between apps can cause it. The entries are now kept in memory on `fix/t45-mobile-followups-and-docs` (PENDING CI and merge); see the T-45 report, section 22.
+One was left as a follow-up: if the session check after a system dialog fails because of the network, the app signs out of the screen and unsaved entries are lost. In PR #78 `auth-context.tsx` was unchanged from `main`; any switch between apps can cause it. The entries are now kept in memory since PR #85 (`4a17ec7`); see the T-45 report, section 22.
 
 **Keyboard check (2026-12-26, iPhone 18 Pro Simulator, iOS 27.2, and `Pixel_8_Pro` emulator, Android 17).** The first iOS check, on `acf9d0c`, failed: Property Address, tapped low on the screen, stayed behind the Save and Continue bar while text was typed. iOS scrolled it to the keyboard, without the bar. An earlier Android screenshot showed the phone field clipped by the bar. The form now scrolls the focused field into the part that the bar leaves visible (`use-reveal-focused-field.ts`, tested by `use-reveal-focused-field.test.tsx`). With the fix, on both platforms:
 
