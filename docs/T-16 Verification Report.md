@@ -292,7 +292,7 @@ The format check from the repository root passed. It does not cover `docs/`, whi
 
 - **PR CI (DONE):** Playwright W1–W5, the real Redis steps and the disposable database steps passed.
 - **Deployment (DONE):** the API and Web were deployed together from `a14aab6`. The hosted site sends `geolocation=(self)` and shows Privacy Policy `2026-12-25-draft`. `/geo/reverse` answers `404` while `AUTH_ENDPOINTS_ENABLED=false`.
-- **Hosted seed (needs owner approval):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. The Owner confirmed them on 2026-12-26.
+- **Hosted seed (done on staging, 2026-12-26):** Tadong, Deorali and Sichey (Lower Sichey) are approximate points. The Owner confirmed them before the seed ran.
 - **Hosted logs:** the position is in the query string. Once sign-in is on, check that Render's own request logs do not keep it.
 - **Maestro:** `sub/owner-application.yaml` was updated by reading the code only. It is Git-ignored, so it is not in the PR, and it is unverified until a device run.
 - **Native GPS:** see section 9.
