@@ -90,8 +90,6 @@ Status: **R** required for basic startup · **F** required only for the named fe
 | `ADMIN_MFA_CHALLENGE_COOKIE_NAME`, `ADMIN_MFA_CHALLENGE_TTL_SECONDS`, `CSRF_PROTECTION_ENABLED`, `CSRF_TOKEN_EXPIRE_SECONDS`, `CSRF_ANON_COOKIE_NAME` | Auth tuning | O | private |
 | `REDIS_URL` | Redis rate limiting (`rediss://` when hosted) | F (Redis rate limiting) | secret |
 | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_CONNECT_TIMEOUT_SECONDS`, `TRUSTED_PROXIES` | Rate-limit and proxy tuning | O | private |
-| `PROXY_DIAGNOSTICS_ENABLED` | Temporary `NET-02` proxy diagnostic route; default `false`, ignored outside staging | O | private |
-| `PROXY_DIAGNOSTICS_SECRET` | Value of the `X-Proxy-Diagnostics-Secret` header, ≥ 32 random characters; startup fails if the route is on without it | F (staging proxy diagnostic) | secret |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | REST-only Upstash; unsupported | X | secret |
 | `BREVO_API_KEY` | Transactional email | F (email) | secret |
 | `EMAIL_FROM_ADDRESS` | Verified sender | F (email) | private |
