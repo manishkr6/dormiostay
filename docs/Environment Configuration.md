@@ -94,6 +94,7 @@ Status: **R** required for basic startup · **F** required only for the named fe
 | `BREVO_API_KEY` | Transactional email | F (email) | secret |
 | `EMAIL_FROM_ADDRESS` | Verified sender | F (email) | private |
 | `EMAIL_FROM_NAME`, `BREVO_API_URL`, `EMAIL_WORKER_BATCH_SIZE`, `EMAIL_DEV_MODE` | Email tuning | O | private |
+| `EMAIL_WORKER_IN_PROCESS_ENABLED`, `EMAIL_WORKER_POLL_INTERVAL_SECONDS` | Email worker inside the API process; single-instance staging only, refused in production (deployment guide, section 3.3) | O | private |
 | `BREVO_WEBHOOK_SECRET` | Delivery-webhook shared secret | F (email webhook) | secret |
 | `GEOAPIFY_API_KEY` | Server-side geocoding | F (geocoding) | secret |
 | `GEOAPIFY_TIMEOUT_SECONDS`, `GEOAPIFY_COUNTRY_FILTER`, `GEOAPIFY_PROXIMITY_BIAS`, `GEOAPIFY_LANG`, `GEOAPIFY_AUTOCOMPLETE_LIMIT`, `GEOAPIFY_CACHE_TTL_SECONDS` | Geocoding tuning | O | private |

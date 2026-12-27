@@ -102,6 +102,8 @@ export const INVENTORY = [
     secret: true,
   }),
   v('api', 'EMAIL_WORKER_BATCH_SIZE', 'optional', 'private'),
+  v('api', 'EMAIL_WORKER_IN_PROCESS_ENABLED', 'optional', 'private'),
+  v('api', 'EMAIL_WORKER_POLL_INTERVAL_SECONDS', 'optional', 'private'),
   v('api', 'EMAIL_DEV_MODE', 'optional', 'private'),
   // Geocoding.
   v('api', 'GEOAPIFY_API_KEY', 'feature', 'private', { feature: 'Geocoding', secret: true }),

@@ -109,7 +109,13 @@ DormioStay's Render infrastructure is managed via `render.yaml` at the repositor
 ### 3.3 Email Worker (Cron Job — T-09 Dependency)
 
 - **Status:** Unprovisioned / commented out in `render.yaml`.
-- **Reason:** T-09 owns `scripts/worker.py`. Scheduling a nonexistent worker would cause build failures and unnecessary compute billing. The cron job (`* * * * *`) will be activated upon T-09 implementation.
+- **Reason:** T-09 delivered `scripts/worker.py`. The cron job (`* * * * *`) stays off until the owner approves its hosting and cost (`EMAIL-04`). Until a worker runs, emails stay `queued`.
+- **Staging without a cron job (opt-in):** set `EMAIL_WORKER_IN_PROCESS_ENABLED=true` on the API service. The API then polls the outbox itself, every `EMAIL_WORKER_POLL_INTERVAL_SECONDS` (default 30, at least 5).
+  - It is for **single-instance staging only**. It is off by default, and the API refuses to start with it when `APP_ENV=production`. Keep it off, or turn it off, wherever a cron job or dedicated worker runs. An overlap is still safe, because each email is claimed with `FOR UPDATE SKIP LOCKED`.
+  - Set `BREVO_API_KEY` and `EMAIL_FROM_ADDRESS` first. In email development mode the loop marks queued emails as accepted **without sending them**, and logs `EMAIL_WORKER_SIMULATED_SENDS`.
+  - The free API service sleeps when idle, and the loop sleeps with it. Emails then wait for the next request. While the API is awake, polling keeps the Neon compute awake too.
+  - A shutdown lets the current email finish, for at most 15 seconds. A process killed during a send can send that email twice, as with `scripts/worker.py`.
+  - Log codes: `EMAIL_WORKER_STARTED`, `EMAIL_WORKER_BATCH_PROCESSED`, `EMAIL_WORKER_BATCH_FAILED`, `EMAIL_WORKER_STOPPED`. The hosted log format omits message text, so the error class appears only in local tools.
 
 ---
 
