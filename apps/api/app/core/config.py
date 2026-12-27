@@ -233,6 +233,23 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("email_worker_batch_size", "EMAIL_WORKER_BATCH_SIZE"),
         description="Max emails processed per worker batch",
     )
+    email_worker_in_process_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "email_worker_in_process_enabled", "EMAIL_WORKER_IN_PROCESS_ENABLED"
+        ),
+        description="Run the email worker inside the API process (single-instance staging only)",
+    )
+    email_worker_poll_interval_seconds: float = Field(
+        default=30.0,
+        ge=5.0,
+        le=3600.0,
+        allow_inf_nan=False,
+        validation_alias=AliasChoices(
+            "email_worker_poll_interval_seconds", "EMAIL_WORKER_POLL_INTERVAL_SECONDS"
+        ),
+        description="Seconds between outbox polls of the in-process email worker",
+    )
     email_dev_mode: bool = Field(
         default=False,
         validation_alias=AliasChoices("email_dev_mode", "EMAIL_DEV_MODE"),
@@ -446,6 +463,15 @@ class Settings(BaseSettings):
                     "when authentication endpoints are enabled in production or staging, "
                     "unless EMAIL_DEV_MODE is explicitly enabled."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def validate_in_process_email_worker(self) -> "Settings":
+        if self.email_worker_in_process_enabled and self.app_env == "production":
+            raise ValueError(
+                "EMAIL_WORKER_IN_PROCESS_ENABLED cannot be True in production; "
+                "run scripts/worker.py as a cron job or a dedicated worker."
+            )
         return self
 
     @model_validator(mode="after")
