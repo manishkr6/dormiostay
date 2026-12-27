@@ -315,10 +315,41 @@ Two lines must appear: `content-security-policy` with four directives, and `cont
 
 ### 9.4 Rate Limits, Trusted Proxies and Redis Usage
 
-- **`TRUSTED_PROXIES` (`NET-02`) must be configured and proven before `AUTH-02`.** With the empty default, the API counts every website visitor under Render's proxy address, so the whole site shares 300 searches a minute.
+- **`TRUSTED_PROXIES` (`NET-02`) must be configured and proven before `AUTH-02`.** With the empty default, the API counts every website visitor under Render's proxy address, so the whole site shares 300 searches a minute. Staging is configured (section 9.5); production is not.
 - **Upstash usage.** Every rate-limited request uses at least one Redis command, including each public search. The free tier lists 10,000 commands a day, which is an average of about seven a minute. When it runs out, the stricter in-memory limits apply (120 searches a minute for each address).
 - Set usage alerts at 70% and 90% of the daily limit and decide on a paid plan before launch.
 - What to do in an outage is in [Operations runbooks](operations-runbooks.md), section 4.2.
+
+### 9.5 Staging Proxy Trust (`NET-02`)
+
+Observed on 2026-12-27 with a temporary diagnostic route, since removed. Results are in the [Operational Readiness Checklist](Operational%20Readiness%20Checklist.md), under `NET-02`.
+
+**What the API receives.** The socket peer is always `127.0.0.1`. `X-Forwarded-For` ends with these hops:
+
+| Path | Hops, left to right |
+| --- | --- |
+| Direct API | client, Cloudflare, Render internal (`10.x`) |
+| Website `/api/*` rewrite | client, Cloudflare (twice), `74.220.48.245`, Cloudflare, Render internal (`10.x`) |
+
+The API reads the list from right to left and takes the first address it does not trust. Anything a client puts in the header lands to the left of its real address and is ignored.
+
+**Why not `CF-Connecting-IP`.** On the rewrite path, Cloudflare sets both `CF-Connecting-IP` and `True-Client-IP` to `74.220.48.245`. Every website visitor would share one address.
+
+**Staging value of `TRUSTED_PROXIES`.** Commas only, on one line; spaces alone or line breaks stop the API from starting.
+
+```text
+127.0.0.1/32,10.0.0.0/8,74.220.48.245/32,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+```
+
+- `127.0.0.1/32` and `10.0.0.0/8`: Render's local proxy and internal network.
+- `74.220.48.245/32`: the egress address of the website rewrite. Its reverse DNS is `ip-74-220-48-245.oregon-egress.render.com`.
+- The other 22 entries: Cloudflare's published [IPv4](https://www.cloudflare.com/ips-v4) and [IPv6](https://www.cloudflare.com/ips-v6) ranges on 2026-12-27.
+
+**Accepted risk, staging only.** Render [shares outbound addresses](https://render.com/docs/outbound-ip-addresses) between customers. Another customer using `74.220.48.245` could call the API directly with an invented client address; a local run of the middleware confirmed that it would be believed. Cloudflare Workers, which send from a trusted Cloudflare range, may allow the same; this was not tested on staging. The effect is limited to per-IP limits and the IP in audit logs. Passwords, sessions and per-email limits are unaffected. Signup is limited only by IP, so it is the most exposed. Do not widen the entry to `74.220.48.0/24`.
+
+**Drift check.** Render does not promise to keep this egress address. If website visitors start to share one `74.220.x.x` address (in `audit_logs.ip`, or as unexpected 429 responses for everyone), Render has changed it. Confirm the new address before replacing the old entry. Compare the Cloudflare ranges with the published lists at the same time.
+
+**Production requirement.** Do not copy this list. Move the website and API to custom `app.` and `api.` domains, so that the browser calls the API directly and the shared egress address is not needed. Both names belong to one site, so `SameSite=Lax` cookies still work. The Web client, CORS and the same-origin rule in the specifications must change first, under an approved ticket. Then observe the new chain and verify it again before `AUTH-02`. The Cloudflare Workers risk remains and needs its own decision.
 
 ---
 
