@@ -408,6 +408,8 @@ class TrustedProxyMiddleware:
             )
             state = scope.setdefault("state", {})
             state["resolved_client_ip"] = resolved_ip
+            # The scheme before X-Forwarded-Proto is applied; only the NET-02 diagnostic reads it.
+            state["received_scheme"] = scope.get("scheme")
 
             if peer_host and is_ip_in_trusted_proxies(peer_host, self.settings.trusted_proxies):
                 xfp_values = headers.getlist("x-forwarded-proto")

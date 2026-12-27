@@ -21,6 +21,7 @@ from app.api.v1.owner import owner_router
 from app.api.v1.owner_dashboard import owner_dashboard_router
 from app.api.v1.owner_properties import owner_properties_router
 from app.api.v1.owner_property_images import owner_property_images_router
+from app.api.v1.proxy_diagnostics import proxy_diagnostics_router
 from app.api.v1.public_properties import public_properties_router
 from app.api.v1.reports import reports_router
 from app.api.v1.router import router as api_router
@@ -92,6 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(api_router, prefix="/api/v1")
+    if resolved_settings.proxy_diagnostics_active:
+        application.include_router(proxy_diagnostics_router, prefix="/api/v1")
     if resolved_settings.auth_endpoints_enabled:
         application.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
         application.include_router(users_router, prefix="/api/v1/users", tags=["users"])

@@ -90,6 +90,11 @@ export const INVENTORY = [
   v('api', 'RATE_LIMIT_ENABLED', 'optional', 'private'),
   v('api', 'RATE_LIMIT_CONNECT_TIMEOUT_SECONDS', 'optional', 'private'),
   v('api', 'TRUSTED_PROXIES', 'optional', 'private'),
+  v('api', 'PROXY_DIAGNOSTICS_ENABLED', 'optional', 'private'),
+  v('api', 'PROXY_DIAGNOSTICS_SECRET', 'feature', 'private', {
+    feature: 'Proxy diagnostic (staging)',
+    secret: true,
+  }),
   v('api', 'UPSTASH_REDIS_REST_URL', 'deprecated', 'private', { secret: true }),
   v('api', 'UPSTASH_REDIS_REST_TOKEN', 'deprecated', 'private', { secret: true }),
   // Email.
