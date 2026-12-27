@@ -13,13 +13,17 @@ from app.core.csrf import verify_csrf
 from app.core.permissions import require_admin, require_role
 from app.db.models import User
 from app.db.session import get_session
-from app.schemas.notification import (
+from app.schemas.admin_email_status import (
     AdminEmailStatusListResponse,
+    EmailCategory,
     EmailOutboxStatus,
+    EmailSearch,
+)
+from app.schemas.notification import (
     NotificationListResponse,
     NotificationUnreadCountResponse,
 )
-from app.services import notification_service
+from app.services import admin_email_status_service, notification_service
 
 notifications_router = APIRouter(
     prefix="/notifications",
@@ -107,14 +111,22 @@ async def mark_notification_read(
 @admin_email_status_router.get("/email-status", response_model=AdminEmailStatusListResponse)
 async def list_admin_email_status(
     response: Response,
-    _admin: Annotated[User, Depends(require_admin)],
+    admin: Annotated[User, Depends(require_admin)],
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
     status_filter: Annotated[EmailOutboxStatus | None, Query(alias="status")] = None,
+    category: Annotated[EmailCategory | None, Query()] = None,
+    q: Annotated[EmailSearch | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0, le=10000)] = 0,
 ) -> AdminEmailStatusListResponse:
-    """List status-only outbox rows for Web Admin (no recipient, subject, body, or errors)."""
+    """Delivery status with a recipient summary; never a subject, body, link or raw error."""
     _admin_no_store(response)
-    return await notification_service.list_admin_email_status(
-        session, status_filter=status_filter, limit=limit, offset=offset
+    return await admin_email_status_service.list_email_status(
+        session,
+        admin_id=admin.id,
+        status=status_filter,
+        category=category,
+        search=q,
+        limit=limit,
+        offset=offset,
     )

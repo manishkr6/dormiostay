@@ -183,6 +183,7 @@ EXPECTED_T31_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t31_01_schema_rls_grants_and_immutability[asyncio]",
     "test_t31_02_same_tx_writes_left_join_dedupe_and_pr55[asyncio]",
     "test_t31_03_admin_email_status_and_role_boundaries[asyncio]",
+    "test_t31_04_admin_email_delivery_summary[asyncio]",
 )
 
 EXPECTED_T32_POSTGRES_TESTS: tuple[str, ...] = (

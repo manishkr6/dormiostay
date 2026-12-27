@@ -3,8 +3,8 @@
 Covers the 0014 schema, forced RLS, immutability trigger, least-privilege grants, idempotent
 read/read-all, uniform 404, same-transaction notification + email_outbox writes, dedupe_key,
 LEFT JOIN property_name resolution under recipient RLS, PR #55 tenant-visibility guard on
-owner-triggered tenant emails, failed email non-blocking behavior, and Web Admin status-only
-email view.
+owner-triggered tenant emails, failed email non-blocking behavior, and the Web Admin email
+delivery summary.
 """
 
 from __future__ import annotations
@@ -14,12 +14,13 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -34,8 +35,10 @@ from app.db.models import (
     PropertyCategory,
     RoomConfiguration,
     User,
+    UserProfile,
     UserSession,
 )
+from app.db.models.email_outbox import EmailOutbox
 from app.db.session import (
     create_engine,
     system_transaction,
@@ -655,19 +658,182 @@ async def test_t31_03_admin_email_status_and_role_boundaries() -> None:
                 ).all()
                 assert rows == []
 
-        # Admin gets status-only summary without recipient/subject/body/errors
+        # Admin gets the recipient summary, but no subject, body or raw error
         res_status = await client.get(
-            "/api/v1/admin/email-status?status=failed",
+            "/api/v1/admin/email-status?status=failed&q=secret%40example.com",
             cookies={settings.session_cookie_name: tok_admin},
         )
         assert res_status.status_code == 200
-        data = res_status.json()
-        assert data["total"] >= 1
-        first = data["items"][0]
-        assert set(first.keys()) == {"id", "status", "created_at", "event_category"}
-        assert first["status"] == "failed"
-        assert first["event_category"] == "visit"
-        raw_text = res_status.text
-        assert "secret@example.com" not in raw_text
-        assert "Secret Subject" not in raw_text
-        assert "SMTP 550" not in raw_text
+        first = res_status.json()["items"][0]
+        assert first["recipient"] == {
+            "email": "secret@example.com",
+            "full_name": None,
+            "role": None,
+            "avatar_url": None,
+        }
+        assert (first["status"], first["category"]) == ("failed", "visit")
+        assert first["error_code"] == "UNKNOWN_ERROR"
+        for secret in ("Secret Subject", "Body", "SMTP 550"):
+            assert secret not in res_status.text
+
+
+_ERROR_CODES = {
+    "[DEV MODE] Simulated dispatch - no verified sender": "SIMULATED_NOT_SENT",
+    "Provider authentication error: HTTP 401 Unauthorized": "PROVIDER_AUTH_FAILED",
+    "Max attempts (5) reached. Last transient error: HTTP 503": "MAX_ATTEMPTS_REACHED",
+    "Transient error (attempt 1/5): HTTP 429": "PROVIDER_RATE_LIMITED",
+    "Transient error (attempt 1/5): Brevo network connection error: X": "PROVIDER_UNREACHABLE",
+    "Transient error (attempt 1/5): HTTP 503": "PROVIDER_UNAVAILABLE",
+    "Permanent error: EMAIL_FROM_ADDRESS is not configured": "SENDER_NOT_CONFIGURED",
+    "Permanent error: HTTP 400 Bad Request": "PROVIDER_REJECTED",
+    "Brevo delivery failure: hard_bounce (550 raw-provider-text)": "HARD_BOUNCE",
+    "Brevo delivery failure: soft_bounce (raw-provider-text)": "SOFT_BOUNCE",
+    "Brevo delivery failure: bounce (raw-provider-text)": "BOUNCED",
+    "Brevo delivery failure: blocked (raw-provider-text)": "BLOCKED",
+    "Brevo delivery failure: spam (raw-provider-text)": "MARKED_AS_SPAM",
+    "Brevo delivery failure: invalid_email (raw-provider-text)": "INVALID_ADDRESS",
+    "Brevo delivery failure: error (raw-provider-text)": "DELIVERY_ERROR",
+    "Brevo delivery failure: brand_new (raw-provider-text)": "UNKNOWN_ERROR",
+    "token=raw-provider-text": "UNKNOWN_ERROR",
+}
+
+
+async def test_t31_04_admin_email_delivery_summary() -> None:
+    """Recipients, codes, filters and database counts; other rows in the table do not matter."""
+    async with _runtime_harness() as (factory, client, settings):
+        _, token, _ = await _create_user_and_session(factory, role="admin", mfa_verified=True)
+        _, no_mfa, _ = await _create_user_and_session(factory, role="admin")
+        owner, tok_owner, _ = await _create_user_and_session(factory, role="owner")
+        mark = f"m{uuid4().hex[:10]}"
+        path = "/api/v1/admin/email-status"
+
+        async def read(query: str = "") -> dict[str, Any]:
+            response = await client.get(
+                f"{path}?{query}", cookies={settings.session_cookie_name: token}
+            )
+            assert response.status_code == 200, response.text
+            assert response.headers["cache-control"] == "no-store, no-cache, must-revalidate"
+            for secret in ("TOPSECRET", "raw-provider-text", "password_hash", "metadata", "<p>"):
+                assert secret not in response.text
+            body: dict[str, Any] = response.json()
+            return body
+
+        async def add(email: str, tags: list[str], **values: Any) -> None:
+            columns = {"recipient": email, "tags": tags, "subject": "TOPSECRET", **values}
+            columns |= {"html_content": "<p>TOPSECRET</p>", "text_content": "TOPSECRET"}
+            async with system_transaction(factory) as s:
+                await s.execute(insert(EmailOutbox).values(**columns).inline())
+
+        for denied in (None, no_mfa, tok_owner):
+            cookies = {settings.session_cookie_name: denied} if denied else {}
+            client.cookies.clear()
+            response = await client.get(path, cookies=cookies)
+            assert response.status_code == (403 if denied else 401)
+            assert "summary" not in response.text
+        client.cookies.clear()
+
+        async with system_transaction(factory) as s:
+            s.add(
+                UserProfile(
+                    user_id=owner.id, full_name=f"Karma {mark}", avatar_url="http://plain.test/a"
+                )
+            )
+        before = (await read())["summary"]
+        now = datetime.now(UTC)
+
+        def minutes(count: int) -> datetime:
+            return now - timedelta(minutes=count)
+
+        verification = ["auth", "verification"]
+        # The owner's address is matched in any letter case.
+        await add(owner.email.upper(), verification, created_at=minutes(31), recipient_name="Old")
+        await add(f"new.{mark}@example.com", ["auth", "password_reset"], created_at=minutes(29))
+        await add(
+            f"a_b.{mark}@example.com",
+            ["visit", "visit_accepted"],
+            status="delivered",
+            recipient_name=f"Pema {mark}",
+            attempts=1,
+            provider_message_id="live-1",
+            sent_at=minutes(90),
+            delivered_at=minutes(89),
+        )
+        await add(
+            f"aXb.{mark}@example.com",
+            ["TOPSECRET", "TOPSECRET"],
+            status="delivered",
+            sent_at=minutes(25 * 60),
+            delivered_at=minutes(25 * 60),
+        )
+        await add(
+            f"dev.{mark}@example.com",
+            ["host-application", "submitted"],
+            status="accepted_by_provider",
+            sent_at=minutes(5),
+            provider_message_id="dev-1",
+            last_error="[DEV MODE] Simulated dispatch",
+        )
+        await add(
+            f"late.{mark}@example.com", ["visit"], status="failed", failed_at=minutes(25 * 60)
+        )
+
+        after = (await read())["summary"]
+        grown = {k: after["counts"][k] - before["counts"][k] for k in after["counts"]}
+        assert grown == {
+            "queued": 2,
+            "sending": 0,
+            "accepted_by_provider": 1,
+            "delivered": 2,
+            "failed": 1,
+        }
+        assert after["stale_queued"] - before["stale_queued"] == 1
+        assert after["delivered_24h"] - before["delivered_24h"] == 1
+        assert after["failed_24h"] == before["failed_24h"]
+        assert datetime.fromisoformat(after["oldest_queued_at"]) <= minutes(31)
+        # Only the real send counts: 90 minutes ago is the hour before the last one.
+        sends = [a - b for a, b in zip(after["hourly_sends"], before["hourly_sends"], strict=True)]
+        assert sends == [0] * 22 + [1, 0]
+
+        async def found(query: str) -> list[str]:
+            page = await read(query)
+            assert page["total"] == len(page["items"])
+            return sorted(item["recipient"]["email"].split(".")[0] for item in page["items"])
+
+        linked = await read(f"q=karma%20{mark}")
+        assert linked["total"] == 1
+        assert linked["items"][0]["recipient"] == {
+            "email": owner.email.upper(),
+            "full_name": f"Karma {mark}",
+            "role": "owner",
+            "avatar_url": None,  # not https
+        }
+        assert linked["items"][0]["event_label"] == "Email verification"
+        assert linked["summary"]["counts"] == after["counts"]  # not narrowed by the filter
+        unlinked = (await read(f"q=pema%20{mark}"))["items"][0]
+        assert unlinked["recipient"]["full_name"] == f"Pema {mark}"
+        assert unlinked["recipient"]["role"] is None
+
+        assert await found(f"q={mark}%40example&status=queued") == ["new"]
+        assert await found(f"q={mark}%40example&category=visit") == ["a_b", "late"]
+        assert await found(f"q={mark}%40example&category=host_application") == ["dev"]
+        assert await found(f"q={mark}%40example&category=other") == ["aXb"]
+        assert await found(f"q=a_b.{mark}") == ["a_b"]  # "_" is not a wildcard
+        assert await found(f"q=%25{mark}") == []
+        by_event = await read("q=Password%20RES&limit=50")
+        assert {item["event_type"] for item in by_event["items"]} == {"password_reset"}
+
+        for index, error in enumerate(_ERROR_CODES):
+            await add(f"e{index}.{mark}-err@example.com", ["visit"], last_error=error)
+        errors = await read(f"q={mark}-err&limit=50")
+        codes = {
+            item["recipient"]["email"].split(".")[0]: item["error_code"] for item in errors["items"]
+        }
+        assert codes == {f"e{i}": code for i, code in enumerate(_ERROR_CODES.values())}
+
+        page = await read(f"q={mark}-err&limit=5&offset=15")
+        assert (page["total"], len(page["items"])) == (len(_ERROR_CODES), 2)
+        for bad in ("status=lost", "category=auths", "q=" + "x" * 101, "limit=51"):
+            response = await client.get(
+                f"{path}?{bad}", cookies={settings.session_cookie_name: token}
+            )
+            assert response.status_code == 422
