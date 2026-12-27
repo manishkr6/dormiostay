@@ -132,7 +132,7 @@ async def test_the_loop_survives_failures_and_reports_only_the_class(
     assert worker.alerts == ["EMAIL_WORKER_BATCH_FAILED"]
     assert "In-process email batch failed (OSError)" in caplog.text
     assert "pema@example.com" not in caplog.text
-    assert worker.batch.await_args.kwargs["batch_size"] == 1
+    assert worker.batch.await_args_list[-1].kwargs["batch_size"] == 1
 
 
 async def test_a_failing_alert_does_not_stop_the_loop(
