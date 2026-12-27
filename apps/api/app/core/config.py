@@ -167,6 +167,17 @@ class Settings(BaseSettings):
         description="Explicit trusted reverse proxy IPs or CIDRs; empty trusts no forwarded IPs",
     )
 
+    # NET-02 temporary proxy-chain diagnostic (staging only; remove once TRUSTED_PROXIES is set)
+    proxy_diagnostics_enabled: bool = Field(
+        default=False,
+        description="Opt-in for the temporary proxy diagnostic route; ignored outside staging",
+    )
+    proxy_diagnostics_secret: str = Field(
+        default="",
+        repr=False,
+        description="Random secret (>= 32 chars) that the proxy diagnostic route requires",
+    )
+
     # T-09 Email Outbox & Brevo Configuration
     brevo_api_key: str | None = Field(
         default=None,
@@ -328,6 +339,7 @@ class Settings(BaseSettings):
         "upstash_redis_rest_token",
         "csrf_secret_key",
         "totp_encryption_key",
+        "proxy_diagnostics_secret",
         "brevo_api_key",
         "brevo_webhook_secret",
         "geoapify_api_key",
@@ -368,6 +380,20 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def proxy_diagnostics_active(self) -> bool:
+        return self.app_env == "staging" and self.proxy_diagnostics_enabled
+
+    @model_validator(mode="after")
+    def validate_proxy_diagnostics(self) -> "Settings":
+        secret = self.proxy_diagnostics_secret.strip()
+        if self.proxy_diagnostics_active and (len(secret) < 32 or len(set(secret)) < 8):
+            raise ValueError(
+                "PROXY_DIAGNOSTICS_SECRET requires at least 32 non-trivial characters when "
+                "PROXY_DIAGNOSTICS_ENABLED is true in staging."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_csrf_configuration(self) -> "Settings":
