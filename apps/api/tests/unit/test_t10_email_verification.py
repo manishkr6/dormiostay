@@ -813,7 +813,7 @@ def test_12b_tenant_pages_need_a_session_and_visit_requests_a_verified_email() -
         if isinstance(router, APIRouter)
         for route in router.routes
         if isinstance(route, APIRoute) and get_current_session_and_user in calls(route.dependant)
-        for method in route.methods
+        for method in route.methods or ()
     }
     for method, path in (
         ("GET", "/saved"),
