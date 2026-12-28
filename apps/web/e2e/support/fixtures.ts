@@ -163,7 +163,7 @@ export async function signInAdmin(page: Page, name: string) {
   await page.getByLabel('Admin Email').fill(email('admin', name));
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Continue to MFA Step' }).click();
-  await page.getByLabel('Authenticator or Recovery Code').fill(totp(seededKey(name)));
+  await page.getByLabel('6-Digit Authenticator Code').fill(totp(seededKey(name)));
   await page.getByRole('button', { name: 'Verify & Open Admin Workspace' }).click();
   await expect(page).toHaveURL(/\/admin$/);
 }

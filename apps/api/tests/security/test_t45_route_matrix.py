@@ -136,6 +136,7 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         *(f"POST /admin/{name}" for name in _ADMIN_CATALOGUE),
         *(f"PATCH /admin/{name}/{{{key}}}" for name, key in _ADMIN_CATALOGUE.items()),
         "GET /admin/audit",
+        "GET /admin/audit/summary",
         "GET /admin/overview",
         "GET /admin/email-status",
         "GET /admin/documents/{document_id}/link",

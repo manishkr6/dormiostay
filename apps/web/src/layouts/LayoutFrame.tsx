@@ -8,27 +8,19 @@ import { Button } from '../components/ui/button';
 import { BrandWordmark } from '../components/brand/BrandWordmark';
 import { LegalLinks } from '../components/navigation/LegalLinks';
 import { VerifyEmailBanner } from '../components/auth/VerifyEmailBanner';
+import { ADMIN_LINKS } from './admin/nav';
 import { NotificationBell } from '../components/navigation/NotificationBell';
 
 const siteLinks = [
   { to: '/', label: 'Home' },
   { to: '/search', label: 'Search' },
 ];
-const adminLinks = [
-  { to: '/admin', label: 'Dashboard' },
-  { to: '/admin/hosts', label: 'Hosts' },
-  { to: '/admin/properties', label: 'Listings' },
-  { to: '/admin/reports', label: 'Reports' },
-  { to: '/admin/locations', label: 'Locations' },
-  { to: '/admin/email-status', label: 'Email status' },
-  { to: '/admin/audit', label: 'Audit log' },
-];
-export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'Admin' }) {
+export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' }) {
   const auth = useOptionalAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
   const navigating = useRef(false);
-  const dashboard = kind === 'Owner' || kind === 'Admin';
+  const dashboard = kind === 'Owner';
   const handleDrawerLinkClick = (event: MouseEvent<HTMLAnchorElement>, targetPath: string) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -37,40 +29,25 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'A
     setMenuOpen(false);
   };
 
-  // The Admin console shows its own routes only.
-  const navigation =
-    kind === 'Admin' ? null : (
-      <nav aria-label="Main navigation" className="preview-nav">
-        {siteLinks.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end
-            onClick={(event) => handleDrawerLinkClick(event, item.to)}
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-    );
-
-  const adminNavigation = adminLinks.map((item) => (
-    <NavLink
-      key={item.to}
-      to={item.to}
-      end={item.to === '/admin'}
-      onClick={(event) => handleDrawerLinkClick(event, item.to)}
-    >
-      {item.label}
-    </NavLink>
-  ));
+  const navigation = (
+    <nav aria-label="Main navigation" className="preview-nav">
+      {siteLinks.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end
+          onClick={(event) => handleDrawerLinkClick(event, item.to)}
+        >
+          {item.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
 
   const accountActions = auth?.user ? (
     <div className="flex items-center gap-3 whitespace-nowrap">
       <NotificationBell />
-      {kind === 'Admin' ? (
-        <span className="max-w-64 truncate text-sm text-muted">{auth.user.email}</span>
-      ) : auth.user.role === 'tenant' ? null : (
+      {auth.user.role === 'tenant' ? null : (
         <Link
           to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
           className="text-sm font-medium text-[#312E81] hover:text-[#6D4AFF]"
@@ -163,12 +140,8 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'A
           </div>
           <div className="mobile-menu">
             <Drawer
-              title={kind === 'Admin' ? 'Admin console' : 'Menu'}
-              description={
-                kind === 'Admin'
-                  ? 'Go to a queue, the dashboard or the audit log.'
-                  : 'Browse stays or go to your account.'
-              }
+              title="Menu"
+              description="Browse stays or go to your account."
               open={menuOpen}
               onOpenChange={setMenuOpen}
               onCloseAutoFocus={(event) => {
@@ -187,7 +160,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'A
               <div className="mt-4 border-t border-[#E5E2DA] pt-4">
                 {auth?.user ? (
                   <nav aria-label="Workspace navigation" className="preview-nav flex-col">
-                    {kind !== 'Admin' && auth.user.role !== 'tenant' && (
+                    {auth.user.role !== 'tenant' && (
                       <NavLink
                         to={roleHomePath(auth.user.role, auth.adminMfaVerified)}
                         onClick={(event) =>
@@ -287,7 +260,17 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'A
                         </NavLink>
                       </>
                     )}
-                    {auth.user.role === 'admin' && adminNavigation}
+                    {auth.user.role === 'admin' &&
+                      ADMIN_LINKS.map(({ to, label }) => (
+                        <NavLink
+                          key={to}
+                          to={to}
+                          end={to === '/admin'}
+                          onClick={(event) => handleDrawerLinkClick(event, to)}
+                        >
+                          {label}
+                        </NavLink>
+                      ))}
                     <div className="pt-2">
                       <Button
                         onClick={() => {
@@ -319,37 +302,24 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'A
       <div className={dashboard ? 'dashboard-frame' : undefined}>
         {dashboard && (
           <aside className="sidebar">
-            {kind === 'Admin' ? (
-              <p className="eyebrow">Admin console</p>
-            ) : (
-              <>
-                <p className="eyebrow">{kind} workspace</p>
-                <h2>
-                  A place for
-                  <br />
-                  everything.
-                </h2>
-              </>
-            )}
-            {kind === 'Owner' && (
-              <nav aria-label="Owner management" className="preview-nav">
-                <NavLink to="/owner" end>
-                  Overview
-                </NavLink>
-                <NavLink to="/owner/properties">Properties</NavLink>
-                <NavLink to="/owner/visits">Visits</NavLink>
-                <NavLink to="/owner/notifications">Notifications</NavLink>
-                <NavLink to="/owner/reports">My reports</NavLink>
-                <NavLink to="/owner/availability">Availability</NavLink>
-                <NavLink to="/owner/application">Host application</NavLink>
-                <NavLink to="/owner/account">Account</NavLink>
-              </nav>
-            )}
-            {kind === 'Admin' && (
-              <nav aria-label="Admin management" className="preview-nav">
-                {adminNavigation}
-              </nav>
-            )}
+            <p className="eyebrow">{kind} workspace</p>
+            <h2>
+              A place for
+              <br />
+              everything.
+            </h2>
+            <nav aria-label="Owner management" className="preview-nav">
+              <NavLink to="/owner" end>
+                Overview
+              </NavLink>
+              <NavLink to="/owner/properties">Properties</NavLink>
+              <NavLink to="/owner/visits">Visits</NavLink>
+              <NavLink to="/owner/notifications">Notifications</NavLink>
+              <NavLink to="/owner/reports">My reports</NavLink>
+              <NavLink to="/owner/availability">Availability</NavLink>
+              <NavLink to="/owner/application">Host application</NavLink>
+              <NavLink to="/owner/account">Account</NavLink>
+            </nav>
           </aside>
         )}
         <main id="main-content" tabIndex={-1} className="page-container">

@@ -102,7 +102,10 @@ export interface AuditLogItem extends AuditEntry {
   target_user: AuditAccount | null;
 }
 
+export type AdminEnvironment = 'development' | 'staging' | 'production';
+
 export interface AdminOverview {
+  environment: AdminEnvironment;
   counts: {
     pending_hosts: number;
     pending_listings: number;
@@ -123,8 +126,32 @@ export interface AuditFilters {
   action?: string;
   target_type?: string;
   target_id?: string;
+  window?: AuditWindow;
   date_from?: string;
   date_to?: string;
+}
+
+/** `24h` is the last 24 hours; the others are today and the days before it, in IST. */
+export type AuditWindow = '24h' | '7d' | '30d';
+export type AuditRange = { window: AuditWindow } | { date_from: string; date_to: string };
+
+export type AuditSeries = 'security' | 'moderation' | 'system';
+export type AuditRole = (typeof AUDIT_ACTOR_ROLES)[number];
+export type AuditBucket = Record<AuditSeries | 'recovery_used', number> & { start: string };
+
+/** Counts for one period. It holds no account, ID or reason. */
+export interface AuditSummary {
+  range_start: string;
+  range_end: string;
+  bucket: 'hour' | 'day';
+  total: number;
+  /** The same length of time directly before it. */
+  previous_total: number;
+  categories: Record<AuditSeries, number>;
+  recovery_used: number;
+  actors: Record<AuditRole, number>;
+  /** Oldest first, with an entry for every hour or day of the period. */
+  buckets: AuditBucket[];
 }
 
 export interface AuditPage {
@@ -150,12 +177,20 @@ export function listAuditLog(
   filters: AuditFilters,
   offset: number,
   signal?: AbortSignal,
+  limit = AUDIT_PAGE_SIZE,
 ): Promise<AuditPage> {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value);
-  query.set('limit', String(AUDIT_PAGE_SIZE));
+  query.set('limit', String(limit));
   query.set('offset', String(offset));
   return apiClient<AuditPage>(`/admin/audit?${query.toString()}`, {
     ...(signal ? { signal } : {}),
   });
+}
+
+export function getAuditSummary(range: AuditRange, signal?: AbortSignal): Promise<AuditSummary> {
+  return apiClient<AuditSummary>(
+    `/admin/audit/summary?${new URLSearchParams(range).toString()}`,
+    signal ? { signal } : {},
+  );
 }

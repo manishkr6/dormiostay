@@ -33,11 +33,11 @@ test('W3 a new administrator must enrol an authenticator, and a used code is ref
     .click();
   await expect(page).toHaveURL(/\/admin\/mfa$/);
   await password();
-  await page.getByLabel('Authenticator or Recovery Code').fill(code);
+  await page.getByLabel('6-Digit Authenticator Code').fill(code);
   await page.getByRole('button', { name: 'Verify & Open Admin Workspace' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   watch.allow(/status of 401 .*\/api\/v1\/auth\/admin\/mfa\/verify$/);
-  await page.getByLabel('Authenticator or Recovery Code').fill(totp(key, 1));
+  await page.getByLabel('6-Digit Authenticator Code').fill(totp(key, 1));
   await page.getByRole('button', { name: 'Verify & Open Admin Workspace' }).click();
   await expect(page).toHaveURL(/\/admin$/);
 });

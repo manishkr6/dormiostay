@@ -5,12 +5,19 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditActor, AuditLogItem } from '../../lib/admin-overview-api';
 import { ApiError } from '../../lib/api-client';
+import { auditSummary } from '../../lib/audit-summary.fixture';
 import { AdminAuditPage } from './AdminAuditPage';
 
+// The list has a mock of its own, so that its calls can be counted and answered in order.
 const api = vi.fn<(path: string) => Promise<unknown>>();
+const summary = vi.fn<(path: string) => Promise<unknown>>();
+const email = vi.fn<(path: string) => Promise<unknown>>();
 vi.mock('../../lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api-client')>()),
-  apiClient: (path: string) => api(path),
+  apiClient: (path: string) =>
+    (path.startsWith('/admin/audit?') ? api : path.startsWith('/admin/audit/') ? summary : email)(
+      path,
+    ),
 }));
 const auth = { user: { id: 'admin-1', role: 'admin' }, refreshSession: vi.fn() };
 vi.mock('../../lib/auth-store', () => ({ useOptionalAuth: () => ({ ...auth }) }));
@@ -42,24 +49,44 @@ function entry(changes: Partial<AuditLogItem> = {}): AuditLogItem {
     ...changes,
   };
 }
+const EMAIL = {
+  counts: { queued: 2, sending: 1, accepted_by_provider: 3, delivered: 40, failed: 1 },
+  delivered_24h: 4,
+  failed_24h: 0,
+  oldest_queued_at: null,
+  stale_queued: 0,
+  hourly_sends: Array.from({ length: 24 }, (_, hour) => (hour === 20 ? 4 : 0)),
+};
 const respond = (items: AuditLogItem[], total = items.length, total_capped = false) =>
   api.mockResolvedValue({ items, total, total_capped, limit: 25, offset: 0 });
 
-function open() {
+function open(state?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrap = () => (
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[{ pathname: '/admin/audit', state }]}>
         <AdminAuditPage />
       </MemoryRouter>
     </QueryClientProvider>
   );
   const view = render(wrap());
-  return () => view.rerender(wrap());
+  return { client, rerender: () => view.rerender(wrap()) };
 }
-const last = () =>
-  Object.fromEntries(new URLSearchParams(api.mock.calls.at(-1)?.[0].split('?')[1]));
+const params = (mock: typeof api) =>
+  Object.fromEntries(new URLSearchParams(mock.mock.calls.at(-1)?.[0].split('?')[1]));
+/** The last list request. The default period is checked here once, and is left out of the result. */
+const last = () => {
+  const sent = params(api);
+  if (!sent.date_from) expect(sent.window).toBe('7d');
+  delete sent.window;
+  return sent;
+};
+const list = () => within(screen.getByRole('list', { name: 'Audit entries' }));
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const role = (name: string) =>
+  userEvent.click(
+    within(screen.getByRole('group', { name: 'Actor role' })).getByRole('button', { name }),
+  );
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -68,6 +95,8 @@ describe('AdminAuditPage', () => {
     api.mockReset();
     auth.user = { id: 'admin-1', role: 'admin' };
     auth.refreshSession.mockReset();
+    summary.mockReset().mockResolvedValue(auditSummary());
+    email.mockReset().mockResolvedValue({ items: [], summary: EMAIL });
     respond([entry()]);
   });
 
@@ -88,18 +117,11 @@ describe('AdminAuditPage', () => {
     expect(item.getByTitle(TARGET)).toHaveTextContent('22222222…2222');
     expect(last()).toEqual({ limit: '25', offset: '0' });
     expect(
-      screen
+      list()
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toEqual([
-      'Refresh audit log',
-      ...['All', 'Admin', 'Owner', 'Tenant', 'System'],
-      'Filters',
-      'Property approved',
-      `Copy ID ${TARGET}`,
-      'Reveal phone number of Pema Lhamo',
-      'Only this actor: Pema Lhamo',
-    ]);
+    ).toEqual([`Copy ID ${TARGET}`, 'Only this actor', 'Inspect: Property approved']);
+    expect(screen.queryByRole('button', { name: /edit|delete|remove/i })).not.toBeInTheDocument();
   });
 
   it('renders every value as plain text', async () => {
@@ -137,13 +159,11 @@ describe('AdminAuditPage', () => {
     await click('Filters');
     await userEvent.selectOptions(screen.getByLabelText('Action'), 'property.submitted');
     await userEvent.selectOptions(screen.getByLabelText('Target type'), 'property');
-    fill('From', '2026-12-01');
-    fill('To', '2026-12-22');
     expect(api).toHaveBeenCalledTimes(1); // nothing is sent before Apply
     await click('Apply');
     expect(screen.queryByRole('form', { name: 'More filters' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Filters · 4' })).toHaveFocus();
-    await click('Owner');
+    expect(await screen.findByRole('button', { name: 'Filters · 2' })).toHaveFocus();
+    await role('Owner');
     await userEvent.type(screen.getByLabelText('Target ID'), ` ${TARGET} {Enter}`);
     await waitFor(() =>
       expect(last()).toEqual({
@@ -151,8 +171,6 @@ describe('AdminAuditPage', () => {
         action: 'property.submitted',
         target_type: 'property',
         target_id: TARGET,
-        date_from: '2026-12-01',
-        date_to: '2026-12-22',
         limit: '25',
         offset: '0',
       }),
@@ -169,7 +187,7 @@ describe('AdminAuditPage', () => {
     await screen.findByRole('list', { name: 'Audit entries' });
     const tabs = within(screen.getByRole('group', { name: 'Actor role' }));
     expect(tabs.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-    await click('Only this actor: Pema Lhamo');
+    await click('Only this actor');
     await userEvent.click(tabs.getByRole('button', { name: 'Admin' }));
     await waitFor(() =>
       expect(last()).toEqual({ actor_role: 'admin', actor_id: ACTOR, limit: '25', offset: '0' }),
@@ -219,18 +237,21 @@ describe('AdminAuditPage', () => {
     await click('Clear target ID');
     expect(screen.getByLabelText('Target ID')).toHaveValue('');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    await click('Filters');
+    await click('Custom');
     fill('From', '2026-12-22');
     fill('To', '2026-12-21');
     await click('Apply');
     expect(screen.getByText('The last day cannot be before the first day.')).toBeVisible();
+    fill('From', '2025-01-01');
+    await click('Apply');
+    expect(screen.getByText('Choose at most 366 days.')).toBeVisible();
     expect(api).toHaveBeenCalledTimes(1);
   });
 
   it('filters by an actor chosen from a row and can stop', async () => {
     open();
     await screen.findByRole('list', { name: 'Audit entries' });
-    await click('Only this actor: Pema Lhamo');
+    await click('Only this actor');
     await waitFor(() => expect(last()).toMatchObject({ actor_id: ACTOR, offset: '0' }));
     const chip = await screen.findByRole('button', { name: 'Remove filter Actor: Pema Lhamo' });
     expect(chip).toHaveTextContent('Actor: Pema Lhamo');
@@ -252,7 +273,7 @@ describe('AdminAuditPage', () => {
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
     await click('Previous page');
     expect(await screen.findByText('Page 2 of 3')).toBeVisible();
-    await click('Only this actor: Pema Lhamo');
+    await click('Only this actor');
     expect(await screen.findByText('Page 1 of 3')).toBeVisible();
     expect(last()).toMatchObject({ actor_id: ACTOR, offset: '0' });
   });
@@ -280,8 +301,8 @@ describe('AdminAuditPage', () => {
   it('distinguishes an empty log from filters without a match', async () => {
     respond([]);
     open();
-    expect(await screen.findByText('No activity has been recorded yet.')).toBeVisible();
-    await click('Tenant');
+    expect(await screen.findByText('No entries')).toBeVisible();
+    await role('Tenant');
     expect(await screen.findByText('No audit events match your filters')).toBeVisible();
     respond([entry()]);
     await click('Reset filters');
@@ -302,10 +323,141 @@ describe('AdminAuditPage', () => {
     expect(await screen.findByRole('list', { name: 'Audit entries' })).toBeVisible();
   });
 
-  it('drops entries and filters when the Admin changes', async () => {
-    const rerender = open();
+  it('applies one period to the counts, the charts and the list', async () => {
+    open();
+    const cards = within(await screen.findByRole('list', { name: 'Audit summary' }));
+    await screen.findByText('+25%');
+    expect(params(summary)).toEqual({ window: '7d' });
+    const card = (name: string) => cards.getByRole('heading', { name }).closest('li')!;
+    expect(card('Events (7d)')).toHaveTextContent('25');
+    expect(card('Events (7d)')).toHaveTextContent('20 in the period before');
+    expect(card('Security & MFA')).toHaveTextContent('64%16');
+    expect(card('Recovery Used')).toHaveTextContent('Review1');
+    await waitFor(() =>
+      expect(card('Email Outbox')).toHaveTextContent('3 queued1 failed3 waiting · sends (24h)'),
+    );
+    expect(email).toHaveBeenCalledWith('/admin/email-status?limit=1');
+
+    const period = within(screen.getByRole('group', { name: 'Period' }));
+    await userEvent.click(period.getByRole('button', { name: '24h' }));
+    await waitFor(() => expect(params(summary)).toEqual({ window: '24h' }));
+    expect(params(api)).toEqual({ window: '24h', limit: '25', offset: '0' });
+    await click('Custom');
+    fill('From', '2026-12-01');
+    fill('To', '2026-12-05');
+    await click('Apply');
+    const days = { date_from: '2026-12-01', date_to: '2026-12-05' };
+    await waitFor(() => expect(params(summary)).toEqual(days));
+    expect(params(api)).toEqual({ ...days, limit: '25', offset: '0' });
+    expect(screen.getByRole('heading', { name: 'Events (custom)' })).toBeVisible();
+    expect(period.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('is honest about a period without events or a period before it', async () => {
+    const zero = { security: 0, moderation: 0, system: 0 };
+    summary.mockResolvedValue(
+      auditSummary({
+        total: 0,
+        previous_total: 0,
+        recovery_used: 0,
+        categories: zero,
+        actors: { admin: 0, system: 0, owner: 0, tenant: 0 },
+        buckets: auditSummary().buckets.map(({ start }) => ({ start, ...zero, recovery_used: 0 })),
+      }),
+    );
+    open();
+    expect(await screen.findByText('No events in this period')).toBeVisible();
+    expect(screen.getByText('No prior')).toBeVisible();
+    expect(screen.getByText('None')).toBeVisible();
+    expect(screen.queryByText('Review')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/NaN|Infinity/);
+  });
+
+  it('reads the chart by keyboard and as a table', async () => {
+    open();
+    const chart = await screen.findByRole('group', { name: /^Event chart/ });
+    chart.focus();
+    await userEvent.keyboard('{End}{ArrowLeft}');
+    const tooltip = screen.getByTestId('chart-tooltip');
+    expect(tooltip).toHaveTextContent('Sat, 26 Dec 2026Security6Moderation5System0Total11');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByTestId('chart-tooltip')).not.toBeInTheDocument();
+    await click('Table');
+    expect(screen.getAllByRole('row')).toHaveLength(8);
+    expect(screen.getByRole('row', { name: /^Mon, 21 Dec 2026/ })).toHaveTextContent('2013');
+  });
+
+  it('filters the list from the breakdown, and leaves the counts as they are', async () => {
+    open();
+    const roles = within(await screen.findByRole('list', { name: 'Events by role' }));
+    const owner = roles.getByRole('button', { name: /^Owner/ });
+    expect(owner).toHaveTextContent('Owner520%');
+    await userEvent.click(owner);
+    await waitFor(() => expect(last()).toMatchObject({ actor_role: 'owner' }));
+    expect(owner).toHaveAttribute('aria-pressed', 'true');
+    expect(summary).toHaveBeenCalledTimes(1);
+    fireEvent.click(document.querySelector('circle[data-role="system"]')!);
+    await waitFor(() => expect(last()).toMatchObject({ actor_role: 'system' }));
+    fireEvent.click(document.querySelector('circle[data-role="system"]')!);
+    await waitFor(() => expect(last()).not.toHaveProperty('actor_role'));
+  });
+
+  it('keeps the list when the counts fail, and never shows old counts as current', async () => {
+    summary.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'Service is unavailable'));
+    email.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'Service is unavailable'));
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the summary.');
+    expect(await screen.findByRole('list', { name: 'Audit entries' })).toBeVisible();
+    expect(await screen.findAllByText('Not available')).toHaveLength(4);
+  });
+
+  it('opens with the filter that the header search chose, for the last 12 months', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-27T14:10:00Z'));
+    open({ audit: { target_id: TARGET } });
     await screen.findByRole('list', { name: 'Audit entries' });
-    await click('Only this actor: Pema Lhamo');
+    expect(last()).toEqual({
+      target_id: TARGET,
+      date_from: '2025-12-27',
+      date_to: '2026-12-27',
+      limit: '25',
+      offset: '0',
+    });
+  });
+
+  it('exports every page of the shown list without personal data', async () => {
+    let saved: Blob | undefined;
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => {
+          saved = blob;
+          return 'blob:audit';
+        },
+        revokeObjectURL: () => {},
+      }),
+    );
+    const link = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    open();
+    await screen.findByRole('list', { name: 'Audit entries' });
+    await role('Admin');
+    await waitFor(() => expect(last()).toMatchObject({ actor_role: 'admin' }));
+    const page = Array.from({ length: 50 }, (_, i) => entry({ id: `id-${i}` }));
+    api.mockResolvedValueOnce({ items: page, total: 51 });
+    api.mockResolvedValueOnce({ items: [page[49], entry({ id: 'id-50' })], total: 51 });
+    await click('Export CSV');
+    expect(await screen.findByText('Saved 51 events.')).toBeVisible();
+    expect(last()).toEqual({ actor_role: 'admin', limit: '50', offset: '50' });
+    expect(link).toHaveBeenCalledOnce();
+    const text = await saved!.text();
+    expect(text.trim().split('\r\n')).toHaveLength(52);
+    expect(text).toContain(ACTOR);
+    expect(text).not.toMatch(/Pema|pema@|98000|Photos match|pending_review/);
+  });
+
+  it('drops entries and filters when the Admin changes', async () => {
+    const { rerender } = open();
+    await screen.findByRole('list', { name: 'Audit entries' });
+    await click('Only this actor');
     await screen.findByRole('button', { name: 'Remove filter Actor: Pema Lhamo' });
     api.mockReturnValue(new Promise(() => {}));
     auth.user = { id: 'admin-2', role: 'admin' };
@@ -325,9 +477,9 @@ describe('AdminAuditPage', () => {
       }),
     ]);
     open();
-    expect(await screen.findByRole('button', { name: 'Location seeded' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Inspect: Location seeded' })).toBeVisible();
     expect(screen.getByText('Automated')).toBeVisible();
-    expect(screen.getByText('Location')).toBeVisible();
+    expect(list().getByText('Location')).toBeVisible();
     expect(screen.getByText('Sichey · Neighbourhood · Active')).toBeVisible();
     expect(document.querySelector('img')).toBeNull();
     expect(screen.queryByRole('button', { name: /phone|Only this actor/ })).not.toBeInTheDocument();
@@ -336,7 +488,12 @@ describe('AdminAuditPage', () => {
   it('shows who acted once, and no profile link because no such page exists', async () => {
     open();
     expect(await screen.findByText('Pema Lhamo')).toBeVisible();
-    expect(screen.getByTitle('Pema Lhamo (pema@example.com)')).toBeVisible();
+    const address = screen.getByText('pema@example.com');
+    expect(address).toHaveAttribute('title', 'pema@example.com');
+    expect(address).toHaveClass('min-w-0', 'truncate');
+    expect(screen.getByRole('button', { name: 'Only this actor' })).toHaveAccessibleDescription(
+      'Pema Lhamo',
+    );
     expect(
       within(screen.getByRole('list', { name: 'Audit entries' })).getAllByText('Admin'),
     ).toHaveLength(1);
@@ -360,8 +517,49 @@ describe('AdminAuditPage', () => {
     expect(screen.queryByText(/•/)).not.toBeInTheDocument();
   });
 
-  it('masks the phone number until it is revealed', async () => {
+  it('shows only the name when an account has no email address', async () => {
+    respond([entry({ actor: { ...PEMA, email: null } })]);
     open();
+    const name = await screen.findByText('Pema Lhamo');
+    expect(name.closest('div')).toHaveTextContent(/^Pema LhamoAdmin$/);
+    expect(screen.getByRole('button', { name: 'Only this actor' })).toBeVisible();
+  });
+
+  it('colours a row by its target and the actor by role', async () => {
+    const user = { target_type: 'user', target_user: null };
+    const as = (role: string) => ({ ...PEMA, role, avatar_url: null });
+    const rows: [string, string, Partial<AuditLogItem>][] = [
+      ['violet', 'violet', { ...user, action: 'admin_mfa_verified', actor: as('admin') }],
+      ['amber', 'violet', { ...user, action: 'admin_recovery_code_used', actor: as('admin') }],
+      ['emerald', 'slate', { target_type: 'location', action: 'location.seed', actor: null }],
+      ['blue', 'blue', { action: 'property.submitted', actor: as('owner') }],
+      ['rose', 'violet', { action: 'property.reject', actor: as('admin') }],
+      ['slate', 'emerald', { target_type: 'new_thing', action: 'x', actor: as('tenant') }],
+    ];
+    respond(rows.map(([, , changes], index) => entry({ id: `r${index}`, ...changes })));
+    open();
+    await screen.findByRole('list', { name: 'Audit entries' });
+    const items = list()
+      .getAllByRole('button', { name: /^Inspect/ })
+      .map((button) => button.closest('li')!);
+    rows.forEach(([hue, role], index) => {
+      const row = items[index]!;
+      expect(row).toHaveClass(`before:bg-${hue}-500`, `from-${hue}-50`);
+      const soft = [`bg-${hue}-100`, `border-${hue}-200`, `text-${hue}-800`];
+      expect(row.querySelector('svg')!.parentElement).toHaveClass(...soft);
+      expect(row.querySelector('[title].rounded-full')).toHaveClass(...soft);
+      expect(row.querySelector('h3 [aria-hidden]')).toHaveClass(`bg-${hue}-500`);
+      const pill = within(row).getByText(/^(Admin|Owner|Tenant|Automated)$/);
+      expect(pill).toHaveClass(`bg-${role}-100`, `text-${role}-800`);
+      expect(row.querySelector('.h-7.w-7')).toHaveClass(`bg-${role}-100`, `text-${role}-800`);
+    });
+  });
+
+  it('shows a phone number only in the details, masked until it is revealed', async () => {
+    open();
+    const inspect = await screen.findByRole('button', { name: 'Inspect: Property approved' });
+    expect(screen.queryByText(/3210/)).not.toBeInTheDocument();
+    await userEvent.click(inspect);
     expect(await screen.findByText('••••3210')).toBeVisible();
     expect(screen.queryByText('+91 98000 03210')).not.toBeInTheDocument();
     const reveal = screen.getByRole('button', { name: 'Reveal phone number of Pema Lhamo' });
@@ -421,8 +619,8 @@ describe('AdminAuditPage', () => {
   it('removes one filter chip at a time, or all of them', async () => {
     open();
     await screen.findByRole('list', { name: 'Audit entries' });
-    await click('Only this actor: Pema Lhamo');
-    await click('Admin');
+    await click('Only this actor');
+    await role('Admin');
     await click('Filters');
     await userEvent.selectOptions(screen.getByLabelText('Target type'), 'property');
     await click('Apply');
@@ -441,10 +639,10 @@ describe('AdminAuditPage', () => {
   });
 
   it('refreshes the list, and keeps it on screen when a refresh fails', async () => {
-    open();
+    const { client } = open();
     await screen.findByRole('list', { name: 'Audit entries' });
     api.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Service is unavailable'));
-    await click('Refresh audit log');
+    await client.refetchQueries({ queryKey: ['admin'], type: 'active' }); // the header's button
     expect(await screen.findByRole('alert')).toHaveTextContent('Service is unavailable');
     expect(screen.getByText('Pema Lhamo')).toBeVisible();
     api.mockRejectedValueOnce(new ApiError(403, 'MFA_REQUIRED', 'MFA required'));
@@ -477,7 +675,7 @@ describe('AdminAuditPage', () => {
     const id = '99999999-9999-4999-8999-999999999999';
     respond([entry({ id, created_at: '2026-12-27T13:58:00Z' })]);
     open();
-    const row = await screen.findByRole('button', { name: 'Property approved' });
+    const row = await screen.findByRole('button', { name: 'Inspect: Property approved' });
     row.focus();
     await userEvent.keyboard('{Enter}');
     const drawer = within(await screen.findByRole('dialog', { name: 'Property approved' }));
@@ -498,7 +696,7 @@ describe('AdminAuditPage', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Property approved' })).toHaveFocus(),
+      expect(screen.getByRole('button', { name: 'Inspect: Property approved' })).toHaveFocus(),
     );
     expect(api).toHaveBeenCalledTimes(1);
   });
@@ -507,11 +705,9 @@ describe('AdminAuditPage', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     open();
-    fireEvent.click(await screen.findByRole('button', { name: /^Reveal/ }));
-    expect(screen.getByText('+91 98000 03210')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: `Copy ID ${TARGET}` }));
+    fireEvent.click(await screen.findByRole('button', { name: `Copy ID ${TARGET}` }));
     expect(await screen.findByText('Copied')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Only this actor: Pema Lhamo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Only this actor' }));
     await waitFor(() => expect(last()).toMatchObject({ actor_id: ACTOR }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText('Photos match'));
@@ -520,11 +716,15 @@ describe('AdminAuditPage', () => {
 
   it('filters by the actor from the details, and closes them', async () => {
     open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Property approved' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Inspect: Property approved' }),
+    );
     await click('Filter by this actor');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(last()).toMatchObject({ actor_id: ACTOR, offset: '0' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Property approved' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Inspect: Property approved' }),
+    );
     expect(screen.queryByRole('button', { name: 'Filter by this actor' })).not.toBeInTheDocument();
   });
 
@@ -546,7 +746,7 @@ describe('AdminAuditPage', () => {
     expect(inRow).toHaveClass('truncate', 'min-w-0');
     expect(inRow).toHaveAttribute('title', expect.stringContaining(email));
     expect(screen.getByText('2 sessions revoked')).toBeVisible();
-    await click('Owner suspended');
+    await click('Inspect: Owner suspended');
     const target = within(screen.getByRole('region', { name: 'Target' }));
     expect(target.getByText(email)).not.toHaveClass('truncate');
     expect(target.getByText('Owner')).toBeVisible();

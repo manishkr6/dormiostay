@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,10 +19,16 @@ from app.schemas.admin_overview import (
     AuditAccount,
     AuditActor,
     AuditActorDetail,
+    AuditBucket,
+    AuditCategoryCounts,
+    AuditFilters,
     AuditLogDetailEntry,
     AuditLogEntry,
     AuditLogListResponse,
     AuditLogQuery,
+    AuditRoleCounts,
+    AuditSummaryQuery,
+    AuditSummaryResponse,
 )
 
 RECENT_ACTIVITY_LIMIT = 10
@@ -161,7 +167,10 @@ def _detail_entry(row: Mapping[str, Any]) -> AuditLogDetailEntry:
 
 
 async def get_overview(
-    session: AsyncSession, *, now: datetime | None = None
+    session: AsyncSession,
+    *,
+    environment: Literal["development", "staging", "production"],
+    now: datetime | None = None,
 ) -> AdminOverviewResponse:
     week_start, week_end, monday = ist_week(now or _now())
     counts = await admin_overview_repo.get_overview_counts(
@@ -169,6 +178,7 @@ async def get_overview(
     )
     recent = await admin_overview_repo.list_audit_entries(session, limit=RECENT_ACTIVITY_LIMIT)
     return AdminOverviewResponse(
+        environment=environment,
         counts=AdminOverviewCounts(**counts),
         week_start=monday,
         week_end=monday + timedelta(days=6),
@@ -176,15 +186,88 @@ async def get_overview(
     )
 
 
+_WINDOW_DAYS = {"7d": 7, "30d": 30}
+_ENTRY_FILTERS = {"actor_role", "actor_id", "action", "target_type", "target_id"}
+
+
+def _period(query: AuditFilters, now: datetime) -> tuple[datetime | None, datetime | None]:
+    """The same bounds for the list and for the summary, so that their numbers agree."""
+    if query.window == "24h":
+        return now - timedelta(hours=24), None
+    if query.window is not None:
+        today = now.astimezone(_IST).date()
+        return _ist_midnight(today - timedelta(days=_WINDOW_DAYS[query.window] - 1)), None
+    return (
+        _ist_midnight(query.date_from) if query.date_from else None,
+        _ist_midnight(query.date_to + timedelta(days=1)) if query.date_to else None,
+    )
+
+
+async def get_audit_summary(
+    session: AsyncSession, query: AuditSummaryQuery
+) -> AuditSummaryResponse:
+    now = _now()
+    if query.window is None and query.date_from is None:
+        query = query.model_copy(update={"window": "7d"})
+    start, before = _period(query, now)
+    assert start is not None  # the query always has a window or both dates
+    # A range that is still running ends now, so that no future hour is drawn as an empty one.
+    end = now if before is None or start < now < before else before
+    length = end - start
+    unit: Literal["hour", "day"] = "hour" if length <= timedelta(days=2) else "day"
+    step = timedelta(hours=1) if unit == "hour" else timedelta(days=1)
+    # Compare a part of today with the same part of an earlier day. IST has no daylight saving.
+    whole_days = timedelta(days=-(-length // timedelta(days=1)))
+
+    filters = query.model_dump(include=_ENTRY_FILTERS)
+    rows = await admin_overview_repo.summarize_audit_entries(
+        session, unit=unit, created_from=start, created_before=end, **filters
+    )
+    previous = await admin_overview_repo.count_audit_entries(
+        session,
+        cap=None,
+        created_from=start - whole_days,
+        created_before=end - whole_days,
+        **filters,
+    )
+
+    first = start.astimezone(_IST).replace(minute=0, second=0, microsecond=0)
+    if unit == "day":
+        first = first.replace(hour=0)
+    buckets: dict[datetime, dict[str, int]] = {}
+    while first < end:
+        buckets[first] = {"security": 0, "moderation": 0, "system": 0, "recovery_used": 0}
+        first += step
+    categories = dict.fromkeys(AuditCategoryCounts.model_fields, 0)
+    actors = dict.fromkeys(AuditRoleCounts.model_fields, 0)
+    recovery_used = 0
+    for row in rows:
+        counts, events = buckets[row["bucket"].replace(tzinfo=_IST)], row["events"]
+        counts[row["category"]] += events
+        categories[row["category"]] += events
+        actors[row["role"]] += events
+        if row["recovery"]:
+            counts["recovery_used"] += events
+            recovery_used += events
+    return AuditSummaryResponse(
+        range_start=start,
+        range_end=end,
+        bucket=unit,
+        total=sum(categories.values()),
+        previous_total=previous,
+        categories=AuditCategoryCounts(**categories),
+        recovery_used=recovery_used,
+        actors=AuditRoleCounts(**actors),
+        buckets=[AuditBucket(start=at.astimezone(UTC), **counts) for at, counts in buckets.items()],
+    )
+
+
 async def list_audit_log(session: AsyncSession, query: AuditLogQuery) -> AuditLogListResponse:
+    created_from, created_before = _period(query, _now())
     filters = {
-        **query.model_dump(
-            include={"actor_role", "actor_id", "action", "target_type", "target_id"}
-        ),
-        "created_from": _ist_midnight(query.date_from) if query.date_from else None,
-        "created_before": (
-            _ist_midnight(query.date_to + timedelta(days=1)) if query.date_to else None
-        ),
+        **query.model_dump(include=_ENTRY_FILTERS),
+        "created_from": created_from,
+        "created_before": created_before,
     }
     total = await admin_overview_repo.count_audit_entries(session, cap=AUDIT_TOTAL_CAP, **filters)
     rows = await admin_overview_repo.list_audit_entries(

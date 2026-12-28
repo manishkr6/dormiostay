@@ -614,7 +614,7 @@ async def test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route(
         "FROM public.user_sessions WHERE token_hash = :h"
     )
     async with _suite(monkeypatch) as h:
-        assert len(_PROTECTED) == 69
+        assert len(_PROTECTED) == 70
         for role in ("tenant", "owner", "admin"):
             routes = [
                 key

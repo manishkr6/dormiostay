@@ -1,7 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { auditLabel, type AuditAccount, type AuditLogItem } from '../../lib/admin-overview-api';
 import {
@@ -18,6 +17,7 @@ import {
   ChangeValue,
   CopyId,
   PhoneNumber,
+  RolePill,
 } from './audit-parts';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -49,7 +49,7 @@ function Account({ account, children }: { account: AuditAccount; children?: Reac
           <span className="min-w-0 text-sm font-semibold wrap-anywhere text-ink">
             {account.display_name}
           </span>
-          <Badge className="px-2 py-0.5 leading-4">{auditLabel(account.role)}</Badge>
+          <RolePill role={account.role}>{auditLabel(account.role)}</RolePill>
         </p>
         {account.email && account.email !== account.display_name && (
           <p className="text-sm leading-5 wrap-anywhere text-muted">{account.email}</p>

@@ -54,6 +54,33 @@ export function auditCategory({ actor, action }: Pick<AuditEntry, 'actor' | 'act
   return category;
 }
 
+/** What an entry is about. It picks the colour and the icon of a row on the audit page. */
+export type AuditSubject =
+  'account' | 'recovery' | 'location' | 'category' | 'listing' | 'host' | 'report' | 'other';
+
+const SUBJECTS: Record<string, AuditSubject> = {
+  user: 'account',
+  location: 'location',
+  property_category: 'category',
+  property: 'listing',
+  room_configuration: 'listing',
+  host_application: 'host',
+  verification_document: 'host',
+  report: 'report',
+};
+
+/** The target decides, except for recovery codes and for a refused or suspended account or listing. */
+export function auditSubject(
+  entry: Pick<AuditEntry, 'actor' | 'action' | 'target_type'>,
+): AuditSubject {
+  if (/^admin_recovery_code/.test(entry.action)) return 'recovery';
+  const subject = Object.hasOwn(SUBJECTS, entry.target_type)
+    ? SUBJECTS[entry.target_type]!
+    : 'other';
+  const moderated = subject === 'account' || subject === 'listing' || subject === 'host';
+  return moderated && auditCategory(entry) === 'restriction' ? 'report' : subject;
+}
+
 const ist = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...options });
 const DAY = ist({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -229,12 +256,4 @@ export function rowChanges(entry: AuditEntry): AuditChange[] {
       (change.field === 'sessions_revoked' && Number(change.to) > 0) ||
       change.field === 'doc_type',
   );
-}
-
-const TINTS = 6;
-/** The same account always gets the same one of six avatar tints. */
-export function tintOf(id: string): number {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return hash % TINTS;
 }

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, column, func, select, table
+from sqlalchemy import ColumnElement, and_, case, column, func, or_, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -126,11 +126,45 @@ async def list_audit_entries(
     return (await session.execute(stmt)).mappings().all()
 
 
-async def count_audit_entries(session: AsyncSession, *, cap: int, **filters: Any) -> int:
-    """Count matching entries, and stop reading once `cap` of them are found (T-46)."""
+async def count_audit_entries(session: AsyncSession, *, cap: int | None, **filters: Any) -> int:
+    """Count matching entries, and stop reading once `cap` of them are found (T-46).
+
+    Only a filter with both a first and a last date may leave out the cap.
+    """
     matches = select(AuditLog.id).where(*_filters(**filters)).limit(cap).subquery()
     stmt = select(func.count()).select_from(matches)
     return int(await session.scalar(stmt) or 0)
+
+
+async def summarize_audit_entries(
+    session: AsyncSession, *, unit: Literal["hour", "day"], **filters: Any
+) -> Sequence[Any]:
+    """Count matching entries by IST hour or day, category, actor role and recovery-code use.
+
+    The categories are those of `auditCategory` in the Web app, with every kind of review,
+    account and catalogue event together as `moderation`.
+    """
+    labelled = (
+        select(
+            func.date_trunc(unit, func.timezone("Asia/Kolkata", AuditLog.created_at)).label(
+                "bucket"
+            ),
+            case(
+                (or_(AuditLog.actor_id.is_(None), AuditLog.action.endswith(".seed")), "system"),
+                (AuditLog.action.regexp_match("^admin[_.]"), "security"),
+                else_="moderation",
+            ).label("category"),
+            func.coalesce(User.role, "system").label("role"),
+            (AuditLog.action == "admin_recovery_code_used").label("recovery"),
+        )
+        .select_from(AuditLog)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(*_filters(**filters))
+        .subquery()
+    )
+    columns = labelled.c.bucket, labelled.c.category, labelled.c.role, labelled.c.recovery
+    stmt = select(*columns, func.count().label("events")).group_by(*columns)
+    return (await session.execute(stmt)).mappings().all()
 
 
 def _filters(

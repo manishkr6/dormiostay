@@ -90,3 +90,12 @@ export function listEmailStatus(
     signal ? { signal } : {},
   );
 }
+
+/** The summary of the whole outbox, with as little of the list as the API allows. */
+export async function getEmailSummary(signal?: AbortSignal): Promise<EmailDeliverySummary | null> {
+  const { summary } = await apiClient<EmailStatusResponse>(
+    '/admin/email-status?limit=1',
+    signal ? { signal } : {},
+  );
+  return summary ?? null;
+}

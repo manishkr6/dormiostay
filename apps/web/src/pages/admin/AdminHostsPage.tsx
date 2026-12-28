@@ -248,6 +248,7 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
       if (!controller.signal.aborted) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'hosts'] }),
+          queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'overview'] }),
           queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'host-detail', detail.id] }),
         ]);
       }
@@ -263,7 +264,7 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
   const detail = detailQuery.isSuccess ? detailQuery.data : undefined;
 
   return (
-    <div className="stack">
+    <div className="flex flex-col gap-4 py-6">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 ref={heading} tabIndex={-1}>
@@ -277,7 +278,7 @@ function AdminHostQueue({ adminId }: { adminId: string | undefined }) {
       </div>
 
       <div
-        className="row"
+        className="flex"
         role="group"
         aria-label="Application status filter"
         style={{ gap: '0.5rem', flexWrap: 'wrap' }}

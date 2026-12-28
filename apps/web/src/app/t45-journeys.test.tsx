@@ -569,7 +569,7 @@ describe('T-45 owner and Admin journey', () => {
     server.intercept = (call) =>
       call.path === '/auth/admin/session' ? apiError(403, 'MFA_REQUIRED') : more(call);
     renderApp('/admin/reports');
-    expect(await screen.findByRole('heading', { name: 'Administrator MFA' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Admin sign in' })).toBeVisible();
     expect(server.count('GET', /^\/admin\//)).toBe(0);
     expect(document.body).not.toHaveTextContent('Hill View PG');
   });

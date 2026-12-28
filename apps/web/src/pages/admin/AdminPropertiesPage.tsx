@@ -217,6 +217,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
             queryKey: ['admin', adminId, 'property-detail', detail.id],
           }),
           queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'properties'] }),
+          queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'overview'] }),
         ]);
         if (!controller.signal.aborted) setPendingConfirm(null);
       } else {
@@ -231,7 +232,7 @@ function AdminPropertyQueue({ adminId }: { adminId: string | undefined }) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1200px] space-y-6 py-6">
       <div className="space-y-1">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6D4AFF]">
           Admin Moderation

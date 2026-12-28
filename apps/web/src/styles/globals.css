@@ -827,6 +827,20 @@
     background: linear-gradient(90deg, #f4f0ff 25%, #ede9fe 50%, #f4f0ff 75%) 0 0 / 200% 100%;
     animation: host-shimmer 1.4s linear infinite;
   }
+  /* The Admin console: the shared pages take its cooler surfaces from the same tokens. */
+  .layout-admin {
+    --color-bg: var(--console-canvas);
+    --color-surface-muted: #f1eff8;
+    --color-border: var(--console-line);
+    --color-border-strong: #cdc8e3;
+    --color-text-muted: var(--console-muted);
+    --shadow-card: 0 1px 2px rgba(24, 23, 58, 0.04), 0 4px 16px rgba(76, 61, 160, 0.06);
+    background-image:
+      radial-gradient(52rem 34rem at 12rem -6rem, rgba(167, 139, 250, 0.16), transparent 70%),
+      radial-gradient(46rem 32rem at 100% 0, rgba(125, 211, 252, 0.18), transparent 70%),
+      radial-gradient(40rem 34rem at 100% 44rem, rgba(110, 231, 183, 0.1), transparent 70%);
+    color: var(--console-ink);
+  }
   .page-container {
     max-width: 1200px;
     margin: auto;

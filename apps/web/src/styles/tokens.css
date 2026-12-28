@@ -59,6 +59,24 @@
   --space-12: 48px;
   --space-16: 64px;
   --space-20: 80px;
+  /* Admin console and Admin sign-in. The three series and the actor roles were checked for
+     colour-blind separation and for 3:1 contrast on white. */
+  --console-canvas: #f8f9fe;
+  --console-line: #e6e4f0;
+  --console-ink: #18173a;
+  --console-muted: #5b5f7e;
+  --console-accent: #6d3df5;
+  --console-accent-strong: #5526d3;
+  --console-tint: #f3eeff;
+  --console-ok: #10b981;
+  --console-warn: #f59e0b;
+  --console-night: #0f102b;
+  --chart-security: #6d3df5;
+  --chart-moderation: #0693d6;
+  --chart-system: #059669;
+  --chart-owner: #3b82f6;
+  --chart-tenant: #0f9f6e;
+  --chart-automated: #64748b;
   --font-heading: 'Playfair Display', Georgia, serif;
   --font-body: 'Inter', system-ui, sans-serif;
   --duration: 200ms;

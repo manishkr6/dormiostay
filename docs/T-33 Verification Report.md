@@ -277,3 +277,23 @@ Web and Mobile suites were not rerun, because Commit 2 changes neither. The Redi
 - **Mobile job.** It passed and printed 8 console errors: 7 in `t30m-visits` and 1 in `search-results`. They are part of the T-44M follow-up D9.
 - **Deployments.** `dormiostay-api` `dep-dcl9f349v7es73a8oe30` (GitHub `8762880139`) and `dormiostay-web` `dep-dcl9f3c9v7es73a8oe9g` (GitHub `8762880108`) succeeded. The owner reported that the staging smoke check passed: Web home, API health and readiness, and the Web-to-API proxy. Auth and Admin routes still return `404` and are absent from the public OpenAPI document.
 - **Test cleanups from the final review.** The page size in `test_t33_04` (`_check_approved_queue`) now adapts to the number of listings, and the plan check looks at every scan of each table. Both are test-only and were merged as the second commit (`4711a6b`) of the T-44 PR #68.
+
+## 13. Admin console redesign (`feat/admin-ui-redesign`, 2026-12-28)
+
+Local evidence only. Independent review, PR, CI, merge and deployment are pending.
+
+- **Scope.** `/admin/mfa` (both steps), the shared Admin console shell, `/admin` and `/admin/audit`. The other Admin pages get the new shell and spacing only.
+- **API.** New read-only `GET /admin/audit/summary`, a `window` filter (`24h`, `7d`, `30d`) on `GET /admin/audit`, and `environment` on `GET /admin/overview`. No migration, grant, environment variable or dependency was added. The redaction rules did not change.
+- **Dashboard data.** The dashboard reads only existing endpoints: the overview, the email status, the audit summary for 7 days and the 8 latest audit entries. It has no chart of listings or visits and no visit queue link, because the API has neither.
+- **Browser defect found and fixed.** After switching to Recovery code, a valid code was refused at the first try, because two fields shared one form name. A regression test covers it.
+
+| Check | Local result |
+| --- | --- |
+| T-33 on PostgreSQL 18 | 8 of 8 passed; CI gate script passed |
+| T-45 on PostgreSQL 18 | 10 of 10 passed; CI gate script passed; protected routes are now 70 |
+| T-45 route matrix | Passed; the summary route is classified as Admin |
+| Web unit tests | 1,237 passed |
+| Playwright W1–W5 | 14 of 14 passed |
+| Screens at 1440×900, 1366×768 and 390×844 | No sideways scrolling on any Admin page |
+
+Local PostgreSQL is 18, while CI uses its own version. The browser had no internet access, so the screens were checked with fallback fonts.

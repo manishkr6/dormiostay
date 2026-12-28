@@ -47,7 +47,7 @@ pytestmark = pytest.mark.anyio
 _T33_TARGETS = {"dormiostay_t03_test_t33": 5433, "dormiostay_t03_test_ci": 5432}
 _ORIGIN = "http://localhost:5173"
 _NO_STORE = "no-store, no-cache, must-revalidate"
-_PATHS = ("/admin/overview", "/admin/audit")
+_PATHS = ("/admin/overview", "/admin/audit", "/admin/audit/summary")
 _BENCHMARK_ROWS = 50_000
 _AUDIT_TOTAL_CAP = 10_051  # the largest offset, the largest page, and one more entry
 _LIMIT_SECONDS = 2.0
@@ -531,6 +531,7 @@ async def test_t33_05_audit_filters_and_pages() -> None:
         # 21 December 2026 in IST runs from 20 December 18:30 to 21 December 18:30 in UTC.
         start = datetime(2026, 12, 20, 18, 30, tzinfo=UTC)
         second = timedelta(seconds=1)
+        last_at = start + timedelta(days=1) - second
         early = await _audit(h, target=target, actor=owner.id, at=start - second)
         first = await _audit(h, target=target, actor=admin.id, at=start)
         last = await _audit(
@@ -538,7 +539,7 @@ async def test_t33_05_audit_filters_and_pages() -> None:
             target=target,
             actor=owner.id,
             action="property.restore",
-            at=start + timedelta(days=1) - second,
+            at=last_at,
         )
         late = await _audit(h, target=target, action="location.seed", type="location", at=start)
         after = await _audit(h, target=target, actor=admin.id, at=start + timedelta(days=1))
@@ -581,6 +582,39 @@ async def test_t33_05_audit_filters_and_pages() -> None:
             "email=owner@example.com",
         ):
             assert (await h.web(admin, "GET", f"/admin/audit?{query}")).status_code == 422, query
+
+        await _audit(
+            h,
+            target=target,
+            actor=admin.id,
+            action="admin_recovery_code_used",
+            type="user",
+            at=last_at,
+        )
+        await _audit(h, target=target, actor=owner.id, at=last_at)
+
+        async def summary(query: str) -> dict[str, Any]:
+            return await _get(h, admin, f"/admin/audit/summary?target_id={target}&{query}")
+
+        # One IST day in hours, compared with the day before it. A seed is always `system`.
+        day = "date_from=2026-12-21&date_to=2026-12-21"
+        body = await summary(day)
+        assert body["categories"] == {"security": 1, "moderation": 3, "system": 1}
+        assert body["actors"] == {"admin": 2, "system": 1, "owner": 2, "tenant": 0}
+        assert (body["bucket"], len(body["buckets"])) == ("hour", 24)
+        assert (body["total"], body["previous_total"], body["recovery_used"]) == (5, 1, 1)
+        assert (
+            body["total"]
+            == (await _get(h, admin, f"/admin/audit?target_id={target}&{day}"))["total"]
+        )
+        hours = [b["security"] + b["moderation"] + b["system"] for b in body["buckets"]]
+        assert (hours[0], hours[-1], sum(hours)) == (2, 3, 5)
+        # Days: an event one second before midnight in IST stays on its own day.
+        body = await summary("date_from=2026-12-20&date_to=2026-12-22")
+        assert body["bucket"] == "day"
+        days = [b["security"] + b["moderation"] + b["system"] for b in body["buckets"]]
+        assert days == [1, 5, 1]
+        assert (await summary(f"{day}&actor_role=owner"))["total"] == 2
 
 
 async def test_t33_06_audit_entries_are_redacted() -> None:
@@ -813,6 +847,8 @@ async def test_t33_08_overview_is_under_two_seconds_with_50000_audit_rows() -> N
         assert await median("/admin/overview") < _LIMIT_SECONDS
         await median("/admin/audit")
         await median("/admin/audit?actor_role=admin&offset=10000")
+        today = datetime.now(UTC).date()
+        await median(f"/admin/audit/summary?date_from={today - timedelta(days=29)}&date_to={today}")
         body = await _get(h, admin, "/admin/audit?actor_role=admin&offset=10000&limit=50")
         assert (len(body["items"]), body["total"]) == (50, _AUDIT_TOTAL_CAP)
         assert body["total_capped"] is True
