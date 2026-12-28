@@ -1173,6 +1173,97 @@ def test_webhook_failure_event_transitions() -> None:
     assert "Mailbox does not exist" in (item.last_error or "")
 
 
+_RECEIVED = datetime(2026, 12, 28, 14, 26, 9, 500000, tzinfo=UTC)
+_HAPPENED = datetime(2026, 12, 28, 14, 26, 5, tzinfo=UTC)
+_UNIX = int(_HAPPENED.timestamp())
+# Brevo writes the account's local time (here IST) without saying so.
+_NAIVE_IST = "2026-12-28 19:56:05"
+
+
+@pytest.mark.parametrize(
+    ("event_name", "column", "other"),
+    [("delivered", "delivered_at", "failed_at"), ("hard_bounce", "failed_at", "delivered_at")],
+)
+@pytest.mark.parametrize(
+    ("times", "saved"),
+    [
+        pytest.param(
+            {
+                "date": _NAIVE_IST,
+                "ts": _UNIX - 3,
+                "ts_event": _UNIX,
+                "ts_epoch": (_UNIX - 60) * 1000,
+            },
+            _HAPPENED,
+            id="ts_event-before-everything-else",
+        ),
+        pytest.param({"date": _NAIVE_IST, "ts": _UNIX}, _HAPPENED, id="ts-only"),
+        pytest.param({"ts_event": None, "ts": _UNIX}, _HAPPENED, id="null-ts_event"),
+        pytest.param({"ts_event": "soon", "ts": _UNIX}, _HAPPENED, id="text-ts_event"),
+        pytest.param({"ts_event": True, "ts": _UNIX}, _HAPPENED, id="boolean-ts_event"),
+        pytest.param({"ts_event": 0, "ts": _UNIX}, _HAPPENED, id="zero-ts_event"),
+        pytest.param({"ts_event": 10**30, "ts": _UNIX}, _HAPPENED, id="impossible-ts_event"),
+        pytest.param({"ts_event": _UNIX + 19_800}, _RECEIVED, id="future-ts_event"),
+        pytest.param({"ts": _UNIX + 19_800}, _RECEIVED, id="future-ts"),
+        pytest.param({"date": "2026-12-28T19:56:05+05:30"}, _HAPPENED, id="date-with-offset"),
+        pytest.param({"date": "2026-12-28T14:26:05Z"}, _HAPPENED, id="date-in-utc"),
+        pytest.param({"date": "2026-12-28T19:56:05Z"}, _RECEIVED, id="future-date"),
+        pytest.param({"date": _NAIVE_IST}, _RECEIVED, id="date-without-offset"),
+        # Also unusable when it would look like the past.
+        pytest.param({"date": "2026-12-28 09:26:05"}, _RECEIVED, id="earlier-without-offset"),
+        pytest.param({"date": "yesterday"}, _RECEIVED, id="unreadable-date"),
+        pytest.param({"date": "0001-01-01T00:00:00+05:30"}, _RECEIVED, id="impossible-date"),
+        pytest.param({"ts_epoch": _UNIX * 1000}, _RECEIVED, id="ts_epoch-is-not-used"),
+        pytest.param({}, _RECEIVED, id="no-time"),
+    ],
+)
+def test_webhook_saves_the_utc_time_of_the_event(
+    times: dict[str, Any], saved: datetime, event_name: str, column: str, other: str
+) -> None:
+    """`delivered_at` and `failed_at` are exact UTC times, and no time makes the webhook fail."""
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> Any:
+            assert tz is UTC
+            return _RECEIVED
+
+    db = InMemoryEmailOutboxDb()
+    client, _ = create_webhook_test_client(db, secret="secret-123")
+    item = EmailOutbox(
+        id=uuid4(),
+        recipient="user@example.com",
+        subject="Verify",
+        html_content="<p>Hi</p>",
+        text_content="Hi",
+        status="accepted_by_provider",
+        provider_message_id="<202612281426.12345678901@smtp-relay.mailin.fr>",
+        attempts=1,
+        max_attempts=5,
+        send_after=_HAPPENED,
+    )
+    db.add(item)
+    payload = {
+        "id": 26224,
+        "event": event_name,
+        "email": "user@example.com",
+        "subject": "Verify",
+        "message-id": "<202612281426.12345678901@smtp-relay.mailin.fr>",
+        "sending_ip": "192.0.2.10",
+        "tags": ["verification"],
+        **times,
+    }
+    with patch("app.api.v1.webhooks.datetime", _Clock):
+        response = client.post(
+            "/api/v1/webhooks/brevo", json=payload, headers={"X-Webhook-Secret": "secret-123"}
+        )
+    assert (response.status_code, response.json()["processed"]) == (200, 1)
+    stored = getattr(item, column)
+    assert stored == saved
+    assert stored.utcoffset() == timedelta(0)
+    assert getattr(item, other) is None
+
+
 def test_webhook_bracketed_message_id_matching() -> None:
     """Verify webhook matches provider_message_id with or without angle brackets."""
     db = InMemoryEmailOutboxDb()

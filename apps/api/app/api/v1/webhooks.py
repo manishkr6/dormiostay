@@ -32,6 +32,31 @@ BREVO_FAILURE_EVENTS = frozenset(
 )
 
 
+def _event_time(event: dict[str, Any], *, received_at: datetime) -> datetime:
+    """When the event happened, in UTC, and never later than `received_at`.
+
+    Brevo's `date` usually has no offset and is in the time zone of the Brevo account, so the Unix
+    seconds in `ts_event` and `ts` come first. `ts_epoch` is the time of sending, not of the event.
+    An unusable value is skipped, never refused: Brevo does not repeat an event refused with a 4xx.
+    """
+    for field in ("ts_event", "ts"):
+        seconds = event.get(field)
+        if type(seconds) is int and seconds > 0:
+            try:
+                return min(datetime.fromtimestamp(seconds, UTC), received_at)
+            except (OverflowError, OSError, ValueError):
+                continue
+    date = event.get("date")
+    if isinstance(date, str):
+        try:
+            parsed = datetime.fromisoformat(date)
+            if parsed.utcoffset() is not None:
+                return min(parsed.astimezone(UTC), received_at)
+        except (OverflowError, ValueError):
+            pass
+    return received_at
+
+
 def verify_webhook_secret(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
@@ -130,18 +155,7 @@ async def brevo_webhook_handler(
         clean_msg_id = raw_msg_id_str.strip("<>")
         bracketed_msg_id = f"<{clean_msg_id}>"
 
-        event_dt = now
-        date_str = ev.get("date")
-        if date_str and isinstance(date_str, str):
-            try:
-                parsed_dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-                event_dt = (
-                    parsed_dt.replace(tzinfo=UTC)
-                    if parsed_dt.tzinfo is None
-                    else parsed_dt.astimezone(UTC)
-                )
-            except Exception:
-                event_dt = now
+        event_dt = _event_time(ev, received_at=now)
 
         stmt = select(EmailOutbox).where(
             or_(
