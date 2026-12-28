@@ -464,6 +464,13 @@ def _require_web_admin_transport(request: Request) -> None:
         )
 
 
+def _usable_session_cookie(request: Request, settings: Settings) -> str | None:
+    """The session cookie, unless `verify_csrf` has already found that its session is over."""
+    if getattr(request.state, "session_cookie_is_dead", False):
+        return None
+    return request.cookies.get(settings.session_cookie_name)
+
+
 def _set_admin_session_cookies(
     response: Response,
     *,
@@ -564,7 +571,7 @@ async def admin_mfa_setup(
 
     client_ip = get_client_ip(request, settings)
     challenge_cookie = request.cookies.get(settings.admin_mfa_challenge_cookie_name)
-    session_cookie = request.cookies.get(settings.session_cookie_name)
+    session_cookie = _usable_session_cookie(request, settings)
 
     async with verified_transaction(session_factory, role="system") as db_session:
         otpauth_uri, secret = await admin_mfa_service.setup_totp(
@@ -598,7 +605,7 @@ async def admin_mfa_enable(
 
     client_ip = get_client_ip(request, settings)
     challenge_cookie = request.cookies.get(settings.admin_mfa_challenge_cookie_name)
-    session_cookie = request.cookies.get(settings.session_cookie_name)
+    session_cookie = _usable_session_cookie(request, settings)
 
     async with verified_transaction(session_factory, role="system") as db_session:
         user, raw_token, _, _, recovery_codes = await admin_mfa_service.enable_totp(
