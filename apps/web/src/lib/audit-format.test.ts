@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
-import { AUDIT_ACTIONS } from './admin-overview-api';
+import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES } from './admin-overview-api';
 import {
   auditCategory,
   auditRelativeTime,
+  auditSubject,
   initials,
   maskPhone,
   type AuditCategory,
@@ -10,7 +11,6 @@ import {
   auditTitle,
   createdSummary,
   rowChanges,
-  tintOf,
 } from './audit-format';
 
 const actor = { id: 'a', role: 'admin', display_name: 'A' };
@@ -130,8 +130,28 @@ it('writes changes without codes or raw booleans', () => {
   expect(values.map(({ to }) => to)).toEqual(['Active', '1.3 MB', 'A, B', 'ID proof']);
 });
 
-it('gives an account one stable tint', () => {
-  const ids = Array.from({ length: 40 }, (_, index) => `account-${index}`);
-  expect(ids.map(tintOf)).toEqual(ids.map(tintOf));
-  expect(new Set(ids.map(tintOf))).toEqual(new Set([0, 1, 2, 3, 4, 5]));
+it('gives every known target its subject, and marks refusals', () => {
+  const subject = (action: string, target_type: string) =>
+    auditSubject({ actor, action, target_type });
+  expect(
+    [...AUDIT_TARGET_TYPES, 'constructor'].map((type) => [type, subject(`${type}.update`, type)]),
+  ).toEqual([
+    ['amenity', 'other'],
+    ['host_application', 'host'],
+    ['institution', 'other'],
+    ['location', 'location'],
+    ['property', 'listing'],
+    ['property_category', 'category'],
+    ['report', 'report'],
+    ['room_configuration', 'listing'],
+    ['user', 'account'],
+    ['verification_document', 'host'],
+    ['constructor', 'other'],
+  ]);
+  expect(subject('admin_recovery_code_used', 'user')).toBe('recovery');
+  expect(subject('admin_recovery_codes_regenerated', 'user')).toBe('recovery');
+  expect(subject('owner.suspended', 'user')).toBe('report');
+  expect(subject('host_application.reject', 'host_application')).toBe('report');
+  // Retiring a catalogue entry is routine, not a refusal.
+  expect(subject('location.deactivate', 'location')).toBe('location');
 });

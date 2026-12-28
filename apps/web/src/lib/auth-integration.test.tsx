@@ -113,7 +113,7 @@ describe('T-14 Web Auth Security & Route Integration', () => {
       </Providers>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Administrator MFA' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Admin sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
   });
 
@@ -182,7 +182,7 @@ describe('T-14 Web Auth Security & Route Integration', () => {
     await user.type(screen.getByLabelText('Password'), 'AdminStrong#2026');
     await user.click(screen.getByRole('button', { name: 'Continue to MFA Step' }));
 
-    const codeInput = await screen.findByLabelText('Authenticator or Recovery Code');
+    const codeInput = await screen.findByLabelText('6-Digit Authenticator Code');
     await user.type(codeInput, '123456');
     await user.click(screen.getByRole('button', { name: 'Verify & Open Admin Workspace' }));
 
@@ -255,9 +255,9 @@ describe('T-14 Web Auth Security & Route Integration', () => {
     );
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Administrator MFA' }),
+      await screen.findByRole('heading', { level: 1, name: 'Admin sign in' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Web-Only Admin Portal')).toBeInTheDocument();
+    expect(screen.getByText(/^Web-only admin portal/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back to DormioStay/i })).toHaveAttribute('href', '/');
   });
 });

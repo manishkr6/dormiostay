@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../app/router';
 import { ToastProvider } from '../../components/ui/toast';
+import { auditSummary } from '../../lib/audit-summary.fixture';
 import { AuthProvider } from '../../lib/auth-context';
 
 const FIRST = '11111111-1111-4111-8111-111111111111';
@@ -47,6 +48,7 @@ function respond(input: RequestInfo | URL): Promise<Response> {
   };
   if (url.includes('/auth/me')) return json({ user, profile: null });
   if (url.includes('/auth/admin/session')) return json(user);
+  if (url.includes('/admin/audit/summary')) return json(auditSummary());
   if (url.includes('/admin/audit'))
     return json({
       items: [entry(signedIn.name)],
@@ -77,7 +79,8 @@ function respond(input: RequestInfo | URL): Promise<Response> {
     };
     const row = { id: 'email-1', status: 'queued', created_at: at, send_after: at, recipient };
     const items = [{ ...row, event_label: 'Email verification', category: 'auth' }];
-    const summary = { counts: {}, stale_queued: 0, oldest_queued_at: null, hourly_sends: [0] };
+    const counts = { queued: 1, sending: 0, accepted_by_provider: 0, delivered: 0, failed: 0 };
+    const summary = { counts, stale_queued: 0, oldest_queued_at: null, hourly_sends: [0] };
     return json({ items, total: 1, limit: 20, offset: 0, summary, generated_at: at });
   }
   return json({ items: [], total: 0 });
@@ -97,14 +100,19 @@ async function openAll() {
       </AuthProvider>
     </QueryClientProvider>,
   );
-  expect(await screen.findByText(/by First Admin/)).toBeVisible();
+  expect(await screen.findByText('First Admin')).toBeVisible();
   await userEvent.click(screen.getByRole('link', { name: 'View audit log' }));
   expect(await screen.findByRole('list', { name: 'Audit entries' })).toHaveTextContent(
     'First Admin',
   );
   await openPage('Email status');
   expect(await screen.findByText('Email for First Admin')).toBeVisible();
-  expect(cached(client)).toEqual([`${FIRST}:audit`, `${FIRST}:email-status`, `${FIRST}:overview`]);
+  // 'audit' twice: the recent entries of the dashboard, and the list of the audit log.
+  expect(cached(client)).toEqual(
+    ['audit', 'audit', 'audit-summary', 'email-status', 'email-summary', 'overview'].map(
+      (key) => `${FIRST}:${key}`,
+    ),
+  );
   return client;
 }
 const openPage = (name: string) => userEvent.click(screen.getAllByRole('link', { name })[0]!);
@@ -121,7 +129,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(respond);
 });
 
-it('removes all three from the cache at sign-out', async () => {
+it('removes everything from the cache at sign-out', async () => {
   const client = await openAll();
   await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!);
   await waitFor(() => expect(cached(client)).toEqual([]));
@@ -129,9 +137,10 @@ it('removes all three from the cache at sign-out', async () => {
 });
 
 it.each([
-  ['Audit log', 'audit', 'list'],
-  ['Email status', 'email-status', 'listitem'],
-])('replaces them when another Admin is signed in on %s', async (page, key, role) => {
+  // The header and the sidebar read the overview and the outbox summary on every page.
+  ['Audit log', ['audit', 'audit-summary', 'email-summary', 'overview'], 'list'],
+  ['Email status', ['email-status', 'email-summary', 'overview'], 'listitem'],
+])('replaces them when another Admin is signed in on %s', async (page, keys, role) => {
   const client = await openAll();
   await openPage(page);
   expect((await screen.findAllByRole(role)).some(showsAdmin('First'))).toBe(true);
@@ -139,7 +148,7 @@ it.each([
   act(() => void window.dispatchEvent(new Event('focus')));
   await waitFor(() => expect(screen.getAllByRole(role).some(showsAdmin('Second'))).toBe(true));
   expect(screen.queryByText(/First Admin/)).not.toBeInTheDocument();
-  expect(cached(client)).toEqual([`${SECOND}:${key}`]);
+  expect(cached(client)).toEqual(keys.map((key) => `${SECOND}:${key}`));
 });
 const showsAdmin = (name: string) => (element: HTMLElement) =>
   element.textContent.includes(`${name} Admin`);

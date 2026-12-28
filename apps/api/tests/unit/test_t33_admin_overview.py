@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, get_args
@@ -32,7 +32,7 @@ from scripts import check_t06_pg_junit as checker
 
 _API_ROOT = Path(__file__).resolve().parents[2]
 _REPO_ROOT = _API_ROOT.parents[1]
-_ROUTES = ("/api/v1/admin/overview", "/api/v1/admin/audit")
+_ROUTES = ("/api/v1/admin/overview", "/api/v1/admin/audit", "/api/v1/admin/audit/summary")
 _NO_STORE = "no-store, no-cache, must-revalidate"
 _COUNTS = {
     "pending_hosts": 1,
@@ -109,7 +109,9 @@ def test_routes_are_absent_when_auth_is_disabled() -> None:
 def test_routes_are_get_only() -> None:
     app = _admin_app()
     paths = app.openapi()["paths"]
-    assert not [path for path in paths if path.startswith("/api/v1/admin/audit/")]
+    # No route reads or changes one entry: below the list there is only the count.
+    below = [path for path in paths if path.startswith("/api/v1/admin/audit/")]
+    assert below == ["/api/v1/admin/audit/summary"]
     with TestClient(app) as client:
         for path in _ROUTES:
             assert set(paths[path]) == {"get"}
@@ -158,6 +160,7 @@ def test_overview_returns_the_counts_the_week_and_ten_recent_entries() -> None:
     assert response.headers["cache-control"] == _NO_STORE
     body = response.json()
     assert body["counts"] == _COUNTS
+    assert body["environment"] == "development"
     start, end = date.fromisoformat(body["week_start"]), date.fromisoformat(body["week_end"])
     assert (start.weekday(), (end - start).days) == (0, 6)
     assert len(body["recent_activity"]) == 1
@@ -248,6 +251,9 @@ def test_audit_filters_reach_the_query_as_whole_ist_days() -> None:
         ({"offset": -1}, "offset"),
         ({"offset": 10001}, "offset"),
         ({"email": "admin@example.com"}, "email"),
+        ({"window": "90d"}, "window"),
+        ({"window": "7d", "date_from": "2026-12-21"}, "window"),
+        ({"window": "7d", "date_to": "2026-12-21"}, "window"),
     ],
 )
 def test_invalid_audit_filters_are_rejected(params: dict[str, Any], field: str) -> None:
@@ -255,6 +261,171 @@ def test_invalid_audit_filters_are_rejected(params: dict[str, Any], field: str) 
     assert response.status_code == 422
     assert list(response.json()["error"]["fields"]) == [f"query.{field}"]
     listed.assert_not_awaited()
+
+
+# ------------------------------------------------------------------------- audit summary
+
+# 22 December 2026, 14:20 in IST.
+_NOW = datetime(2026, 12, 22, 8, 50, tzinfo=UTC)
+
+
+def _summary(
+    params: Any, rows: list[dict[str, Any]] | None = None, previous: int = 0
+) -> tuple[Any, AsyncMock, AsyncMock]:
+    summarized = AsyncMock(return_value=rows or [])
+    count = AsyncMock(return_value=previous)
+    with (
+        patch.object(admin_overview_repo, "summarize_audit_entries", summarized),
+        patch.object(admin_overview_repo, "count_audit_entries", count),
+        patch.object(admin_overview_service, "_now", return_value=_NOW),
+        TestClient(_admin_app()) as client,
+    ):
+        response = client.get("/api/v1/admin/audit/summary", params=params)
+    return response, summarized, count
+
+
+def _counted(
+    bucket: datetime, category: str, role: str, events: int, recovery: bool = False
+) -> Any:
+    return {
+        "bucket": bucket,
+        "category": category,
+        "role": role,
+        "recovery": recovery,
+        "events": events,
+    }
+
+
+def test_summary_adds_up_and_returns_counts_only() -> None:
+    response, _, _ = _summary(
+        {},
+        [
+            _counted(datetime(2026, 12, 22), "security", "admin", 4),
+            _counted(datetime(2026, 12, 22), "security", "admin", 1, recovery=True),
+            _counted(datetime(2026, 12, 20), "moderation", "owner", 2),
+            _counted(datetime(2026, 12, 20), "system", "system", 3),
+        ],
+        previous=7,
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == _NO_STORE
+    body = response.json()
+    assert set(body) == {
+        *("range_start", "range_end", "bucket", "total", "previous_total"),
+        *("categories", "recovery_used", "actors", "buckets"),
+    }
+    assert (body["total"], body["previous_total"], body["recovery_used"]) == (10, 7, 1)
+    assert body["categories"] == {"security": 5, "moderation": 2, "system": 3}
+    assert body["actors"] == {"admin": 5, "system": 3, "owner": 2, "tenant": 0}
+    # The default is 7 IST days with today, and a day without events is an honest zero.
+    assert (body["bucket"], len(body["buckets"])) == ("day", 7)
+    assert body["buckets"][-1] == {
+        "start": "2026-12-21T18:30:00Z",
+        "security": 5,
+        "moderation": 0,
+        "system": 0,
+        "recovery_used": 1,
+    }
+    assert body["buckets"][0]["start"] == body["range_start"] == "2026-12-15T18:30:00Z"
+    assert sum(b["security"] + b["moderation"] + b["system"] for b in body["buckets"]) == 10
+
+
+@pytest.mark.parametrize(
+    ("params", "unit", "size", "start", "end", "days_back"),
+    [
+        ({"window": "24h"}, "hour", 25, datetime(2026, 12, 21, 8, 50, tzinfo=UTC), _NOW, 1),
+        ({"window": "7d"}, "day", 7, datetime(2026, 12, 15, 18, 30, tzinfo=UTC), _NOW, 7),
+        ({"window": "30d"}, "day", 30, datetime(2026, 11, 22, 18, 30, tzinfo=UTC), _NOW, 30),
+        (
+            {"date_from": "2026-12-10", "date_to": "2026-12-12"},
+            "day",
+            3,
+            datetime(2026, 12, 9, 18, 30, tzinfo=UTC),
+            datetime(2026, 12, 12, 18, 30, tzinfo=UTC),
+            3,
+        ),
+        (
+            {"date_from": "2026-12-22", "date_to": "2026-12-22"},
+            "hour",
+            15,
+            datetime(2026, 12, 21, 18, 30, tzinfo=UTC),
+            _NOW,
+            1,
+        ),
+    ],
+)
+def test_summary_periods_are_compared_with_an_equal_earlier_one(
+    params: dict[str, str], unit: str, size: int, start: datetime, end: datetime, days_back: int
+) -> None:
+    response, summarized, count = _summary({**params, "actor_role": "admin"})
+    assert response.status_code == 200, response.text
+    assert (response.json()["bucket"], len(response.json()["buckets"])) == (unit, size)
+    entry = {
+        "actor_role": "admin",
+        "actor_id": None,
+        "action": None,
+        "target_type": None,
+        "target_id": None,
+    }
+    back = timedelta(days=days_back)
+    assert summarized.await_args is not None and count.await_args is not None
+    assert summarized.await_args.kwargs == {
+        **entry,
+        "unit": unit,
+        "created_from": start,
+        "created_before": end,
+    }
+    assert count.await_args.kwargs == {
+        **entry,
+        "cap": None,
+        "created_from": start - back,
+        "created_before": end - back,
+    }
+
+
+def test_the_list_and_the_summary_start_a_window_at_the_same_moment() -> None:
+    for window in ("24h", "7d", "30d"):
+        _, summarized, _ = _summary({"window": window})
+        with patch.object(admin_overview_service, "_now", return_value=_NOW):
+            _, listed = _get_audit({"window": window})
+        assert summarized.await_args is not None and listed.await_args is not None
+        start = summarized.await_args.kwargs["created_from"]
+        assert listed.await_args.kwargs["created_from"] == start
+        assert listed.await_args.kwargs["created_before"] is None
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"date_from": "2026-12-01"},
+        {"date_to": "2026-12-01"},
+        {"date_from": "2025-01-01", "date_to": "2026-12-01"},
+        {"window": "7d", "date_from": "2026-12-01", "date_to": "2026-12-02"},
+        {"window": "1y"},
+        {"limit": "10"},
+        {"email": "admin@example.com"},
+    ],
+)
+def test_summary_rejects_open_long_and_unknown_ranges(params: dict[str, str]) -> None:
+    response, summarized, _ = _summary(params)
+    assert response.status_code == 422
+    summarized.assert_not_awaited()
+
+
+def test_the_summary_query_reads_no_personal_column() -> None:
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(mappings=lambda: SimpleNamespace(all=list))
+    asyncio.run(
+        admin_overview_repo.summarize_audit_entries(
+            session,
+            unit="day",
+            **dict.fromkeys(("actor_role", "actor_id", "action", "target_type", "target_id")),
+            created_from=_NOW,
+            created_before=_NOW,
+        )
+    )
+    sql = str(session.execute.await_args.args[0].compile(dialect=postgresql.dialect()))  # type: ignore[no-untyped-call]
+    assert not re.search(r"email|phone|name|password|\bip\b|reason|before|after|token", sql)
 
 
 def test_every_action_the_code_writes_can_be_filtered() -> None:

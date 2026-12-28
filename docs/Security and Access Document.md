@@ -112,12 +112,12 @@ Pre-authentication requests need an explicit policy too. Web signup/login/reset 
 
 **Additional limits (T-46).** Checked before the route reads or changes anything in the database. A refused request gets `429` with `Retry-After`.
 
-| Route | Counted per | Normal | While Redis is down |
-| --- | --- | --- | --- |
-| Public search, `GET /properties` | IP address | 300 per minute | 120 per minute |
-| Document upload link, `POST /owner/documents/presign` | Owner account | 30 per hour | 10 per hour |
-| `POST /auth/verify-email` | IP address | 30 per 15 minutes | 10 per 15 minutes |
-| `POST /auth/reset-password` | IP address | 20 per 15 minutes | 10 per 15 minutes |
+| Route                                                 | Counted per   | Normal            | While Redis is down |
+| ----------------------------------------------------- | ------------- | ----------------- | ------------------- |
+| Public search, `GET /properties`                      | IP address    | 300 per minute    | 120 per minute      |
+| Document upload link, `POST /owner/documents/presign` | Owner account | 30 per hour       | 10 per hour         |
+| `POST /auth/verify-email`                             | IP address    | 30 per 15 minutes | 10 per 15 minutes   |
+| `POST /auth/reset-password`                           | IP address    | 20 per 15 minutes | 10 per 15 minutes   |
 
 While Redis is down, each API process counts on its own. The IP limits need `TRUSTED_PROXIES` (`NET-02`): without it, all website visitors count as one address.
 
@@ -131,33 +131,33 @@ There are five access states. Each person has exactly one at a time. These are b
 
 ✅ = allowed, ❌ = never, ◐ = allowed only under the condition stated.
 
-| Action                                                      | Guest     | Tenant                                   | Pending owner                 | Approved owner                             | Admin                                        |
-| ----------------------------------------------------------- | --------- | ---------------------------------------- | ----------------------------- | ------------------------------------------ | -------------------------------------------- |
-| Browse home, search, map, filters                           | ✅        | ✅                                       | ✅                            | ✅                                         | ✅                                           |
-| View approved listing details                               | ✅        | ✅                                       | ✅                            | ✅                                         | ✅                                           |
-| View listings that are not approved                         | ❌        | ❌                                       | ◐ own only                    | ◐ own only                                 | ✅                                           |
-| Use AI search                                               | ◐ limited | ✅ limited                               | ✅ limited                    | ✅ limited                                 | ✅                                           |
-| Save properties                                             | ❌        | ✅                                       | ❌                            | ❌                                         | ❌                                           |
-| Request a visit                                             | ❌        | ◐ verified email                         | ❌                            | ❌                                         | ❌                                           |
-| Message an owner                                            | ❌        | ◐ after a visit request                  | ❌                            | ◐ reply only to tenants who contacted them | ❌                                           |
-| Write a review                                              | ❌        | ◐ only after a confirmed completed visit | ❌                            | ❌                                         | ❌                                           |
-| Report a listing or user (reviews: T-39, messages: T-40)    | ❌        | ✅                                       | ✅                            | ✅                                         | ❌                                           |
-| Apply as an owner / upload documents                        | ❌        | ❌                                       | ✅                            | ✅ (view only)                             | ❌                                           |
-| Create and edit own listings                                | ❌        | ❌                                       | ❌                            | ✅ own only                                | ❌ (moderation only)                         |
-| Submit a listing for review                                 | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
-| Publish a listing directly                                  | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
-| Update availability on own listings                         | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
-| Accept, reject or reschedule visit requests on own listings | ❌        | ❌                                       | ❌                            | ✅                                         | ❌                                           |
-| Mark a visit as completed so a review is allowed            | ❌        | ◐ confirms own visit                     | ❌                            | ❌ **never alone**                         | ❌                                           |
-| See documents uploaded for verification                     | ❌        | ❌                                       | ◐ own only                    | ◐ own only                                 | ◐ only when reviewing, logged                |
-| Approve or reject owners                                    | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
-| Approve, reject, suspend listings                           | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
-| Award the 'Verified' badge                                  | ❌        | ❌                                       | ❌                            | ❌                                         | ✅ (never purchasable)                       |
-| Manage locations, amenities, homepage, announcements        | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
-| Ban or suspend users                                        | ❌        | ❌                                       | ❌                            | ❌                                         | ✅ with reason                               |
-| Read other people's private messages                        | ❌        | ❌                                       | ❌                            | ❌                                         | ◐ only inside a report investigation, logged |
-| View audit log                                              | ❌        | ❌                                       | ❌                            | ❌                                         | ✅ (cannot edit)                             |
-| Change AI limits or turn AI off                             | ❌        | ❌                                       | ❌                            | ❌                                         | ✅                                           |
+| Action                                                      | Guest     | Tenant                                   | Pending owner | Approved owner                             | Admin                                        |
+| ----------------------------------------------------------- | --------- | ---------------------------------------- | ------------- | ------------------------------------------ | -------------------------------------------- |
+| Browse home, search, map, filters                           | ✅        | ✅                                       | ✅            | ✅                                         | ✅                                           |
+| View approved listing details                               | ✅        | ✅                                       | ✅            | ✅                                         | ✅                                           |
+| View listings that are not approved                         | ❌        | ❌                                       | ◐ own only    | ◐ own only                                 | ✅                                           |
+| Use AI search                                               | ◐ limited | ✅ limited                               | ✅ limited    | ✅ limited                                 | ✅                                           |
+| Save properties                                             | ❌        | ✅                                       | ❌            | ❌                                         | ❌                                           |
+| Request a visit                                             | ❌        | ◐ verified email                         | ❌            | ❌                                         | ❌                                           |
+| Message an owner                                            | ❌        | ◐ after a visit request                  | ❌            | ◐ reply only to tenants who contacted them | ❌                                           |
+| Write a review                                              | ❌        | ◐ only after a confirmed completed visit | ❌            | ❌                                         | ❌                                           |
+| Report a listing or user (reviews: T-39, messages: T-40)    | ❌        | ✅                                       | ✅            | ✅                                         | ❌                                           |
+| Apply as an owner / upload documents                        | ❌        | ❌                                       | ✅            | ✅ (view only)                             | ❌                                           |
+| Create and edit own listings                                | ❌        | ❌                                       | ❌            | ✅ own only                                | ❌ (moderation only)                         |
+| Submit a listing for review                                 | ❌        | ❌                                       | ❌            | ✅                                         | ❌                                           |
+| Publish a listing directly                                  | ❌        | ❌                                       | ❌            | ❌                                         | ✅                                           |
+| Update availability on own listings                         | ❌        | ❌                                       | ❌            | ✅                                         | ❌                                           |
+| Accept, reject or reschedule visit requests on own listings | ❌        | ❌                                       | ❌            | ✅                                         | ❌                                           |
+| Mark a visit as completed so a review is allowed            | ❌        | ◐ confirms own visit                     | ❌            | ❌ **never alone**                         | ❌                                           |
+| See documents uploaded for verification                     | ❌        | ❌                                       | ◐ own only    | ◐ own only                                 | ◐ only when reviewing, logged                |
+| Approve or reject owners                                    | ❌        | ❌                                       | ❌            | ❌                                         | ✅                                           |
+| Approve, reject, suspend listings                           | ❌        | ❌                                       | ❌            | ❌                                         | ✅                                           |
+| Award the 'Verified' badge                                  | ❌        | ❌                                       | ❌            | ❌                                         | ✅ (never purchasable)                       |
+| Manage locations, amenities, homepage, announcements        | ❌        | ❌                                       | ❌            | ❌                                         | ✅                                           |
+| Ban or suspend users                                        | ❌        | ❌                                       | ❌            | ❌                                         | ✅ with reason                               |
+| Read other people's private messages                        | ❌        | ❌                                       | ❌            | ❌                                         | ◐ only inside a report investigation, logged |
+| View audit log                                              | ❌        | ❌                                       | ❌            | ❌                                         | ✅ (cannot edit)                             |
+| Change AI limits or turn AI off                             | ❌        | ❌                                       | ❌            | ❌                                         | ✅                                           |
 
 ### 3.2 The 'never' list (applies to everyone)
 
@@ -185,6 +185,7 @@ There are five access states. Each person has exactly one at a time. These are b
   - the request must be HTTPS, carry `X-Client-Type: native` and `Content-Type: application/json`, and have no Origin, no cookie and no `Authorization`.
 
   Every other method, path, adjacent path or malformed path is still rejected (401). Bearer handling is unchanged: a valid native Bearer takes the existing native branch, and an invalid Bearer or mixed credentials are rejected with no fallback. The exemption sets a request-scoped marker that only the views route reads; it grants no session, user or other route access. Native identity uses headers instead of the cookie: the visitor value has the same signed `v3.` format and HMAC key, and only its digest reaches Redis. The first-contact adoption key hashes a CSPRNG nonce (`native-nonce:v1|<uuid>`), not the IP or User-Agent. Malformed, repeated, non-ASCII or oversized headers are treated as absent before any Redis or HMAC work. Web requests never adopt native headers, and native responses never set cookies. The identity is held only in app memory, and the owner-approved native definition (2026-12-17) applies: "A native visitor session ends when the app process discards the in-memory view identity or 24 hours after it was issued, whichever comes first. A view counts at most once per listing per visitor session." This is integrity, not fraud-proofing: a client can restart the app or use a new nonce to start a new visitor session. The shared per-IP limit (60/min) bounds both Web and native requests. No new secret, environment variable, migration or privilege was added.
+
 - **Write authority.** The counter uses the existing `dormiostay_app` `UPDATE` grant on `properties`, the existing `system` branch of `properties_update` RLS and the existing column-protection trigger. No privilege was expanded and no migration added. The update cannot change `updated_at`, status, moderation, verification or availability fields.
 
 ## 4. Row-level security (the database's own locks)
@@ -281,24 +282,26 @@ Merged via PR #67 (`31eee21`, `2026-12-22T15:30:18Z`); PR CI, post-merge CI and 
 - **Who.** A Web Admin with a verified MFA session. Guests get `401`; Tenants, Owners, Admins without MFA and native clients get `403`.
 - **Read only.** The API has no route that writes, edits or deletes an audit entry. `dormiostay_app` holds only `SELECT` and `INSERT` on `audit_logs`, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` for every role, including the table owner.
 - **Returned.** Entry ID and time, action, target type and ID, reason, and the approved `before` and `after` fields below. The stored IP address is never selected.
-- **Account details (audit page only).** `GET /admin/audit` also reads the current account details with `LEFT JOIN`s when it is called; nothing personal is copied into `audit_logs`. The actor has ID, role, display name, email, avatar URL (`https://` only) and phone. When the target is a user, `target_user` has the same fields without the phone. An automated entry has `actor: null`. The `recent_activity` list of `GET /admin/overview` returns no email, phone or avatar.
+- **Account details (`GET /admin/audit` only).** `GET /admin/audit` also reads the current account details with `LEFT JOIN`s when it is called; nothing personal is copied into `audit_logs`. The actor has ID, role, display name, email, avatar URL (`https://` only) and phone. When the target is a user, `target_user` has the same fields without the phone. An automated entry has `actor: null`. The `recent_activity` list of `GET /admin/overview` returns no email, phone or avatar. The Web dashboard takes its recent activity from `GET /admin/audit` (8 entries), so it shows the actor's name and email address, and the phone number only in the details, under the same mask.
+- **Summary.** `GET /admin/audit/summary` has the same access rule and `no-store` headers, and returns counts only: no ID, name or contact detail. `GET /admin/overview` also returns the environment name (`development`, `staging` or `production`), and no other configuration.
+- **CSV export.** The Web page builds the file from `GET /admin/audit`, up to 1,000 entries. It holds times, IDs, roles and action names only, and cells that a spreadsheet could run as a formula are escaped. The export is not written to the audit log.
 - **Never returned.** Password hashes, TOTP secrets, recovery codes, and links to verification documents.
 - **Phone mask is visual only.** The Web page shows `••••3210` until an Admin presses Reveal, but the response already holds the full number, and revealing it is not logged. **Open follow-up, required before more Admins are added:** return only the masked number, and add a dedicated reveal endpoint that writes an audit entry.
 - **Actor name.** A profile name is shown unchanged unless it is missing, has no letter, or looks like contact details or an IP address: `@`; seven or more digits in total; a `tel:`-style prefix; `://`, `www.` or a common domain ending; or an IPv4 or IPv6 address, alone or inside a longer name. In those cases the audit page shows the account's email instead, and the dashboard shows the role (`Tenant`, `Owner`, `Admin`, or `Account` for an unknown role). The check also covers full-width and Indic digits and ignores invisible characters.
 - **`before` and `after` are denied by default.** Only the fields below are returned, at every nesting level. A new field, or a target type that is not listed, stays hidden until it is approved here and in `AUDIT_SNAPSHOT_FIELDS`.
 
-| Target type | Fields returned |
-| --- | --- |
-| `amenity` | `id`, `name`, `icon`, `is_active` |
-| `host_application` | `status`, `city_location_id`, `submitted_at` |
-| `institution` | `id`, `name`, `aliases`, `location_id`, `latitude`, `longitude`, `is_active` |
-| `location` | `id`, `name`, `type`, `parent_id`, `latitude`, `longitude`, `aliases`, `display_order`, `is_active` |
-| `property` | `status`, `review_version`, `verification_status`, `verified_by` |
-| `property_category` | `id`, `name`, `is_active` |
-| `report` | `status`, `review_version`, `decision` |
-| `room_configuration` | `property_id`, `available_beds`, `total_beds` |
-| `user` | `status`, `sessions_revoked` (a number) |
-| `verification_document` | `application_id`, `owner_id`, `doc_type`, `content_type`, `size_bytes`, `status` |
+| Target type             | Fields returned                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `amenity`               | `id`, `name`, `icon`, `is_active`                                                                   |
+| `host_application`      | `status`, `city_location_id`, `submitted_at`                                                        |
+| `institution`           | `id`, `name`, `aliases`, `location_id`, `latitude`, `longitude`, `is_active`                        |
+| `location`              | `id`, `name`, `type`, `parent_id`, `latitude`, `longitude`, `aliases`, `display_order`, `is_active` |
+| `property`              | `status`, `review_version`, `verification_status`, `verified_by`                                    |
+| `property_category`     | `id`, `name`, `is_active`                                                                           |
+| `report`                | `status`, `review_version`, `decision`                                                              |
+| `room_configuration`    | `property_id`, `available_beds`, `total_beds`                                                       |
+| `user`                  | `status`, `sessions_revoked` (a number)                                                             |
+| `verification_document` | `application_id`, `owner_id`, `doc_type`, `content_type`, `size_bytes`, `status`                    |
 
 - **Notes left out.** `review_notes`, `rejection_reason` and `suspension_reason` are free text and are not returned from the snapshots. The entry's `reason` carries the text of the decision.
 - **No personal data in URLs.** Filters take a role or IDs. An unknown parameter, such as an email address, is refused with `422`.

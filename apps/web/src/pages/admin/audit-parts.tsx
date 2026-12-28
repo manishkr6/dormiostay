@@ -1,18 +1,5 @@
-import {
-  ArrowRight,
-  Ban,
-  Check,
-  Clock,
-  Copy,
-  Cpu,
-  Eye,
-  EyeOff,
-  Flag,
-  Pencil,
-  ShieldCheck,
-  type LucideIcon,
-} from 'lucide-react';
-import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
+import { ArrowRight, Check, Copy, Eye, EyeOff } from 'lucide-react';
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { AuditAccount, AuditLogItem } from '../../lib/admin-overview-api';
 import {
   auditCategory,
@@ -20,40 +7,30 @@ import {
   isTransition,
   maskPhone,
   shortId,
-  tintOf,
   type AuditCategory,
   type AuditChange,
   type AuditTone,
 } from '../../lib/audit-format';
 import { cn } from '../../lib/utils';
+import { roleTint } from '../../lib/console-colors';
+import { subjectStyle } from './audit-colors';
 
-const CATEGORIES: Record<
-  AuditCategory,
-  { label: string; icon: LucideIcon; tone: string; dot: string }
-> = {
-  system: { label: 'System', icon: Cpu, tone: 'tone-neutral', dot: 'bg-muted' },
-  security: { label: 'Security', icon: ShieldCheck, tone: 'tone-brand', dot: 'bg-primary-600' },
-  report: { label: 'Report', icon: Flag, tone: 'tone-error', dot: 'bg-error' },
-  approval: { label: 'Approval', icon: Check, tone: 'tone-success', dot: 'bg-success' },
-  pending: { label: 'Pending', icon: Clock, tone: 'tone-warning', dot: 'bg-highlight' },
-  restriction: { label: 'Restriction', icon: Ban, tone: 'tone-error', dot: 'bg-error' },
-  update: { label: 'Update', icon: Pencil, tone: 'tone-neutral', dot: 'bg-muted' },
+const CATEGORY_LABELS: Record<AuditCategory, string> = {
+  system: 'System',
+  security: 'Security',
+  report: 'Report',
+  approval: 'Approval',
+  pending: 'Pending',
+  restriction: 'Restriction',
+  update: 'Update',
 };
+
 const DOTS: Record<AuditTone, string> = {
   success: 'bg-success',
   warning: 'bg-highlight',
   error: 'bg-error',
   neutral: 'bg-muted',
 };
-const TINTS = [
-  'bg-primary-100 text-primary-900',
-  'bg-info-bg text-(--color-info-text)',
-  'bg-success-bg text-(--color-success-text)',
-  'bg-warning-bg text-warning-text',
-  'bg-(--color-pastel-pink) text-pink-900',
-  'bg-(--color-pastel-blue) text-sky-900',
-];
-
 /** A small control for dense rows. It grows to 44px where the main pointer is a finger. */
 export function QuietButton({ className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
@@ -69,13 +46,29 @@ export function QuietButton({ className, ...props }: ButtonHTMLAttributes<HTMLBu
 }
 
 export function CategoryIcon({ entry }: { entry: AuditLogItem }) {
-  const { icon: Icon, tone } = CATEGORIES[auditCategory(entry)];
+  const { icon: Icon, soft } = subjectStyle(entry);
   return (
     <span
       aria-hidden="true"
-      className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl', tone)}
+      className={cn(
+        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border shadow-sm',
+        soft,
+      )}
     >
       <Icon className="h-4 w-4" />
+    </span>
+  );
+}
+
+export function RolePill({ role, children }: { role: string; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 rounded-full border px-1.5 text-[11px] leading-4 font-medium',
+        roleTint(role),
+      )}
+    >
+      {children}
     </span>
   );
 }
@@ -85,11 +78,10 @@ const Dot = ({ className }: { className: string }) => (
 );
 
 export function CategoryLabel({ entry }: { entry: AuditLogItem }) {
-  const { label, dot } = CATEGORIES[auditCategory(entry)];
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 text-xs leading-4 text-muted">
-      <Dot className={dot} />
-      {label}
+      <Dot className={subjectStyle(entry).dot} />
+      {CATEGORY_LABELS[auditCategory(entry)]}
     </span>
   );
 }
@@ -112,8 +104,8 @@ export function Avatar({ account, large = false }: { account: AuditAccount; larg
       aria-hidden="true"
       className={cn(
         shape,
-        'inline-flex items-center justify-center leading-none font-semibold',
-        TINTS[tintOf(account.id)],
+        'inline-flex items-center justify-center border leading-none font-semibold',
+        roleTint(account.role),
       )}
     >
       {initials(account.display_name)}

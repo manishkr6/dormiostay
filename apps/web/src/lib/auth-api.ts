@@ -133,14 +133,17 @@ export const adminLoginSchema = z.object({
 });
 export type AdminLoginFormValues = z.infer<typeof adminLoginSchema>;
 
-export const adminMfaCodeSchema = z.object({
+/** `XXXX-XXXX-XXXX-XXXX`. The server ignores upper and lower case, spaces and hyphens. */
+export const adminRecoveryCodeSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(6, 'Enter your 6-digit authenticator code or recovery code')
-    .max(32, 'Verification code is too long'),
+    .max(32, 'Recovery code is too long')
+    .refine(
+      (code) => /^[a-z0-9]{16}$/i.test(code.replace(/[\s-]/g, '')),
+      'Enter the whole recovery code: 16 letters and numbers',
+    ),
 });
-export type AdminMfaCodeFormValues = z.infer<typeof adminMfaCodeSchema>;
 
 export const adminTotpOnlySchema = z.object({
   code: z
@@ -226,6 +229,24 @@ export function extractAndScrubFragmentToken(): string | null {
     );
   }
   return token;
+}
+
+/**
+ * Admin sign-in shows what the API answered together with its code, so that for example
+ * `AMBIGUOUS_CREDENTIALS` is not mistaken for a wrong password. The API's messages are written for
+ * display and do not tell whether an account exists.
+ */
+export function describeAdminAuthError(error: unknown): { message: string; code: string | null } {
+  const general = { message: formatAuthError(error), code: null };
+  if (!(error instanceof ApiError)) return general;
+  const { code, status } = error;
+  // These need the reader's next step more than the server's words.
+  const own =
+    status === 429 ||
+    status >= 500 ||
+    code.startsWith('MFA_CHALLENGE') ||
+    ['NOT_FOUND', 'NETWORK_ERROR', 'TIMEOUT', 'AUTH_BUSY'].includes(code);
+  return { message: own || !error.message ? general.message : error.message, code };
 }
 
 export function formatAuthError(error: unknown): string {

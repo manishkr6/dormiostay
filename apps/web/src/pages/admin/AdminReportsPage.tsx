@@ -202,7 +202,7 @@ function ReportQueue({ adminId }: { adminId: string | undefined }) {
   const filtered = status !== 'all' || targetType !== '';
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1200px] space-y-6 py-6">
       <PageHead title="Reports | DormioStay Admin" description="Review reports and moderate." />
       <div>
         <h1 className="font-heading text-2xl font-bold text-primary-900 sm:text-3xl">Reports</h1>
@@ -359,6 +359,7 @@ function ReportPanel({ adminId, reportId }: { adminId: string | undefined; repor
     const [latest] = await Promise.all([
       detail.refetch(),
       queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'reports'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'overview'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'properties'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'property-detail'] }),
     ]);

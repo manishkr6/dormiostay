@@ -1,3 +1,4 @@
+import { auditSummary } from '../lib/audit-summary.fixture';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
@@ -67,6 +68,14 @@ function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
+      );
+    }
+    if (url.includes('/api/v1/admin/audit/summary')) {
+      return Promise.resolve(
+        new Response(JSON.stringify(auditSummary()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
       );
     }
     if (url.includes('/api/v1/admin/audit')) {
@@ -225,12 +234,15 @@ it('renders the Admin console with its own routes and no developer previews', as
     ['Audit log', '/admin/audit'],
   ];
   const linksIn = (element: HTMLElement) =>
-    within(element)
+    within(within(element).getByRole('navigation', { name: 'Admin management' }))
       .getAllByRole('link')
       .map((link) => [link.textContent, link.getAttribute('href')]);
-  const sidebar = document.querySelector<HTMLElement>('.sidebar')!;
+  const sidebar = document.querySelector<HTMLElement>('.admin-sidebar')!;
   expect(linksIn(sidebar)).toEqual(expected);
-  expect(within(sidebar).getByText('Dashboard')).toHaveAttribute('aria-current', 'page');
+  expect(within(sidebar).getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   expect(screen.queryByText(/preview|foundation|workspace/i)).not.toBeInTheDocument();
   expect(within(screen.getByRole('banner')).getByText('admin@dormiostay.in')).toBeInTheDocument();
 

@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 # A system entry has no actor account, for example a master-data seed.
@@ -109,8 +110,13 @@ AUDIT_MAX_OFFSET = 10_000
 AUDIT_TOTAL_CAP = AUDIT_MAX_OFFSET + AUDIT_MAX_LIMIT + 1
 
 
-class AuditLogQuery(BaseModel):
-    """Filters for `GET /admin/audit`. Unknown parameters, such as an email, are rejected."""
+# `24h` is the last 24 hours. `7d` and `30d` are today and the 6 or 29 days before it, in IST.
+AuditWindow = Literal["24h", "7d", "30d"]
+AUDIT_SUMMARY_MAX_DAYS = 366
+
+
+class AuditFilters(BaseModel):
+    """What both audit routes filter by. Unknown parameters, such as an email, are rejected."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -121,8 +127,9 @@ class AuditLogQuery(BaseModel):
     target_id: UUID | None = None
     date_from: AuditDay | None = Field(default=None, description="First day, in IST.")
     date_to: AuditDay | None = Field(default=None, description="Last day, inclusive, in IST.")
-    limit: int = Field(default=25, ge=1, le=AUDIT_MAX_LIMIT)
-    offset: int = Field(default=0, ge=0, le=AUDIT_MAX_OFFSET)
+    window: AuditWindow | None = Field(
+        default=None, description="A period that ends now. Not together with a date."
+    )
 
     @field_validator("date_to")
     @classmethod
@@ -131,6 +138,34 @@ class AuditLogQuery(BaseModel):
         if value is not None and start is not None and value < start:
             raise ValueError("date_to cannot be before date_from.")
         return value
+
+    @field_validator("window")
+    @classmethod
+    def not_with_dates(cls, value: AuditWindow | None, info: ValidationInfo) -> AuditWindow | None:
+        if value is not None and (info.data.get("date_from") or info.data.get("date_to")):
+            raise ValueError("Use either window or dates.")
+        return value
+
+
+class AuditLogQuery(AuditFilters):
+    """Filters and page for `GET /admin/audit`."""
+
+    limit: int = Field(default=25, ge=1, le=AUDIT_MAX_LIMIT)
+    offset: int = Field(default=0, ge=0, le=AUDIT_MAX_OFFSET)
+
+
+class AuditSummaryQuery(AuditFilters):
+    """Filters for `GET /admin/audit/summary`. Without a window or dates it covers `7d`."""
+
+    @model_validator(mode="after")
+    def a_bounded_range(self) -> AuditSummaryQuery:
+        if (self.date_from is None) != (self.date_to is None):
+            raise ValueError("Send both date_from and date_to.")
+        if self.date_from and self.date_to:
+            days = (self.date_to - self.date_from).days + 1
+            if days > AUDIT_SUMMARY_MAX_DAYS:
+                raise ValueError(f"Choose at most {AUDIT_SUMMARY_MAX_DAYS} days.")
+        return self
 
 
 class AuditActor(BaseModel):
@@ -181,6 +216,51 @@ class AuditLogListResponse(BaseModel):
     offset: int
 
 
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AuditCategoryCounts(_Strict):
+    """Every event is in exactly one category.
+
+    `system` is automated entries and seeds, `security` is Admin sign-in and document access, and
+    `moderation` is everything else: hosts, listings, reports, accounts and the catalogue.
+    """
+
+    security: int
+    moderation: int
+    system: int
+
+
+class AuditRoleCounts(_Strict):
+    admin: int
+    system: int
+    owner: int
+    tenant: int
+
+
+class AuditBucket(AuditCategoryCounts):
+    # The start of an hour or of a day in IST.
+    start: datetime
+    # Counted in `security` as well.
+    recovery_used: int
+
+
+class AuditSummaryResponse(_Strict):
+    """Counts only: no account, ID, reason or snapshot."""
+
+    range_start: datetime
+    range_end: datetime
+    bucket: Literal["hour", "day"]
+    total: int
+    # The same length of time, directly before it (whole days earlier for day ranges).
+    previous_total: int
+    categories: AuditCategoryCounts
+    recovery_used: int
+    actors: AuditRoleCounts
+    buckets: list[AuditBucket]
+
+
 class AdminOverviewCounts(BaseModel):
     pending_hosts: int
     pending_listings: int
@@ -191,6 +271,8 @@ class AdminOverviewCounts(BaseModel):
 
 
 class AdminOverviewResponse(BaseModel):
+    # Which deployment this is, so that an Admin can tell staging from production.
+    environment: Literal["development", "staging", "production"]
     counts: AdminOverviewCounts
     # Monday and Sunday, in IST, of the week counted by `visits_this_week`.
     week_start: date

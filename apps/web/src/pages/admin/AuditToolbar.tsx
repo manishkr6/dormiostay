@@ -1,7 +1,6 @@
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import {
   AUDIT_ACTIONS,
@@ -9,14 +8,15 @@ import {
   AUDIT_TARGET_TYPES,
   auditLabel,
 } from '../../lib/admin-overview-api';
+import { useDismiss } from '../../hooks/use-dismiss';
 import { auditTitle, shortId } from '../../lib/audit-format';
 import { cn } from '../../lib/utils';
 import { NO_FILTERS, type AuditFilterValues } from './audit-filters';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const PANEL = ['action', 'target_type', 'date_from', 'date_to'] as const;
+const PANEL = ['action', 'target_type'] as const;
 type PanelValues = Pick<AuditFilterValues, (typeof PANEL)[number]>;
-const NO_PANEL: PanelValues = { action: '', target_type: '', date_from: '', date_to: '' };
+const NO_PANEL: PanelValues = { action: '', target_type: '' };
 const ROLES: ('' | (typeof AUDIT_ACTOR_ROLES)[number])[] = [
   '',
   'admin',
@@ -37,10 +37,7 @@ function FilterPanel({
   const [form, setForm] = useState<PanelValues>({
     action: applied.action,
     target_type: applied.target_type,
-    date_from: applied.date_from,
-    date_to: applied.date_to,
   });
-  const [dateError, setDateError] = useState<string | null>(null);
   const field = (name: keyof PanelValues) => ({
     className: CONTROL,
     value: form[name],
@@ -49,9 +46,7 @@ function FilterPanel({
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (form.date_from && form.date_to && form.date_to < form.date_from)
-      setDateError('The last day cannot be before the first day.');
-    else onApply(form);
+    onApply(form);
   };
   return (
     <form
@@ -76,13 +71,6 @@ function FilterPanel({
           </option>
         ))}
       </Select>
-      <Input label="From" type="date" {...field('date_from')} />
-      <Input
-        label="To"
-        type="date"
-        {...field('date_to')}
-        {...(dateError ? { error: dateError } : {})}
-      />
       <div className="flex justify-end gap-2 sm:col-span-full">
         <Button variant="ghost" size="small" onClick={() => onApply(NO_PANEL)}>
           Reset
@@ -114,7 +102,12 @@ function TargetSearch({ value, onChange }: { value: string; onChange: (value: st
     if (!bad) onChange(id);
   };
   return (
-    <form onSubmit={submit} noValidate role="search" className="relative min-w-0 flex-1">
+    <form
+      onSubmit={submit}
+      noValidate
+      role="search"
+      className="relative min-w-0 flex-1 @4xl:max-w-56"
+    >
       <label htmlFor="audit-target-id" className="sr-only">
         Target ID
       </label>
@@ -179,31 +172,15 @@ export function AuditToolbar({
   const panel = useRef<HTMLDivElement>(null);
   const count = PANEL.filter((name) => applied[name]).length;
 
-  useEffect(() => {
-    if (!open) return;
-    const onClick = ({ target }: globalThis.MouseEvent) => {
-      const inside = (element: HTMLElement | null) => element?.contains(target as Node);
-      if (!inside(panel.current) && !inside(toggle.current)) setOpen(false);
-    };
-    const onKey = ({ key }: KeyboardEvent) => {
-      if (key !== 'Escape') return;
-      setOpen(false);
-      toggle.current?.focus();
-    };
-    document.addEventListener('click', onClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('click', onClick);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, panel, toggle);
 
   return (
-    <div className="relative flex flex-wrap items-start gap-2">
+    <div className="relative flex flex-wrap items-start gap-2 p-3 @2xl:px-5 @2xl:py-4">
       <div
         role="group"
         aria-label="Actor role"
-        className="flex w-full rounded-xl bg-surface-muted p-1 lg:w-auto"
+        className="flex w-full rounded-xl bg-surface-muted p-1 @4xl:mr-auto @4xl:w-auto"
       >
         {ROLES.map((role) => (
           <button
@@ -241,7 +218,7 @@ export function AuditToolbar({
         <div
           ref={panel}
           id="audit-filter-panel"
-          className="w-full rounded-2xl border border-border bg-surface p-4 sm:absolute sm:top-full sm:right-0 sm:z-10 sm:mt-2 sm:w-[440px] sm:shadow-pop"
+          className="w-full rounded-2xl border border-border bg-surface p-4 sm:absolute sm:top-full sm:right-3 sm:z-10 sm:w-[440px] sm:shadow-pop"
         >
           <FilterPanel
             applied={applied}
@@ -266,8 +243,6 @@ const CHIPS: {
   { name: 'action', label: 'Action', format: auditTitle },
   { name: 'target_type', label: 'Target', format: auditLabel },
   { name: 'target_id', label: 'Target ID', format: shortId },
-  { name: 'date_from', label: 'From', format: (day) => day },
-  { name: 'date_to', label: 'To', format: (day) => day },
 ];
 
 function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {
@@ -301,7 +276,11 @@ export function AuditFilterChips({
   const chips = CHIPS.filter(({ name }) => applied[name] !== NO_FILTERS[name]);
   if (!actorName && chips.length === 0) return null;
   return (
-    <div role="group" aria-label="Active filters" className="flex flex-wrap items-center gap-2">
+    <div
+      role="group"
+      aria-label="Active filters"
+      className="flex flex-wrap items-center gap-2 px-3 pb-3 @2xl:px-5 @2xl:pb-4"
+    >
       {actorName && <Chip text={`Actor: ${actorName}`} onRemove={onRemoveActor} />}
       {chips.map(({ name, label, format }) => (
         <Chip
