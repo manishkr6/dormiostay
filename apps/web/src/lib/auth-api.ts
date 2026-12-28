@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApiError, apiClient } from './api-client';
+import { ApiError, apiClient, clearCsrfToken } from './api-client';
 
 export type UserRole = 'tenant' | 'owner' | 'admin';
 export type PublicSignupRole = 'tenant' | 'owner';
@@ -344,7 +344,13 @@ async function performPost<S extends z.ZodType>(path: string, schema: S, body?: 
   let confirmed = false;
   try {
     if (changesSession) for (const observer of observers) observer('begin', path);
-    const result = schema.parse(await apiClient(path, { method: 'POST', body }));
+    const answer = await apiClient(path, { method: 'POST', body }).catch((error: unknown) => {
+      if (path !== '/auth/logout' || !(error instanceof ApiError) || error.status !== 401)
+        throw error;
+      clearCsrfToken(); // it may be bound to the ended session
+      return { status: 'ok' };
+    });
+    const result = schema.parse(answer);
     confirmed = true;
     return result;
   } finally {
@@ -391,6 +397,7 @@ export function signupApi(payload: {
 export function loginApi(payload: { email: string; password: string }) {
   return post('/auth/login', z.object({ user: publicUser }), { ...payload, client_type: 'web' });
 }
+/** Signs out. A session that had already ended counts as signed out, because nothing is left. */
 export function logoutApi() {
   return post('/auth/logout', ok);
 }

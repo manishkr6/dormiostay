@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
-import { ApiError } from '../../lib/api-client';
+import { ApiError, clearCsrfToken } from '../../lib/api-client';
 import { useAuth } from '../../lib/auth-store';
 import { cn } from '../../lib/utils';
 import { CodeCountdown } from './CodeCountdown';
@@ -35,6 +35,7 @@ import {
   adminRecoveryRegenerateSchema,
   adminTotpOnlySchema,
   describeAdminAuthError,
+  logoutApi,
   type AdminLoginFormValues,
   type AdminRecoveryRegenerateFormValues,
   type AdminTotpOnlyFormValues,
@@ -53,6 +54,10 @@ type Failure = ReturnType<typeof describeAdminAuthError>;
 const EXPIRED: Failure = {
   message: 'Your challenge has expired. Sign in again.',
   code: 'MFA_CHALLENGE_EXPIRED',
+};
+const SESSION_ENDED: Failure = {
+  message: "You've been signed out. Please sign in again.",
+  code: null,
 };
 const endsChallenge = (error: unknown) =>
   error instanceof ApiError &&
@@ -169,9 +174,11 @@ export function AdminMfaFlow(props: AdminMfaFlowProps) {
 }
 
 function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlowProps) {
-  const { status, user, adminMfaVerified, logout, errorMessage } = useAuth();
+  const { status, user, adminMfaVerified, sessionExpired, logout, errorMessage, refreshSession } =
+    useAuth();
   const [step, setStep] = useState<Step>('login');
   const [serverError, setServerError] = useState<Failure | null>(null);
+  const [recovering, setRecovering] = useState(false);
   // The address that the password step accepted, for the second step. It is never stored.
   const [account, setAccount] = useState('');
   const [method, setMethod] = useState<'app' | 'recovery'>('app');
@@ -243,6 +250,12 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
     defaultValues: { currentPassword: '' },
   });
 
+  const showFailure = (error: unknown) => {
+    // The CSRF token belongs to the session in the way, and is of no use once that has ended.
+    if (error instanceof ApiError && error.code === 'AMBIGUOUS_CREDENTIALS') clearCsrfToken();
+    setServerError(describeAdminAuthError(error));
+  };
+
   const handleAdminLogin = async (values: AdminLoginFormValues) => {
     setServerError(null);
     try {
@@ -273,7 +286,7 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
         setStep('enroll');
       }
     } catch (error: unknown) {
-      setServerError(describeAdminAuthError(error));
+      showFailure(error);
     }
   };
 
@@ -295,7 +308,7 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
         setQrDataUrl(null);
         setStep('login');
       }
-      setServerError(describeAdminAuthError(error));
+      showFailure(error);
     }
   };
 
@@ -314,7 +327,7 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
       // A refused code is of no further use, so the next one is typed into empty boxes.
       verifyForm.reset();
       document.getElementById(codeId)?.focus();
-      setServerError(describeAdminAuthError(error));
+      showFailure(error);
     }
   };
 
@@ -348,8 +361,29 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
       regenForm.reset();
       setStep('recovery-display');
     } catch (error: unknown) {
-      setServerError(describeAdminAuthError(error));
+      showFailure(error);
     }
+  };
+
+  /** Ends the session that blocks the sign-in. What is typed in the form stays there. */
+  const signOutAndRetry = async () => {
+    setRecovering(true);
+    try {
+      await logoutApi();
+      setServerError(null);
+    } catch {
+      setServerError({
+        message: 'Sign-out could not be confirmed. Please try again.',
+        code: 'AMBIGUOUS_CREDENTIALS',
+      });
+    } finally {
+      setRecovering(false);
+    }
+  };
+  const checkSessionAgain = async () => {
+    setRecovering(true);
+    await refreshSession();
+    setRecovering(false);
   };
 
   const secondStep = effectiveStep !== 'login';
@@ -357,6 +391,14 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
   const typedEmail = useWatch({ control: loginForm.control, name: 'email' });
   const emailLooksValid = adminLoginSchema.shape.email.safeParse(typedEmail).success;
   const verifying = verifyForm.formState.isSubmitting;
+  const checkFailed = status === 'error' && effectiveStep === 'login';
+  const notice: Failure | null =
+    serverError ??
+    (checkFailed && errorMessage
+      ? { message: errorMessage, code: null }
+      : sessionExpired && effectiveStep === 'login'
+        ? SESSION_ENDED
+        : null);
   const codeError = verifyForm.formState.errors.code?.message;
 
   if (status === 'loading') return <p role="status">Verifying your session…</p>;
@@ -421,18 +463,42 @@ function AdminMfaSteps({ onAuthenticated, onSecondStep, className }: AdminMfaFlo
         </Intro>
       )}
 
-      {serverError && (
+      {notice && (
         <div
           role="alert"
           className="mb-4 flex items-start gap-2.5 rounded-xl border border-error/30 bg-error-bg p-3 text-[13px] leading-5 text-(--color-error-text)"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0">
-            <span className="font-medium">{serverError.message}</span>
-            {serverError.code && (
+            <span className="font-medium">{notice.message}</span>
+            {notice.code && (
               <span className="mt-0.5 block font-mono text-[11px] leading-4 break-all">
-                {serverError.code}
+                {notice.code}
               </span>
+            )}
+            {notice.code === 'AMBIGUOUS_CREDENTIALS' ? (
+              <Button
+                variant="secondary"
+                size="small"
+                className="mt-2"
+                loading={recovering}
+                onClick={() => void signOutAndRetry()}
+              >
+                Sign out and try again
+              </Button>
+            ) : (
+              checkFailed &&
+              !serverError && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  className="mt-2"
+                  loading={recovering}
+                  onClick={() => void checkSessionAgain()}
+                >
+                  Retry
+                </Button>
+              )
             )}
           </span>
         </div>

@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AdminMfaPage } from '../../pages/auth/AdminMfaPage';
 import { AuthProvider } from '../../lib/auth-context';
+import { clearCsrfToken } from '../../lib/api-client';
+import { RequireAuth } from './RouteGuards';
 
 const EMAIL = 'operator@example.test';
 const RECOVERY = 'ABCD-EFGH-JKLM-NP23';
@@ -20,6 +22,7 @@ const refuse = (status: number, code: string, message: string) => () =>
   json({ error: { code, message, fields: {} } }, status);
 
 beforeEach(() => {
+  clearCsrfToken();
   sent = [];
   answers = {
     '/auth/me': refuse(401, 'UNAUTHORIZED', 'No session'),
@@ -205,4 +208,112 @@ it('counts down to the moment when authenticator codes change', async () => {
   await waitFor(() => expect(screen.getByTestId('code-seconds')).toHaveTextContent('22s'));
   now.mockReturnValue(1_800_000_030_000);
   await waitFor(() => expect(screen.getByTestId('code-seconds')).toHaveTextContent('30s'));
+});
+
+const SIGNED_OUT = "You've been signed out. Please sign in again.";
+const mfaStarted = () => ({
+  mfa_required: true,
+  mfa_enrolled: true,
+  challenge_expires_at: new Date(Date.now() + 60_000).toISOString(),
+});
+
+it.each(['SESSION_EXPIRED', 'SESSION_REVOKED'])(
+  'says that the session ended (%s) when the console sends the visitor here',
+  async (code) => {
+    answers['/auth/me'] = refuse(401, code, 'Session has expired.');
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/admin']}>
+          <AuthProvider>
+            <Routes>
+              <Route
+                path="/admin"
+                element={
+                  <RequireAuth allowedRoles={['admin']} requireAdminMfa>
+                    <p>Console</p>
+                  </RequireAuth>
+                }
+              />
+              <Route path="/admin/mfa" element={<AdminMfaPage />} />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(SIGNED_OUT);
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    await password();
+    await screen.findByRole('heading', { name: 'Verify your identity' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  },
+);
+
+it('shows no message to a visitor who was never signed in', async () => {
+  render(page());
+  expect(await screen.findByLabelText('Admin Email')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['a live session', () => json({ status: 'ok' })],
+  ['a session that expired', refuse(401, 'SESSION_EXPIRED', 'Session has expired.')],
+  ['a session that was revoked', refuse(401, 'SESSION_REVOKED', 'Session has been revoked.')],
+  ['a session that was deleted', refuse(401, 'SESSION_INVALID', 'Session is invalid.')],
+])('signs out %s that blocks the sign-in, and tries again', async (_case, signOut) => {
+  let blocked = true;
+  const tokens: (string | null)[] = [];
+  answers['/auth/csrf'] = () => json({ token: blocked ? 'sess.1.n.s' : 'anon.1.n.s' });
+  answers['/auth/admin/login'] = () => {
+    const [, init] = vi.mocked(globalThis.fetch).mock.lastCall!;
+    tokens.push(new Headers(init?.headers).get('X-CSRF-Token'));
+    return blocked
+      ? refuse(400, 'AMBIGUOUS_CREDENTIALS', 'Sign out before starting Admin login.')()
+      : json(mfaStarted());
+  };
+  answers['/auth/logout'] = () => {
+    blocked = false;
+    return signOut();
+  };
+  render(page());
+  await password();
+  expect(await screen.findByRole('alert')).toHaveTextContent('AMBIGUOUS_CREDENTIALS');
+  await click('Sign out and try again');
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(screen.getByLabelText('Admin Email')).toHaveValue(EMAIL); // nothing to type again
+  await click('Continue to MFA Step');
+  await screen.findByRole('heading', { name: 'Verify your identity' });
+  // The token of the ended session is not used again.
+  expect(tokens).toEqual(['sess.1.n.s', 'anon.1.n.s']);
+  expect(sent.filter(({ path }) => path === '/auth/logout')).toHaveLength(1);
+});
+
+it('keeps the sign-out button when signing out fails', async () => {
+  answers['/auth/admin/login'] = refuse(400, 'AMBIGUOUS_CREDENTIALS', 'Sign out first.');
+  answers['/auth/logout'] = refuse(503, 'UNAVAILABLE', 'Unavailable');
+  render(page());
+  await password();
+  await click('Sign out and try again');
+  expect(await screen.findByText(/^Sign-out could not be confirmed/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign out and try again' })).toBeEnabled();
+});
+
+it.each([
+  ['the server fails', refuse(500, 'INTERNAL_SERVER_ERROR', 'Oops'), /^Unable to verify/],
+  [
+    'the network fails',
+    () => {
+      throw new TypeError('Failed to fetch');
+    },
+    /^Unable to verify/,
+  ],
+])('offers Retry when %s during the session check', async (_case, failure, message) => {
+  answers['/auth/me'] = failure;
+  render(page());
+  expect((await screen.findByRole('alert')).textContent).toMatch(message);
+  await click('Retry');
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
+  answers['/auth/me'] = refuse(401, 'UNAUTHORIZED', 'No session');
+  await click('Retry');
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(screen.getByLabelText('Admin Email')).toBeVisible();
 });

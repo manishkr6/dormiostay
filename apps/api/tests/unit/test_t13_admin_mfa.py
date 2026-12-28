@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator
-from contextlib import ExitStack, asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.rate_limit import clear_in_memory_rate_limits_sync
-from app.core.security import hash_password
+from app.core.security import generate_session_token, hash_password, hash_session_token
 from app.core.totp import (
     build_totp_uri,
     compute_totp_code,
@@ -195,15 +195,15 @@ def _csrf_headers(client: TestClient, origin: str = "http://localhost:3000") -> 
     return {"Origin": origin, "X-CSRF-Token": token}
 
 
-def test_full_web_admin_mfa_enrollment_verify_recovery_rotation_and_rate_limit() -> None:
+_ADMIN_EMAIL = "admin@dormiostay.in"
+_ADMIN_PASSWORD = "AdminStrongPass#2026"
+
+
+@contextmanager
+def _mfa_app(store: _InMemoryMfaStore) -> Iterator[tuple[FastAPI, Settings]]:
+    """The real application, with its repositories answered from `store`."""
     clear_in_memory_rate_limits_sync()
     settings = _test_settings()
-    store = _InMemoryMfaStore()
-    admin_email = "admin@dormiostay.in"
-    admin_pwd = "AdminStrongPass#2026"
-    tenant_email = "tenant@dormiostay.in"
-    store.add_user(admin_email, admin_pwd, "admin")
-    store.add_user(tenant_email, admin_pwd, "tenant")
 
     app: FastAPI = create_app(settings=settings)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -412,6 +412,16 @@ def test_full_web_admin_mfa_enrollment_verify_recovery_rotation_and_rate_limit()
     with ExitStack() as stack:
         for p in patches:
             stack.enter_context(p)
+        yield app, settings
+
+
+def test_full_web_admin_mfa_enrollment_verify_recovery_rotation_and_rate_limit() -> None:
+    store = _InMemoryMfaStore()
+    admin_email, admin_pwd = _ADMIN_EMAIL, _ADMIN_PASSWORD
+    tenant_email = "tenant@dormiostay.in"
+    store.add_user(admin_email, admin_pwd, "admin")
+    store.add_user(tenant_email, admin_pwd, "tenant")
+    with _mfa_app(store) as (app, settings):
         client = TestClient(app)
         hdrs = _csrf_headers(client)
 
@@ -522,6 +532,222 @@ def test_full_web_admin_mfa_enrollment_verify_recovery_rotation_and_rate_limit()
         )
         assert r_rl.status_code == 429
         assert "Retry-After" in r_rl.headers
+
+
+_SIGN_IN_STEPS: dict[str, dict[str, str]] = {
+    "login": {"email": _ADMIN_EMAIL, "password": _ADMIN_PASSWORD},
+    "mfa/setup": {},
+    "mfa/enable": {"code": "123456"},
+    "mfa/verify": {"code": "123456"},
+}
+_DEAD = ("idle_expired", "absolute_expired", "revoked", "deleted", "empty")
+
+
+def _session_cookie(store: _InMemoryMfaStore, user: User, state: str) -> str:
+    """The cookie value of a session of `user` in the given state."""
+    raw, now = generate_session_token(), datetime.now(UTC)
+    past, later = now - timedelta(minutes=1), now + timedelta(minutes=10)
+    if state == "empty":
+        return ""
+    if state != "deleted":
+        row = UserSession(
+            id=uuid4(),
+            user_id=user.id,
+            token_hash=hash_session_token(raw),
+            last_activity_at=now,
+            expires_at=past if state == "idle_expired" else later,
+            absolute_expires_at=past if state == "absolute_expired" else later,
+            revoked_at=past if state == "revoked" else None,
+            mfa_verified_at=now if user.role == "admin" else None,
+        )
+        store.sessions[row.id] = row
+    return raw
+
+
+def _browser(app: FastAPI, settings: Settings, **cookies: str) -> TestClient:
+    """A browser that holds `session` and `challenge` cookies, as this host would have set them."""
+    names = {
+        "session": settings.session_cookie_name,
+        "challenge": settings.admin_mfa_challenge_cookie_name,
+    }
+    client = TestClient(app, raise_server_exceptions=False)
+    for kind, value in cookies.items():
+        client.cookies.set(names[kind], value, domain="testserver.local", path="/")
+    return client
+
+
+def _changes_session_cookie(response: Any, settings: Settings) -> bool:
+    return any(
+        header.startswith(f"{settings.session_cookie_name}=")
+        for header in response.headers.get_list("set-cookie")
+    )
+
+
+def _code(response: Any) -> str:
+    return str(response.json()["error"]["code"])
+
+
+@pytest.mark.parametrize("state", _DEAD)
+@pytest.mark.parametrize("role", ["tenant", "admin"])
+def test_dead_session_cookie_does_not_block_admin_sign_in(role: str, state: str) -> None:
+    store = _InMemoryMfaStore()
+    admin = store.add_user(_ADMIN_EMAIL, _ADMIN_PASSWORD, "admin")
+    tenant = store.add_user("tenant@dormiostay.in", _ADMIN_PASSWORD, "tenant")
+    with _mfa_app(store) as (app, settings):
+
+        def start() -> tuple[TestClient, str, dict[str, str]]:
+            dead = _session_cookie(store, admin if role == "admin" else tenant, state)
+            client = _browser(app, settings, session=dead)
+            headers = _csrf_headers(client)
+            assert headers["X-CSRF-Token"].startswith("anon.")
+            return client, dead, headers
+
+        def post(client: TestClient, headers: dict[str, str], step: str, **body: str) -> Any:
+            url = f"/api/v1/auth/admin/{step}"
+            return client.post(url, json=body or _SIGN_IN_STEPS[step], headers=headers)
+
+        # First sign-in: the challenge, and never the dead cookie, authorizes the enrolment.
+        client, dead, headers = start()
+        for step in ("login", "mfa/setup"):
+            response = post(client, headers, step)
+            assert response.status_code == 200, response.text
+            assert not _changes_session_cookie(response, settings)
+        secret = response.json()["secret"]
+        wrong = post(client, headers, "mfa/enable", code="invalid")
+        assert (wrong.status_code, _code(wrong)) == (401, "INVALID_MFA_CODE")
+        assert not _changes_session_cookie(wrong, settings)
+        assert client.cookies.get(settings.session_cookie_name) == dead
+        code = compute_totp_code(secret, int(datetime.now(UTC).timestamp()) // 30)
+        enabled = post(client, headers, "mfa/enable", code=code)
+        assert enabled.status_code == 200, enabled.text
+        assert client.cookies.get(settings.session_cookie_name) != dead
+        assert client.get("/api/v1/auth/admin/session").status_code == 200
+
+        # A later sign-in over another dead cookie, with the second step.
+        clear_in_memory_rate_limits_sync()
+        client, dead, headers = start()
+        assert post(client, headers, "login").status_code == 200
+        wrong = post(client, headers, "mfa/verify", code="AAAA-AAAA-AAAA-AAAA")
+        assert (wrong.status_code, _code(wrong)) == (401, "INVALID_MFA_CODE")
+        assert not _changes_session_cookie(wrong, settings)
+        recovery = enabled.json()["recovery_codes"][0]
+        assert post(client, headers, "mfa/verify", code=recovery).status_code == 200
+        assert client.cookies.get(settings.session_cookie_name) != dead
+        assert client.get("/api/v1/auth/admin/session").status_code == 200
+
+
+@pytest.mark.parametrize("state", _DEAD)
+def test_dead_session_cookie_leaves_the_enrolment_challenge_mandatory(state: str) -> None:
+    store = _InMemoryMfaStore()
+    admin = store.add_user(_ADMIN_EMAIL, _ADMIN_PASSWORD, "admin")
+
+    def challenge(purpose: str, minutes: int = 5, consumed: bool = False) -> str:
+        raw, now = generate_session_token(), datetime.now(UTC)
+        row = AdminMfaChallenge(
+            id=uuid4(),
+            user_id=admin.id,
+            token_hash=hash_session_token(raw),
+            purpose=purpose,
+            expires_at=now + timedelta(minutes=minutes),
+            consumed_at=now if consumed else None,
+        )
+        store.challenges[row.id] = row
+        return raw
+
+    with _mfa_app(store) as (app, settings):
+        for step in ("mfa/setup", "mfa/enable"):
+            for cookies, expected in (
+                ({}, "MFA_CHALLENGE_REQUIRED"),
+                ({"challenge": "unknown"}, "MFA_CHALLENGE_INVALID"),
+                ({"challenge": challenge("login")}, "MFA_CHALLENGE_INVALID"),
+                ({"challenge": challenge("enroll", consumed=True)}, "MFA_CHALLENGE_INVALID"),
+                ({"challenge": challenge("enroll", minutes=-1)}, "MFA_CHALLENGE_EXPIRED"),
+            ):
+                clear_in_memory_rate_limits_sync()
+                # Even the session of an administrator grants nothing after its end.
+                dead = _session_cookie(store, admin, state)
+                client = _browser(app, settings, session=dead, **cookies)
+                response = client.post(
+                    f"/api/v1/auth/admin/{step}",
+                    json=_SIGN_IN_STEPS[step],
+                    headers=_csrf_headers(client),
+                )
+                assert (response.status_code, _code(response)) == (401, expected), step
+                assert not _changes_session_cookie(response, settings)
+        assert not store.mfa
+
+
+@pytest.mark.parametrize("step", _SIGN_IN_STEPS)
+@pytest.mark.parametrize("role", ["tenant", "owner", "admin"])
+def test_live_session_still_refuses_admin_sign_in_and_stays_valid(role: str, step: str) -> None:
+    store = _InMemoryMfaStore()
+    store.add_user(_ADMIN_EMAIL, _ADMIN_PASSWORD, "admin")
+    user = store.add_user(f"{role}@example.com", _ADMIN_PASSWORD, role)
+    with _mfa_app(store) as (app, settings):
+        cookie = _session_cookie(store, user, "live")
+        client = _browser(app, settings, session=cookie, challenge="any")
+        headers = _csrf_headers(client)
+        [row] = store.sessions.values()
+        before = (row.last_activity_at, row.expires_at)
+        assert headers["X-CSRF-Token"].startswith("sess.")
+        anonymous = _csrf_headers(_browser(app, settings))
+        for sent in (headers, anonymous):
+            response = client.post(
+                f"/api/v1/auth/admin/{step}", json=_SIGN_IN_STEPS[step], headers=sent
+            )
+            assert (response.status_code, _code(response)) == (400, "AMBIGUOUS_CREDENTIALS")
+            assert not _changes_session_cookie(response, settings)
+        assert row.revoked_at is None and (row.last_activity_at, row.expires_at) == before
+        assert _csrf_headers(client)["X-CSRF-Token"].startswith("sess.")
+        assert not store.challenges and not store.mfa
+
+
+@pytest.mark.parametrize("step", _SIGN_IN_STEPS)
+def test_admin_sign_in_with_a_session_cookie_fails_closed(step: str) -> None:
+    store = _InMemoryMfaStore()
+    store.add_user(_ADMIN_EMAIL, _ADMIN_PASSWORD, "admin")
+    tenant = store.add_user("tenant@dormiostay.in", _ADMIN_PASSWORD, "tenant")
+    url = f"/api/v1/auth/admin/{step}"
+    lookup = "app.services.auth_service.session_repo.get_session_with_user_by_token_hash"
+    with _mfa_app(store) as (app, settings):
+
+        def refused(client: TestClient, headers: dict[str, str]) -> tuple[int, str]:
+            response = client.post(url, json=_SIGN_IN_STEPS[step], headers=headers)
+            assert not _changes_session_cookie(response, settings)
+            return response.status_code, _code(response)
+
+        live = _browser(app, settings, session=_session_cookie(store, tenant, "live"))
+        of_session = _csrf_headers(live)
+        for state in _DEAD:
+            cookie = _session_cookie(store, tenant, state)
+            client = _browser(app, settings, session=cookie, challenge="any")
+            good = _csrf_headers(client)
+            origin = {"Origin": good["Origin"]}
+            of_other_browser = _csrf_headers(_browser(app, settings))
+            assert refused(client, origin) == (403, "CSRF_TOKEN_MISSING")
+            for token in (of_session, of_other_browser, {"X-CSRF-Token": "forged"}):
+                assert refused(client, {**token, **origin}) == (403, "CSRF_TOKEN_INVALID")
+            # The Origin comes first: a foreign page learns nothing about the session.
+            with patch(lookup, AsyncMock(side_effect=AssertionError("looked up"))):
+                foreign = {**good, "Origin": "https://other.invalid"}
+                assert refused(client, foreign) == (403, "FORBIDDEN_ORIGIN")
+                assert refused(live, foreign) == (403, "FORBIDDEN_ORIGIN")
+
+        # Anything else than a dead session is not taken for one.
+        anonymous = _browser(app, settings)
+        headers = _csrf_headers(anonymous)
+        anonymous.cookies.set(
+            settings.session_cookie_name,
+            _session_cookie(store, tenant, "live"),
+            domain="testserver.local",
+            path="/",
+        )
+        with patch(lookup, AsyncMock(side_effect=RuntimeError("database is down"))):
+            assert refused(anonymous, headers) == (500, "INTERNAL_SERVER_ERROR")
+        for status in ("suspended", "banned"):
+            tenant.status = status
+            assert refused(anonymous, headers) == (403, "ACCOUNT_DISABLED")
+        assert not store.challenges and not store.mfa
 
 
 def test_create_admin_script_and_audit_log() -> None:

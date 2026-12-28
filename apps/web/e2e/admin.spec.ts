@@ -104,4 +104,16 @@ test('W3 an administrator approves, handles a report and loses access when the s
   await page.getByRole('link', { name: 'Audit log' }).first().click();
   await expect(page).toHaveURL(/\/admin\/mfa$/);
   await expect(page.getByLabel('Admin Email')).toBeVisible();
+
+  // The browser still holds the ended session's cookie. It must not block the next sign-in.
+  const session = async () =>
+    (await context.cookies()).find((cookie) => cookie.name === 'dormiostay_session')?.value;
+  const ended = await session();
+  expect(ended).toBeTruthy();
+  await page.goto('/admin');
+  await expect(page).toHaveURL(/\/admin\/mfa$/);
+  await expect(page.getByRole('alert')).toContainText("You've been signed out");
+  await signInAdmin(page, 'admin-spec', 1); // each authenticator code works only once
+  expect(await session()).not.toBe(ended);
+  expect(await page.evaluate(async () => (await fetch('/api/v1/admin/reports')).status)).toBe(200);
 });

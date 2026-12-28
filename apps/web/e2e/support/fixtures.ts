@@ -158,12 +158,13 @@ export async function fillSignIn(page: Page, address: string) {
   await expect(page).not.toHaveURL(/\/login$/);
 }
 
-export async function signInAdmin(page: Page, name: string) {
+/** `ahead` picks a later authenticator code, for a second sign-in in the same story. */
+export async function signInAdmin(page: Page, name: string, ahead = 0) {
   await page.goto('/admin/mfa');
   await page.getByLabel('Admin Email').fill(email('admin', name));
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Continue to MFA Step' }).click();
-  await page.getByLabel('6-Digit Authenticator Code').fill(totp(seededKey(name)));
+  await page.getByLabel('6-Digit Authenticator Code').fill(totp(seededKey(name), ahead));
   await page.getByRole('button', { name: 'Verify & Open Admin Workspace' }).click();
   await expect(page).toHaveURL(/\/admin$/);
 }

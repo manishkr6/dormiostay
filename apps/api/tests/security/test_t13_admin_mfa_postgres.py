@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Coroutine
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 from unittest.mock import patch
@@ -25,7 +25,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.permissions import require_admin
 from app.core.rate_limit import clear_in_memory_rate_limits_sync
-from app.core.security import hash_password
+from app.core.security import hash_password, hash_session_token
 from app.core.totp import compute_totp_code
 from app.db.models import User
 from app.db.session import (
@@ -466,6 +466,74 @@ async def test_pg_t13_02_admin_mfa_lifecycle_replay_and_rls_context() -> None:
                     "/api/v1/auth/admin/mfa/verify", json={"code": recovery_codes[1]}, headers=hdrs
                 )
             ).status_code == 200
+
+            # A session that has ended does not block the next sign-in in the same browser.
+            for number, (column, reason) in enumerate(
+                (("expires_at", "idle_expiry"), ("revoked_at", "test_revoked")), start=2
+            ):
+                old_cookie = client.cookies.get(settings.session_cookie_name)
+                assert old_cookie is not None
+                old = {"h": hash_session_token(old_cookie)}
+                credentials = {"email": admin_email, "password": admin_pwd}
+                live = {
+                    **hdrs,
+                    "X-CSRF-Token": (await client.get("/api/v1/auth/csrf")).json()["token"],
+                }
+                r_live = await client.post(
+                    "/api/v1/auth/admin/login", json=credentials, headers=live
+                )
+                assert r_live.status_code == 400
+                assert r_live.json()["error"]["code"] == "AMBIGUOUS_CREDENTIALS"
+                assert (await client.get("/api/v1/auth/admin/session")).status_code == 200
+
+                ended = {**old, "past": datetime.now(UTC) - timedelta(minutes=1)}
+                if column == "revoked_at":
+                    ended["reason"] = reason
+                extra = ", revocation_reason = :reason" if column == "revoked_at" else ""
+                async with system_transaction(factory) as s:
+                    await s.execute(
+                        text(
+                            f"UPDATE user_sessions SET {column} = :past{extra} "
+                            "WHERE token_hash = :h"
+                        ),
+                        ended,
+                    )
+                r_anon = await client.get("/api/v1/auth/csrf")
+                hdrs = {**hdrs, "X-CSRF-Token": r_anon.json()["token"]}
+                assert hdrs["X-CSRF-Token"].startswith("anon.")
+                r_again = await client.post(
+                    "/api/v1/auth/admin/login", json=credentials, headers=hdrs
+                )
+                assert r_again.status_code == 200, r_again.text
+                r_code = await client.post(
+                    "/api/v1/auth/admin/mfa/verify",
+                    json={"code": "AAAA-AAAA-AAAA-AAAA"},
+                    headers=hdrs,
+                )
+                assert r_code.status_code == 401
+                for response in (r_anon, r_again, r_code):
+                    assert not any(
+                        value.startswith(f"{settings.session_cookie_name}=")
+                        for value in response.headers.get_list("set-cookie")
+                    )
+                r_code = await client.post(
+                    "/api/v1/auth/admin/mfa/verify",
+                    json={"code": recovery_codes[number]},
+                    headers=hdrs,
+                )
+                assert r_code.status_code == 200, r_code.text
+                assert client.cookies.get(settings.session_cookie_name) != old_cookie
+                assert (await client.get("/api/v1/auth/admin/session")).status_code == 200
+                async with system_transaction(factory) as s:
+                    stored = await s.scalar(
+                        text(
+                            "SELECT revocation_reason FROM user_sessions "
+                            "WHERE token_hash = :h AND revoked_at IS NOT NULL"
+                        ),
+                        old,
+                    )
+                assert stored == reason
+
             # Suspending admin revokes sessions and denies /admin/session
             async with system_transaction(factory) as s:
                 await auth_service.transition_user_status_and_revoke_sessions(
