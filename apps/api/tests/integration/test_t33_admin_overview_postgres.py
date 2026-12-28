@@ -620,31 +620,61 @@ async def test_t33_06_audit_entries_are_redacted() -> None:
                 for item in body.get("items", body.get("recent_activity"))
                 if item["target_id"] == str(target)
             )
-            assert set(entry) == {
-                "id",
-                "created_at",
-                "actor",
-                "action",
-                "target_type",
-                "target_id",
-                "reason",
-                "before",
-                "after",
-            }
-            assert entry["actor"] == {
-                "id": str(owner.id),
-                "role": "owner",
-                "display_name": "Owner",
-            }
+            on_audit_page = path != "/admin/overview"
+            fields = {"id", "created_at", "actor", "action", "target_type", "target_id"}
+            fields |= {"reason", "before", "after"}
+            assert set(entry) == (fields | {"target_user"} if on_audit_page else fields)
+            account = {"id": str(owner.id), "role": "owner"}
+            assert entry["actor"] == (
+                {
+                    **account,
+                    "display_name": owner.user.email,
+                    "email": owner.user.email,
+                    "phone": None,
+                    "avatar_url": None,
+                }
+                if on_audit_page
+                else {**account, "display_name": "Owner"}
+            )
+            assert entry.get("target_user") is None
             assert entry["reason"] == "Photos <b>match</b>"
             assert entry["before"] == {"status": "pending_review"}
             assert entry["after"] == {"status": "approved", "verified_by": {"status": "kept"}}
-            for hidden in ("HIDDEN", "198.51.100.201", owner.user.email, admin.user.email):
-                assert hidden not in response.text, (path, hidden)
+            assert "HIDDEN" not in response.text and "198.51.100.201" not in response.text
+            if not on_audit_page:
+                assert owner.user.email not in response.text
 
         # The actor's name is read live, so one entry covers every profile name on both routes.
         async with system_transaction(h.factory) as session:
-            session.add(UserProfile(id=uuid4(), user_id=owner.id, full_name="Pema Lhamo"))
+            session.add(
+                UserProfile(
+                    id=uuid4(),
+                    user_id=owner.id,
+                    full_name="Pema Lhamo",
+                    phone="+91 98000 03210",
+                    avatar_url="https://res.cloudinary.com/demo/pema.jpg",
+                )
+            )
+        await _audit(
+            h, actor=admin.id, action="owner.suspended", type="user", target=owner.id, reason="Test"
+        )
+        response = await h.web(admin, "GET", f"/admin/audit?target_id={owner.id}")
+        assert response.headers["cache-control"] == _NO_STORE
+        (suspended,) = response.json()["items"]
+        assert suspended["actor"]["email"] == admin.user.email
+        assert suspended["target_user"] == {
+            "id": str(owner.id),
+            "role": "owner",
+            "display_name": "Pema Lhamo",
+            "email": owner.user.email,
+            "avatar_url": "https://res.cloudinary.com/demo/pema.jpg",
+        }
+        assert "03210" not in response.text  # only an actor's phone number is returned
+        stored = await h.system_rows("SELECT password_hash FROM public.users")
+        assert stored and not [row for row in stored if row["password_hash"] in response.text]
+        (acted,) = (await _get(h, admin, f"/admin/audit?target_id={target}"))["items"]
+        assert acted["actor"]["phone"] == "+91 98000 03210"
+        assert acted["actor"]["avatar_url"] == "https://res.cloudinary.com/demo/pema.jpg"
         for name, shown in (
             ("owner@example.test", "Owner"),
             ("+91 98000 00033", "Owner"),
@@ -670,7 +700,9 @@ async def test_t33_06_audit_entries_are_redacted() -> None:
                 body = await _get(h, admin, path)
                 entries = body["items"] if "items" in body else body["recent_activity"]
                 actor = next(e["actor"] for e in entries if e["target_id"] == str(target))
-                assert actor["display_name"] == (shown or name), (path, name)
+                # The dashboard shows the role in place of a contact-like name.
+                fallback = shown if path == "/admin/overview" else owner.user.email
+                assert actor["display_name"] == (fallback if shown else name), (path, name)
 
 
 async def test_t33_07_audit_log_cannot_be_changed() -> None:

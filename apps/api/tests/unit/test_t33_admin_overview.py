@@ -64,6 +64,14 @@ def _row(**changes: Any) -> dict[str, Any]:
         "actor_id": _ACTOR,
         "actor_role": "admin",
         "actor_name": "Pema Lhamo",
+        "actor_email": "pema@example.com",
+        "actor_phone": "+91 98000 03210",
+        "actor_avatar_url": "https://res.cloudinary.com/demo/pema.jpg",
+        "target_user_id": None,
+        "target_user_role": None,
+        "target_user_email": None,
+        "target_user_name": None,
+        "target_user_avatar_url": None,
         "action": "property.approve",
         "target_type": "property",
         "target_id": uuid4(),
@@ -210,6 +218,7 @@ def test_audit_filters_reach_the_query_as_whole_ist_days() -> None:
     assert listed.await_args is not None and listed.await_args.kwargs == {
         "limit": 50,
         "offset": 10000,
+        "with_accounts": True,
         "actor_role": "owner",
         "actor_id": _ACTOR,
         "action": "property.submitted",
@@ -336,12 +345,34 @@ def test_no_allowlisted_field_is_sensitive() -> None:
         assert not [name for name in fields if sensitive.search(name)]
 
 
-def test_entries_never_select_an_ip_or_an_email() -> None:
+def _statement(**options: Any) -> Any:
     session = AsyncMock()
     session.execute.return_value = SimpleNamespace(mappings=lambda: SimpleNamespace(all=list))
-    asyncio.run(admin_overview_repo.list_audit_entries(session, limit=1))
-    selected = {item["name"] for item in session.execute.await_args.args[0].column_descriptions}
-    assert "actor_name" in selected and not selected & {"ip", "email"}
+    asyncio.run(admin_overview_repo.list_audit_entries(session, limit=1, **options))
+    session.execute.assert_awaited_once()  # the accounts need no further query
+    return session.execute.await_args.args[0]
+
+
+_ENTRY_COLUMNS = {
+    *("id", "created_at", "action", "target_type", "target_id", "reason", "before", "after"),
+    *("actor_id", "actor_role", "actor_name"),
+}
+
+
+def test_dashboard_entries_never_select_an_ip_or_contact_details() -> None:
+    assert {item["name"] for item in _statement().column_descriptions} == _ENTRY_COLUMNS
+
+
+def test_audit_entries_select_only_the_approved_account_columns_in_one_query() -> None:
+    statement = _statement(with_accounts=True)
+    assert {item["name"] for item in statement.column_descriptions} == _ENTRY_COLUMNS | {
+        *("actor_email", "actor_phone", "actor_avatar_url"),
+        *("target_user_id", "target_user_role", "target_user_email"),
+        *("target_user_name", "target_user_avatar_url"),
+    }
+    sql = str(statement.compile(dialect=postgresql.dialect()))  # type: ignore[no-untyped-call]
+    assert sql.count("LEFT OUTER JOIN") == 4
+    assert not re.search(r"password|totp|secret|recovery|token|\bip\b|verification_document", sql)
 
 
 _UNSAFE_NAMES = [
@@ -397,8 +428,10 @@ _HUMAN_NAMES = [
 ]
 
 
-def _names_from_both_routes(names: list[str | None], role: str) -> list[list[str]]:
-    rows = [_row(actor_name=name, actor_role=role) for name in names]
+def _names_from_both_routes(
+    names: list[str | None], role: str, email: str | None = "pema@example.com"
+) -> list[list[str]]:
+    rows = [_row(actor_name=name, actor_role=role, actor_email=email) for name in names]
     with (
         patch.object(admin_overview_repo, "get_overview_counts", AsyncMock(return_value=_COUNTS)),
         patch.object(admin_overview_repo, "list_audit_entries", AsyncMock(return_value=rows)),
@@ -414,9 +447,13 @@ def _names_from_both_routes(names: list[str | None], role: str) -> list[list[str
     ("role", "label"),
     [("tenant", "Tenant"), ("owner", "Owner"), ("admin", "Admin"), ("other", "Account")],
 )
-def test_contact_like_actor_names_become_the_role_on_both_routes(role: str, label: str) -> None:
-    for shown in _names_from_both_routes(list(_UNSAFE_NAMES), role):
-        assert dict(zip(_UNSAFE_NAMES, shown, strict=True)) == dict.fromkeys(_UNSAFE_NAMES, label)
+def test_contact_like_names_become_the_role_or_on_the_audit_page_the_email(
+    role: str, label: str
+) -> None:
+    recent, listed = _names_from_both_routes(list(_UNSAFE_NAMES), role)
+    assert dict(zip(_UNSAFE_NAMES, recent, strict=True)) == dict.fromkeys(_UNSAFE_NAMES, label)
+    assert set(listed) == {"pema@example.com"}
+    assert _names_from_both_routes([None], role, email=None) == [[label], [label]]
 
 
 def test_human_actor_names_are_kept_unchanged_on_both_routes() -> None:
@@ -424,9 +461,91 @@ def test_human_actor_names_are_kept_unchanged_on_both_routes() -> None:
         assert shown == _HUMAN_NAMES
 
 
+def _items(route: str, **changes: Any) -> tuple[Any, str]:
+    with (
+        patch.object(admin_overview_repo, "get_overview_counts", AsyncMock(return_value=_COUNTS)),
+        patch.object(
+            admin_overview_repo, "list_audit_entries", AsyncMock(return_value=[_row(**changes)])
+        ),
+        patch.object(admin_overview_repo, "count_audit_entries", AsyncMock(return_value=1)),
+        TestClient(_admin_app()) as client,
+    ):
+        response = client.get(f"/api/v1/admin/{route}")
+    assert response.status_code == 200 and response.headers["cache-control"] == _NO_STORE
+    body = response.json()
+    return (body["items"] if route == "audit" else body["recent_activity"])[0], response.text
+
+
+def test_the_audit_page_shows_the_actor_and_the_targeted_account() -> None:
+    target = uuid4()
+    entry, _ = _items(
+        "audit",
+        action="owner.suspended",
+        target_type="user",
+        target_id=target,
+        target_user_id=target,
+        target_user_role="owner",
+        target_user_email="tashi@example.com",
+        target_user_name="Tashi",
+    )
+    assert entry["actor"] == {
+        "id": str(_ACTOR),
+        "role": "admin",
+        "display_name": "Pema Lhamo",
+        "email": "pema@example.com",
+        "phone": "+91 98000 03210",
+        "avatar_url": "https://res.cloudinary.com/demo/pema.jpg",
+    }
+    assert entry["target_user"] == {
+        "id": str(target),
+        "role": "owner",
+        "display_name": "Tashi",
+        "email": "tashi@example.com",
+        "avatar_url": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "avatar", [None, " ", "http://example.com/a.png", "javascript:alert(1)", "data:image/png,x"]
+)
+def test_a_missing_phone_and_an_unusable_avatar_are_null(avatar: str | None) -> None:
+    entry, _ = _items("audit", actor_phone=" ", actor_avatar_url=avatar)
+    assert (entry["actor"]["phone"], entry["actor"]["avatar_url"]) == (None, None)
+
+
+def test_the_dashboard_gets_no_contact_details() -> None:
+    entry, text = _items("overview")
+    assert entry["actor"] == {"id": str(_ACTOR), "role": "admin", "display_name": "Pema Lhamo"}
+    assert "target_user" not in entry
+    assert not [value for value in ("pema@example.com", "03210", "cloudinary") if value in text]
+
+
+def test_secrets_never_reach_the_audit_response() -> None:
+    secrets = {
+        name: f"HIDDEN-{name}"
+        for name in (
+            "password_hash",
+            "encrypted_totp_secret",
+            "pending_encrypted_totp_secret",
+            "secret",
+            "recovery_codes",
+            "code_hash",
+            "storage_key",
+            "url",
+            "ip",
+        )
+    }
+    for target_type in get_args(AuditTargetType):
+        _, text = _items(
+            "audit", target_type=target_type, before=secrets, after={"status": secrets}, **secrets
+        )
+        assert "HIDDEN" not in text, target_type
+
+
 def test_an_entry_without_an_actor_stays_without_one() -> None:
-    entry = _row(actor_id=None, actor_role=None, actor_name=None)
-    assert admin_overview_service._entry(entry).actor is None
+    for route in ("overview", "audit"):
+        entry, _ = _items(route, actor_id=None, actor_role=None, actor_name=None)
+        assert entry["actor"] is None
 
 
 # ------------------------------------------------------------------------- week and reports
