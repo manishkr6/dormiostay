@@ -68,9 +68,17 @@ function respond(input: RequestInfo | URL): Promise<Response> {
     return json({ counts, ...week, recent_activity: [entry(signedIn.name)] });
   }
   if (url.includes('/admin/email-status')) {
-    const row = { id: 'email-1', status: 'failed', created_at: '2026-12-22T06:30:00Z' };
-    const items = [{ ...row, event_category: `Email for ${signedIn.name}` }];
-    return json({ items, total: 1, limit: 50, offset: 0 });
+    const at = '2026-12-22T06:30:00Z';
+    const recipient = {
+      email: 'pema@example.com',
+      full_name: `Email for ${signedIn.name}`,
+      role: null,
+      avatar_url: null,
+    };
+    const row = { id: 'email-1', status: 'queued', created_at: at, send_after: at, recipient };
+    const items = [{ ...row, event_label: 'Email verification', category: 'auth' }];
+    const summary = { counts: {}, stale_queued: 0, oldest_queued_at: null, hourly_sends: [0] };
+    return json({ items, total: 1, limit: 20, offset: 0, summary, generated_at: at });
   }
   return json({ items: [], total: 0 });
 }
@@ -95,7 +103,7 @@ async function openAll() {
     'First Admin',
   );
   await openPage('Email status');
-  expect(await screen.findByRole('cell', { name: 'Email for First Admin' })).toBeVisible();
+  expect(await screen.findByText('Email for First Admin')).toBeVisible();
   expect(cached(client)).toEqual([`${FIRST}:audit`, `${FIRST}:email-status`, `${FIRST}:overview`]);
   return client;
 }
@@ -122,7 +130,7 @@ it('removes all three from the cache at sign-out', async () => {
 
 it.each([
   ['Audit log', 'audit', 'list'],
-  ['Email status', 'email-status', 'cell'],
+  ['Email status', 'email-status', 'listitem'],
 ])('replaces them when another Admin is signed in on %s', async (page, key, role) => {
   const client = await openAll();
   await openPage(page);

@@ -1,4 +1,4 @@
-"""Business logic for T-31 in-app notifications, event dispatch, and Admin email status."""
+"""Business logic for T-31 in-app notifications and event dispatch."""
 
 from __future__ import annotations
 
@@ -14,9 +14,6 @@ from app.core.errors import AppError
 from app.db.repositories import host_application_repo, notification_repo
 from app.db.session import set_session_identity
 from app.schemas.notification import (
-    AdminEmailStatusItem,
-    AdminEmailStatusListResponse,
-    EmailOutboxStatus,
     NotificationListResponse,
     NotificationResponse,
     NotificationUnreadCountResponse,
@@ -25,17 +22,6 @@ from app.schemas.notification import (
 from app.services import email_service
 
 logger = logging.getLogger(__name__)
-
-_OUTBOX_STATUSES: frozenset[str] = frozenset(
-    {"queued", "sending", "accepted_by_provider", "delivered", "failed"}
-)
-
-
-def _derive_event_category(tags: list[str] | None) -> str:
-    if not tags:
-        return "transactional"
-    first = tags[0].strip()
-    return first if first else "transactional"
 
 
 async def list_notifications(
@@ -78,29 +64,6 @@ async def mark_notification_read(session: AsyncSession, notification_id: UUID) -
 async def mark_all_notifications_read(session: AsyncSession) -> None:
     """Idempotently mark all unread notifications for the caller as read."""
     await notification_repo.mark_all_notifications_read(session)
-
-
-async def list_admin_email_status(
-    session: AsyncSession,
-    *,
-    status_filter: EmailOutboxStatus | None = None,
-    limit: int = 20,
-    offset: int = 0,
-) -> AdminEmailStatusListResponse:
-    """Return status-only outbox rows for Web Admin without recipient, subject, body, or errors."""
-    rows, total = await notification_repo.list_admin_email_outbox_summary(
-        session, status_filter=status_filter, limit=limit, offset=offset
-    )
-    items = [
-        AdminEmailStatusItem(
-            id=row["id"],
-            status=row["status"] if row["status"] in _OUTBOX_STATUSES else "queued",
-            created_at=row["created_at"],
-            event_category=_derive_event_category(row.get("tags")),
-        )
-        for row in rows
-    ]
-    return AdminEmailStatusListResponse(items=items, total=total)
 
 
 async def create_notification(

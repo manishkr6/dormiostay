@@ -98,7 +98,7 @@ const ITEM = {
 const requestedPage = () =>
   new URLSearchParams(api.mock.calls.at(-1)?.[0].split('?')[1]).get('page');
 
-// The email status page has no pages.
+// The email status page names its page buttons; its own test covers them.
 describe.each(QUEUES.filter(({ name }) => name !== 'Email status'))(
   '$name queue pages',
   ({ Page, linked, chosen, choose }) => {
@@ -132,7 +132,12 @@ describe.each(QUEUES.filter(({ name }) => name !== 'Email status'))(
 describe.each(QUEUES)('$name queue', ({ Page, linked, fallback, chosen, choose }) => {
   beforeEach(() => {
     api.mockReset();
-    api.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 });
+    api.mockResolvedValue({
+      ...{ items: [], total: 0, page: 1, page_size: 20 },
+      // Only the email status page reads these.
+      generated_at: '2026-12-22T06:30:00Z',
+      summary: { counts: {}, stale_queued: 0, oldest_queued_at: null, hourly_sends: [0] },
+    });
   });
 
   it('opens the status from a dashboard link and follows Back and Forward', async () => {

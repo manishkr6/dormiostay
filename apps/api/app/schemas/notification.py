@@ -1,4 +1,4 @@
-"""Pydantic schemas for T-31 in-app notifications and admin status-only email view."""
+"""Pydantic schemas for T-31 in-app notifications."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
-EmailOutboxStatus = Literal["queued", "sending", "accepted_by_provider", "delivered", "failed"]
 
 NotificationEventType = Literal[
     "host_approved",
@@ -85,19 +83,3 @@ class NotificationUnreadCountResponse(BaseModel):
     """Lightweight unread notification count for the caller."""
 
     unread_count: int = Field(ge=0)
-
-
-class AdminEmailStatusItem(BaseModel):
-    """Status-only outbox summary for Web Admin; omits recipient, subject, body, and errors."""
-
-    id: UUID
-    status: EmailOutboxStatus
-    created_at: datetime
-    event_category: str
-
-
-class AdminEmailStatusListResponse(BaseModel):
-    """Paginated status-only outbox list for Web Admin."""
-
-    items: list[AdminEmailStatusItem] = Field(default_factory=list)
-    total: int = Field(ge=0)
