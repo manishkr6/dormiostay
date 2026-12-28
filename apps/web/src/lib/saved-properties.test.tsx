@@ -686,26 +686,6 @@ describe('T-28 Saved route protection (D1)', () => {
     expect(screen.getByRole('status', { name: 'path' })).toHaveTextContent('/tenant/saved|');
   });
 
-  it('keeps the email-verification requirement on other tenant pages', async () => {
-    const value = authValue('authenticated', user('u', 'tenant', false));
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(list([])));
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ToastContext.Provider value={() => {}}>
-          <AuthContext.Provider value={value}>
-            <MemoryRouter initialEntries={['/tenant/profile']}>
-              <AppRoutes />
-              <PathProbe />
-            </MemoryRouter>
-          </AuthContext.Provider>
-        </ToastContext.Provider>
-      </QueryClientProvider>,
-    );
-    await waitFor(() =>
-      expect(screen.getByRole('status', { name: 'path' })).toHaveTextContent('/verify-email|'),
-    );
-  });
-
   it('redirects an owner to their own home', async () => {
     renderApp(authValue('authenticated', user('o', 'owner')));
     await waitFor(() =>

@@ -29,6 +29,8 @@ export interface VerifyEmailViewProps {
   onVerified?: () => void;
   nextStep?: VerifiedNextStep;
   onBackToLogin?: () => void;
+  /** Set while an unverified account is signed in: the only way to reach the sign-in page. */
+  signOut?: { pending: boolean; error: string | null; onSignOut: () => void } | undefined;
   hideHeading?: boolean;
   className?: string;
 }
@@ -42,6 +44,7 @@ export function VerifyEmailView({
   onVerified,
   nextStep = { kind: 'sign-in' },
   onBackToLogin,
+  signOut,
   hideHeading = false,
   className,
 }: VerifyEmailViewProps) {
@@ -244,13 +247,35 @@ export function VerifyEmailView({
 
               <button
                 type="button"
-                onClick={onBackToLogin}
-                className="inline-flex items-center gap-1 font-medium text-ink/70 hover:text-ink hover:underline"
+                disabled={signOut?.pending}
+                onClick={signOut ? signOut.onSignOut : onBackToLogin}
+                className="inline-flex items-center gap-1 font-medium text-ink/70 hover:text-ink hover:underline disabled:opacity-50"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Back to login</span>
               </button>
             </div>
+
+            {signOut && (
+              <>
+                {signOut.error && (
+                  <p role="alert" className="text-xs font-medium text-error-text">
+                    {signOut.error}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="default"
+                  loading={signOut.pending}
+                  disabled={signOut.pending}
+                  onClick={signOut.onSignOut}
+                  className="w-full justify-center"
+                >
+                  Sign out & use a different email
+                </Button>
+              </>
+            )}
           </div>
         )}
       </div>

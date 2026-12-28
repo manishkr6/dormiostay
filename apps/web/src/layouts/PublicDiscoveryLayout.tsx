@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router';
+import { VerifyEmailBanner } from '../components/auth/VerifyEmailBanner';
 import { PublicDiscoveryHeader } from '../components/navigation/PublicDiscoveryHeader';
 import { PublicFooter } from '../components/navigation/PublicFooter';
 import { useOptionalAuth } from '../lib/auth-store';
@@ -28,12 +29,14 @@ export function PublicDiscoveryLayout() {
   // For example a failed sign-out. Guests can browse without a session, so they see nothing.
   const errorMessage = auth?.user ? auth.errorMessage : null;
   // The header floats over the page. Pages start below it, and those with a full-width photo pull
-  // it up behind the header. The error message, when shown, takes that room instead.
+  // it up behind the header. A message above the page, when shown, takes that room instead.
   return (
     <div
       className={cn(
         'flex min-h-screen flex-col bg-canvas text-ink',
-        errorMessage ? '[--page-inset:0px]' : '[--page-inset:var(--nav-offset)]',
+        errorMessage
+          ? '[--page-inset:0px]'
+          : '[--page-inset:var(--nav-offset)] has-[>[data-verify-email]]:[--page-inset:0px]',
       )}
     >
       <a className="skip-link" href="#main-content">
@@ -48,6 +51,7 @@ export function PublicDiscoveryLayout() {
           {errorMessage}
         </p>
       )}
+      <VerifyEmailBanner className={errorMessage ? undefined : 'mt-[var(--nav-offset)]'} />
       <main
         id="main-content"
         tabIndex={-1}

@@ -84,7 +84,7 @@ Pre-authentication requests need an explicit policy too. Web signup/login/reset 
 
 ### 2.4 Email verification and password reset
 
-- **Verification:** the person gets an email with a one-time link. The link expires (suggest 24 hours) and works once. Unverified accounts can browse but cannot request visits, apply as an owner or contact owners.
+- **Verification:** the person gets an email with a one-time link. The link expires (suggest 24 hours) and works once. Unverified accounts can browse but cannot request visits, apply as an owner or contact owners. A signed-in tenant may open every page of their own account (Saved, Visits, Reports, Profile, Notifications) before verifying; the API refuses the restricted actions with `403 EMAIL_NOT_VERIFIED`, whatever the client shows.
 - **Reset:** the person asks for a reset; the response is always 'If that email exists, we sent a link' so attackers cannot discover who has an account. The link expires fast (suggest 30 minutes), works once, and a successful reset logs the person out of every device.
 - Both links are stored only in scrambled form on the server.
 
