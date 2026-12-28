@@ -670,8 +670,19 @@ async def test_t33_06_audit_entries_are_redacted() -> None:
             "avatar_url": "https://res.cloudinary.com/demo/pema.jpg",
         }
         assert "03210" not in response.text  # only an actor's phone number is returned
-        stored = await h.system_rows("SELECT password_hash FROM public.users")
-        assert stored and not [row for row in stored if row["password_hash"] in response.text]
+        # Only this test's accounts: other suites leave placeholder hashes in the shared database.
+        assert {suspended["actor"]["id"], suspended["target_user"]["id"]} == {
+            str(admin.id),
+            str(owner.id),
+        }
+        for account_id in (admin.id, owner.id):
+            (stored,) = await h.system_rows(
+                "SELECT password_hash FROM public.users WHERE id = :id", id=account_id
+            )
+            is_real_hash = stored["password_hash"].startswith("$argon2id$")
+            assert is_real_hash, account_id
+            leaked = stored["password_hash"] in response.text
+            assert not leaked, account_id
         (acted,) = (await _get(h, admin, f"/admin/audit?target_id={target}"))["items"]
         assert acted["actor"]["phone"] == "+91 98000 03210"
         assert acted["actor"]["avatar_url"] == "https://res.cloudinary.com/demo/pema.jpg"
