@@ -16,7 +16,7 @@ from app.core.errors import AppError
 from app.db.repositories import host_application_repo, notification_repo
 from app.db.session import get_session, get_session_factory
 from app.main import create_app
-from app.schemas.notification import AdminEmailStatusItem, validate_relative_link
+from app.schemas.notification import validate_relative_link
 from app.services import email_service, notification_service
 
 
@@ -242,31 +242,6 @@ def test_failed_email_never_blocks_notification_creation() -> None:
             restore_id.assert_awaited_once_with(session, role="tenant", user_id=actor_id)
             insert_mock.assert_awaited_once()
             assert insert_mock.call_args.kwargs["email_outbox_id"] is None
-
-    asyncio.run(_run())
-
-
-def test_admin_email_status_projection_omits_sensitive_fields() -> None:
-    async def _run() -> None:
-        now = datetime.now(UTC)
-        row_id = uuid4()
-        with patch.object(
-            notification_repo,
-            "list_admin_email_outbox_summary",
-            AsyncMock(
-                return_value=(
-                    [{"id": row_id, "status": "delivered", "created_at": now, "tags": ["visit"]}],
-                    1,
-                )
-            ),
-        ):
-            res = await notification_service.list_admin_email_status(AsyncMock())
-        assert res.total == 1
-        assert len(res.items) == 1
-        item = res.items[0]
-        assert isinstance(item, AdminEmailStatusItem)
-        assert set(item.model_dump().keys()) == {"id", "status", "created_at", "event_category"}
-        assert item.event_category == "visit"
 
     asyncio.run(_run())
 

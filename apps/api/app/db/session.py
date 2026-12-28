@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from fastapi import Request
+from fastapi import FastAPI, Request
 from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import (
@@ -250,11 +250,17 @@ async def worker_transaction(
         yield session
 
 
+def application_session_factory(application: FastAPI) -> async_sessionmaker[AsyncSession]:
+    """Return the shared session factory; the lifespan disposes its engine."""
+    state = application.state
+    if not hasattr(state, "database_engine"):
+        state.database_engine = create_engine(state.settings.database_url)
+    return async_sessionmaker(state.database_engine, expire_on_commit=False)
+
+
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     """Return the application's shared async session factory."""
-    if not hasattr(request.app.state, "database_engine"):
-        request.app.state.database_engine = create_engine(request.app.state.settings.database_url)
-    return async_sessionmaker(request.app.state.database_engine, expire_on_commit=False)
+    return application_session_factory(request.app)
 
 
 @asynccontextmanager

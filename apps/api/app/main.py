@@ -34,7 +34,8 @@ from app.core.rate_limit import TrustedProxyMiddleware, close_redis_client
 from app.core.request_id import RequestIdMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.sentry import initialise_sentry
-from app.db.session import check_runtime_database
+from app.db.session import application_session_factory, check_runtime_database
+from app.services.email_worker_loop import in_process_email_worker
 
 
 @asynccontextmanager
@@ -46,7 +47,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         )
     except Exception:
         raise RuntimeError("DATABASE_STARTUP_CHECK_FAILED") from None
-    yield
+    if application.state.settings.email_worker_in_process_enabled:
+        # It shares the request engine: its database role lasts for one transaction only.
+        async with in_process_email_worker(
+            application_session_factory(application), application.state.settings
+        ):
+            yield
+    else:
+        yield
     if hasattr(application.state, "database_engine"):
         await application.state.database_engine.dispose()
     await close_redis_client()

@@ -1,4 +1,4 @@
-"""PostgreSQL repository for T-31 notifications and Admin status-only email summary."""
+"""PostgreSQL repository for T-31 notifications."""
 
 from __future__ import annotations
 
@@ -196,40 +196,3 @@ async def mark_all_notifications_read(session: AsyncSession) -> None:
             WHERE read_at IS NULL
         """)
     )
-
-
-async def list_admin_email_outbox_summary(
-    session: AsyncSession,
-    *,
-    status_filter: str | None = None,
-    limit: int = 20,
-    offset: int = 0,
-) -> tuple[list[dict[str, Any]], int]:
-    """List status-only outbox rows from the security_barrier view under Admin RLS."""
-    where_clause = "WHERE status = :status" if status_filter else ""
-    params: dict[str, Any] = {"limit": limit, "offset": offset}
-    if status_filter:
-        params["status"] = status_filter
-
-    rows = (
-        await session.execute(
-            text(f"""
-                SELECT id, status, created_at, tags
-                FROM public.admin_email_outbox_summary
-                {where_clause}
-                ORDER BY created_at DESC, id DESC
-                LIMIT :limit OFFSET :offset
-            """),
-            params,
-        )
-    ).mappings()
-
-    count_params: dict[str, Any] = {"status": status_filter} if status_filter else {}
-    total = int(
-        await session.scalar(
-            text(f"SELECT count(*) FROM public.admin_email_outbox_summary {where_clause}"),
-            count_params,
-        )
-        or 0
-    )
-    return [dict(row) for row in rows], total
