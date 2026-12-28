@@ -1,4 +1,5 @@
 import { apiClient } from './api-client';
+import { searchPublicProperties } from './public-discovery-api';
 import type {
   FoodPolicy,
   GenderPolicy,
@@ -19,6 +20,8 @@ export interface AdminPropertyQueueSummary {
   id: string;
   owner_id: string;
   owner_email: string;
+  /** `null` without a saved name; missing from an API that does not send it yet. */
+  owner_name?: string | null;
   owner_account_status: string;
   owner_application_status: string | null;
   name: string;
@@ -45,6 +48,8 @@ export interface AdminPropertyDetail {
   id: string;
   owner_id: string;
   owner_email: string;
+  /** `null` without a saved name; missing from an API that does not send it yet. */
+  owner_name?: string | null;
   owner_account_status: string;
   owner_application_status: string | null;
   name: string;
@@ -107,6 +112,36 @@ export function listAdminProperties(
   return apiClient<AdminPropertyQueueResponse>(`/admin/properties?${qs.toString()}`, {
     ...(signal ? { signal } : {}),
   });
+}
+
+export const PROPERTY_STATUSES = [
+  'pending_review',
+  'changes_requested',
+  'approved',
+  'rejected',
+  'suspended',
+  'draft',
+  'archived',
+] as const satisfies readonly PropertyStatus[];
+export type AdminPropertyCounts = Record<PropertyStatus | 'all', number>;
+
+/** How many listings are in each status. The API has no route for it, so each status is asked. */
+export async function getAdminPropertyCounts(signal?: AbortSignal): Promise<AdminPropertyCounts> {
+  const totals = await Promise.all(
+    PROPERTY_STATUSES.map(async (status) => {
+      const { total } = await listAdminProperties({ status, page: 1, page_size: 1 }, signal);
+      return [status, total] as const;
+    }),
+  );
+  return {
+    ...(Object.fromEntries(totals) as Record<PropertyStatus, number>),
+    all: totals.reduce((sum, [, total]) => sum + total, 0),
+  };
+}
+
+/** Listings that students can see now with the badge. The Admin list cannot filter by badge. */
+export async function countLiveVerifiedListings(signal?: AbortSignal): Promise<number> {
+  return (await searchPublicProperties({ verified_only: true }, signal)).total;
 }
 
 export function getAdminPropertyDetail(

@@ -125,9 +125,9 @@ describe('AdminHostsPage (T-17)', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Review' }));
-    expect(await screen.findByText('Review: Karma Bhutia')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Review: Karma Bhutia' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'View document' }));
+    await user.click(screen.getByRole('button', { name: 'View file' }));
     const download = await screen.findByRole('link', { name: 'Download private document' });
     expect(download).toHaveAttribute('rel', 'noopener noreferrer');
     expect(download).toHaveAttribute(
@@ -138,7 +138,7 @@ describe('AdminHostsPage (T-17)', () => {
     expect(window.sessionStorage.length).toBe(0);
 
     await user.type(screen.getByLabelText(/Review notes/i), 'Verified');
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: 'Approve Host Application' }));
     expect(await screen.findByText(/Confirm action:/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
@@ -196,23 +196,24 @@ describe('AdminHostsPage (T-17)', () => {
 
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Review' }));
-    await screen.findByText('Review: Karma Bhutia');
+    await screen.findByRole('dialog', { name: 'Review: Karma Bhutia' });
 
     // Reject without reason fails client validation
-    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.click(screen.getByRole('button', { name: 'Reject with reason' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Enter a review reason of at least 5 characters.',
     );
 
     // Reject with reason hits 409 conflict and surfaces message
     await user.type(screen.getByLabelText(/Review notes/i), 'Blurry document image');
-    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.click(screen.getByRole('button', { name: 'Reject with reason' }));
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Application was updated since you opened it.',
     );
 
     // Suspend owner -> revokes 2 sessions
+    await user.click(screen.getByRole('tab', { name: 'Owner account' }));
     await user.type(screen.getByLabelText(/Moderation reason/i), 'Duplicate property fraud');
     await user.click(screen.getByRole('button', { name: 'Suspend owner' }));
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
@@ -233,7 +234,7 @@ describe('AdminHostsPage (T-17)', () => {
     renderPage();
     const review = await screen.findByRole('button', { name: 'Review' });
     await user.click(review);
-    await user.click(await screen.findByRole('button', { name: 'View document' }));
+    await user.click(await screen.findByRole('button', { name: 'View file' }));
     const signal = mockApiClient.mock.calls.at(-1)?.[1].signal;
     await user.keyboard('{Escape}');
     expect(signal.aborted).toBe(true);
@@ -302,7 +303,7 @@ describe('AdminHostsPage (T-17)', () => {
 
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Review' }));
-    await user.click(await screen.findByRole('button', { name: 'View document' }));
+    await user.click(await screen.findByRole('button', { name: 'View file' }));
 
     await waitFor(() => {
       expect(mockRefreshSession).toHaveBeenCalledTimes(1);

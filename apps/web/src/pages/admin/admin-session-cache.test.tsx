@@ -139,7 +139,7 @@ it('removes everything from the cache at sign-out', async () => {
 it.each([
   // The header and the sidebar read the overview and the outbox summary on every page.
   ['Audit log', ['audit', 'audit-summary', 'email-summary', 'overview'], 'list'],
-  ['Email status', ['email-status', 'email-summary', 'overview'], 'listitem'],
+  ['Email status', ['email-status', 'email-summary', 'overview'], 'row'],
 ])('replaces them when another Admin is signed in on %s', async (page, keys, role) => {
   const client = await openAll();
   await openPage(page);

@@ -1,4 +1,4 @@
-import type { EmailStatus, EmailStatusItem } from './email-status-api';
+import type { EmailStatusItem } from './email-status-api';
 
 const formatter = (timeZone: string, options: Intl.DateTimeFormatOptions) => {
   const format = new Intl.DateTimeFormat('en-IN', { timeZone, ...options });
@@ -15,7 +15,6 @@ export const istTime = formatter('Asia/Kolkata', {
   minute: '2-digit',
 });
 export const istClock = formatter('Asia/Kolkata', { timeStyle: 'short' });
-export const utcTime = formatter('UTC', { dateStyle: 'medium', timeStyle: 'short' });
 
 /** `now`, `34m`, `5h` or `3d`. */
 export function age(iso: string, now: number): string {
@@ -43,63 +42,75 @@ export function tintOf(email: string, tints: number): number {
   return hash % tints;
 }
 
-export const STATUS_LABELS: Record<EmailStatus, string> = {
-  queued: 'Queued',
-  sending: 'Sending',
-  accepted_by_provider: 'Accepted',
-  delivered: 'Delivered',
-  failed: 'Failed',
-};
-
 /** Without an email key or sender, the worker only marks a row as accepted. */
 export const isSimulated = (item: EmailStatusItem) => item.error_code === 'SIMULATED_NOT_SENT';
 
+/** The API reduces every provider error to one of these codes, so its text is never shown. */
+const ERRORS: Record<string, string> = {
+  PROVIDER_AUTH_FAILED: 'The email provider refused our credentials.',
+  PROVIDER_RATE_LIMITED: 'The email provider asked us to slow down.',
+  PROVIDER_UNREACHABLE: 'The email provider could not be reached.',
+  PROVIDER_UNAVAILABLE: 'The email provider was not available.',
+  PROVIDER_REJECTED: 'The email provider refused this email.',
+  SENDER_NOT_CONFIGURED: 'The sender address is not set up.',
+  MAX_ATTEMPTS_REACHED: 'Every attempt was used.',
+  HARD_BOUNCE: 'The address does not accept email.',
+  SOFT_BOUNCE: 'The mailbox could not take it, such as a full mailbox.',
+  BOUNCED: 'The email came back.',
+  BLOCKED: 'The recipient’s mail server blocked it.',
+  MARKED_AS_SPAM: 'The recipient marked it as spam.',
+  INVALID_ADDRESS: 'The address is not valid.',
+  DELIVERY_ERROR: 'The email provider reported a delivery error.',
+};
+export const errorText = (code: string) => ERRORS[code] ?? 'The cause is not known.';
+
 export interface TimelineStep {
+  kind: 'added' | 'accepted' | 'delivered' | 'failed';
   label: string;
   detail: string;
-  state: 'done' | 'current' | 'failed' | 'pending';
+  done: boolean;
 }
 
 const timeOf = (iso: string | null) => (iso ? `${istTime(iso)} IST` : 'Time not recorded');
 
+function waiting(
+  { status, attempts, max_attempts: max, send_after }: EmailStatusItem,
+  now: number,
+) {
+  if (status === 'sending') return 'Sending now';
+  if (new Date(send_after).getTime() > now)
+    return `${attempts > 0 ? 'Next' : 'First'} attempt after ${istTime(send_after)} IST`;
+  return attempts > 0
+    ? `Waiting to retry · ${attempts} of ${max} attempts used`
+    : 'Waiting for the email worker';
+}
+
 /** Only what the row records. A step without a stored time never gets an invented one. */
 export function timeline(item: EmailStatusItem, now: number): TimelineStep[] {
-  const { status, attempts, max_attempts: max } = item;
+  const { status } = item;
   const steps: TimelineStep[] = [
-    { label: 'Added to the outbox', detail: timeOf(item.created_at), state: 'done' },
+    { kind: 'added', label: 'Added to the outbox', detail: timeOf(item.created_at), done: true },
   ];
-  if (status === 'queued') {
-    const later = new Date(item.send_after).getTime() > now;
-    steps.push({
-      label: attempts > 0 ? 'Waiting to retry' : 'Waiting for the email worker',
-      detail: later
-        ? `Next attempt after ${istTime(item.send_after)} IST`
-        : attempts > 0
-          ? `${attempts} of ${max} attempts used`
-          : 'No attempt yet',
-      state: 'current',
-    });
+  if (isSimulated(item)) {
+    const detail = `${timeOf(item.sent_at)} · no real email was sent`;
+    return [...steps, { kind: 'accepted', label: 'Simulated', detail, done: true }];
   }
-  if (status === 'sending')
-    steps.push({ label: 'Sending', detail: 'Claimed by the email worker', state: 'current' });
-
-  const accepted = status === 'accepted_by_provider' || status === 'delivered';
-  if (isSimulated(item))
+  const accepted =
+    status === 'accepted_by_provider' || status === 'delivered' || item.sent_at !== null;
+  // An email can fail before the provider accepts it, and then that step never happened.
+  if (accepted || status !== 'failed')
     steps.push({
-      label: 'Simulated',
-      detail: `${timeOf(item.sent_at)} · no real email was sent`,
-      state: 'done',
+      kind: 'accepted',
+      label: 'Accepted by provider',
+      detail: accepted ? timeOf(item.sent_at) : waiting(item, now),
+      done: accepted,
     });
-  else if (accepted || item.sent_at)
-    steps.push({ label: 'Accepted by provider', detail: timeOf(item.sent_at), state: 'done' });
-  else if (status !== 'failed')
-    steps.push({ label: 'Accepted by provider', detail: 'Not yet', state: 'pending' });
-
   if (status === 'failed')
-    steps.push({ label: 'Failed', detail: timeOf(item.failed_at), state: 'failed' });
-  else if (status === 'delivered')
-    steps.push({ label: 'Delivered', detail: timeOf(item.delivered_at), state: 'done' });
-  else if (!isSimulated(item))
-    steps.push({ label: 'Delivered', detail: 'Not confirmed yet', state: 'pending' });
+    steps.push({ kind: 'failed', label: 'Failed', detail: timeOf(item.failed_at), done: true });
+  else {
+    const done = status === 'delivered';
+    const detail = done ? timeOf(item.delivered_at) : 'Not confirmed yet';
+    steps.push({ kind: 'delivered', label: 'Delivered', detail, done });
+  }
   return steps;
 }

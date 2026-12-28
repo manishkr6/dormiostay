@@ -40,6 +40,7 @@ from app.db.models import (
     PropertyLocation,
     RoomConfiguration,
     User,
+    UserProfile,
     UserSession,
 )
 from app.db.repositories import host_application_repo, report_repo
@@ -742,6 +743,34 @@ async def test_t32_05_competing_admin_decisions_and_transitions() -> None:
         queue = await h.web(first, "GET", "/admin/reports?status=resolved&target_type=listing")
         assert report_id in {item["id"] for item in queue.json()["items"]}
         assert {item["status"] for item in queue.json()["items"]} == {"resolved"}
+
+        # Admins see the names from the profiles, and None for an account without one.
+        async with system_transaction(h.factory) as session:
+            session.add(UserProfile(user_id=owner.id, full_name="Dawa Owner"))
+            session.add(UserProfile(user_id=other.id, full_name="Pema Reporter"))
+        listed = await h.web(first, "GET", "/admin/reports?status=resolved&page_size=50")
+        reporters = {item["id"]: item["reporter_name"] for item in listed.json()["items"]}
+        assert reporters[report_id] == "Pema Reporter"
+        unnamed = await h.web(first, "GET", f"/admin/reports/{wrong.json()['id']}")
+        assert unnamed.json()["reporter_name"] is None
+        detail = (await h.web(first, "GET", path)).json()
+        assert detail["reporter_name"] == "Pema Reporter"
+        assert detail["listing"]["owner_name"] == "Dawa Owner"
+        assert "phone" not in str(detail)
+        listings = (await h.web(first, "GET", "/admin/properties?page_size=50")).json()["items"]
+        assert {i["owner_name"] for i in listings if i["owner_id"] == str(owner.id)} == {
+            "Dawa Owner"
+        }
+        shown = await h.web(first, "GET", f"/admin/properties/{prop.id}")
+        assert shown.json()["owner_name"] == "Dawa Owner"
+        # A name that holds a phone number is not returned, as in the audit log.
+        hidden = await h.account("owner")
+        async with system_transaction(h.factory) as session:
+            session.add(UserProfile(user_id=hidden.id, full_name="Call +91 98765 43210"))
+        nameless = await h.listing(hidden)
+        shown = await h.web(first, "GET", f"/admin/properties/{nameless.id}")
+        assert shown.json()["owner_name"] is None
+
         for account in (tenant, owner):
             for method, target in (("GET", "/admin/reports"), ("GET", path)):
                 assert (await h.web(account, method, target)).status_code == 403
@@ -827,6 +856,20 @@ async def test_t32_07_sanctions_end_every_session_and_keep_notes_apart() -> None
         unrelated = (
             await h.native(other_tenant, "POST", "/reports", _user_body(other_visit))
         ).json()["id"]
+
+        # The name of a reported user is shown, unless it holds contact details.
+        async with system_transaction(h.factory) as session:
+            session.add(UserProfile(user_id=tenant.id, full_name="Karma Tenant"))
+            session.add(UserProfile(user_id=owner.id, full_name="Call +91 98765 43210"))
+        listed = await h.web(admin, "GET", "/admin/reports?target_type=user&page_size=50")
+        labels = {item["id"]: item["target_label"] for item in listed.json()["items"]}
+        assert labels[by_owner] == "Karma Tenant"
+        assert labels[by_tenant] == owner.user.email
+        for report_id, name in ((by_owner, "Karma Tenant"), (by_tenant, None)):
+            seen = (await h.web(admin, "GET", f"/admin/reports/{report_id}")).json()
+            assert seen["user"]["full_name"] == name
+            assert seen["target_label"] == labels[report_id]
+            assert "98765" not in str(seen)
 
         cases: tuple[tuple[Account, str, str, Account], ...] = (
             (tenant, by_owner, "Abusive messages to a host", owner),

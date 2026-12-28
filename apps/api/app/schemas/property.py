@@ -406,6 +406,8 @@ class AdminPropertyQueueSummary(BaseModel):
     id: UUID
     owner_id: UUID
     owner_email: str
+    # None without a name that can be shown.
+    owner_name: str | None
     owner_account_status: str
     owner_application_status: str | None
     name: str
@@ -432,6 +434,8 @@ class AdminPropertyDetailResponse(BaseModel):
     id: UUID
     owner_id: UUID
     owner_email: str
+    # None without a name that can be shown.
+    owner_name: str | None
     owner_account_status: str
     owner_application_status: str | None
     name: str

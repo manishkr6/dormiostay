@@ -131,6 +131,12 @@ function RouteFallback() {
   );
 }
 
+/** The console calls this page Listings, so its likely address leads there too. */
+function AdminListingsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: '/admin/properties', search }} replace />;
+}
+
 /** Route error screen, e.g. when a route chunk cannot be fetched after a deploy or outage. */
 export function RouteLoadError({
   reload = () => window.location.reload(),
@@ -304,6 +310,7 @@ export function AppRoutes() {
                 <Route path="audit" element={<AdminAuditPage />} />
                 <Route path="hosts" element={<AdminHostsPage />} />
                 <Route path="properties" element={<AdminPropertiesPage />} />
+                <Route path="listings" element={<AdminListingsRedirect />} />
                 <Route path="locations" element={<AdminMasterDataPage />} />
                 <Route path="reports" element={<AdminReportsPage />} />
                 <Route path="email-status" element={<AdminEmailStatusPage />} />

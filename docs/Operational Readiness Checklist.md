@@ -403,6 +403,35 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 - **Mobile follow-ups (CLOSED, merged with T-44M in PR #69).** D8: harden `extractAuthActionLink` against `..?` paths. D9: clean up the Mobile test warnings in `t30m-visits`, `property-detail-screen`, `host-application`, `showcase`, `search-results` (a `VirtualizedList` update outside `act`) and `t23m-owner-dashboard` (Expo Router's `BottomTabView`). Part of the `t30m-visits` warnings came from app code that updated state during render in `visits-session.ts`.
 - **Pending / Deferred.** Live/visual Web, iOS and Android checks and screenshots (until after project completion), `EMAIL-01`–`05`, and T-31M push delivery (its D1).
 
+## Admin host applications redesign (T-17 follow-up, 2026-12-28)
+
+- **Status.** Local evidence only, in the T-17 Verification Report, section 7. Independent review, PR, CI, merge and deployment are PENDING.
+- **Configuration (PENDING deployment).** `render.yaml` adds `https://*.r2.cloudflarestorage.com` to `img-src` of the report-only Content Security Policy. Confirm the header on the hosted site before an Admin previews an image there: without it the preview still works, but the browser writes the signed link to its console.
+- **Hosted check (PENDING).** Preview and download one synthetic image and one PDF from the hosted private bucket.
+- **Not changed.** API, migrations, grants, environment variables, secrets and dependencies.
+
+## Listing moderation redesign (T-22 follow-up, 2026-12-28)
+
+- **Status.** Local evidence only, in the T-22 Verification Report. Independent review, PR, CI, merge and deployment are PENDING.
+- **Deploy order (PENDING).** The API adds the read-only `owner_name`. Deploy it before or together with Web.
+- **Not changed.** Migrations, grants, environment variables, secrets, integrations and dependencies.
+
+## Reports page redesign (T-32 follow-up, 2026-12-28)
+
+- **Status.** Local evidence only, in the T-32 Verification Report. Independent review, PR, CI, merge and deployment are PENDING.
+- **Deploy order (PENDING).** The API adds the read-only `reporter_name` and `owner_name`. Deploy it before or together with Web.
+- **Not changed.** Migrations, grants, environment variables, secrets, integrations and dependencies.
+
+## Master data page redesign (T-15 follow-up, 2026-12-28)
+
+- **Status.** Local evidence only, in the T-15 Verification Report. Independent review, PR, CI, merge and deployment are PENDING.
+- **Not changed.** API, migrations, grants, environment variables, secrets, integrations and dependencies.
+
+## Email status page redesign (T-31 follow-up, 2026-12-28)
+
+- **Status.** Local evidence only, in the T-31 Verification Report. Independent review, PR, CI, merge and deployment are PENDING.
+- **Not changed.** API, migrations, grants, environment variables, secrets, integrations and dependencies.
+
 ## T-44 Legal, help and trust pages
 
 - **Status (2026-12-23).** Merged and closed on `main` via PR #68 (`cf5b18ea02963f51fc9767b088ee6f7748a6555b`, merged `2026-12-23T03:28:30Z`). PR CI `51235914847` on `4711a6b` and post-merge CI `51237929137` passed `6/6` jobs on attempt 1; the post-merge `mobile` job printed 9 console errors (6 `t30m-visits`, 2 `search-results`, 1 `t23m-owner-dashboard`). Render deployments `dep-dcljvo67bikc73b46l50` (API, GitHub `8779622755`) and `dep-dcljvo67bikc73b46l30` (Web, GitHub `8779622728`) succeeded.

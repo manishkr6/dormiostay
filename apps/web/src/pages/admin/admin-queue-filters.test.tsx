@@ -46,7 +46,7 @@ function open(Page: ComponentType, search: string) {
 /** The status of the latest list request; null means that none was sent. */
 const requestedStatus = () =>
   new URLSearchParams(api.mock.calls.at(-1)?.[0].split('?')[1]).get('status');
-const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
 
 const QUEUES = [
   {
@@ -63,7 +63,7 @@ const QUEUES = [
     linked: 'pending_review',
     fallback: 'pending_review',
     chosen: 'approved',
-    choose: () => userEvent.click(screen.getByRole('tab', { name: 'Approved' })),
+    choose: () => click('Approved'),
   },
   {
     name: 'Reports',
@@ -71,7 +71,7 @@ const QUEUES = [
     linked: 'open',
     fallback: 'pending',
     chosen: 'resolved',
-    choose: () => userEvent.selectOptions(screen.getByLabelText('Status'), 'resolved'),
+    choose: () => click('Resolved'),
   },
   {
     name: 'Email status',
@@ -79,7 +79,7 @@ const QUEUES = [
     linked: 'failed',
     fallback: null,
     chosen: 'delivered',
-    choose: () => click('Delivered'),
+    choose: () => click(/^Delivered\b(?! \()/),
   },
 ];
 
@@ -136,7 +136,11 @@ describe.each(QUEUES)('$name queue', ({ Page, linked, fallback, chosen, choose }
       ...{ items: [], total: 0, page: 1, page_size: 20 },
       // Only the email status page reads these.
       generated_at: '2026-12-22T06:30:00Z',
-      summary: { counts: {}, stale_queued: 0, oldest_queued_at: null, hourly_sends: [0] },
+      summary: {
+        counts: { queued: 0, sending: 0, accepted_by_provider: 0, delivered: 0, failed: 0 },
+        ...{ delivered_24h: 0, failed_24h: 0, stale_queued: 0, oldest_queued_at: null },
+        hourly_sends: [0],
+      },
     });
   });
 

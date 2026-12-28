@@ -76,12 +76,15 @@ async function openReport(report: AdminReportDetail) {
     </QueryClientProvider>,
   );
   await userEvent.click(await screen.findByRole('button', { name: /Review report about/ }));
-  await screen.findByRole('heading', { name: 'Target' });
+  await screen.findByRole('region', { name: 'Report details' });
 }
 function write(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 const choose = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const tab = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
+const status = (name: string) =>
+  within(screen.getByRole('dialog')).findByText(name, { selector: 'span' });
 const confirm = () => userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
 describe('AdminReportsPage', () => {
@@ -99,12 +102,13 @@ describe('AdminReportsPage', () => {
     await openReport(makeReport());
     await userEvent.keyboard('{Escape}');
     const last = () => api.mock.calls.at(-1)![0];
-    expect(api.mock.calls[0]![0]).toBe('/admin/reports?page=1&page_size=20&status=pending');
+    const lists = api.mock.calls.map(([path]) => path).filter((path) => /page_size=20/.test(path));
+    expect(lists).toEqual(['/admin/reports?page=1&page_size=20&status=pending']);
     await userEvent.selectOptions(screen.getByLabelText('Target'), 'user');
     await waitFor(() => expect(last()).toContain('status=pending&target_type=user'));
-    await userEvent.selectOptions(screen.getByLabelText('Status'), 'all');
-    await waitFor(() => expect(last()).not.toContain('status='));
-    await userEvent.selectOptions(screen.getByLabelText('Status'), 'open');
+    await choose('All');
+    await waitFor(() => expect(last()).toBe('/admin/reports?page=1&page_size=20&target_type=user'));
+    await choose('All open');
     await waitFor(() => expect(last()).toContain('status=open&target_type=user'));
   });
 
@@ -137,11 +141,13 @@ describe('AdminReportsPage', () => {
     await openReport(makeReport());
     await choose('Dismiss');
     expect(screen.getByRole('alert')).toHaveTextContent(/internal note of at least 5/);
-    write('Internal note', NOTE);
-    write('Reason for the affected user', REASON);
+    write('Internal note (required)', NOTE);
+    await tab('Listing action');
+    write('Reason for the affected user (required)', REASON);
+    await tab('Decision');
     await choose('Dismiss');
     await confirm();
-    expect(await screen.findByText('Done: dismiss.')).toBeVisible();
+    expect(await screen.findByText(/^Report dismissed/)).toBeVisible();
     expect(writes()).toHaveLength(1);
     expect(writes()[0]).toEqual([
       '/admin/reports/r1',
@@ -154,11 +160,12 @@ describe('AdminReportsPage', () => {
 
   it('hides a listing with both versions after warning about the reporter’s identity', async () => {
     await openReport(makeReport());
+    await tab('Listing action');
     expect(screen.getByText(/Don’t identify the reporter/)).toBeVisible();
-    write('Internal note', NOTE);
+    write('Internal note (required)', NOTE);
     await choose('Hide listing and resolve');
     expect(screen.getByRole('alert')).toHaveTextContent(/reason for the user/);
-    write('Reason for the affected user', REASON);
+    write('Reason for the affected user (required)', REASON);
     await choose('Hide listing and resolve');
     const dialog = screen.getByRole('dialog', { name: 'Hide listing and resolve?' });
     expect(dialog).toHaveTextContent(/doesn’t reveal who reported them/);
@@ -185,7 +192,7 @@ describe('AdminReportsPage', () => {
       throw new ApiError(409, 'STALE_REPORT_STATE', 'This report was updated.');
     };
     await openReport(makeReport());
-    write('Internal note', NOTE);
+    write('Internal note (required)', NOTE);
     await choose('Resolve');
     await confirm();
     const alert = await screen.findByRole('alert');
@@ -193,8 +200,8 @@ describe('AdminReportsPage', () => {
     expect(screen.getByRole('button', { name: 'Resolve' })).toBeDisabled();
     current = makeReport({ status: 'under_investigation', review_version: 4 });
     await userEvent.click(within(alert).getByRole('button', { name: 'Refresh report' }));
-    await waitFor(() => expect(screen.getByText('Version 4')).toBeVisible());
-    expect(screen.getByLabelText('Internal note')).toHaveValue(NOTE);
+    expect(await status('Investigating')).toBeVisible();
+    expect(screen.getByLabelText('Internal note (required)')).toHaveValue(NOTE);
     expect(screen.queryByRole('button', { name: 'Start investigation' })).toBeNull();
     onWrite = async () => ({});
     await choose('Resolve');
@@ -207,7 +214,7 @@ describe('AdminReportsPage', () => {
       throw new ApiError(409, 'STALE_REPORT_STATE', 'This report was updated.');
     };
     await openReport(makeReport());
-    write('Internal note', NOTE);
+    write('Internal note (required)', NOTE);
     await choose('Resolve');
     await confirm();
     await screen.findByText(/nothing was applied/);
@@ -220,8 +227,11 @@ describe('AdminReportsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh report' }));
     expect(await screen.findByText(/latest state could not be loaded/)).toBeVisible();
     expect(screen.getByText(/nothing was applied/)).toBeVisible();
-    for (const name of ['Start investigation', 'Resolve', 'Dismiss', 'Hide listing and resolve'])
+    for (const name of ['Start investigation', 'Resolve', 'Dismiss'])
       expect(screen.getByRole('button', { name })).toBeDisabled();
+    await tab('Listing action');
+    expect(screen.getByRole('button', { name: 'Hide listing and resolve' })).toBeDisabled();
+    await tab('Decision');
     await choose('Resolve');
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
     expect(writes()).toHaveLength(1);
@@ -229,15 +239,15 @@ describe('AdminReportsPage', () => {
     api.mockImplementation(answer);
     current = makeReport({ status: 'under_investigation', review_version: 4 });
     await userEvent.click(screen.getByRole('button', { name: 'Refresh report' }));
-    expect(await screen.findByText('Version 4')).toBeVisible();
+    expect(await status('Investigating')).toBeVisible();
     await waitFor(() => expect(screen.queryByText(/nothing was applied/)).toBeNull());
     expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
-    expect(screen.getByLabelText('Internal note')).toHaveValue(NOTE);
+    expect(screen.getByLabelText('Internal note (required)')).toHaveValue(NOTE);
   });
 
   it('blocks actions on old details when the refresh after a decision fails', async () => {
     await openReport(makeReport());
-    write('Internal note', NOTE);
+    write('Internal note (required)', NOTE);
     const answer = api.getMockImplementation()!;
     api.mockImplementation(async (path, options) => {
       if (path === '/admin/reports/r1' && !options?.method) throw new Error('offline');
@@ -245,7 +255,7 @@ describe('AdminReportsPage', () => {
     });
     await choose('Resolve');
     await confirm();
-    expect(await screen.findByText('Done: resolve.')).toBeVisible();
+    expect(await screen.findByText(/^Report resolved/)).toBeVisible();
     expect(await screen.findByText(/latest state could not be loaded/)).toBeVisible();
     expect(screen.queryByText(/nothing was applied/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Resolve' })).toBeDisabled();
@@ -253,16 +263,17 @@ describe('AdminReportsPage', () => {
 
   it.each(['tenant', 'owner'])('suspends and reactivates a %s account', async (role) => {
     await openReport(aboutUser(role, 'active'));
-    write('Internal note', NOTE);
-    write('Reason for the affected user', REASON);
+    await tab('Account action');
+    write('Internal note (required)', NOTE);
+    write('Reason for the affected user (required)', REASON);
     current = aboutUser(role, 'suspended', { status: 'resolved', review_version: 4 });
     await choose('Suspend account and resolve');
     await confirm();
     await screen.findByRole('button', { name: 'Reactivate account' });
     expect(writes()[0]![1]!.body).toMatchObject({ action: 'suspend_user', expected_version: 3 });
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
-    write('Internal note', NOTE);
-    write('Reason for the affected user', 'Appeal accepted');
+    write('Internal note (required)', NOTE);
+    write('Reason for the affected user (required)', 'Appeal accepted');
     await choose('Reactivate account');
     await confirm();
     await waitFor(() => expect(writes()).toHaveLength(2));
@@ -282,9 +293,9 @@ describe('AdminReportsPage', () => {
   it('restores a hidden listing to changes requested', async () => {
     const report = makeReport({ status: 'resolved' });
     report.listing!.status = 'suspended';
-    await openReport(report);
-    write('Internal note', NOTE);
-    write('Reason for the affected user', REASON);
+    await openReport(report); // nothing left to decide, so it starts at the listing
+    write('Internal note (required)', NOTE);
+    write('Reason for the affected user (required)', REASON);
     await choose('Restore to changes requested');
     await confirm();
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -304,7 +315,10 @@ describe('AdminReportsPage', () => {
 
   it('shows a failed queue with retry, then the empty state', async () => {
     api.mockReset();
-    api.mockRejectedValueOnce(new Error('offline'));
+    api.mockImplementation(async (path) => {
+      if (path.includes('page_size=20')) throw new Error('offline');
+      return { items: [], total: 0 };
+    });
     render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -314,7 +328,7 @@ describe('AdminReportsPage', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('Could not load reports')).toBeVisible();
+    expect(await screen.findByText(/Could not load the reports/)).toBeVisible();
     api.mockResolvedValue({ items: [], total: 0 });
     await userEvent.click(screen.getByRole('button', { name: /try again|retry/i }));
     expect(await screen.findByText('No reports here')).toBeVisible();

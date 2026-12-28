@@ -60,6 +60,7 @@ from app.schemas.property import (
     VisitorPolicy,
 )
 from app.services import email_service, notification_service
+from app.services.admin_overview_service import shown_name
 from app.services.geo_service import haversine_distance_km
 
 _EDITABLE_STATUSES = frozenset({"draft", "changes_requested"})
@@ -976,6 +977,7 @@ async def _validate_property_ready_for_submission(session: AsyncSession, prop: P
 def _to_admin_detail_response(
     prop: Property,
     owner: User,
+    owner_name: str | None,
     host_app: HostApplication | None,
 ) -> AdminPropertyDetailResponse:
     rooms = sorted(prop.rooms, key=lambda r: (not r.is_active, r.monthly_rent, r.created_at))
@@ -988,6 +990,7 @@ def _to_admin_detail_response(
         id=prop.id,
         owner_id=prop.owner_id,
         owner_email=owner.email,
+        owner_name=shown_name(owner_name),
         owner_account_status=owner.status,
         owner_application_status=host_app.status if host_app else None,
         name=prop.name,
@@ -1078,6 +1081,7 @@ async def list_admin_properties(
             id=prop.id,
             owner_id=prop.owner_id,
             owner_email=owner.email,
+            owner_name=shown_name(owner_name),
             owner_account_status=owner.status,
             owner_application_status=host_app.status if host_app else None,
             name=prop.name,
@@ -1092,7 +1096,7 @@ async def list_admin_properties(
             room_count=room_count,
             image_count=image_count,
         )
-        for prop, owner, host_app, room_count, image_count in rows
+        for prop, owner, owner_name, host_app, room_count, image_count in rows
     ]
     return AdminPropertyQueueResponse(items=items, total=total, page=page, page_size=page_size)
 
@@ -1109,8 +1113,8 @@ async def get_admin_property_detail(
             message="Property not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    prop, owner, host_app = loaded
-    return _to_admin_detail_response(prop, owner, host_app)
+    prop, owner, owner_name, host_app = loaded
+    return _to_admin_detail_response(prop, owner, owner_name, host_app)
 
 
 def _eligible_listing_owner(owner: User, application: HostApplication | None) -> bool:
@@ -1144,7 +1148,7 @@ async def moderate_admin_property(
             message="Property not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    prop, owner, host_app = loaded
+    prop, owner, owner_name, host_app = loaded
 
     if prop.owner_id == admin_user.id:
         raise AppError(
@@ -1279,7 +1283,7 @@ async def moderate_admin_property(
     await _queue_listing_decision(
         session, prop, owner, host_app, admin_user, decision, payload.notes
     )
-    return _to_admin_detail_response(prop, owner, host_app)
+    return _to_admin_detail_response(prop, owner, owner_name, host_app)
 
 
 async def update_admin_property_verification(
@@ -1299,7 +1303,7 @@ async def update_admin_property_verification(
             message="Property not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    prop, owner, host_app = loaded
+    prop, owner, owner_name, host_app = loaded
 
     if prop.owner_id == admin_user.id:
         raise AppError(
@@ -1383,7 +1387,7 @@ async def update_admin_property_verification(
     await _queue_listing_decision(
         session, prop, owner, host_app, admin_user, f"verification_{payload.action}", payload.reason
     )
-    return _to_admin_detail_response(prop, owner, host_app)
+    return _to_admin_detail_response(prop, owner, owner_name, host_app)
 
 
 async def _queue_listing_decision(

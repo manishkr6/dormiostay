@@ -191,13 +191,13 @@ describe('AdminPropertiesPage', () => {
     const client = renderPage();
 
     expect(await screen.findByText('Emerald Student PG')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Review listing/i }));
+    await user.click(screen.getByRole('button', { name: 'Review' }));
 
     expect(await screen.findByText(/House 42, Secret Lane, Tadong/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Approve listing/i }));
     expect(await screen.findByText(/enter at least 5/i)).toBeVisible();
-    await user.type(screen.getByLabelText(/Moderator notes/i), 'Reviewed listing details');
+    await user.type(screen.getByLabelText(/Review notes/i), 'Reviewed listing details');
     // Approve listing
     await user.click(screen.getByRole('button', { name: /Approve listing/i }));
     await user.click(await screen.findByRole('button', { name: /^Confirm$/i }));
@@ -206,6 +206,7 @@ describe('AdminPropertiesPage', () => {
       expect(screen.getByText(/Listing status updated to "approved"/i)).toBeInTheDocument();
     });
 
+    await user.click(screen.getByRole('tab', { name: 'Verified badge' }));
     // A background detail update after opening must preserve the reviewed v3.
     await user.click(screen.getByRole('button', { name: /Award Verified badge/i }));
     await act(async () => {
@@ -247,8 +248,8 @@ describe('AdminPropertiesPage', () => {
       },
     );
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Review listing' }));
-    await user.type(await screen.findByLabelText('Moderator notes / reason'), 'Replace photos');
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.type(await screen.findByLabelText('Review notes (required)'), 'Replace photos');
     await user.type(screen.getByLabelText('Internal note (optional)'), 'Owner called support');
     expect(screen.queryByRole('button', { name: 'Suspend listing' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Restore to changes requested' }));
@@ -322,7 +323,7 @@ describe('AdminPropertiesPage', () => {
     });
     expect(preview).toHaveAttribute('href', '/property/emerald-student-pg?preview=true');
     // The review action is still a button that opens the moderation detail in place.
-    await user.click(screen.getByRole('button', { name: /Review listing/i }));
+    await user.click(screen.getByRole('button', { name: 'Review' }));
     expect(await screen.findByText(/House 42, Secret Lane, Tadong/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve listing/i })).toBeInTheDocument();
     // The detail is modal; closing it returns to the queue, where Preview is available again.

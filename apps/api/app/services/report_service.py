@@ -39,6 +39,7 @@ from app.schemas.report import (
     ReportTargetType,
 )
 from app.services import host_application_service, notification_service, property_service
+from app.services.admin_overview_service import shown_name
 
 # Mirrored by the 0015 `protect_report_columns` trigger. Closed reports never reopen.
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
@@ -201,7 +202,12 @@ async def list_own_reports(
 
 
 def _summary_fields(
-    report: Report, *, label: str, reporter_email: str, reporter_role: str
+    report: Report,
+    *,
+    label: str,
+    reporter_email: str,
+    reporter_name: str | None,
+    reporter_role: str,
 ) -> dict[str, Any]:
     return {
         "id": report.id,
@@ -212,6 +218,7 @@ def _summary_fields(
         "status": report.status,
         "review_version": report.review_version,
         "reporter_email": reporter_email,
+        "reporter_name": shown_name(reporter_name),
         "reporter_role": reporter_role,
         "created_at": report.created_at,
         "updated_at": report.updated_at,
@@ -237,8 +244,14 @@ async def list_admin_reports(
         AdminReportSummary(
             **_summary_fields(
                 row["Report"],
-                label=row["label"] or "Unavailable",
+                label=(
+                    row["listing_name"]
+                    or shown_name(row["target_name"])
+                    or row["target_email"]
+                    or "Unavailable"
+                ),
                 reporter_email=row["reporter_email"],
+                reporter_name=row["reporter_name"],
                 reporter_role=row["reporter_role"],
             )
         )
@@ -260,7 +273,7 @@ async def get_admin_report_detail(session: AsyncSession, *, report_id: UUID) -> 
     if report.target_type == "listing":
         found = await report_repo.get_listing_with_owner(session, report.target_id)
         if found is not None:
-            prop, owner = found
+            prop, owner, owner_name = found
             label = prop.name
             listing = AdminReportListingTarget(
                 property_id=prop.id,
@@ -270,12 +283,14 @@ async def get_admin_report_detail(session: AsyncSession, *, report_id: UUID) -> 
                 review_version=prop.review_version,
                 owner_id=owner.id,
                 owner_email=owner.email,
+                owner_name=shown_name(owner_name),
                 owner_account_status=cast(OwnerAccountStatus, owner.status),
             )
     else:
         target = await report_repo.get_user_with_name(session, report.target_id)
         if target is not None:
-            account, full_name = target
+            account, name = target
+            full_name = shown_name(name)
             label = full_name or account.email
             user = AdminReportUserTarget(
                 user_id=account.id,
@@ -303,6 +318,7 @@ async def get_admin_report_detail(session: AsyncSession, *, report_id: UUID) -> 
             report,
             label=label,
             reporter_email=reporter[0].email,
+            reporter_name=reporter[1],
             reporter_role=reporter[0].role,
         ),
         details=report.details,

@@ -352,6 +352,67 @@ def test_reporter_view_uses_generic_labels(role: str) -> None:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("  Karma Bhutia ", "Karma Bhutia"),
+        (None, None),
+        ("   ", None),
+        ("Call +91 98765 43210", None),
+        ("karma@example.net", None),
+        ("www.karma.example", None),
+        ("203.0.113.7", None),
+    ],
+)
+async def test_admins_see_a_reported_users_name_only_without_contact_details(
+    name: str | None, shown: str | None
+) -> None:
+    now, session = datetime.now(UTC), AsyncMock()
+    reporter, target = _user("owner"), _user("tenant")
+    target.email = "reported@example.com"
+    row = Report(
+        id=uuid4(),
+        reporter_id=reporter.id,
+        target_type="user",
+        target_id=target.id,
+        reason="fraud",
+        details=_DETAILS,
+        status="pending",
+        review_version=1,
+        created_at=now,
+        updated_at=now,
+    )
+    listed = {
+        "Report": row,
+        "reporter_email": reporter.email,
+        "reporter_role": "owner",
+        "reporter_name": name,
+        "listing_name": None,
+        "target_name": name,
+        "target_email": target.email,
+    }
+    people = {reporter.id: (reporter, name), target.id: (target, name)}
+    with (
+        patch.object(report_repo, "list_admin_reports", AsyncMock(return_value=([listed], 1))),
+        patch.object(report_repo, "get_admin_report", AsyncMock(return_value=row)),
+        patch.object(
+            report_repo, "get_user_with_name", AsyncMock(side_effect=lambda _, key: people[key])
+        ),
+        patch.object(report_repo, "list_history", AsyncMock(return_value=[])),
+        patch.object(report_repo, "count_other_open_reports", AsyncMock(return_value=0)),
+    ):
+        queue = await report_service.list_admin_reports(
+            session, status_filter=None, target_type=None, page=1, page_size=20
+        )
+        detail = await report_service.get_admin_report_detail(session, report_id=row.id)
+    assert detail.user is not None and detail.user.full_name == shown
+    # Without a name that can be shown, the queue and the review name the account by its email.
+    label = shown or "reported@example.com"
+    assert (queue.items[0].target_label, detail.target_label) == (label, label)
+    assert (queue.items[0].reporter_name, detail.reporter_name) == (shown, shown)
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("role", ["tenant", "owner"])
 @pytest.mark.parametrize("outcome", ["resolved", "dismissed"])
 async def test_the_outcome_notice_is_in_app_only_and_generic(role: str, outcome: Any) -> None:

@@ -498,7 +498,7 @@ describe('T-45 owner and Admin journey', () => {
     fireEvent.change(await screen.findByLabelText(/Review notes/), {
       target: { value: 'Documents match' },
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve Host Application' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(server.approval).toBe('approved'));
     const approve = server.calls.find((c) => c.method === 'PATCH')!;
@@ -549,7 +549,7 @@ describe('T-45 owner and Admin journey', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: /Review report about Hill View PG/ }),
     );
-    fireEvent.change(await screen.findByLabelText('Internal note'), {
+    fireEvent.change(await screen.findByLabelText('Internal note (required)'), {
       target: { value: 'Photos checked with the owner' },
     });
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));

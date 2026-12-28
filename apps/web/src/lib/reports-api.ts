@@ -87,6 +87,8 @@ export interface AdminReportSummary {
   status: ReportStatus;
   review_version: number;
   reporter_email: string;
+  /** `null` without a saved name; missing from an API that does not send it yet. */
+  reporter_name?: string | null;
   reporter_role: string;
   created_at: string;
   updated_at: string;
@@ -123,6 +125,7 @@ export interface AdminReportDetail extends AdminReportSummary {
     review_version: number;
     owner_id: string;
     owner_email: string;
+    owner_name?: string | null;
     owner_account_status: string;
   } | null;
   user: {
@@ -195,6 +198,37 @@ export function listAdminReports(
   return apiClient<Page<AdminReportSummary>>(`/admin/reports?${qs.toString()}`, {
     ...(signal ? { signal } : {}),
   });
+}
+
+export const REPORT_STATUSES = [
+  'pending',
+  'under_investigation',
+  'action_required',
+  'resolved',
+  'dismissed',
+] as const satisfies readonly ReportStatus[];
+export type AdminReportCounts = Record<ReportStatus | 'open' | 'all', number>;
+
+/** How many reports are in each status. The API has no route for it, so each status is asked. */
+export async function getAdminReportCounts(
+  target_type: ReportTargetType | '',
+  signal?: AbortSignal,
+): Promise<AdminReportCounts> {
+  const totals = await Promise.all(
+    REPORT_STATUSES.map(async (status) => {
+      const { total } = await listAdminReports(
+        { status, target_type, page: 1, page_size: 1 },
+        signal,
+      );
+      return [status, total] as const;
+    }),
+  );
+  const sum = (part: typeof totals) => part.reduce((all, [, total]) => all + total, 0);
+  return {
+    ...(Object.fromEntries(totals) as Record<ReportStatus, number>),
+    open: sum(totals.filter(([status]) => isOpenReport(status))),
+    all: sum(totals),
+  };
 }
 
 export function getAdminReport(reportId: string, signal?: AbortSignal): Promise<AdminReportDetail> {

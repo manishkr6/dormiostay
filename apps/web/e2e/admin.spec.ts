@@ -60,12 +60,8 @@ test('W3 an administrator approves, handles a report and loses access when the s
 
   await signInAdmin(page, 'admin-spec');
   await page.goto('/admin/properties');
-  await page
-    .getByRole('heading', { name: LISTING.awaiting })
-    .locator('xpath=ancestor::*[.//button[normalize-space()="Review listing"]][1]')
-    .getByRole('button', { name: 'Review listing' })
-    .click();
-  await page.getByLabel('Moderator notes / reason').fill('Complete and accurate.');
+  await page.getByRole('row').filter({ hasText: LISTING.awaiting }).getByRole('button').click();
+  await page.getByLabel('Review notes (required)').fill('Complete and accurate.');
   await page.getByRole('button', { name: 'Approve listing' }).click();
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect
@@ -76,7 +72,8 @@ test('W3 an administrator approves, handles a report and loses access when the s
     .toBe(200);
 
   await page.goto('/admin/reports');
-  await page.getByRole('button', { name: `Review report about ${LISTING.reported}` }).click();
+  await page.getByRole('row').filter({ hasText: LISTING.reported }).getByRole('button').click();
+  await page.getByRole('tab', { name: 'Listing action' }).click();
   await page.getByLabel('Internal note').fill('Checked the photos with the reporter.');
   await page.getByLabel('Reason for the affected user').fill('The photos show another building.');
   await page.getByRole('button', { name: 'Hide listing and resolve' }).click();

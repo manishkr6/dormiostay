@@ -136,3 +136,14 @@ On December 11, 2026, project owner Manish Kumar Baitha explicitly authorized de
 - T-31 provides the Web notification bell, unread count, notifications page and mark-read action. T-31M integrates the same APIs into the Android and iOS Owner inbox from Overview or Account. Verify consistent read state across Web and Mobile, including when push is unavailable or permission is denied.
 
 The completed independent review and recorded verification support T-17 acceptance with this deferral. Publication authorization and final-revision CI remain pending.
+
+## 7. Host applications redesign (`feat/admin-hosts-ui`, 2026-12-28)
+
+Local evidence only. Independent review, PR, CI, merge and deployment are pending.
+
+- **Scope.** `/admin/hosts` only: status cards and tabs with counts, a page filter, a review panel or drawer, document previews with zoom, decisions and account status. No API, migration, grant, environment variable or dependency change.
+- **Data.** Counts come from the `total` of the existing list route, one request per status, so they are not one snapshot. The submission line counts `host_application.submitted` audit entries per IST day, so an application that was sent again counts again. The list returns only a document count, and the API returns no count per city, photo, linked listing, review deadline, separate internal note or search, so the page shows none of them.
+- **Security.** Links are still accepted only from the private storage host, held in memory and dropped at expiry or on closing. Image previews need the storage origin in the report-only `img-src` (`render.yaml`). The phone is masked on screen.
+- **Changed behaviour.** Closing a review no longer cancels a decision that was already sent; its result is shown above the list. Full Aadhaar numbers in a reason are refused before sending, with the same rule as the API.
+- **Defects found in the browser and fixed.** Keyboard focus was lost after closing the zoom and after pressing View document.
+- **Local results.** Web unit tests 1,295 passed; Playwright W1–W5 14 of 14 passed, with one button name changed in the owner spec (`View document` is now `View file`); lint, typecheck, formatting, environment tests and build passed. No sideways scrolling at 1440×900, 1366×768, 1024×768 or 390×844, empty and with a review open.
