@@ -18,7 +18,7 @@ export function BentoCard({
   children,
 }: {
   hue: Hue;
-  /** Something waits here: a stronger edge and shadow. */
+  /** Something waits here, or it is selected: a stronger edge and shadow. */
   lifted?: boolean;
   children: ReactNode;
 }) {
@@ -40,6 +40,10 @@ export function BentoCard({
 const LIFTED: Partial<Record<Hue, string>> = {
   amber: 'border-amber-300 from-amber-100/80 to-orange-50/60 shadow-lg shadow-amber-500/15',
   rose: 'border-rose-300 from-rose-100/70 to-rose-50/40 shadow-lg shadow-rose-500/10',
+  emerald:
+    'border-emerald-400 from-emerald-100/70 to-emerald-50/40 shadow-lg shadow-emerald-500/10',
+  blue: 'border-blue-400 from-blue-100/70 to-blue-50/40 shadow-lg shadow-blue-500/10',
+  violet: 'border-violet-400 from-violet-100/70 to-violet-50/40 shadow-lg shadow-violet-500/10',
 };
 
 export function IconTile({ hue, icon: Icon }: { hue: Hue; icon: LucideIcon }) {
@@ -56,10 +60,10 @@ export function IconTile({ hue, icon: Icon }: { hue: Hue; icon: LucideIcon }) {
   );
 }
 
-export function LoadingRows() {
+export function LoadingRows({ label = 'Loading audit log' }: { label?: string }) {
   const bar = 'host-shimmer block rounded-md';
   return (
-    <div role="status" aria-label="Loading audit log" className="divide-y divide-border">
+    <div role="status" aria-label={label} className="divide-y divide-border">
       {[0, 1, 2, 3, 4].map((row) => (
         <div key={row} aria-hidden="true" className="flex items-start gap-4 px-4 py-4">
           <span className={cn(bar, 'h-8 w-8 shrink-0 rounded-xl')} />

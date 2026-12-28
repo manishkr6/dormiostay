@@ -194,3 +194,26 @@ export function getAuditSummary(range: AuditRange, signal?: AbortSignal): Promis
     signal ? { signal } : {},
   );
 }
+
+export interface DailySubmissions {
+  /** When the IST day starts. */
+  start: string;
+  count: number;
+}
+/**
+ * How many applications or listings were submitted on each of the last 30 days in IST, oldest
+ * first. It counts the audit log's own entries, so one that was sent again counts again.
+ */
+export async function getDailySubmissions(
+  action: 'host_application.submitted' | 'property.submitted',
+  signal?: AbortSignal,
+): Promise<DailySubmissions[]> {
+  const { buckets } = await apiClient<AuditSummary>(
+    `/admin/audit/summary?action=${action}&window=30d`,
+    signal ? { signal } : {},
+  );
+  return buckets.map((day) => ({
+    start: day.start,
+    count: day.security + day.moderation + day.system,
+  }));
+}

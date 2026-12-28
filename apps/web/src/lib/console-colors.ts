@@ -1,6 +1,6 @@
 // The hues of the Admin console, in one place: rows, cards, pills and avatars all read from here.
 // Whole class names only: Tailwind does not see names that are put together at run time.
-export type Hue = 'violet' | 'blue' | 'amber' | 'emerald' | 'rose' | 'slate';
+export type Hue = 'violet' | 'blue' | 'sky' | 'amber' | 'emerald' | 'rose' | 'slate';
 export interface HueStyle {
   /** The left edge of a row. */
   rail: string;
@@ -35,6 +35,15 @@ export const HUES: Record<Hue, HueStyle> = {
     bar: 'from-blue-500 to-sky-500',
     tile: 'from-blue-500 to-sky-600 shadow-blue-500/25',
     wash: 'border-blue-100 from-blue-50/80 to-white',
+  },
+  sky: {
+    rail: 'before:bg-sky-500',
+    dot: 'bg-sky-400',
+    soft: 'border-sky-200 bg-sky-100 text-sky-800',
+    row: 'bg-linear-to-r from-sky-50 to-sky-50/30 hover:to-sky-50',
+    bar: 'from-sky-400 to-cyan-500',
+    tile: 'from-sky-500 to-cyan-600 shadow-sky-500/25',
+    wash: 'border-sky-100 from-sky-50/80 to-white',
   },
   amber: {
     rail: 'before:bg-amber-500',

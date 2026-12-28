@@ -43,6 +43,7 @@ from app.db.models import (
     PropertyLocation,
     RoomConfiguration,
     User,
+    UserProfile,
 )
 from app.db.repositories.host_application_repo import (
     acquire_owner_application_lock,
@@ -562,8 +563,8 @@ async def list_admin_properties(
     status_filter: PropertyStatus | None,
     page: int,
     page_size: int,
-) -> tuple[list[tuple[Property, User, HostApplication | None, int, int]], int]:
-    """List properties for Admin moderation queue with owner & counts."""
+) -> tuple[list[tuple[Property, User, str | None, HostApplication | None, int, int]], int]:
+    """List properties for Admin moderation queue with owner, owner name & counts."""
     order = (
         Property.submitted_at.desc().nulls_last(),
         Property.updated_at.desc(),
@@ -593,9 +594,10 @@ async def list_admin_properties(
         .scalar_subquery()
     )
     stmt = (
-        select(Property, User, HostApplication, room_count, image_count)
+        select(Property, User, UserProfile.full_name, HostApplication, room_count, image_count)
         .join(page_ids, page_ids.c.id == Property.id)
         .join(User, User.id == Property.owner_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .outerjoin(HostApplication, HostApplication.owner_id == User.id)
         .order_by(*order)
     )
@@ -605,9 +607,10 @@ async def list_admin_properties(
         (
             cast(Property, row[0]),
             cast(User, row[1]),
-            cast(HostApplication | None, row[2]),
-            int(row[3] or 0),
+            cast(str | None, row[2]),
+            cast(HostApplication | None, row[3]),
             int(row[4] or 0),
+            int(row[5] or 0),
         )
         for row in rows
     ]
@@ -619,10 +622,11 @@ async def get_admin_property_detail(
     property_id: UUID,
     *,
     for_update: bool = False,
-) -> tuple[Property, User, HostApplication | None] | None:
+) -> tuple[Property, User, str | None, HostApplication | None] | None:
     stmt = (
-        select(Property, User, HostApplication)
+        select(Property, User, UserProfile.full_name, HostApplication)
         .join(User, User.id == Property.owner_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .outerjoin(HostApplication, HostApplication.owner_id == User.id)
         .options(
             selectinload(Property.location),
@@ -644,7 +648,8 @@ async def get_admin_property_detail(
     return (
         cast(Property, row[0]),
         cast(User, row[1]),
-        cast(HostApplication | None, row[2]),
+        cast(str | None, row[2]),
+        cast(HostApplication | None, row[3]),
     )
 
 

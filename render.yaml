@@ -43,7 +43,7 @@ services:
       # The full policy only reports in the browser console until the hosted checks are clean.
       - path: /*
         name: Content-Security-Policy-Report-Only
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://res.cloudinary.com https://maps.geoapify.com; connect-src 'self' https://maps.geoapify.com https://api.cloudinary.com https://*.r2.cloudflarestorage.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://res.cloudinary.com https://maps.geoapify.com https://*.r2.cloudflarestorage.com; connect-src 'self' https://maps.geoapify.com https://api.cloudinary.com https://*.r2.cloudflarestorage.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
 
   # ---------------------------------------------------------------------------
   # 2. DormioStay API — FastAPI Backend Web Service

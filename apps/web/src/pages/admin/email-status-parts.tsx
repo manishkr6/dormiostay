@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import type { EmailRecipient, EmailStatus } from '../../lib/email-status-api';
-import { initials, STATUS_LABELS, tintOf } from '../../lib/email-status-format';
+import type { EmailRecipient } from '../../lib/email-status-api';
+import { initials, tintOf } from '../../lib/email-status-format';
 import { cn } from '../../lib/utils';
-import { STATUS_COLORS } from './email-status-styles';
 
 const TINTS = [
   'bg-[#EDE9FE] text-[#43309F]',
@@ -12,19 +11,6 @@ const TINTS = [
   'bg-[#FCE7F3] text-[#9D174D]',
   'bg-[#E0E7FF] text-[#3730A3]',
 ];
-
-export const Dot = ({ className }: { className: string }) => (
-  <span aria-hidden="true" className={cn('h-1.5 w-1.5 shrink-0 rounded-full', className)} />
-);
-
-export function StatusChip({ status }: { status: EmailStatus }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#EAE6F2] bg-white px-2 py-0.5 text-xs leading-4 font-medium text-[#1B1638]">
-      <Dot className={STATUS_COLORS[status]} />
-      {STATUS_LABELS[status]}
-    </span>
-  );
-}
 
 export function RecipientAvatar({
   recipient,

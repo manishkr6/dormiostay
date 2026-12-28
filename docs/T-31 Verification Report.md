@@ -83,3 +83,13 @@ The literal `.github/workflows/ci.yml` order (with `T-16` at `0005`, `T-18`/`T-2
 - **Web fixture screenshots:** Authenticated `/tenant/notifications` and `/admin/email-status` browser captures remain pending (the headless Chrome capture hit `/login` / `/admin/mfa` session routing on the local Vite proxy).
 - **PR #63 CI, merge, and automatic Render deployment:** Completed (`50990781827` on `7aada28` `6/6` passed; merged at `8d9624083ffb09bd0c622e29c37936b9cbd2ff78`; post-merge CI `50992972346` `6/6` passed; Render deployments `dep-dcl1o0rbc2fs73alnn40` and `dep-dcl1o0rbc2fs73alnn20` succeeded).
 - **Hosted pre-release gates:** `DB-09` (`0014_notifications` hosted migration and `dormiostay_app` grants), `EMAIL-01`–`05`, and `AUTH-02` activation remain pending/deferred. (`OPS-07` was closed separately in `docs/Operational Readiness Checklist.md` during T-31M.)
+
+## Email status page redesign (`feat/admin-hosts-ui`, 2026-12-28)
+
+Local evidence only. Independent review, PR, CI, merge and deployment are pending.
+
+- **Scope.** `/admin/email-status` on Web: four cards, status tabs with counts, search, category filter, table, and a delivery inspector beside the list or in a drawer. No API, migration, grant, environment variable or dependency change.
+- **Data.** Everything comes from `GET /admin/email-status`. The bars of the Accepted card are its `hourly_sends`. The ring of the Delivered card covers the whole outbox, because the API does not say how many emails of one day were confirmed.
+- **Not offered.** Oldest first, because the API has one fixed order, and a number of pending retries, because the API does not count them.
+- **Kept.** Recipient rules, fixed error codes, simulated sends named as such, no search text in the URL, and rows removed when access is refused.
+- **Local results.** Web unit tests 1,295 passed; Playwright W1–W5 14 of 14 passed; lint, typecheck, formatting, environment tests and build passed. No sideways scrolling at 1440×900, 1366×768 or 390×844, and no cut-off tooltip or list.

@@ -1,148 +1,58 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { ArrowDownNarrowWide, FileClock, Flag } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { PageHead } from '../../components/seo/PageHead';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { Card } from '../../components/ui/card';
-import { Drawer } from '../../components/ui/drawer';
-import { EmptyState } from '../../components/ui/empty-state';
-import { ErrorState } from '../../components/ui/error-state';
 import { Modal } from '../../components/ui/modal';
-import { Select } from '../../components/ui/select';
-import { Skeleton } from '../../components/ui/skeleton';
-import { Textarea } from '../../components/ui/textarea';
+import { useMediaQuery } from '../../hooks/use-media-query';
+import { useNow } from '../../hooks/use-now';
+import { useStatusFilter } from '../../hooks/use-status-filter';
+import { useSessionCheck } from '../../lib/admin-console';
 import { moderateAdminProperty } from '../../lib/admin-properties-api';
 import { ApiError } from '../../lib/api-client';
 import { useOptionalAuth } from '../../lib/auth-store';
-import { useStatusFilter } from '../../hooks/use-status-filter';
 import {
   decideAdminReport,
-  formatReportTime,
   getAdminReport,
-  isOpenReport,
+  getAdminReportCounts,
   listAdminReports,
   REPORT_REASON_LABELS,
-  REPORT_STATUS_TONES,
   updateAdminUserStatus,
   type AdminReportDetail,
-  type AdminReportSummary,
-  type ModerationHistoryItem,
-  type ReportStatus,
-  type ReportTargetType,
 } from '../../lib/reports-api';
+import { cn } from '../../lib/utils';
+import { GradientDot, LoadingRows, Problem } from './console-parts';
+import { PageFilter, QueueEmptyState, QueuePager, QueueTabs } from './queue-parts';
+import {
+  ACTIONS,
+  REPORT_FILTERS,
+  reportRowId,
+  type ReportAction,
+  type ReportFilter,
+  type TargetFilter,
+} from './report-styles';
+import { ReportKpis } from './ReportKpis';
+import { ReportTable } from './ReportQueue';
+import { ReportReview, type ReportDraft } from './ReportReview';
+import { NoticeBar, ReviewFrame, type ReviewNotice } from './review-parts';
+import { REVIEW_BANNER } from './review-styles';
+import { useReviewPanel } from './use-review-panel';
 
+const STATUS_KEYS = REPORT_FILTERS.map((filter) => filter.key);
 const PAGE_SIZE = 20;
 const NOTE_MIN = 5;
-const STATUS_NAMES: Record<ReportStatus, string> = {
-  pending: 'Pending',
-  under_investigation: 'Under investigation',
-  action_required: 'Action required',
-  resolved: 'Resolved',
-  dismissed: 'Dismissed',
-};
-type ReportStatusFilter = ReportStatus | 'open' | 'all';
-const STATUS_FILTERS: readonly ReportStatusFilter[] = [
-  'all',
-  'open',
-  ...(Object.keys(STATUS_NAMES) as ReportStatus[]),
-];
-const HISTORY_LABELS: Record<ModerationHistoryItem['action'], string> = {
-  investigate: 'Started investigation',
-  require_action: 'Marked action required',
-  resolve: 'Resolved',
-  dismiss: 'Dismissed',
-  hide_listing: 'Hid the listing',
-  suspend_user: 'Suspended the account',
-  restore_listing: 'Restored the listing to changes requested',
-  reactivate_user: 'Reactivated the account',
-};
+const NO_DRAFT: ReportDraft = { note: '', reason: '' };
 
-type Action =
-  | 'investigate'
-  | 'require_action'
-  | 'resolve'
-  | 'dismiss'
-  | 'hide_listing'
-  | 'suspend_user'
-  | 'suspend_only'
-  | 'reactivate_user'
-  | 'restore_listing';
-// Delivery copy follows the API: listing notices in the app never contain the reason, account
-// notices do, and the email is queued separately and may not be delivered.
-const ACTIONS: Record<Action, { label: string; effect: string; sendsReason: boolean }> = {
-  investigate: {
-    label: 'Start investigation',
-    effect: 'The report moves to “under investigation”.',
-    sendsReason: false,
-  },
-  require_action: {
-    label: 'Mark action required',
-    effect: 'The report moves to “action required”.',
-    sendsReason: false,
-  },
-  resolve: {
-    label: 'Resolve',
-    effect: 'The report is closed and the reporter is notified. No sanction is applied.',
-    sendsReason: false,
-  },
-  dismiss: {
-    label: 'Dismiss',
-    effect: 'The report is closed and the reporter is notified.',
-    sendsReason: false,
-  },
-  hide_listing: {
-    label: 'Hide listing and resolve',
-    effect:
-      'The listing is hidden from search and this report is resolved. The owner gets a general in-app notice and sees the reason on their listing.',
-    sendsReason: true,
-  },
-  suspend_user: {
-    label: 'Suspend account and resolve',
-    effect:
-      'The user is signed out everywhere and this report is resolved. Their in-app notice includes the reason, but they can read it only after reactivation.',
-    sendsReason: true,
-  },
-  suspend_only: {
-    label: 'Suspend account',
-    effect:
-      'The user is signed out everywhere. Their in-app notice includes the reason, but they can read it only after reactivation. This report does not change.',
-    sendsReason: true,
-  },
-  reactivate_user: {
-    label: 'Reactivate account',
-    effect:
-      'The user can sign in again. Their in-app notice includes the reason. This report does not change.',
-    sendsReason: true,
-  },
-  restore_listing: {
-    label: 'Restore to changes requested',
-    effect:
-      'The owner can edit and resubmit the listing, which stays hidden until it is approved again. They get a general in-app notice and see the reason on their listing.',
-    sendsReason: true,
-  },
-};
-
-function availableActions(report: AdminReportDetail): Action[] {
-  const open = isOpenReport(report.status);
-  const actions: Action[] = [];
-  if (report.status === 'pending') actions.push('investigate');
-  if (report.status === 'pending' || report.status === 'under_investigation')
-    actions.push('require_action');
-  if (open) actions.push('resolve', 'dismiss');
-  if (open && report.listing?.status === 'approved') actions.push('hide_listing');
-  if (report.listing?.status === 'suspended') actions.push('restore_listing');
-  if (report.user?.account_status === 'active')
-    actions.push(open ? 'suspend_user' : 'suspend_only');
-  if (report.user?.account_status === 'suspended') actions.push('reactivate_user');
-  return actions;
+/** Holds the report as it was on screen, because the decision applies to that version. */
+interface Pending {
+  action: ReportAction;
+  report: AdminReportDetail;
+  note: string;
+  reason: string;
 }
 
-async function applyAction(
-  report: AdminReportDetail,
-  action: Action,
-  note: string,
-  reason: string,
-): Promise<void> {
+async function apply({ action, report, note, reason }: Pending): Promise<void> {
   if (action === 'restore_listing') {
     await moderateAdminProperty(report.listing!.property_id, {
       action: 'restore',
@@ -161,7 +71,7 @@ async function applyAction(
       action,
       expected_version: report.review_version,
       internal_note: note,
-      ...(ACTIONS[action].sendsReason ? { user_facing_reason: reason } : {}),
+      ...(ACTIONS[action].sanction ? { user_facing_reason: reason } : {}),
       ...(action === 'hide_listing'
         ? { expected_listing_version: report.listing!.review_version }
         : {}),
@@ -169,422 +79,454 @@ async function applyAction(
   }
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong. Try again.';
-}
-
 export function AdminReportsPage() {
   const adminId = useOptionalAuth()?.user?.id;
-  return <ReportQueue key={adminId} adminId={adminId} />;
+  return <Reports key={adminId} adminId={adminId} />;
 }
 
-function ReportQueue({ adminId }: { adminId: string | undefined }) {
-  const { status, setStatus, page, setPage } = useStatusFilter(STATUS_FILTERS, 'pending');
-  const [targetType, setTargetType] = useState<ReportTargetType | ''>('');
-  const [selected, setSelected] = useState<AdminReportSummary | null>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
+function Reports({ adminId }: { adminId: string | undefined }) {
+  const client = useQueryClient();
+  const refreshSession = useOptionalAuth()?.refreshSession;
+  const split = useMediaQuery('(min-width: 1024px)');
+  const now = useNow();
+  const { status, page, setPage } = useStatusFilter(STATUS_KEYS, 'pending');
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('target');
+  const target: TargetFilter = asked === 'listing' || asked === 'user' ? asked : '';
 
+  const view = `${status}:${target}:${page}`;
+  const [search, setSearch] = useState({ view, text: '' });
+  const filter = search.view === view ? search.text : '';
+  // Kept for each report, so looking at another row does not lose what was typed.
+  const [drafts, setDrafts] = useState<Record<string, ReportDraft>>({});
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [notice, setNotice] = useState<ReviewNotice | null>(null);
+  /** The report that changed under a decision. It has to be read again first. */
+  const [staleId, setStaleId] = useState<string | null>(null);
+  const saving = useRef(false);
+  const decisionTrigger = useRef<HTMLElement | null>(null);
+
+  const counts = useQuery({
+    queryKey: ['admin', adminId, 'reports', 'counts', ''],
+    queryFn: ({ signal }) => getAdminReportCounts('', signal),
+    retry: false,
+  });
+  // The tabs count what the list can show, so they follow the target filter.
+  const tabCounts = useQuery({
+    queryKey: ['admin', adminId, 'reports', 'counts', target],
+    queryFn: ({ signal }) => getAdminReportCounts(target, signal),
+    retry: false,
+  });
   const queue = useQuery({
-    queryKey: ['admin', adminId, 'reports', status, targetType, page],
+    queryKey: ['admin', adminId, 'reports', status, target, page],
     queryFn: ({ signal }) =>
       listAdminReports(
         {
           status: status === 'all' ? '' : status,
-          target_type: targetType,
+          target_type: target,
           page,
           page_size: PAGE_SIZE,
         },
         signal,
       ),
-    enabled: Boolean(adminId),
+    retry: false,
   });
-  const pages = Math.max(1, Math.ceil((queue.data?.total ?? 0) / PAGE_SIZE));
-  const filtered = status !== 'all' || targetType !== '';
-
-  return (
-    <div className="mx-auto max-w-[1200px] space-y-6 py-6">
-      <PageHead title="Reports | DormioStay Admin" description="Review reports and moderate." />
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-primary-900 sm:text-3xl">Reports</h1>
-        <p className="mt-1 text-sm text-muted">
-          Oldest first. A report never hides a listing or suspends anyone by itself.
-        </p>
-      </div>
-
-      <div className="grid gap-3 sm:max-w-xl sm:grid-cols-2">
-        <Select
-          label="Status"
-          value={status}
-          onChange={(event) => setStatus(event.target.value as ReportStatusFilter)}
-        >
-          <option value="all">All statuses</option>
-          <option value="open">All open</option>
-          {Object.entries(STATUS_NAMES).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-        <Select
-          label="Target"
-          value={targetType}
-          onChange={(event) => {
-            setTargetType(event.target.value as ReportTargetType | '');
-            setPage(1);
-          }}
-        >
-          <option value="">All targets</option>
-          <option value="listing">Listings</option>
-          <option value="user">Users</option>
-        </Select>
-      </div>
-
-      {queue.isError ? (
-        <ErrorState
-          title="Could not load reports"
-          description={messageOf(queue.error)}
-          onRetry={() => void queue.refetch()}
-        />
-      ) : !queue.data ? (
-        <Skeleton label="Loading reports" className="h-40 w-full rounded-xl" />
-      ) : queue.data.items.length === 0 ? (
-        <EmptyState
-          title="No reports here"
-          description={filtered ? 'No reports match these filters.' : 'No one has sent a report.'}
-          action={
-            filtered ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setStatus('all');
-                  setTargetType('');
-                }}
-              >
-                Show all reports
-              </Button>
-            ) : null
-          }
-        />
-      ) : (
-        <ul className="space-y-3">
-          {queue.data.items.map((item) => (
-            <li key={item.id}>
-              <Card className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="min-w-0 font-heading text-base font-semibold break-words text-primary-900">
-                      {item.target_label}
-                    </h2>
-                    <Badge tone="neutral">{item.target_type}</Badge>
-                    <Badge tone={REPORT_STATUS_TONES[item.status]}>
-                      {STATUS_NAMES[item.status]}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-ink">{REPORT_REASON_LABELS[item.reason]}</p>
-                  <p className="text-xs break-words text-muted">
-                    From {item.reporter_email} ({item.reporter_role}) ·{' '}
-                    {formatReportTime(item.created_at)}
-                  </p>
-                </div>
-                <Button
-                  variant="secondary"
-                  className="min-h-11 shrink-0"
-                  aria-label={`Review report about ${item.target_label}`}
-                  onClick={(event) => {
-                    opener.current = event.currentTarget;
-                    setSelected(item);
-                  }}
-                >
-                  Review
-                </Button>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-      {pages > 1 && (
-        <div className="flex items-center justify-between">
-          <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Previous
-          </Button>
-          <span className="text-xs text-muted">
-            Page {page} of {pages}
-          </span>
-          <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
-
-      <Drawer
-        trigger={<span hidden />}
-        open={selected !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          // A decided report can leave the filtered queue together with its button.
-          const button = opener.current;
-          (button?.isConnected ? button : document.getElementById('main-content'))?.focus();
-        }}
-        title={selected?.target_label ?? 'Report'}
-        description="Report details, moderation history and actions."
-      >
-        {selected && <ReportPanel key={selected.id} adminId={adminId} reportId={selected.id} />}
-      </Drawer>
-    </div>
+  // A failed refresh hides what was shown before, so no decision is based on old data.
+  const items = queue.isSuccess ? queue.data.items : undefined;
+  const words = filter.trim().toLowerCase();
+  const shown = items?.filter(
+    (item) =>
+      !words ||
+      [
+        REPORT_REASON_LABELS[item.reason],
+        item.target_label,
+        item.reporter_name,
+        item.reporter_email,
+      ].some((value) => value?.toLowerCase().includes(words)),
   );
-}
 
-function ReportPanel({ adminId, reportId }: { adminId: string | undefined; reportId: string }) {
-  const queryClient = useQueryClient();
-  const detail = useQuery({
-    queryKey: ['admin', adminId, 'report-detail', reportId],
-    queryFn: ({ signal }) => getAdminReport(reportId, signal),
-    enabled: Boolean(adminId),
+  const clearNotice = () => setNotice((current) => (current?.tone === 'busy' ? current : null));
+  const { selectedId, panel, heading, select, open, close, reset, restoreFocus } = useReviewPanel({
+    view,
+    split,
+    first: items?.[0]?.id,
+    rowId: reportRowId,
+    onSelect: clearNotice,
   });
-  const [note, setNote] = useState('');
-  const [reason, setReason] = useState('');
-  // The decision applies to the version that was on screen when it was chosen.
-  const [pending, setPending] = useState<{ action: Action; report: AdminReportDetail } | null>(
-    null,
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const review = useQuery({
+    queryKey: ['admin', adminId, 'report-detail', selectedId],
+    queryFn: ({ signal }) => getAdminReport(selectedId!, signal),
+    enabled: selectedId !== null,
+    retry: false,
+  });
+  // Kept after a failed refresh, with every action off, so the notes stay in view.
+  const report = review.data;
+  const stale = staleId !== null && staleId === selectedId;
+  const outdated = stale || review.isError;
+  useSessionCheck(queue.error ?? review.error ?? counts.error ?? tabCounts.error);
 
-  const refresh = async () => {
-    const [latest] = await Promise.all([
-      detail.refetch(),
-      queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'reports'] }),
-      queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'overview'] }),
-      queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'properties'] }),
-      queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'property-detail'] }),
+  // A decision can remove the control that had the focus.
+  useEffect(() => {
+    if (notice && document.activeElement === document.body) panel.current?.focus();
+  }, [notice, panel]);
+
+  const show = (next: ReportFilter, nextTarget: TargetFilter) => {
+    reset();
+    clearNotice();
+    setSearch({ view, text: '' });
+    setPage(1);
+    if (params.get('status') === next && target === nextTarget) return;
+    setParams((previous) => {
+      const updated = new URLSearchParams(previous);
+      updated.set('status', next);
+      if (nextTarget) updated.set('target', nextTarget);
+      else updated.delete('target');
+      return updated;
+    });
+  };
+
+  async function reload(id: string) {
+    const refreshed = client.invalidateQueries({
+      queryKey: ['admin', adminId, 'report-detail', id],
+    });
+    // The queue and its counts, the badges in the sidebar and the bell, the outbox pill, and the
+    // pages whose listing or account the decision may have changed.
+    await Promise.all([
+      refreshed,
+      ...[
+        'reports',
+        'overview',
+        'email-summary',
+        'properties',
+        'property-detail',
+        'hosts',
+        'host-detail',
+      ].map((key) => client.invalidateQueries({ queryKey: ['admin', adminId, key] })),
     ]);
-    // A failed refetch keeps the old data, so only a successful one ends the stale state.
-    if (latest.isSuccess) setStale(false);
-  };
+    // A failed refresh keeps the old data, so only a successful one ends the stale state.
+    if (client.getQueryState(['admin', adminId, 'report-detail', id])?.status === 'success')
+      setStaleId((current) => (current === id ? null : current));
+  }
 
-  if (detail.isError && !detail.data)
-    return (
-      <ErrorState
-        title="Could not load this report"
-        description={messageOf(detail.error)}
-        onRetry={() => void detail.refetch()}
-      />
-    );
-  if (!detail.data) return <Skeleton label="Loading report" className="h-60 w-full rounded-xl" />;
-  const report = detail.data;
-  // After a conflict or a failed refresh, what is on screen may no longer be true.
-  const outdated = stale || detail.isError;
-  const actions = availableActions(report);
-  const needsReason = actions.some((action) => ACTIONS[action].sendsReason);
+  const draft = (selectedId && drafts[selectedId]) || NO_DRAFT;
+  /** Checks what the API would refuse, then asks for a confirmation. */
+  function ask(action: ReportAction) {
+    if (!report || saving.current) return;
+    const [note, reason] = [draft.note.trim(), draft.reason.trim()];
+    const problem =
+      note.length < NOTE_MIN
+        ? `Enter an internal note of at least ${NOTE_MIN} characters.`
+        : ACTIONS[action].sanction && reason.length < NOTE_MIN
+          ? `Enter a reason for the user of at least ${NOTE_MIN} characters.`
+          : null;
+    if (problem) return setNotice({ id: report.id, tone: 'error', text: problem });
+    setNotice(null);
+    decisionTrigger.current = document.activeElement as HTMLElement;
+    setPending({ action, report, note, reason });
+  }
 
-  const choose = (action: Action) => {
-    setDone(null);
-    if (note.trim().length < NOTE_MIN) {
-      setError(`Enter an internal note of at least ${NOTE_MIN} characters.`);
-    } else if (ACTIONS[action].sendsReason && reason.trim().length < NOTE_MIN) {
-      setError(`Enter a reason for the user of at least ${NOTE_MIN} characters.`);
-    } else {
-      setError(null);
-      setPending({ action, report });
-    }
-  };
-
-  const confirm = async () => {
-    if (!pending || busy) return;
-    setBusy(true);
+  async function confirm() {
+    if (!pending || saving.current) return;
+    const { id } = pending.report;
+    saving.current = true;
+    setPending(null);
+    setNotice({ id, tone: 'busy', text: 'Saving…' });
+    let result: ReviewNotice | null;
     try {
-      await applyAction(pending.report, pending.action, note.trim(), reason.trim());
-      setNote('');
-      setReason('');
-      setDone(`Done: ${ACTIONS[pending.action].label.toLowerCase()}.`);
-      await refresh();
-    } catch (failure) {
+      await apply(pending);
+      result = { id, tone: 'success', text: ACTIONS[pending.action].done };
+      setDrafts((all) => ({ ...all, [id]: NO_DRAFT }));
+      await reload(id);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403))
+        void refreshSession?.();
       // Every 409 here means the report, listing or account changed since it was loaded.
-      if (failure instanceof ApiError && failure.status === 409) setStale(true);
-      else setError(messageOf(failure));
-    } finally {
-      setPending(null);
-      setBusy(false);
+      const changed = error instanceof ApiError && error.status === 409;
+      if (changed) setStaleId(id);
+      result = changed
+        ? null
+        : {
+            id,
+            tone: 'error',
+            text: error instanceof Error ? error.message : 'Something went wrong. Try again.',
+          };
     }
-  };
+    saving.current = false;
+    setNotice(result);
+  }
+
+  const total = queue.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.min(500, Math.ceil(total / PAGE_SIZE)));
+  const filtered = status !== 'all' || target !== '';
+  const failed = counts.error ?? tabCounts.error;
 
   return (
-    <div className="space-y-5 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={REPORT_STATUS_TONES[report.status]}>{STATUS_NAMES[report.status]}</Badge>
-        <span className="text-xs text-muted">Version {report.review_version}</span>
-        {report.other_open_reports > 0 && (
-          <span className="text-xs text-muted">
-            {report.other_open_reports} other open report
-            {report.other_open_reports === 1 ? '' : 's'} on this target
-          </span>
-        )}
-      </div>
-
-      {outdated && (
-        <div
-          role="alert"
-          className="space-y-2 rounded-xl border border-amber-300 bg-warning-bg p-3 text-warning-text"
-        >
-          {stale && (
-            <p>
-              Something changed since you opened this report, so nothing was applied. Refresh and
-              review the latest state. Your notes are kept.
-            </p>
-          )}
-          {detail.isError && (
-            <p>The latest state could not be loaded. Actions stay off until a refresh succeeds.</p>
-          )}
-          <Button variant="secondary" loading={detail.isFetching} onClick={() => void refresh()}>
-            Refresh report
-          </Button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="rounded-xl bg-error-bg p-3 text-error-text">
-          {error}
-        </p>
-      )}
-      {done && (
-        <p role="status" className="rounded-xl bg-success-bg p-3 text-success-text">
-          {done}
-        </p>
-      )}
-
-      <section className="space-y-1.5 rounded-xl border border-border bg-surface-muted p-3.5">
-        <h3 className="font-heading font-semibold text-primary-900">Report</h3>
-        <p>{REPORT_REASON_LABELS[report.reason]}</p>
-        <p className="break-words whitespace-pre-wrap">{report.details}</p>
-        <p className="text-xs break-words text-muted">
-          From {report.reporter_email} ({report.reporter_role}) ·{' '}
-          {formatReportTime(report.created_at)}
-        </p>
-      </section>
-
-      <section className="space-y-1.5 rounded-xl border border-border bg-surface-muted p-3.5">
-        <h3 className="font-heading font-semibold text-primary-900">Target</h3>
-        {report.listing && (
-          <>
-            <p className="break-words">
-              {report.listing.name} · {report.listing.status.replace(/_/g, ' ')}
-            </p>
-            <p className="break-words">
-              Owner: {report.listing.owner_email} ({report.listing.owner_account_status})
-            </p>
-          </>
-        )}
-        {report.user && (
-          <p className="break-words">
-            {report.user.full_name ?? 'No name'} · {report.user.email} · {report.user.role} ·{' '}
-            {report.user.account_status}
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-3 py-5 sm:gap-4 lg:py-6">
+      <PageHead title="Reports" description="Review reports and moderate." noIndex />
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="font-heading text-[28px]! leading-9! font-bold tracking-tight text-console-ink sm:text-[32px]! sm:leading-10!"
+          >
+            Reports
+            <GradientDot />
+          </h1>
+          <p className="m-0 mt-1 max-w-none! text-[13px] leading-5 text-console-muted">
+            Oldest first. A report never hides a listing or suspends anyone by itself.
           </p>
-        )}
-        {!report.listing && !report.user && <p>This target is no longer available.</p>}
-      </section>
+        </div>
+        <Link
+          to="/admin/audit"
+          className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-console-line bg-surface px-3.5 text-[13px] leading-5 font-medium text-console-ink no-underline shadow-sm transition-colors hover:border-violet-300 hover:bg-violet-50 pointer-coarse:min-h-11"
+        >
+          <FileClock aria-hidden="true" className="h-4 w-4" />
+          View audit log
+        </Link>
+      </header>
 
-      <section className="space-y-2">
-        <h3 className="font-heading font-semibold text-primary-900">Moderation history</h3>
-        {report.history.length === 0 ? (
-          <p className="text-muted">No actions yet.</p>
-        ) : (
-          <ol aria-label="Moderation history" className="space-y-3 border-l-2 border-border pl-3">
-            {report.history.map((item) => (
-              <li key={item.id} className="break-words">
-                <span className="font-medium">{HISTORY_LABELS[item.action]}</span>
-                <span className="block text-xs text-muted">
-                  {item.admin_email} · {formatReportTime(item.created_at)}
-                  {item.report_id === null ? ' · outside this report' : ''}
-                </span>
-                {item.internal_note && (
-                  <span className="block whitespace-pre-wrap">Internal: {item.internal_note}</span>
-                )}
-                {item.user_facing_reason && (
-                  <span className="block whitespace-pre-wrap">
-                    For the user: {item.user_facing_reason}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
-
-      {actions.length > 0 && (
-        <section className="space-y-3 rounded-xl border border-border p-3.5">
-          <h3 className="font-heading font-semibold text-primary-900">Take action</h3>
-          <Textarea
-            label="Internal note"
-            rows={3}
-            maxLength={2000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            helper="Admins only. Never sent to the reporter or the reported user."
-          />
-          {needsReason && (
-            <Textarea
-              label="Reason for the affected user"
-              rows={3}
-              maxLength={1000}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              helper="Shown to the affected user when you hide, restore, suspend or reactivate. An email with this reason is also attempted, but delivery isn’t guaranteed. Don’t identify the reporter or mention that there was a report."
-            />
-          )}
-          <div className="flex flex-wrap gap-2">
-            {actions.map((action) => (
-              <Button
-                key={action}
-                variant="secondary"
-                className="min-h-11"
-                disabled={busy || outdated}
-                onClick={() => choose(action)}
-              >
-                {ACTIONS[action].label}
-              </Button>
-            ))}
-          </div>
-        </section>
+      <ReportKpis
+        counts={counts.isSuccess ? counts.data : undefined}
+        busy={counts.isFetching}
+        status={target ? undefined : status}
+        onSelect={(next) => show(next, '')}
+      />
+      {failed && (
+        <Problem
+          title="Could not load every count."
+          message={failed.message}
+          onRetry={() => {
+            for (const query of [counts, tabCounts]) if (query.isError) void query.refetch();
+          }}
+        />
       )}
+      {notice && notice.id !== selectedId && <NoticeBar notice={notice} />}
 
-      <Modal
-        trigger={<span hidden />}
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setPending(null);
-        }}
-        title={pending ? `${ACTIONS[pending.action].label}?` : ''}
-        description={pending?.report.target_label ?? ''}
-        footer={
-          <>
-            <Button variant="ghost" disabled={busy} onClick={() => setPending(null)}>
-              Cancel
-            </Button>
-            <Button loading={busy} onClick={() => void confirm()}>
-              Confirm
-            </Button>
-          </>
-        }
+      <div
+        className={cn(
+          'grid grid-cols-1 items-start gap-4',
+          split && selectedId && 'grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]',
+        )}
       >
-        <div className="space-y-3 text-sm text-ink">
-          <p>{pending && ACTIONS[pending.action].effect}</p>
-          {pending && ACTIONS[pending.action].sendsReason && (
-            <p>An email with the reason is attempted separately and may not be delivered.</p>
-          )}
-          {pending && ACTIONS[pending.action].sendsReason && (
-            <div className="rounded-xl border border-amber-300 bg-warning-bg p-3 text-warning-text">
-              <p className="font-semibold">
-                The affected user can see this text. Check that it doesn’t reveal who reported them:
+        <section
+          aria-label="Reports"
+          className="@container min-w-0 overflow-hidden rounded-2xl border border-console-line bg-surface shadow-card"
+        >
+          <div className="flex flex-col gap-3 p-4">
+            <QueueTabs
+              label="Report status filter"
+              filters={REPORT_FILTERS}
+              status={status}
+              counts={tabCounts.isSuccess ? tabCounts.data : undefined}
+              onChange={(next) => show(next, target)}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              {items && items.length > 0 && (
+                <div className="min-w-0 flex-[1_1_240px]">
+                  <PageFilter
+                    by="reason, target or reporter"
+                    value={filter}
+                    onChange={(text) => setSearch({ view, text })}
+                  />
+                </div>
+              )}
+              <select
+                aria-label="Target"
+                value={target}
+                onChange={(event) => show(status, event.target.value as TargetFilter)}
+                className="h-10 rounded-[10px] border border-console-line bg-surface px-3 text-[13px] text-console-ink hover:border-[#cdc8e3] pointer-coarse:h-11 pointer-coarse:text-base"
+              >
+                <option value="">All targets</option>
+                <option value="listing">Listings</option>
+                <option value="user">Users</option>
+              </select>
+              {/* The API has one order, so there is nothing to choose. */}
+              <span className="inline-flex h-10 items-center gap-1.5 px-1 text-xs leading-4 font-medium text-console-muted">
+                <ArrowDownNarrowWide aria-hidden="true" className="h-4 w-4" />
+                Oldest first
+              </span>
+            </div>
+            {words && totalPages > 1 && (
+              <p className="text-xs leading-4 text-console-muted">
+                The text filter covers this page only, not the other pages.
               </p>
-              <p className="mt-1 break-words whitespace-pre-wrap">{reason.trim()}</p>
+            )}
+          </div>
+
+          {queue.isPending && (
+            <div className="border-t border-console-line">
+              <LoadingRows label="Loading reports" />
             </div>
           )}
-        </div>
-      </Modal>
+          {queue.isError && (
+            <div className="border-t border-console-line p-3">
+              <Problem
+                title="Could not load the reports."
+                message={queue.error.message}
+                onRetry={() => void queue.refetch()}
+              />
+            </div>
+          )}
+          {items &&
+            shown &&
+            (shown.length > 0 ? (
+              <ReportTable
+                items={shown}
+                now={now}
+                selectedId={selectedId}
+                onOpen={open}
+                onMove={(row) => {
+                  if (split && selectedId) select(shown[row]!.id);
+                }}
+                onClose={close}
+              />
+            ) : (
+              <div className="border-t border-console-line">
+                <QueueEmptyState
+                  icon={Flag}
+                  title="No reports here"
+                  description={
+                    items.length > 0
+                      ? 'Nothing on this page matches your text. Other pages were not searched.'
+                      : filtered
+                        ? 'No reports match these filters.'
+                        : 'No one has sent a report.'
+                  }
+                  action={
+                    items.length > 0 ? (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        onClick={() => setSearch({ view, text: '' })}
+                      >
+                        Clear filter
+                      </Button>
+                    ) : (
+                      filtered && (
+                        <Button variant="secondary" size="small" onClick={() => show('all', '')}>
+                          Show all
+                        </Button>
+                      )
+                    )
+                  }
+                />
+              </div>
+            ))}
+          {items && (items.length > 0 || page > 1) && (
+            <QueuePager
+              label="Report pages"
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              onPage={setPage}
+            />
+          )}
+        </section>
+
+        {selectedId && (
+          <ReviewFrame
+            split={split}
+            name={report && REPORT_REASON_LABELS[report.reason]}
+            fallback="Report review"
+            description="Check the target, the reporter and the details, then record a decision."
+            notice={notice?.id === selectedId ? notice : null}
+            panel={panel}
+            onClose={close}
+            onClosed={restoreFocus}
+          >
+            {review.isPending && <LoadingRows label="Loading report details" />}
+            {review.isError && !report && (
+              <div className="pt-4">
+                <Problem
+                  title="Could not load the report."
+                  message={review.error.message}
+                  onRetry={() => void review.refetch()}
+                />
+              </div>
+            )}
+            {report && outdated && (
+              <div role="alert" className={cn(REVIEW_BANNER, 'mt-3 gap-y-2')}>
+                {stale && (
+                  <p>
+                    Something changed since you opened this report, so nothing was applied. Refresh
+                    and review the latest state. Your notes are kept.
+                  </p>
+                )}
+                {review.isError && (
+                  <p>
+                    The latest state could not be loaded. Actions stay off until a refresh succeeds.
+                  </p>
+                )}
+                <Button
+                  variant="secondary"
+                  size="small"
+                  loading={review.isFetching}
+                  onClick={() => void reload(report.id)}
+                >
+                  Refresh report
+                </Button>
+              </div>
+            )}
+            {report && (
+              <ReportReview
+                key={report.id}
+                report={report}
+                draft={draft}
+                disabled={notice?.tone === 'busy' || outdated}
+                onDraft={(next) => setDrafts((all) => ({ ...all, [report.id]: next }))}
+                onChoose={ask}
+              />
+            )}
+          </ReviewFrame>
+        )}
+      </div>
+
+      {pending && (
+        <Modal
+          open
+          trigger={<span hidden />}
+          title={`${ACTIONS[pending.action].label}?`}
+          description={pending.report.target_label}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setPending(null);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const button = decisionTrigger.current;
+            (button?.isConnected && !button.matches(':disabled') ? button : panel.current)?.focus();
+          }}
+        >
+          <div className="space-y-3 text-sm leading-5 text-ink">
+            <p>{ACTIONS[pending.action].effect}</p>
+            {ACTIONS[pending.action].sanction && (
+              <>
+                <p>An email with the reason is attempted separately and may not be delivered.</p>
+                <div className="rounded-xl border border-amber-300 bg-amber-100 p-3 text-amber-900">
+                  <p className="font-semibold">
+                    The affected user can see this text. Check that it doesn’t reveal who reported
+                    them:
+                  </p>
+                  <p className="mt-1 max-h-40 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
+                    {pending.reason}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={ACTIONS[pending.action].look === 'danger' ? 'destructive' : 'primary'}
+              onClick={() => void confirm()}
+            >
+              Confirm
+            </Button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

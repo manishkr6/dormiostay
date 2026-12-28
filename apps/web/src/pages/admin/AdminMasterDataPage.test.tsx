@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { AdminMasterDataPage } from './AdminMasterDataPage';
 import * as masterDataApi from '../../lib/master-data-api';
@@ -27,7 +28,9 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <AdminMasterDataPage />
+      <MemoryRouter>
+        <AdminMasterDataPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -85,13 +88,14 @@ describe('AdminMasterDataPage (T-15)', () => {
 
     await user.click(screen.getByRole('button', { name: /Add location/i }));
     await user.type(screen.getByLabelText('Name'), 'Namchi');
-    await user.selectOptions(screen.getByLabelText('Location Type'), 'city');
-    await user.type(screen.getByLabelText('Aliases (comma-separated)'), 'South Hub');
-    await user.clear(screen.getByLabelText('Display Order'));
-    await user.type(screen.getByLabelText('Display Order'), '2');
+    await user.click(screen.getByLabelText('Type'));
+    await user.click(screen.getByRole('option', { name: 'City' }));
+    await user.type(screen.getByLabelText('Aliases'), 'South Hub{Enter}');
+    await user.clear(screen.getByLabelText('Display order'));
+    await user.type(screen.getByLabelText('Display order'), '2');
     await user.type(screen.getByLabelText('Latitude'), '27.16');
     await user.type(screen.getByLabelText('Longitude'), '88.36');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Create location' }));
 
     await waitFor(() =>
       expect(masterDataApi.createAdminLocation).toHaveBeenCalledWith({
@@ -105,12 +109,11 @@ describe('AdminMasterDataPage (T-15)', () => {
         is_active: true,
       }),
     );
-    expect(await screen.findByText('Master data saved.')).toBeInTheDocument();
+    expect(await screen.findByText('Namchi was created.')).toBeInTheDocument();
   });
 
   it('validates half-coordinates client-side and supports soft deactivation confirmation', async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(masterDataApi.updateAdminLocation).mockResolvedValueOnce({
       id: 'loc-gangtok',
       name: 'Gangtok',
@@ -129,28 +132,29 @@ describe('AdminMasterDataPage (T-15)', () => {
     expect(await screen.findByText('Gangtok')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Deactivate Gangtok' }));
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(masterDataApi.updateAdminLocation).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Confirm deactivation' }));
     await waitFor(() =>
       expect(masterDataApi.updateAdminLocation).toHaveBeenCalledWith('loc-gangtok', {
         is_active: false,
       }),
     );
 
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /Add location/i }));
     await user.type(screen.getByLabelText('Name'), 'BadCoords');
     await user.type(screen.getByLabelText('Latitude'), '27.33');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Create location' }));
 
     expect(
       await screen.findByText('Provide both latitude and longitude, or leave both blank.'),
     ).toBeInTheDocument();
-    confirmSpy.mockRestore();
   });
 
-  it('switches tabs via keyboard/click and displays amenities', async () => {
+  it('switches tabs and displays amenities', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'Amenities' }));
+    await user.click(screen.getByRole('button', { name: 'Amenities' }));
     expect(await screen.findByText('Wi-Fi')).toBeInTheDocument();
   });
 });

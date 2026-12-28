@@ -112,10 +112,15 @@ def _is_safe_name(name: str) -> bool:
     )
 
 
+def shown_name(name: str | None) -> str | None:
+    """The profile name, or None if there is none or it may hold contact details."""
+    name = (name or "").strip()
+    return name if _is_safe_name(name) else None
+
+
 def _display_name(name: str | None, role: str, email: str | None = None) -> str:
     """The profile name if it can be shown, else the email address if approved, else the role."""
-    name = (name or "").strip()
-    return name if _is_safe_name(name) else email or _ROLE_LABELS.get(role, "Account")
+    return shown_name(name) or email or _ROLE_LABELS.get(role, "Account")
 
 
 def _actor(row: Mapping[str, Any]) -> AuditActor | None:

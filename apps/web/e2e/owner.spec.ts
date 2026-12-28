@@ -51,7 +51,7 @@ test('W2 an owner is approved, publishes a listing and answers a visit request',
     .getByRole('button')
     .click();
   const review = admin.getByRole('dialog', { name: 'Review: Dawa Synthetic' });
-  await review.getByRole('button', { name: 'View document' }).click();
+  await review.getByRole('button', { name: 'View file' }).click();
   await expect(review.getByRole('link', { name: 'Download private document' })).toHaveAttribute(
     'href',
     /^https:\/\/dormiostay-e2e\.r2\.cloudflarestorage\.com\/.*X-Amz-Signature=/,
@@ -116,12 +116,8 @@ test('W2 an owner is approved, publishes a listing and answers a visit request',
   await expect(student.getByText(NAME)).toHaveCount(0);
 
   await admin.goto('/admin/properties');
-  await admin
-    .getByRole('heading', { name: NAME })
-    .locator('xpath=ancestor::*[.//button[normalize-space()="Review listing"]][1]')
-    .getByRole('button', { name: 'Review listing' })
-    .click();
-  await admin.getByLabel('Moderator notes / reason').fill('Complete and accurate.');
+  await admin.getByRole('row').filter({ hasText: NAME }).getByRole('button').click();
+  await admin.getByLabel('Review notes (required)').fill('Complete and accurate.');
   await admin.getByRole('button', { name: 'Approve listing' }).click();
   await admin.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(

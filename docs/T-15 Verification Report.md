@@ -164,3 +164,15 @@ All mandatory local acceptance checks pass. The previous audit, privilege, trans
   - `uv run --no-sync ruff check tests/unit/test_t15_master_data.py` and `ruff format --check` — passed.
   - `uv run --no-sync pytest tests/unit/test_t15_master_data.py -v` — `7 passed`.
 - **Verification lesson:** Future local type-checking must match the complete CI scope (`uv run --no-sync mypy`), including `tests/`, rather than checking `app` and `scripts` alone.
+
+## Master data page redesign (`feat/admin-hosts-ui`, 2026-12-28)
+
+Local evidence only. Independent review, PR, CI, merge and deployment are pending.
+
+- **Scope.** `/admin/locations` on Web: four cards and tabs with counts, search, filters, sort, a table or tree, and a panel or drawer that creates and edits. No API, migration, grant, environment variable or dependency change.
+- **Data.** The four existing list routes return every entry with `created_at`, so counts, search, sort and pages are exact. Only locations have a type, a parent and a display order. The amenities line shows how many entries were added in each of the last six months.
+- **Deactivation.** The API neither blocks nor cascades it. The question before it states the effect per catalogue, read from the search, listing and submission code, and counts the active locations directly below and the active institutions. It cannot count the listings that use an entry, because no route returns that.
+- **Behaviour kept.** Fields, limits, the coordinate pair rule, CSRF transport and audit events. Validation, duplicate and hierarchy errors of the API are shown in the panel, and the form stays.
+- **Changed behaviour.** An edit sends only the changed fields. The browser's own confirmation box is replaced by a question in the panel. Unsaved changes are protected inside the page, not when the Admin leaves it.
+- **Real API check (disposable database).** Create `201`, edit `200`, deactivate `200`, reactivate `200`, a duplicate `409`, and a type that conflicts with an existing child `422`. Each successful change wrote one audit entry; the refused ones wrote none.
+- **Local results.** Web unit tests 1,295 passed; Playwright W1–W5 14 of 14 passed; lint, typecheck, formatting, environment tests and build passed. No sideways scrolling at 1440×900, 1366×768 or 390×844, and no cut-off list or tooltip.

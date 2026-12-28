@@ -52,6 +52,8 @@ describe('Web Content Security Policy (T-46)', () => {
         'blob:',
         'https://res.cloudinary.com',
         'https://maps.geoapify.com',
+        // The Admin preview of a private verification image, through its short-lived link.
+        'https://*.r2.cloudflarestorage.com',
       ],
       'connect-src': [
         "'self'",

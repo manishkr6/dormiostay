@@ -94,6 +94,24 @@ export function listAdminHostApplications(
   });
 }
 
+export const HOST_STATUSES = ['submitted', 'needs_info', 'approved', 'rejected', 'draft'] as const;
+export type AdminHostCounts = Record<HostApplicationStatus | 'all', number>;
+
+/**
+ * The number of applications in every status. The API has no summary route, so this reads the
+ * `total` of each filtered queue and drops the one row that comes with it.
+ */
+export async function getAdminHostCounts(signal?: AbortSignal): Promise<AdminHostCounts> {
+  const totals = await Promise.all(
+    HOST_STATUSES.map(async (status) => {
+      const { total } = await listAdminHostApplications({ status, page: 1, page_size: 1 }, signal);
+      return [status, total] as const;
+    }),
+  );
+  const counts = Object.fromEntries(totals) as Record<HostApplicationStatus, number>;
+  return { ...counts, all: totals.reduce((sum, [, total]) => sum + total, 0) };
+}
+
 export function getAdminHostApplicationDetail(
   applicationId: string,
   signal?: AbortSignal,

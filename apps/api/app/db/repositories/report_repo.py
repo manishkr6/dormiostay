@@ -130,14 +130,19 @@ async def list_admin_reports(
     total = int(await session.scalar(select(func.count(Report.id)).where(*where)) or 0)
 
     reporter, target = User.__table__.alias("reporter"), User.__table__.alias("target")
+    reporter_profile = UserProfile.__table__.alias("reporter_profile")
     stmt = (
         select(
             Report,
             reporter.c.email.label("reporter_email"),
             reporter.c.role.label("reporter_role"),
-            func.coalesce(Property.name, UserProfile.full_name, target.c.email).label("label"),
+            reporter_profile.c.full_name.label("reporter_name"),
+            Property.name.label("listing_name"),
+            UserProfile.full_name.label("target_name"),
+            target.c.email.label("target_email"),
         )
         .join(reporter, reporter.c.id == Report.reporter_id)
+        .outerjoin(reporter_profile, reporter_profile.c.user_id == reporter.c.id)
         .outerjoin(Property, (Report.target_type == "listing") & (Property.id == Report.target_id))
         .outerjoin(target, (Report.target_type == "user") & (target.c.id == Report.target_id))
         .outerjoin(UserProfile, UserProfile.user_id == target.c.id)
@@ -168,14 +173,15 @@ async def get_user_with_name(
 
 async def get_listing_with_owner(
     session: AsyncSession, property_id: UUID
-) -> tuple[Property, User] | None:
+) -> tuple[Property, User, str | None] | None:
     stmt = (
-        select(Property, User)
+        select(Property, User, UserProfile.full_name)
         .join(User, User.id == Property.owner_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(Property.id == property_id)
     )
     row = (await session.execute(stmt)).first()
-    return None if row is None else (row[0], row[1])
+    return None if row is None else (row[0], row[1], row[2])
 
 
 async def count_other_open_reports(session: AsyncSession, report: Report) -> int:

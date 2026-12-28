@@ -144,6 +144,8 @@ class AdminReportSummary(BaseModel):
     status: ReportStatus
     review_version: int
     reporter_email: str
+    # None without a name that can be shown.
+    reporter_name: str | None
     reporter_role: str
     created_at: datetime
     updated_at: datetime
@@ -164,12 +166,14 @@ class AdminReportListingTarget(BaseModel):
     review_version: int
     owner_id: UUID
     owner_email: str
+    owner_name: str | None
     owner_account_status: OwnerAccountStatus
 
 
 class AdminReportUserTarget(BaseModel):
     user_id: UUID
     email: str
+    # None without a name that can be shown.
     full_name: str | None
     role: str
     account_status: OwnerAccountStatus
