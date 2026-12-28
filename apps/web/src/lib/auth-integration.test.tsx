@@ -434,7 +434,12 @@ it.each([
 });
 
 it.each([
-  ['unverified', 'tenant', { ...tenant, email_verified: false }, 'Check your inbox.'],
+  [
+    'unverified owner',
+    'owner',
+    { ...tenant, role: 'owner', email_verified: false },
+    'Check your inbox.',
+  ],
   ['wrong role', 'owner', tenant, 'Explore student stays'],
   ['disabled account', 'tenant', { ...tenant, status: 'suspended' }, 'Welcome to DormioStay.'],
   ['malformed flag', 'tenant', { ...tenant, email_verified: 'false' }, 'Welcome to DormioStay.'],

@@ -84,7 +84,7 @@ Pre-authentication requests need an explicit policy too. Web signup/login/reset 
 
 ### 2.4 Email verification and password reset
 
-- **Verification:** the person gets an email with a one-time link. The link expires (suggest 24 hours) and works once. Unverified accounts can browse but cannot request visits, apply as an owner or contact owners.
+- **Verification:** the person gets an email with a one-time link. The link expires (suggest 24 hours) and works once. Unverified accounts can browse but cannot request visits, apply as an owner or contact owners. A signed-in tenant may open every page of their own account (Saved, Visits, Reports, Profile, Notifications) before verifying; the API refuses the restricted actions with `403 EMAIL_NOT_VERIFIED`, whatever the client shows.
 - **Reset:** the person asks for a reset; the response is always 'If that email exists, we sent a link' so attackers cannot discover who has an account. The link expires fast (suggest 30 minutes), works once, and a successful reset logs the person out of every device.
 - Both links are stored only in scrambled form on the server.
 
@@ -280,8 +280,11 @@ Merged via PR #67 (`31eee21`, `2026-12-22T15:30:18Z`); PR CI, post-merge CI and 
 
 - **Who.** A Web Admin with a verified MFA session. Guests get `401`; Tenants, Owners, Admins without MFA and native clients get `403`.
 - **Read only.** The API has no route that writes, edits or deletes an audit entry. `dormiostay_app` holds only `SELECT` and `INSERT` on `audit_logs`, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` for every role, including the table owner.
-- **Returned.** Entry ID and time, action, target type and ID, reason, and the actor's ID, role and profile name. The stored IP address is never selected.
-- **Actor name.** A profile name is shown unchanged unless it is missing, has no letter, or looks like contact details or an IP address: `@`; seven or more digits in total; a `tel:`-style prefix; `://`, `www.` or a common domain ending; or an IPv4 or IPv6 address, alone or inside a longer name. In those cases the role is shown instead (`Tenant`, `Owner`, `Admin`, or `Account` for an unknown role). The check also covers full-width and Indic digits and ignores invisible characters.
+- **Returned.** Entry ID and time, action, target type and ID, reason, and the approved `before` and `after` fields below. The stored IP address is never selected.
+- **Account details (audit page only).** `GET /admin/audit` also reads the current account details with `LEFT JOIN`s when it is called; nothing personal is copied into `audit_logs`. The actor has ID, role, display name, email, avatar URL (`https://` only) and phone. When the target is a user, `target_user` has the same fields without the phone. An automated entry has `actor: null`. The `recent_activity` list of `GET /admin/overview` returns no email, phone or avatar.
+- **Never returned.** Password hashes, TOTP secrets, recovery codes, and links to verification documents.
+- **Phone mask is visual only.** The Web page shows `••••3210` until an Admin presses Reveal, but the response already holds the full number, and revealing it is not logged. **Open follow-up, required before more Admins are added:** return only the masked number, and add a dedicated reveal endpoint that writes an audit entry.
+- **Actor name.** A profile name is shown unchanged unless it is missing, has no letter, or looks like contact details or an IP address: `@`; seven or more digits in total; a `tel:`-style prefix; `://`, `www.` or a common domain ending; or an IPv4 or IPv6 address, alone or inside a longer name. In those cases the audit page shows the account's email instead, and the dashboard shows the role (`Tenant`, `Owner`, `Admin`, or `Account` for an unknown role). The check also covers full-width and Indic digits and ignores invisible characters.
 - **`before` and `after` are denied by default.** Only the fields below are returned, at every nesting level. A new field, or a target type that is not listed, stays hidden until it is approved here and in `AUDIT_SNAPSHOT_FIELDS`.
 
 | Target type | Fields returned |

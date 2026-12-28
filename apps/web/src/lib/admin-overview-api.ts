@@ -75,7 +75,7 @@ export const AUDIT_MAX_OFFSET = 10_000;
 export interface AuditEntry {
   id: string;
   created_at: string;
-  /** Null for system entries. The API never returns an email or IP address here. */
+  /** Null for system entries. */
   actor: { id: string; role: string; display_name: string } | null;
   action: string;
   target_type: string;
@@ -83,6 +83,23 @@ export interface AuditEntry {
   reason: string | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
+}
+
+/** An account as the audit log page shows it. The dashboard never receives these fields. */
+export interface AuditAccount {
+  id: string;
+  role: string;
+  /** The profile name, or the email address when there is no usable name. */
+  display_name: string;
+  email: string | null;
+  avatar_url: string | null;
+}
+export type AuditActor = AuditAccount & { phone: string | null };
+
+export interface AuditLogItem extends AuditEntry {
+  actor: AuditActor | null;
+  /** Set only when `target_type` is `user` and the account exists. */
+  target_user: AuditAccount | null;
 }
 
 export interface AdminOverview {
@@ -111,7 +128,7 @@ export interface AuditFilters {
 }
 
 export interface AuditPage {
-  items: AuditEntry[];
+  items: AuditLogItem[];
   /** With `total_capped`, the server stopped counting: read `total` as "at least". */
   total: number;
   total_capped: boolean;

@@ -16,7 +16,10 @@ from app.schemas.admin_overview import (
     AUDIT_TOTAL_CAP,
     AdminOverviewCounts,
     AdminOverviewResponse,
+    AuditAccount,
     AuditActor,
+    AuditActorDetail,
+    AuditLogDetailEntry,
     AuditLogEntry,
     AuditLogListResponse,
     AuditLogQuery,
@@ -103,14 +106,33 @@ def _is_safe_name(name: str) -> bool:
     )
 
 
+def _display_name(name: str | None, role: str, email: str | None = None) -> str:
+    """The profile name if it can be shown, else the email address if approved, else the role."""
+    name = (name or "").strip()
+    return name if _is_safe_name(name) else email or _ROLE_LABELS.get(role, "Account")
+
+
 def _actor(row: Mapping[str, Any]) -> AuditActor | None:
     if row["actor_id"] is None:
         return None
     role = row["actor_role"] or "unknown"
-    name = (row["actor_name"] or "").strip()
-    if not _is_safe_name(name):
-        name = _ROLE_LABELS.get(role, "Account")
-    return AuditActor(id=row["actor_id"], role=role, display_name=name)
+    return AuditActor(
+        id=row["actor_id"], role=role, display_name=_display_name(row["actor_name"], role)
+    )
+
+
+def _account(row: Mapping[str, Any], prefix: str) -> dict[str, Any]:
+    """The fields that both the actor and a targeted account show on the audit log page."""
+    role = row[f"{prefix}_role"] or "unknown"
+    email = row[f"{prefix}_email"]
+    avatar = (row[f"{prefix}_avatar_url"] or "").strip()
+    return {
+        "id": row[f"{prefix}_id"],
+        "role": role,
+        "display_name": _display_name(row[f"{prefix}_name"], role, email),
+        "email": email,
+        "avatar_url": avatar if avatar.lower().startswith("https://") else None,
+    }
 
 
 def _entry(row: Mapping[str, Any]) -> AuditLogEntry:
@@ -125,6 +147,17 @@ def _entry(row: Mapping[str, Any]) -> AuditLogEntry:
         before=redact_snapshot(row["target_type"], row["before"]),
         after=redact_snapshot(row["target_type"], row["after"]),
     )
+
+
+def _detail_entry(row: Mapping[str, Any]) -> AuditLogDetailEntry:
+    actor = target = None
+    if row["actor_id"] is not None:
+        phone = (row["actor_phone"] or "").strip() or None
+        actor = AuditActorDetail(**_account(row, "actor"), phone=phone)
+    if row["target_user_id"] is not None:
+        target = AuditAccount(**_account(row, "target_user"))
+    entry = _entry(row).model_dump(exclude={"actor"})
+    return AuditLogDetailEntry(**entry, actor=actor, target_user=target)
 
 
 async def get_overview(
@@ -155,10 +188,10 @@ async def list_audit_log(session: AsyncSession, query: AuditLogQuery) -> AuditLo
     }
     total = await admin_overview_repo.count_audit_entries(session, cap=AUDIT_TOTAL_CAP, **filters)
     rows = await admin_overview_repo.list_audit_entries(
-        session, limit=query.limit, offset=query.offset, **filters
+        session, limit=query.limit, offset=query.offset, with_accounts=True, **filters
     )
     return AuditLogListResponse(
-        items=[_entry(row) for row in rows],
+        items=[_detail_entry(row) for row in rows],
         total=total,
         total_capped=total >= AUDIT_TOTAL_CAP,
         limit=query.limit,

@@ -11,11 +11,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from pydantic import AnyHttpUrl
 
-from app.api.deps import require_verified_user
+from app.api.deps import get_current_session_and_user, require_verified_user
+from app.api.v1 import notifications, owner, owner_properties, reports, saved, users, visits
+from app.api.v1.visits import require_verified_tenant
 from app.core.config import Settings, get_settings
 from app.core.csrf import generate_anonymous_csrf_token, get_csrf_signing_key
 from app.core.errors import AppError
@@ -792,6 +795,42 @@ def test_12_require_verified_user_blocks_unverified() -> None:
     body = resp.json()
     assert body["error"]["code"] == "EMAIL_NOT_VERIFIED"
     assert "verification is required" in body["error"]["message"].lower()
+
+
+def test_12b_tenant_pages_need_a_session_and_visit_requests_a_verified_email() -> None:
+    """The Web client opens the tenant pages to unverified accounts because of this rule."""
+
+    def calls(dependant: Any) -> set[Any]:
+        return {dependant.call}.union(*(calls(child) for child in dependant.dependencies))
+
+    # Paths are relative to where each router is mounted.
+    needs_verified = {
+        (method, route.path): bool(
+            calls(route.dependant) & {require_verified_user, require_verified_tenant}
+        )
+        for module in (notifications, owner, owner_properties, reports, saved, users, visits)
+        for router in vars(module).values()
+        if isinstance(router, APIRouter)
+        for route in router.routes
+        if isinstance(route, APIRoute) and get_current_session_and_user in calls(route.dependant)
+        for method in route.methods or ()
+    }
+    for method, path in (
+        ("GET", "/saved"),
+        ("GET", "/visits"),
+        ("GET", "/reports"),
+        ("POST", "/reports"),
+        ("GET", "/me/profile"),
+        ("PATCH", "/me/profile"),
+        ("GET", "/notifications"),
+    ):
+        assert needs_verified[(method, path)] is False, path
+    for method, path in (
+        ("POST", "/visits"),
+        ("POST", "/application"),
+        ("POST", "/properties"),
+    ):
+        assert needs_verified[(method, path)] is True, path
 
 
 def test_13_require_verified_user_permits_verified() -> None:

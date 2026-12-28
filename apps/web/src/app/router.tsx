@@ -229,41 +229,23 @@ export function AppRoutes() {
                 {import.meta.env.DEV && <Route path="showcase" element={<Showcase />} />}
                 <Route path="*" element={<NotFound />} />
               </Route>
+              {/* Any active tenant may open every tenant page, verified or not: the API asks for a
+            verified email only to request a visit. The layout's banner says what is missing. */}
               <Route
                 path="tenant"
                 element={
-                  <RequireAuth allowedRoles={['tenant']} requireVerified>
+                  <RequireAuth allowedRoles={['tenant']}>
                     <TenantLayout />
                   </RequireAuth>
                 }
               >
-                {/* Students have no dashboard: after the role and email checks, they browse stays. */}
+                {/* Students have no dashboard: after the role check, they browse stays. */}
                 <Route index element={<Navigate to="/search" replace />} />
                 <Route path="profile" element={<TenantProfilePage />} />
+                <Route path="saved" element={<SavedPropertiesPage />} />
                 <Route path="visits" element={<TenantVisitsPage />} />
+                <Route path="reports" element={<ReportsPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
-              </Route>
-              {/* Any active tenant may use Saved (T-28) and My reports (T-32), verified or not. The
-            other tenant routes require a verified email. */}
-              <Route
-                path="tenant/saved"
-                element={
-                  <RequireAuth allowedRoles={['tenant']}>
-                    <TenantLayout />
-                  </RequireAuth>
-                }
-              >
-                <Route index element={<SavedPropertiesPage />} />
-              </Route>
-              <Route
-                path="tenant/reports"
-                element={
-                  <RequireAuth allowedRoles={['tenant']}>
-                    <TenantLayout />
-                  </RequireAuth>
-                }
-              >
-                <Route index element={<ReportsPage />} />
               </Route>
               <Route
                 path="owner/reports"

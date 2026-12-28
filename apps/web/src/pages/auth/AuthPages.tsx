@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { AuthSplitLayout } from '../../components/auth/AuthSplitLayout';
 import { LoginForm } from '../../components/auth/LoginForm';
 import { SignupForm, type UserRoleChoice } from '../../components/auth/SignupForm';
@@ -88,6 +88,7 @@ export function VerifyEmailPage() {
   if (status !== 'loading' && (settled?.status !== status || settled.user !== user))
     setSettled({ status, user });
   const [before, setBefore] = useState<SettledSession | null>(null);
+  const [leaving, setLeaving] = useState(false);
 
   let nextStep: VerifiedNextStep;
   if (settled !== null && settled === before && status === 'loading') {
@@ -115,6 +116,10 @@ export function VerifyEmailPage() {
     typeof (location.state as { email?: unknown } | null)?.email === 'string'
       ? (location.state as { email: string }).email
       : '';
+  // The sign-in page sends signed-in accounts to their home, which for an owner is this page
+  // again. So an unverified account signs out first, and moves on once that is confirmed.
+  if (leaving && status !== 'loading' && !user) return <Navigate to="/login" replace />;
+  const unverified = settled?.user && !settled.user.email_verified ? settled.user : null;
 
   return (
     <AuthSplitLayout
@@ -129,12 +134,24 @@ export function VerifyEmailPage() {
     >
       <VerifyEmailView
         hideHeading
-        email={stateEmail}
+        email={unverified?.email ?? stateEmail}
         token={fragmentToken}
         ready={settled !== null}
         onConfirm={() => setBefore(settled)}
         nextStep={nextStep}
         onBackToLogin={() => navigate('/login')}
+        signOut={
+          unverified
+            ? {
+                pending: leaving && status === 'loading',
+                error: leaving && status !== 'loading' ? errorMessage : null,
+                onSignOut: () => {
+                  setLeaving(true);
+                  void logout();
+                },
+              }
+            : undefined
+        }
       />
     </AuthSplitLayout>
   );

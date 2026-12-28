@@ -7,8 +7,9 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, column, func, select, table
+from sqlalchemy import ColumnElement, and_, column, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.db.models import AuditLog, HostApplication, Property, Report, User, UserProfile, Visit
 from app.db.repositories.property_repo import public_visibility_clause
@@ -67,6 +68,7 @@ async def list_audit_entries(
     *,
     limit: int,
     offset: int = 0,
+    with_accounts: bool = False,
     actor_role: str | None = None,
     actor_id: UUID | None = None,
     action: str | None = None,
@@ -75,7 +77,11 @@ async def list_audit_entries(
     created_from: datetime | None = None,
     created_before: datetime | None = None,
 ) -> Sequence[Any]:
-    """Return one page, newest first. The page is chosen before the actors are joined."""
+    """Return one page, newest first. The page is chosen before the accounts are joined.
+
+    `with_accounts` adds the contact fields of the actor and of a targeted account, in the same
+    statement. Each account column is named here, so no credential column can be selected.
+    """
     page = (
         select(*_AUDIT_COLUMNS)
         .where(
@@ -101,6 +107,22 @@ async def list_audit_entries(
         .outerjoin(UserProfile, UserProfile.user_id == page.c.actor_id)
         .order_by(page.c.created_at.desc(), page.c.id.desc())
     )
+    if with_accounts:
+        target, target_profile = aliased(User), aliased(UserProfile)
+        stmt = (
+            stmt.add_columns(
+                User.email.label("actor_email"),
+                UserProfile.phone.label("actor_phone"),
+                UserProfile.avatar_url.label("actor_avatar_url"),
+                target.id.label("target_user_id"),
+                target.role.label("target_user_role"),
+                target.email.label("target_user_email"),
+                target_profile.full_name.label("target_user_name"),
+                target_profile.avatar_url.label("target_user_avatar_url"),
+            )
+            .outerjoin(target, and_(page.c.target_type == "user", target.id == page.c.target_id))
+            .outerjoin(target_profile, target_profile.user_id == target.id)
+        )
     return (await session.execute(stmt)).mappings().all()
 
 

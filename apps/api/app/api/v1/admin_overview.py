@@ -44,6 +44,6 @@ async def list_admin_audit_log(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
     query: Annotated[AuditLogQuery, Query()],
 ) -> AuditLogListResponse:
-    """List redacted audit entries, newest first."""
+    """List redacted audit entries, newest first, with the contact details of who acted."""
     _no_store(response)
     return await admin_overview_service.list_audit_log(session, query)

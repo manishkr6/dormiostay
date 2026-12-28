@@ -7,6 +7,7 @@ import { Drawer } from '../components/ui/drawer';
 import { Button } from '../components/ui/button';
 import { BrandWordmark } from '../components/brand/BrandWordmark';
 import { LegalLinks } from '../components/navigation/LegalLinks';
+import { VerifyEmailBanner } from '../components/auth/VerifyEmailBanner';
 import { NotificationBell } from '../components/navigation/NotificationBell';
 
 const siteLinks = [
@@ -313,6 +314,7 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' | 'A
           </div>
         </div>
       </header>
+      <VerifyEmailBanner />
       {auth?.errorMessage && <p role="alert">{auth.errorMessage}</p>}
       <div className={dashboard ? 'dashboard-frame' : undefined}>
         {dashboard && (

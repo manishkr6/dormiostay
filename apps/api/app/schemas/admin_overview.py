@@ -140,7 +140,7 @@ class AuditActor(BaseModel):
 
 
 class AuditLogEntry(BaseModel):
-    """One redacted entry. It never carries an IP address or an email address of the actor."""
+    """One redacted entry, as the dashboard shows it. It never carries an IP or email address."""
 
     id: UUID
     created_at: datetime
@@ -153,8 +153,27 @@ class AuditLogEntry(BaseModel):
     after: dict[str, Any] | None
 
 
+class AuditAccount(AuditActor):
+    """An account named by an entry. It is read live and is never stored in `audit_logs`."""
+
+    email: str | None
+    avatar_url: str | None
+
+
+class AuditActorDetail(AuditAccount):
+    phone: str | None
+
+
+class AuditLogDetailEntry(AuditLogEntry):
+    """One entry of the audit log page: the redacted entry, and who acted on which account."""
+
+    actor: AuditActorDetail | None
+    # Set only when `target_type` is `user` and the account exists.
+    target_user: AuditAccount | None
+
+
 class AuditLogListResponse(BaseModel):
-    items: list[AuditLogEntry]
+    items: list[AuditLogDetailEntry]
     # Counting stops at AUDIT_TOTAL_CAP. When `total_capped` is true, read `total` as "at least".
     total: int
     total_capped: bool
