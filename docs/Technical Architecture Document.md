@@ -366,6 +366,7 @@ Local file placement, precedence, validation (`npm run env:check`) and the full 
 | `GEOAPIFY_API_KEY`                                                                                            | Server-side geocoding                 | Restrict key by usage; separate from the browser key         |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`                                        | Signed image uploads                  | Secret never reaches either client                           |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_PRIVATE`, `R2_PRESIGN_EXPIRY_SECONDS` | Private documents                     | Short expiry, e.g. 300 seconds                               |
+| `R2_ENDPOINT_HOST`                                                                                            | Optional Backblaze B2 endpoint        | `s3.<region>.backblazeb2.com`; unset uses Cloudflare R2      |
 | `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`                                                                   | AI configuration                      | Model name is a setting, never hardcoded                     |
 | `AI_DEFAULT_DAILY_LIMIT_PER_USER`, `AI_GLOBAL_DAILY_LIMIT`                                                    | Starting caps                         | Admin console can override                                   |
 | `SENTRY_DSN`                                                                                                  | Error tracking                        |                                                              |
@@ -411,7 +412,7 @@ Use explicit `development`, `preview` and `production` build profiles; preview m
 4. **Row-level security role.** The app connects with a normal database role that is **not** a superuser and does **not** bypass RLS. A separate, rarely used role runs migrations.
 5. **Geoapify.** Keep a daily-credit alert, cache geocoding results, show required attribution on every map, and restrict keys by domain or usage.
 6. **Cloudinary.** Use signed uploads from the backend; set allowed formats and a maximum size; keep a folder per property.
-7. **R2.** Bucket is private. Configure CORS only for your website origin if the browser uploads directly through a presigned URL.
+7. **R2.** Bucket is private. Configure CORS only for your website origin if the browser uploads directly through a presigned URL. Backblaze B2 can replace it through `R2_ENDPOINT_HOST`, with the same `R2_*` key and bucket variables. B2 does not support conditional uploads, so its links leave out `If-None-Match: *` and an upload link can be used again until it expires.
 8. **Brevo.** Verify your sender or domain and test real inbox delivery before turning on required email verification. Until then, run in 'dev mode' showing delivery status in the admin console.
 9. **Time.** Store UTC, show IST. Visit times are shown in IST everywhere.
 10. **Seed data.** A seed script creates East Sikkim, Gangtok, the neighbourhoods (Tadong, Sichey, Deorali, MG Marg, Ranipool, Majitar, Rangpo), ICFAI University Sikkim, and the starting amenity list.

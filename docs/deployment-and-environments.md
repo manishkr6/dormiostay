@@ -283,10 +283,13 @@ Local files, precedence and the complete variable inventory are in [Environment 
 | `SENTRY_DSN`                       | Render Dashboard (`sync: false`)                                        | **Server Secret** (Backend Sentry DSN)                                     |
 | `REQUEST_ID_HEADER`                | `render.yaml` (`X-Request-ID`)                                          | Non-sensitive server configuration                                         |
 | `DATABASE_CONNECT_TIMEOUT_SECONDS` | `render.yaml` (`5.0`)                                                   | Non-sensitive server configuration                                         |
+| `R2_ENDPOINT_HOST`                 | Render Dashboard (optional; not in `render.yaml`)                       | Non-secret server configuration (exact Backblaze B2 host; unset uses R2)   |
 | `EXPO_PUBLIC_API_BASE_URL`         | `eas.json` / EAS Secrets                                                | **Public Mobile Config** (HTTPS API base)                                  |
 | `EXPO_PUBLIC_SENTRY_DSN`           | EAS Secrets                                                             | **Public Mobile Config** (Redacted native DSN)                             |
 | Android Signing Keystore           | EAS Secret Files                                                        | **CI/Build Secret** (Never in repository)                                  |
 | iOS Distribution Certificate       | Apple Developer Portal / EAS Credentials                                | **CI/Build Secret** (Never in repository)                                  |
+
+**Backblaze B2 for private documents.** To use B2 instead of Cloudflare R2, set `R2_ENDPOINT_HOST` and put the B2 key and bucket in the other `R2_*` variables. To go back, restore the R2 values and remove `R2_ENDPOINT_HOST`. Objects are not copied between providers, and Mobile needs a build with the matching `EXPO_PUBLIC_R2_UPLOAD_ORIGIN`. First read the B2 points in the [Operational Readiness Checklist](Operational%20Readiness%20Checklist.md) (T-16): CORS, upload replay without `If-None-Match`, and the report-only policy in `render.yaml`.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Cloudflare R2 S3-compatible SigV4 presigned URLs and upload-token signing (T-16)."""
+"""Private document storage (Cloudflare R2 or Backblaze B2): SigV4 URLs and upload tokens (T-16)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from uuid import UUID
 import httpx
 from fastapi import status
 
-from app.core.config import Settings
+from app.core.config import B2_ENDPOINT_HOST_RE, Settings
 from app.core.errors import AppError
 
 
@@ -49,13 +49,46 @@ def _hmac_sha256(key: bytes, msg: str) -> bytes:
     return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
 
-def _signing_key(
-    secret_key: str, date_stamp: str, region: str = "auto", service: str = "s3"
-) -> bytes:
+def _signing_key(secret_key: str, date_stamp: str, region: str, service: str = "s3") -> bytes:
     k_date = _hmac_sha256(f"AWS4{secret_key}".encode(), date_stamp)
     k_region = _hmac_sha256(k_date, region)
     k_service = _hmac_sha256(k_region, service)
     return _hmac_sha256(k_service, "aws4_request")
+
+
+@dataclass(frozen=True)
+class _StorageTarget:
+    host: str
+    region: str
+    access_key_id: str
+    secret_access_key: str
+    bucket: str
+    conditional_put: bool
+
+
+def _storage_target(settings: Settings) -> _StorageTarget:
+    """Resolve Cloudflare R2 (default) or Backblaze B2 (`R2_ENDPOINT_HOST`)."""
+    b2 = B2_ENDPOINT_HOST_RE.fullmatch(settings.r2_endpoint_host or "")
+    if (
+        not (b2 or settings.r2_account_id)
+        or not settings.r2_access_key_id
+        or not settings.r2_secret_access_key
+        or not settings.r2_bucket_private
+    ):
+        raise AppError(
+            code="STORAGE_UNAVAILABLE",
+            message="Private document storage is not configured on this server.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    return _StorageTarget(
+        host=b2.group(0) if b2 else f"{settings.r2_account_id}.r2.cloudflarestorage.com",
+        region=b2.group(1) if b2 else "auto",
+        access_key_id=settings.r2_access_key_id,
+        secret_access_key=settings.r2_secret_access_key,
+        bucket=settings.r2_bucket_private,
+        # B2 answers a conditional PutObject with 501 NotImplemented.
+        conditional_put=b2 is None,
+    )
 
 
 def _token_secret(settings: Settings) -> bytes:
@@ -81,39 +114,31 @@ def create_presigned_put(
     size_bytes: int,
     now: datetime | None = None,
 ) -> PresignedPutResult:
-    """Generate a short-lived SigV4 presigned PUT URL for private Cloudflare R2 storage."""
-    if (
-        not settings.r2_account_id
-        or not settings.r2_access_key_id
-        or not settings.r2_secret_access_key
-        or not settings.r2_bucket_private
-    ):
-        raise AppError(
-            code="STORAGE_UNAVAILABLE",
-            message="Private document storage is not configured on this server.",
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
+    """Generate a short-lived SigV4 presigned PUT URL for private document storage."""
+    target = _storage_target(settings)
 
     current_dt = now or datetime.now(UTC)
     expires_in = settings.r2_presign_expiry_seconds
-    host = f"{settings.r2_account_id}.r2.cloudflarestorage.com"
-    canonical_uri = f"/{quote(settings.r2_bucket_private, safe='')}/{quote(storage_key, safe='/')}"
+    host = target.host
+    canonical_uri = f"/{quote(target.bucket, safe='')}/{quote(storage_key, safe='/')}"
     amz_date = current_dt.strftime("%Y%m%dT%H%M%SZ")
     date_stamp = current_dt.strftime("%Y%m%d")
-    credential_scope = f"{date_stamp}/auto/s3/aws4_request"
+    credential_scope = f"{date_stamp}/{target.region}/s3/aws4_request"
 
+    headers = {"content-length": str(size_bytes), "content-type": content_type, "host": host}
+    if target.conditional_put:
+        headers["if-none-match"] = "*"
+    signed_headers = ";".join(sorted(headers))
+    canonical_headers = "".join(f"{name}:{headers[name]}\n" for name in sorted(headers))
     query_params = [
         ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
-        ("X-Amz-Credential", f"{settings.r2_access_key_id}/{credential_scope}"),
+        ("X-Amz-Credential", f"{target.access_key_id}/{credential_scope}"),
         ("X-Amz-Date", amz_date),
         ("X-Amz-Expires", str(expires_in)),
-        ("X-Amz-SignedHeaders", "content-length;content-type;host;if-none-match"),
+        ("X-Amz-SignedHeaders", signed_headers),
     ]
     canonical_query = "&".join(
         f"{quote(k, safe='')}={quote(v, safe='')}" for k, v in sorted(query_params)
-    )
-    canonical_headers = (
-        f"content-length:{size_bytes}\ncontent-type:{content_type}\nhost:{host}\nif-none-match:*\n"
     )
     canonical_request = "\n".join(
         [
@@ -121,7 +146,7 @@ def create_presigned_put(
             canonical_uri,
             canonical_query,
             canonical_headers,
-            "content-length;content-type;host;if-none-match",
+            signed_headers,
             "UNSIGNED-PAYLOAD",
         ]
     )
@@ -133,7 +158,7 @@ def create_presigned_put(
             hashlib.sha256(canonical_request.encode("utf-8")).hexdigest(),
         ]
     )
-    sig_key = _signing_key(settings.r2_secret_access_key, date_stamp)
+    sig_key = _signing_key(target.secret_access_key, date_stamp, target.region)
     signature = hmac.new(sig_key, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
     upload_url = f"https://{host}{canonical_uri}?{canonical_query}&X-Amz-Signature={signature}"
 
@@ -172,29 +197,19 @@ def create_presigned_get(
     now: datetime | None = None,
 ) -> PresignedGetResult:
     """Generate a short-lived SigV4 presigned GET URL for authorized Admin document viewing."""
-    if (
-        not settings.r2_account_id
-        or not settings.r2_access_key_id
-        or not settings.r2_secret_access_key
-        or not settings.r2_bucket_private
-    ):
-        raise AppError(
-            code="STORAGE_UNAVAILABLE",
-            message="Private document storage is not configured on this server.",
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
+    target = _storage_target(settings)
 
     current_dt = now or datetime.now(UTC)
     expires_in = settings.r2_presign_expiry_seconds
-    host = f"{settings.r2_account_id}.r2.cloudflarestorage.com"
-    canonical_uri = f"/{quote(settings.r2_bucket_private, safe='')}/{quote(storage_key, safe='/')}"
+    host = target.host
+    canonical_uri = f"/{quote(target.bucket, safe='')}/{quote(storage_key, safe='/')}"
     amz_date = current_dt.strftime("%Y%m%dT%H%M%SZ")
     date_stamp = current_dt.strftime("%Y%m%d")
-    credential_scope = f"{date_stamp}/auto/s3/aws4_request"
+    credential_scope = f"{date_stamp}/{target.region}/s3/aws4_request"
 
     query_params = [
         ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
-        ("X-Amz-Credential", f"{settings.r2_access_key_id}/{credential_scope}"),
+        ("X-Amz-Credential", f"{target.access_key_id}/{credential_scope}"),
         ("X-Amz-Date", amz_date),
         ("X-Amz-Expires", str(expires_in)),
         ("X-Amz-SignedHeaders", "host"),
@@ -224,7 +239,7 @@ def create_presigned_get(
             hashlib.sha256(canonical_request.encode("utf-8")).hexdigest(),
         ]
     )
-    sig_key = _signing_key(settings.r2_secret_access_key, date_stamp)
+    sig_key = _signing_key(target.secret_access_key, date_stamp, target.region)
     signature = hmac.new(sig_key, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
     url = f"https://{host}{canonical_uri}?{canonical_query}&X-Amz-Signature={signature}"
     return PresignedGetResult(url=url, expires_in=expires_in)
@@ -313,25 +328,15 @@ async def verify_r2_object(
     transport: httpx.AsyncBaseTransport | None = None,
     now: datetime | None = None,
 ) -> None:
-    """Verify uploaded object exists in private R2 and matches size, MIME, and magic bytes."""
-    if (
-        not settings.r2_account_id
-        or not settings.r2_access_key_id
-        or not settings.r2_secret_access_key
-        or not settings.r2_bucket_private
-    ):
-        raise AppError(
-            code="STORAGE_UNAVAILABLE",
-            message="Private document storage is not configured on this server.",
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
+    """Verify uploaded object exists in private storage and matches size, MIME, and magic bytes."""
+    target = _storage_target(settings)
 
     current_dt = now or datetime.now(UTC)
-    host = f"{settings.r2_account_id}.r2.cloudflarestorage.com"
-    canonical_uri = f"/{quote(settings.r2_bucket_private, safe='')}/{quote(storage_key, safe='/')}"
+    host = target.host
+    canonical_uri = f"/{quote(target.bucket, safe='')}/{quote(storage_key, safe='/')}"
     amz_date = current_dt.strftime("%Y%m%dT%H%M%SZ")
     date_stamp = current_dt.strftime("%Y%m%d")
-    credential_scope = f"{date_stamp}/auto/s3/aws4_request"
+    credential_scope = f"{date_stamp}/{target.region}/s3/aws4_request"
 
     payload_hash = hashlib.sha256(b"").hexdigest()
     headers = {
@@ -353,10 +358,10 @@ async def verify_r2_object(
             hashlib.sha256(canonical_request.encode("utf-8")).hexdigest(),
         ]
     )
-    sig_key = _signing_key(settings.r2_secret_access_key, date_stamp)
+    sig_key = _signing_key(target.secret_access_key, date_stamp, target.region)
     signature = hmac.new(sig_key, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
     headers["Authorization"] = (
-        f"AWS4-HMAC-SHA256 Credential={settings.r2_access_key_id}/{credential_scope}, "
+        f"AWS4-HMAC-SHA256 Credential={target.access_key_id}/{credential_scope}, "
         f"SignedHeaders={signed_headers}, Signature={signature}"
     )
     prefix_size = min(expected_size, 16)

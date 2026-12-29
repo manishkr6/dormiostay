@@ -3,7 +3,7 @@ import { CircleAlert, Download, Eye, FileText, X, ZoomIn, ZoomOut } from 'lucide
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/ui/button';
 import { getAdminDocumentViewLink } from '../../lib/admin-hosts-api';
-import type { VerificationDocument } from '../../lib/host-application-api';
+import { parsePrivateStorageUrl, type VerificationDocument } from '../../lib/host-application-api';
 import { HUES } from '../../lib/console-colors';
 import { cn } from '../../lib/utils';
 import { DOCUMENT, DOCUMENT_TYPES } from './host-styles';
@@ -21,20 +21,6 @@ interface PrivateLink {
   url: string;
   minutes: number;
   lifetimeMs: number;
-}
-
-/** Accepts nothing but the private storage that the API signs links for. */
-function storageUrl(value: string): string {
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.port ||
-    !/^[a-z0-9-]+\.r2\.cloudflarestorage\.com$/.test(url.hostname)
-  )
-    throw new Error('Unexpected document destination.');
-  return url.href;
 }
 
 function ZoomDialog({
@@ -291,7 +277,7 @@ export function HostDocuments({
       if (controller.signal.aborted) return;
       setLink({
         id,
-        url: storageUrl(issued.url),
+        url: parsePrivateStorageUrl(issued.url).href,
         minutes: Math.max(1, Math.round(issued.expires_in / 60)),
         lifetimeMs: issued.expires_in * 1000,
       });

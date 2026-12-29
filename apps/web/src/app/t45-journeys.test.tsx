@@ -99,7 +99,8 @@ class JourneyServer extends VisitServer {
     }
     if (path === '/owner/documents/presign')
       return json({
-        upload_url: 'https://storage.example.test/private/key.pdf?X-Amz-Signature=synthetic',
+        upload_url:
+          'https://acct.r2.cloudflarestorage.com/private/key.pdf?X-Amz-Signature=synthetic',
         storage_key: 'host-applications/u/key.pdf',
         expires_in: 300,
         upload_token: 'payload.signature',
@@ -335,7 +336,7 @@ beforeEach(() => {
   const api = spy.getMockImplementation()!;
   spy.mockImplementation((input, init) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (!url.startsWith('https://storage.example.test/')) return api(input, init);
+    if (!url.startsWith('https://acct.r2.cloudflarestorage.com/')) return api(input, init);
     server.uploads.push({ url, init });
     return Promise.resolve(new Response(null, { status: 200 }));
   });

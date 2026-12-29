@@ -476,11 +476,28 @@ it('removes an expired document link and offers a new one', async () => {
   expect(screen.getByRole('button', { name: 'View file' })).toBeEnabled();
 });
 
-it('refuses a document link to any other host', async () => {
+it('opens a document from the Backblaze B2 host', async () => {
+  const url = 'https://s3.us-east-005.backblazeb2.com/private/doc?X-Amz-Signature=sig';
   api.mockImplementation(async (path, init) =>
-    path.endsWith('/link')
-      ? { url: 'https://r2.cloudflarestorage.com.evil.test/doc', expires_in: 300 }
-      : respond(path, init),
+    path.endsWith('/link') ? { url, expires_in: 300 } : respond(path, init),
+  );
+  const user = open();
+  await screen.findByRole('table');
+  await user.click(row('Karma Bhutia'));
+  await user.click(await screen.findByRole('button', { name: 'View file' }));
+  expect(await screen.findByRole('link', { name: 'Download private document' })).toHaveAttribute(
+    'href',
+    url,
+  );
+});
+
+it.each([
+  'https://r2.cloudflarestorage.com.evil.test/doc',
+  'https://s3.us-east-005.backblazeb2.com.evil.com/doc',
+  'http://s3.us-east-005.backblazeb2.com/evil',
+])('refuses a document link to any other host: %s', async (url) => {
+  api.mockImplementation(async (path, init) =>
+    path.endsWith('/link') ? { url, expires_in: 300 } : respond(path, init),
   );
   const user = open();
   await screen.findByRole('table');

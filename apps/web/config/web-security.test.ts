@@ -66,6 +66,14 @@ describe('Web Content Security Policy (T-46)', () => {
     });
   });
 
+  it('blocks no private storage host, whichever provider the API signs links for', () => {
+    // Backblaze B2 (R2_ENDPOINT_HOST) is not in the report-only policy, so it is only reported.
+    // Add its exact host to img-src and connect-src before the full policy is enforced.
+    const enforced = Object.keys(policy('Content-Security-Policy'));
+    for (const directive of ['default-src', 'img-src', 'connect-src'])
+      expect(enforced).not.toContain(directive);
+  });
+
   it('keeps the other security headers', () => {
     expect(headers.map((header) => header.name)).toEqual([
       'X-Frame-Options',

@@ -152,7 +152,7 @@ describe('HostApplicationPage (T-16)', () => {
         return new Response(
           JSON.stringify({
             upload_url:
-              'https://acct.r2.cloudflarestorage.com/dormiostay-private/host-applications/u/k.pdf?X-Amz-Signature=abc',
+              'https://acct.r2.cloudflarestorage.com/dormiostay-private/host-applications/u/k.pdf?X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bif-none-match&X-Amz-Signature=abc',
             storage_key: 'host-applications/u/k.pdf',
             expires_in: 300,
             upload_token: 'payload.sig',
@@ -236,14 +236,14 @@ describe('HostApplicationPage (T-16)', () => {
         if (url.endsWith('/documents/presign')) {
           issued++;
           return Response.json({
-            upload_url: `https://example.invalid/upload/${issued}`,
+            upload_url: `https://acct.r2.cloudflarestorage.com/upload/${issued}`,
             storage_key: `key-${issued}`,
             upload_token: 'token',
             content_type: 'application/pdf',
             expires_in: 300,
           });
         }
-        if (url.includes('example.invalid/upload/'))
+        if (url.includes('acct.r2.cloudflarestorage.com/upload/'))
           return new Response(null, { status: issued === 1 ? 503 : 200 });
         if (url.endsWith('/owner/documents')) {
           confirmed++;

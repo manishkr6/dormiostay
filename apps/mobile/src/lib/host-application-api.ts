@@ -66,6 +66,18 @@ export function containsFullAadhaarNumber(value: string): boolean {
   return AADHAAR_TWELVE_DIGIT_RE.test(value);
 }
 
+const R2_HOST_RE = /^[a-z0-9]+\.r2\.cloudflarestorage\.com$/;
+const B2_HOST_RE = /^s3\.[a-z]+-[a-z]+-[0-9]{3}\.backblazeb2\.com$/;
+
+/** Cloudflare R2 links sign `If-None-Match`; Backblaze B2 rejects it, so its links do not. */
+function signsIfNoneMatch(url: URL): boolean {
+  let signed = '';
+  url.searchParams.forEach((value, name) => {
+    if (name.toLowerCase() === 'x-amz-signedheaders') signed ||= value;
+  });
+  return signed.toLowerCase().split(';').includes('if-none-match');
+}
+
 export function validateStorageUploadUrl(uploadUrl: string): URL {
   let parsed: URL;
   try {
@@ -81,7 +93,7 @@ export function validateStorageUploadUrl(uploadUrl: string): URL {
   const origin = process.env.EXPO_PUBLIC_R2_UPLOAD_ORIGIN;
   const matchesBucket =
     parsed.origin === origin &&
-    /^[a-z0-9]+\.r2\.cloudflarestorage\.com$/.test(parsed.hostname) &&
+    (R2_HOST_RE.test(parsed.hostname) || B2_HOST_RE.test(parsed.hostname)) &&
     !parsed.port;
   const local =
     isDevelopment() &&
@@ -142,7 +154,7 @@ export async function uploadDocumentDirectToR2(
   contentType: AllowedDocumentContentType,
   options?: { signal?: AbortSignal; transport?: typeof fetch },
 ): Promise<void> {
-  validateStorageUploadUrl(uploadUrl);
+  const url = validateStorageUploadUrl(uploadUrl);
   if (!bytes.byteLength || bytes.byteLength > MAX_VERIFICATION_DOCUMENT_BYTES) {
     throw new ApiError('INVALID_DOCUMENT_SIZE', 'File must be between 1 byte and 5 MB.');
   }
@@ -158,7 +170,7 @@ export async function uploadDocumentDirectToR2(
       headers: {
         'Content-Type': contentType,
         'Content-Length': String(bytes.byteLength),
-        'If-None-Match': '*',
+        ...(signsIfNoneMatch(url) ? { 'If-None-Match': '*' } : {}),
       },
       credentials: 'omit',
       redirect: 'error',

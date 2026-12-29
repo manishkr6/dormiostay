@@ -35,6 +35,9 @@ import { debuglog, parseEnv as parseDotenvText } from 'node:util';
  *               owning command would not; diagnostics say so instead of "no effect".
  * scope: public (compiled into a client bundle) or private (server/infrastructure only).
  * secret: a credential; templates must never carry a value for it.
+ * replacedBy: another variable that makes this one unnecessary for its feature when it is set.
+ * pattern, expected: the only accepted format of a set value (backend variables), and its
+ *               description for the error message.
  */
 const v = (app, name, status, scope, extra = {}) => ({ app, name, status, scope, ...extra });
 
@@ -126,7 +129,15 @@ export const INVENTORY = [
   v('api', 'CLOUDINARY_TIMEOUT_SECONDS', 'optional', 'private'),
   v('api', 'CLOUDINARY_SIGN_TTL_SECONDS', 'optional', 'private'),
   // Private documents.
-  v('api', 'R2_ACCOUNT_ID', 'feature', 'private', { feature: 'Private documents (R2)' }),
+  v('api', 'R2_ACCOUNT_ID', 'feature', 'private', {
+    feature: 'Private documents (R2)',
+    replacedBy: 'R2_ENDPOINT_HOST',
+  }),
+  // Backblaze B2 instead of Cloudflare R2; the API refuses to start with any other value.
+  v('api', 'R2_ENDPOINT_HOST', 'optional', 'private', {
+    pattern: /^s3\.[a-z]+-[a-z]+-[0-9]{3}\.backblazeb2\.com$/,
+    expected: 'an exact lowercase host s3.<region>.backblazeb2.com, without scheme, port or path',
+  }),
   v('api', 'R2_ACCESS_KEY_ID', 'feature', 'private', {
     feature: 'Private documents (R2)',
     secret: true,
@@ -960,6 +971,14 @@ export async function checkEnvironment({ root, apps = Object.keys(APPS), env = p
         );
       }
     }
+    if (!client && readinessAssessable) {
+      for (const entry of INVENTORY.filter((e) => e.app === app && e.pattern)) {
+        const found = serverMerged.get(entry.name);
+        if (found?.value && !entry.pattern.test(found.value)) {
+          add('error', `${entry.name} (${found.location}) is invalid: expected ${entry.expected}.`);
+        }
+      }
+    }
     const features = new Map();
     for (const entry of INVENTORY.filter((e) => e.app === app && e.status === 'feature')) {
       if (!features.has(entry.feature)) features.set(entry.feature, []);
@@ -968,7 +987,10 @@ export async function checkEnvironment({ root, apps = Object.keys(APPS), env = p
     const featureState = [...features].map(([feature, entries]) => {
       const perMode = effective.map(({ mode, merged }) => {
         const missing = entries.filter(
-          (e) => ![e.name, ...(e.aliases ?? [])].some((n) => usable(merged.get(n)?.value)),
+          (e) =>
+            ![e.name, ...(e.aliases ?? []), ...(e.replacedBy ? [e.replacedBy] : [])].some((n) =>
+              usable(merged.get(n)?.value),
+            ),
         );
         return { mode, missing: missing.map((e) => e.name) };
       });

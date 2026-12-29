@@ -207,7 +207,7 @@ describe('T-16M native HTTP & R2 conditional upload contract', () => {
     const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
     const r2Fetch = jest.fn(async () => new Response(null, { status: 200 }));
     await uploadDocumentDirectToR2(
-      'https://acct.r2.cloudflarestorage.com/dormiostay-private/host-applications/o/1.pdf?X-Amz-Signature=sig',
+      'https://acct.r2.cloudflarestorage.com/dormiostay-private/host-applications/o/1.pdf?X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bif-none-match&X-Amz-Signature=sig',
       bytes,
       'application/pdf',
       { transport: r2Fetch as unknown as typeof fetch },
@@ -241,7 +241,7 @@ describe('T-16M native HTTP & R2 conditional upload contract', () => {
     // Default transport uses expo/fetch and rejects redirects
     mockStorageFetch.mockResolvedValueOnce({ ok: true, status: 200, redirected: false });
     await uploadDocumentDirectToR2(
-      'https://acct.r2.cloudflarestorage.com/dormiostay-private/host-applications/o/2.pdf',
+      'https://acct.r2.cloudflarestorage.com/dormiostay-private/host-applications/o/2.pdf?X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bif-none-match',
       bytes,
       'application/pdf',
     );
@@ -264,6 +264,51 @@ describe('T-16M native HTTP & R2 conditional upload contract', () => {
         'application/pdf',
       ),
     ).rejects.toMatchObject({ code: 'REDIRECT_REJECTED' });
+  });
+
+  it('accepts the configured Backblaze B2 host and refuses lookalikes', () => {
+    const b2 = 'https://s3.us-east-005.backblazeb2.com';
+    // The build still allows its one configured origin only.
+    expect(() => validateStorageUploadUrl(`${b2}/b/k`)).toThrow(ApiError);
+    process.env.EXPO_PUBLIC_R2_UPLOAD_ORIGIN = b2;
+    expect(validateStorageUploadUrl(`${b2}/b/k`).hostname).toBe('s3.us-east-005.backblazeb2.com');
+    expect(() => validateStorageUploadUrl('https://acct.r2.cloudflarestorage.com/b/k')).toThrow(
+      ApiError,
+    );
+    for (const origin of [
+      'http://s3.us-east-005.backblazeb2.com',
+      'https://s3.us-east-005.backblazeb2.com:8443',
+      'https://s3.us-east-005.backblazeb2.com.evil.com',
+      'https://evil.s3.us-east-005.backblazeb2.com',
+      'https://s3.us-east-5.backblazeb2.com',
+      'https://f005.backblazeb2.com',
+    ]) {
+      expect(() => validateStorageUploadUrl(`${origin}/b/k`)).toThrow(ApiError);
+      // Not even a wrong build setting allows them.
+      process.env.EXPO_PUBLIC_R2_UPLOAD_ORIGIN = origin;
+      expect(() => validateStorageUploadUrl(`${origin}/b/k`)).toThrow(ApiError);
+      process.env.EXPO_PUBLIC_R2_UPLOAD_ORIGIN = b2;
+    }
+  });
+
+  it.each([
+    ['content-length%3Bcontent-type%3Bhost%3Bif-none-match', true],
+    ['Host;If-None-Match', true],
+    ['content-length%3Bcontent-type%3Bhost', false],
+    ['host%3Bx-if-none-match', false],
+    [null, false],
+  ])('sends If-None-Match only when the link signs it: %s', async (names, signed) => {
+    const send = jest.fn(async () => new Response(null, { status: 200 }));
+    await uploadDocumentDirectToR2(
+      `https://acct.r2.cloudflarestorage.com/b/k${names ? `?X-Amz-SignedHeaders=${names}` : ''}`,
+      new Uint8Array([1]),
+      'application/pdf',
+      { transport: send as unknown as typeof fetch },
+    );
+    const [, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['If-None-Match']).toBe(
+      signed ? '*' : undefined,
+    );
   });
 
   it('fails closed before PUT when the hosted storage origin is absent or malformed', async () => {

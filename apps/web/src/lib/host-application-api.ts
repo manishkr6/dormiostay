@@ -106,15 +106,44 @@ export async function presignOwnerDocument(
   });
 }
 
+const R2_HOST_RE = /^[a-z0-9-]+\.r2\.cloudflarestorage\.com$/;
+const B2_HOST_RE = /^s3\.[a-z]+-[a-z]+-[0-9]{3}\.backblazeb2\.com$/;
+
+/** Accepts nothing but the private storage that the API signs links for. */
+export function parsePrivateStorageUrl(value: string): URL {
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !(R2_HOST_RE.test(url.hostname) || B2_HOST_RE.test(url.hostname))
+  )
+    throw new Error('Unexpected document destination.');
+  return url;
+}
+
+/** Cloudflare R2 links sign `If-None-Match`; Backblaze B2 rejects it, so its links do not. */
+function signsIfNoneMatch(url: URL): boolean {
+  for (const [name, value] of url.searchParams)
+    if (name.toLowerCase() === 'x-amz-signedheaders')
+      return value.toLowerCase().split(';').includes('if-none-match');
+  return false;
+}
+
 export async function uploadDocumentDirectToR2(
   uploadUrl: string,
   file: Blob,
   contentType: AllowedDocumentContentType,
   signal?: AbortSignal,
 ): Promise<void> {
+  const url = parsePrivateStorageUrl(uploadUrl);
   const res = await fetch(uploadUrl, {
     method: 'PUT',
-    headers: { 'Content-Type': contentType, 'If-None-Match': '*' },
+    headers: {
+      'Content-Type': contentType,
+      ...(signsIfNoneMatch(url) ? { 'If-None-Match': '*' } : {}),
+    },
     redirect: 'error',
     referrerPolicy: 'no-referrer',
     credentials: 'omit',

@@ -92,6 +92,13 @@ DB-02, DB-06 and DB-07 cover the authorized migration from `0004_admin_mfa` to `
 
 Before enabling Owner writes, verify the private R2 bucket has public development URLs and public custom-domain access disabled. Configure the server-side R2 account, bucket and scoped credentials. Allow browser PUT from the exact Web origin with Content-Type and If-None-Match. Verify that the browser sends the signed byte length, conditional replay preserves the first object, and the server receives a signed GET range response. Retain confirmed keys through the lifetime of all issued upload credentials. Agree a private retention and deletion procedure for unconfirmed and confirmed objects, including response to accidentally uploaded unmasked ID. OPS-04 and OPS-06 cover redacted evidence and release review. EMAIL-05 and AUTH-02 retain delivery and activation approval. The DPDP review of notice, purpose, minimisation and retention precedes public release.
 
+**Optional Backblaze B2 (`R2_ENDPOINT_HOST`; code only, hosted use PENDING).** No migration, grant or dependency. Before switching:
+
+- Set `R2_ENDPOINT_HOST` with a B2 key limited to the private bucket, and the bucket name. Build Mobile with the matching `EXPO_PUBLIC_R2_UPLOAD_ORIGIN`. Existing objects are not copied, so documents already stored with the other provider cannot be opened until they are.
+- Allow browser PUT in the bucket CORS rules from the exact Web origin with Content-Type. B2 links do not use If-None-Match.
+- **Replay caveat.** Without If-None-Match, an upload link can be used again until it expires (at most 300 seconds), even after confirmation. The API refuses a second confirmation but does not see the second upload. The signature fixes the key, type and length, not the content, so an Owner could replace their own confirmed document with another of the same type and length. B2 keeps the earlier version: include all versions in the retention and deletion procedure.
+- `render.yaml` is unchanged. Its report-only Content Security Policy lists only R2, so B2 uploads and Admin previews work, but the browser reports them and can write the signed link to its console. Add the exact B2 host to `img-src` and `connect-src` before hosted use, and in any case before the full policy is enforced.
+
 ## T-16M native Owner application
 
 Under OPS-06, configure the exact public HTTPS R2 account origin in `EXPO_PUBLIC_R2_UPLOAD_ORIGIN` at build time for each hosted Mobile environment. Verify it matches that environment’s T-16 presigner before enabling uploads. Hosted configuration and verification are pending.
