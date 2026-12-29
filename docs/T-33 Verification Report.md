@@ -297,3 +297,16 @@ Local evidence only. Independent review, PR, CI, merge and deployment are pendin
 | Screens at 1440×900, 1366×768 and 390×844 | No sideways scrolling on any Admin page |
 
 Local PostgreSQL is 18, while CI uses its own version. The browser had no internet access, so the screens were checked with fallback fonts.
+
+## 14. Factual labels in the audit log (`fix/admin-audit-factual-labels`, 2026-12-29)
+
+Local evidence only. Independent review, PR, CI, merge and deployment are pending.
+
+- **Scope.** Web only. Stored action keys, the API, the database and the counts did not change, so older entries get the new wording too. No new readiness prerequisite.
+- **Titles.** A confirmed upload reads "Verification document uploaded", an issued link "Temporary document link issued to admin", `admin_mfa_verified` "Admin signed in with MFA" (its only call site completes a sign-in), and `property.restore` "Property suspension lifted, changes requested", because the listing is not live again.
+- **Badges.** Approval is left for approved host applications, approved listings and the awarded Verified badge. Reactivated owners and tenants are "Reinstated", a restored listing is "Pending", and uploads and reactivated catalogue entries are "Update". The server still counts all of these as `moderation`; `security` and `system` are unchanged.
+- **Rooms.** "Confirm still accurate" reads "Room availability confirmed" with "No change: N beds available". Inspect says that the total beds are "not part of this update": the trigger of `0012_owner_availability` allows only the property and the available beds in the later snapshot.
+- **Details.** A row names the sanction of a resolved report. Inspect shows seconds in IST and UTC. The header search says when it shows only 6 of the matching actions.
+- **CSV.** The message gives the number of saved rows, and names the limit only at 1,000 rows. The category has the name of the badge. An event that is written during an export can still be missing from the file.
+- **Reports page.** Both reasons are checked for a full 12-digit Aadhaar number before the confirmation, as on the Hosts and Listings pages. This closes the follow-up in the T-22 report.
+- **Local results.** All 1,430 Web tests in 82 files, typecheck, lint, formatting and the production build passed. Against the old code, 15 of the new or changed tests fail. Playwright, and the pages in a real browser, were not checked locally.

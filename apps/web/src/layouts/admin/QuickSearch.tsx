@@ -27,7 +27,8 @@ interface Result {
   state?: AuditJump;
 }
 
-function find(text: string): Result[] {
+/** The matches, and how many audit actions match in all: the list shows only the first few. */
+function find(text: string): { results: Result[]; actions: number } {
   const query = text.trim().toLowerCase();
   const audit = (label: string, filter: AuditJump['audit']): Result => ({
     key: label,
@@ -37,21 +38,24 @@ function find(text: string): Result[] {
     to: '/admin/audit',
     state: { audit: filter },
   });
-  if (UUID.test(query)) return [audit(`Target ${shortId(query)}`, { target_id: query })];
+  if (UUID.test(query))
+    return { results: [audit(`Target ${shortId(query)}`, { target_id: query })], actions: 0 };
   const has = (label: string) => label.toLowerCase().includes(query);
   const pages = ADMIN_LINKS.filter(({ label }) => has(label)).map(
     ({ label, to, icon }): Result => ({ key: to, icon, label, hint: 'Page', to }),
   );
-  if (!query) return pages;
-  return [
+  if (!query) return { results: pages, actions: 0 };
+  const actions = AUDIT_ACTIONS.filter(
+    (action) => has(auditTitle(action)) || action.includes(query),
+  );
+  const results = [
     ...pages,
     ...AUDIT_ACTOR_ROLES.filter((role) => has(`actor ${role}`) || has(`${role} events`)).map(
       (role) => audit(`${auditLabel(role)} events`, { actor_role: role }),
     ),
-    ...AUDIT_ACTIONS.filter((action) => has(auditTitle(action)) || action.includes(query))
-      .slice(0, MAX_ACTIONS)
-      .map((action) => audit(auditTitle(action), { action })),
+    ...actions.slice(0, MAX_ACTIONS).map((action) => audit(auditTitle(action), { action })),
   ];
+  return { results, actions: actions.length };
 }
 
 const isMac = () => /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
@@ -73,7 +77,7 @@ export function QuickSearch({
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const results = find(text);
+  const { results, actions } = find(text);
   const current = results[active];
 
   useEffect(() => {
@@ -187,6 +191,12 @@ export function QuickSearch({
             </li>
           ))}
         </ul>
+        {actions > MAX_ACTIONS && (
+          <p role="status" className="m-0 px-2.5 py-2 text-[13px] leading-5 text-console-muted">
+            Showing {MAX_ACTIONS} of {actions} matching actions. Open Audit log to filter by any
+            action.
+          </p>
+        )}
         {results.length === 0 && (
           <p role="status" className="m-0 px-2.5 py-2 text-[13px] leading-5 text-console-muted">
             No page or action matches. For one record, paste its full ID. Names and email addresses

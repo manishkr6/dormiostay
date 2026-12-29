@@ -1,7 +1,26 @@
 import { auditLabel, type AuditEntry } from './admin-overview-api';
 
 export type AuditCategory =
-  'system' | 'security' | 'report' | 'approval' | 'pending' | 'restriction' | 'update';
+  | 'system'
+  | 'security'
+  | 'report'
+  | 'approval'
+  | 'reinstated'
+  | 'pending'
+  | 'restriction'
+  | 'update';
+
+/** The badge of a row, and the category in an exported file. */
+export const CATEGORY_LABELS: Record<AuditCategory, string> = {
+  system: 'System',
+  security: 'Security',
+  report: 'Report',
+  approval: 'Approval',
+  reinstated: 'Reinstated',
+  pending: 'Pending',
+  restriction: 'Restriction',
+  update: 'Update',
+};
 
 const VERBS: Record<string, string> = {
   approve: 'approved',
@@ -17,13 +36,18 @@ const VERBS: Record<string, string> = {
 // Actions that do not read well as "<thing> <verb>ed".
 const TITLES: Record<string, string> = {
   admin_bootstrap_created: 'First admin account created',
-  'admin.verification_document.link_issued': 'Verification document link issued',
+  // Written only when an Admin completes a sign-in with an authenticator code.
+  admin_mfa_verified: 'Admin signed in with MFA',
+  'admin.verification_document.link_issued': 'Temporary document link issued to admin',
   'host_application.needs_info': 'Host application info requested',
   'property.request_changes': 'Property changes requested',
+  // The listing is not live again: the owner has to submit it for a new approval.
+  'property.restore': 'Property suspension lifted, changes requested',
   'property.verification_award': 'Property verification awarded',
   'property.verification_remove': 'Property verification removed',
   'report.action_required': 'Report marked action required',
   'report.investigating': 'Report under investigation',
+  'verification_document.confirmed': 'Verification document uploaded',
 };
 
 /** `property.approve` → `Property approved`, `admin_mfa_enabled` → `Admin MFA enabled` */
@@ -35,6 +59,20 @@ export function auditTitle(action: string): string {
   return auditLabel(past).replace(/\bmfa\b/gi, 'MFA');
 }
 
+/** The bed count that an owner confirmed as still right, or null for every other entry. */
+export function confirmedBeds({ action, before, after }: AuditEntry): number | null {
+  const beds = after?.available_beds;
+  return action === 'room.availability_updated' &&
+    typeof beds === 'number' &&
+    before?.available_beds === beds
+    ? beds
+    : null;
+}
+
+/** The title of one entry. The same action also covers "Confirm still accurate". */
+export const entryTitle = (entry: AuditEntry) =>
+  confirmedBeds(entry) === null ? auditTitle(entry.action) : 'Room availability confirmed';
+
 export function auditCategory({ actor, action }: Pick<AuditEntry, 'actor' | 'action'>) {
   const is = (pattern: RegExp) => pattern.test(action);
   const category: AuditCategory =
@@ -44,13 +82,15 @@ export function auditCategory({ actor, action }: Pick<AuditEntry, 'actor' | 'act
         ? 'security'
         : is(/^report\./)
           ? 'report'
-          : is(/(approve|reactivated?|restore|verification_award|confirmed)$/)
+          : is(/(approve|verification_award)$/)
             ? 'approval'
-            : is(/(needs_info|request_changes|submitted)$/)
-              ? 'pending'
-              : is(/(reject|suspend(ed)?|deactivate|verification_remove)$/)
-                ? 'restriction'
-                : 'update';
+            : is(/^(owner|tenant)\.reactivated$/)
+              ? 'reinstated'
+              : is(/(needs_info|request_changes|restore|submitted)$/)
+                ? 'pending'
+                : is(/(reject|suspend(ed)?|deactivate|verification_remove)$/)
+                  ? 'restriction'
+                  : 'update';
   return category;
 }
 
@@ -87,7 +127,9 @@ const DAY = ist({ day: 'numeric', month: 'short', year: 'numeric' });
 const WEEKDAY = ist({ weekday: 'long' });
 const EXACT = ist({ dateStyle: 'medium', timeStyle: 'short' });
 const CLOCK = ist({ timeStyle: 'short' });
-const UTC = ist({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+// To the second, for the details of one entry.
+const PRECISE = ist({ dateStyle: 'medium', timeStyle: 'medium' });
+const UTC = ist({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' });
 
 /** `Today · 27 Dec 2026`. Days start and end at midnight in IST. */
 export function auditDay(iso: string, now: number): string {
@@ -106,6 +148,12 @@ export function auditDay(iso: string, now: number): string {
 export function auditExactTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '—' : `${EXACT.format(date)} IST`;
+}
+
+/** `27 Dec 2026, 7:28:05 pm IST` */
+export function auditPreciseTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '—' : `${PRECISE.format(date)} IST`;
 }
 
 export function auditUtcTime(iso: string): string {
@@ -234,6 +282,8 @@ export function auditChanges({ before, after }: Pick<AuditEntry, 'before' | 'aft
 export const isTransition = ({ from, to }: AuditChange) =>
   from !== null && to !== null && from !== to;
 
+/** Report decisions that also acted on a listing or an account, which the title does not say. */
+const SANCTIONS = new Set(['hide_listing', 'suspend_user']);
 const CATALOG = new Set(['amenity', 'institution', 'location', 'property_category']);
 
 /** `Sichey · Neighbourhood · Active` for a catalogue entry that was just added, else null. */
@@ -254,6 +304,7 @@ export function rowChanges(entry: AuditEntry): AuditChange[] {
       (isTransition(change) && !change.isId) ||
       (STATES.has(change.field) && change.from !== change.to) ||
       (change.field === 'sessions_revoked' && Number(change.to) > 0) ||
-      change.field === 'doc_type',
+      change.field === 'doc_type' ||
+      (change.field === 'decision' && SANCTIONS.has(String(entry.after?.decision))),
   );
 }

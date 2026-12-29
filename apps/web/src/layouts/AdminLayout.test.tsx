@@ -190,3 +190,15 @@ it('refreshes on demand and signs out', async () => {
   await userEvent.click(banner().getByRole('button', { name: 'Sign out' }));
   expect(auth.logout).toHaveBeenCalledOnce();
 });
+
+it('says when the search shows only some of the matching actions', async () => {
+  open();
+  const options = () => screen.getAllByRole('option', { name: /Audit log$/ });
+  await userEvent.type(search(), 'property');
+  expect(options()).toHaveLength(6);
+  expect(screen.getByText(/^Showing 6 of 13 matching actions/)).toBeVisible();
+  await userEvent.clear(search());
+  await userEvent.type(search(), 'suspended');
+  expect(options().length).toBeLessThanOrEqual(6);
+  expect(screen.queryByText(/matching actions/)).not.toBeInTheDocument();
+});

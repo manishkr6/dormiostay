@@ -5,8 +5,9 @@ import {
   auditClock,
   auditExactTime,
   auditRelativeTime,
-  auditTitle,
+  confirmedBeds,
   createdSummary,
+  entryTitle,
   rowChanges,
   targetName,
   type AuditChange,
@@ -99,6 +100,7 @@ export function AuditRow({
   const relative = auditRelativeTime(entry.created_at, now);
   const exact = auditExactTime(entry.created_at);
   const changes = rowChanges(entry);
+  const beds = confirmedBeds(entry);
   const open = () => {
     // Selecting text in a row is not a request to open it.
     if (!window.getSelection()?.toString()) onOpen();
@@ -120,7 +122,7 @@ export function AuditRow({
         <div className="flex flex-wrap items-center gap-x-2">
           <h3 className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm! leading-5!">
             <span className="min-w-0 font-semibold break-words text-console-ink">
-              {auditTitle(entry.action)}
+              {entryTitle(entry)}
             </span>
             <CategoryLabel entry={entry} />
           </h3>
@@ -137,6 +139,11 @@ export function AuditRow({
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Target entry={entry} />
+          {beds !== null && (
+            <span className="text-xs leading-4 text-muted">
+              No change: {beds} {beds === 1 ? 'bed' : 'beds'} available
+            </span>
+          )}
           {changes.slice(0, MAX_CHANGES).map((change) => (
             <RowChange key={change.field} change={change} />
           ))}
@@ -221,7 +228,7 @@ export function AuditRow({
         type="button"
         id={`audit-${entry.id}`}
         aria-haspopup="dialog"
-        aria-label={`Inspect: ${auditTitle(entry.action)}`}
+        aria-label={`Inspect: ${entryTitle(entry)}`}
         className="col-start-3 inline-flex min-h-8 items-center justify-center gap-1.5 justify-self-end rounded-full border border-console-line bg-surface px-3 text-xs leading-4 font-medium text-console-accent-strong transition-colors group-hover:border-[#cdbcf9] hover:bg-console-tint @2xl:row-start-2 @4xl:col-start-5 @4xl:row-start-1 pointer-coarse:min-h-11"
       >
         Inspect

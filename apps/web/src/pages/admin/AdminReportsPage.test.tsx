@@ -137,6 +137,34 @@ describe('AdminReportsPage', () => {
     expect(screen.getByText(/2 other open reports/)).toBeVisible();
   });
 
+  it.each(['234567890123', '2345 6789 0123', '2345-6789-0123'])(
+    'refuses a full Aadhaar number (%s) in both texts before sending',
+    async (number) => {
+      const warned = () => {
+        const alert = screen.getByRole('alert');
+        expect(alert).toHaveTextContent(
+          'Remove the 12-digit number. Full Aadhaar numbers must not be stored.',
+        );
+        expect(alert).not.toHaveTextContent(/2345|6789|0123/);
+        expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+      };
+      await openReport(makeReport());
+      write('Internal note (required)', `They sent ${number}`);
+      await choose('Dismiss');
+      warned();
+      write('Internal note (required)', NOTE);
+      await tab('Listing action');
+      write('Reason for the affected user (required)', `ID ${number}`);
+      await choose('Hide listing and resolve');
+      warned();
+      // A plain decision does not send the reason, so the text there does not stop it.
+      await tab('Decision');
+      await choose('Dismiss');
+      expect(screen.getByRole('button', { name: 'Confirm' })).toBeVisible();
+      expect(writes()).toHaveLength(0);
+    },
+  );
+
   it('needs an internal note, and sends no user-facing reason for a plain decision', async () => {
     await openReport(makeReport());
     await choose('Dismiss');

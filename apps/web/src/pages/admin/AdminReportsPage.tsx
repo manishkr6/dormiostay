@@ -12,6 +12,7 @@ import { useSessionCheck } from '../../lib/admin-console';
 import { moderateAdminProperty } from '../../lib/admin-properties-api';
 import { ApiError } from '../../lib/api-client';
 import { useOptionalAuth } from '../../lib/auth-store';
+import { containsFullAadhaarNumber } from '../../lib/host-application-api';
 import {
   decideAdminReport,
   getAdminReport,
@@ -218,7 +219,9 @@ function Reports({ adminId }: { adminId: string | undefined }) {
         ? `Enter an internal note of at least ${NOTE_MIN} characters.`
         : ACTIONS[action].sanction && reason.length < NOTE_MIN
           ? `Enter a reason for the user of at least ${NOTE_MIN} characters.`
-          : null;
+          : [note, ACTIONS[action].sanction ? reason : ''].some(containsFullAadhaarNumber)
+            ? 'Remove the 12-digit number. Full Aadhaar numbers must not be stored.'
+            : null;
     if (problem) return setNotice({ id: report.id, tone: 'error', text: problem });
     setNotice(null);
     decisionTrigger.current = document.activeElement as HTMLElement;

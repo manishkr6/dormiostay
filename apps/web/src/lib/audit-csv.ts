@@ -4,7 +4,7 @@ import {
   type AuditFilters,
   type AuditLogItem,
 } from './admin-overview-api';
-import { auditCategory, auditExactTime, auditTitle } from './audit-format';
+import { auditCategory, auditExactTime, CATEGORY_LABELS, entryTitle } from './audit-format';
 
 const PAGE = 50; // the largest page of the API
 export const CSV_MAX_ROWS = 1000;
@@ -13,9 +13,9 @@ const COLUMNS: [string, (entry: AuditLogItem) => string | null | undefined][] = 
   ['Time (IST)', (entry) => auditExactTime(entry.created_at)],
   ['Time (UTC)', (entry) => entry.created_at],
   ['Event ID', (entry) => entry.id],
-  ['Event', (entry) => auditTitle(entry.action)],
+  ['Event', entryTitle],
   ['Action', (entry) => entry.action],
-  ['Category', (entry) => auditCategory(entry)],
+  ['Category', (entry) => CATEGORY_LABELS[auditCategory(entry)]],
   ['Actor role', (entry) => entry.actor?.role ?? 'system'],
   ['Actor ID', (entry) => entry.actor?.id],
   ['Target type', (entry) => entry.target_type],
@@ -48,16 +48,18 @@ export function auditCsv(entries: AuditLogItem[]): string {
 
 /** The newest entries that match, at most `CSV_MAX_ROWS`. */
 export async function collectAuditEntries(filters: AuditFilters, signal?: AbortSignal) {
-  // An entry written meanwhile moves the pages by one, so an entry can arrive twice.
+  // An entry written meanwhile moves the pages by one, so an entry can arrive twice. The next page
+  // then fills the gap, and only a full file can leave matching entries out.
   const entries = new Map<string, AuditLogItem>();
   let total = 0;
-  for (let offset = 0; offset < CSV_MAX_ROWS && offset <= AUDIT_MAX_OFFSET; offset += PAGE) {
+  for (let offset = 0; entries.size < CSV_MAX_ROWS && offset <= AUDIT_MAX_OFFSET; offset += PAGE) {
     const page = await listAuditLog(filters, offset, signal, PAGE);
     total = page.total;
     for (const entry of page.items) entries.set(entry.id, entry);
     if (page.items.length < PAGE) break;
   }
-  return { entries: [...entries.values()], truncated: total > entries.size };
+  const rows = [...entries.values()].slice(0, CSV_MAX_ROWS);
+  return { entries: rows, truncated: rows.length === CSV_MAX_ROWS && total > CSV_MAX_ROWS };
 }
 
 export function downloadCsv(name: string, content: string) {
