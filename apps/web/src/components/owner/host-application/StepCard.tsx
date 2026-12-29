@@ -31,7 +31,7 @@ export function StepCard({
 }: {
   number: string;
   id: string;
-  title: string;
+  title: ReactNode;
   description: string;
   complete: boolean;
   progress: string;

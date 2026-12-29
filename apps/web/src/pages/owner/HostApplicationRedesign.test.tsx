@@ -243,7 +243,10 @@ describe('required fields', () => {
         'true',
       );
     }
-    expect(screen.getAllByText('*')).toHaveLength(3);
+    // The fourth required item is a document, so its card is marked as well.
+    const documents = screen.getByRole('heading', { name: 'Verification documents' });
+    expect(within(documents).getByText('*')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByText('*')).toHaveLength(4);
     for (const label of ['PG / Hostel name (optional)', 'Additional notes (optional)'])
       expect(screen.getByLabelText(label)).not.toHaveAttribute('aria-required');
     expect(locality()).not.toHaveAttribute('aria-required');

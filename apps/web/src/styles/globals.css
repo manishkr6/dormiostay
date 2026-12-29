@@ -738,6 +738,14 @@
   .host-theme :is(input, select).control {
     height: 50px;
   }
+  /* Lighter than the muted text, so an example does not look like an answer. Still 4.5:1. */
+  .host-theme .control::placeholder {
+    color: #76728a;
+  }
+  /* The character count under a text area. */
+  .host-theme textarea + .field-helper {
+    justify-content: flex-end;
+  }
   .host-canvas {
     background: radial-gradient(900px 420px at 50% 0, rgba(109, 74, 255, 0.055), transparent)
       var(--color-bg);
