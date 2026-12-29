@@ -5,9 +5,9 @@ import { Button } from '../../components/ui/button';
 import { auditLabel, type AuditAccount, type AuditLogItem } from '../../lib/admin-overview-api';
 import {
   auditChanges,
-  auditExactTime,
-  auditTitle,
+  auditPreciseTime,
   auditUtcTime,
+  entryTitle,
   targetName,
 } from '../../lib/audit-format';
 import {
@@ -76,11 +76,11 @@ function Details({
         <CategoryIcon entry={entry} />
         <div className="min-w-0 space-y-1">
           <Dialog.Title className="font-sans text-lg! leading-6! font-semibold break-words text-primary-900">
-            {auditTitle(entry.action)}
+            {entryTitle(entry)}
           </Dialog.Title>
           <CategoryLabel entry={entry} />
           <Dialog.Description className="text-xs leading-5 text-muted tabular-nums">
-            <span className="block">{auditExactTime(entry.created_at)}</span>
+            <span className="block">{auditPreciseTime(entry.created_at)}</span>
             <span className="block">{auditUtcTime(entry.created_at)}</span>
           </Dialog.Description>
         </div>

@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES } from './admin-overview-api';
 import {
   auditCategory,
+  auditExactTime,
+  auditPreciseTime,
+  auditUtcTime,
   auditRelativeTime,
   auditSubject,
   initials,
@@ -9,7 +12,9 @@ import {
   type AuditCategory,
   auditChanges,
   auditTitle,
+  confirmedBeds,
   createdSummary,
+  entryTitle,
   rowChanges,
 } from './audit-format';
 
@@ -22,22 +27,26 @@ it('gives every known action the intended category', () => {
   expect(inCategory('security')).toEqual(AUDIT_ACTIONS.filter((action) => /^admin/.test(action)));
   expect(inCategory('report')).toEqual(AUDIT_ACTIONS.filter((action) => /^report/.test(action)));
   expect(inCategory('approval')).toEqual([
-    'amenity.reactivate',
     'host_application.approve',
-    'institution.reactivate',
-    'location.reactivate',
-    'owner.reactivated',
     'property.approve',
-    'property.restore',
     'property.verification_award',
-    'property_category.reactivate',
-    'tenant.reactivated',
-    'verification_document.confirmed',
   ]);
+  expect(inCategory('reinstated')).toEqual(['owner.reactivated', 'tenant.reactivated']);
+  // An upload and a catalogue switch approve nothing.
+  expect(inCategory('update')).toEqual(
+    expect.arrayContaining([
+      'amenity.reactivate',
+      'institution.reactivate',
+      'location.reactivate',
+      'property_category.reactivate',
+      'verification_document.confirmed',
+    ]),
+  );
   expect(inCategory('pending')).toEqual([
     'host_application.needs_info',
     'host_application.submitted',
     'property.request_changes',
+    'property.restore',
     'property.submitted',
   ]);
   expect(inCategory('restriction')).toEqual([
@@ -89,12 +98,67 @@ it('writes action titles as sentences', () => {
     'property_category.deactivate': 'Property category deactivated',
     'property.request_changes': 'Property changes requested',
     admin_mfa_enabled: 'Admin MFA enabled',
+    admin_mfa_verified: 'Admin signed in with MFA',
+    'admin.verification_document.link_issued': 'Temporary document link issued to admin',
+    'verification_document.confirmed': 'Verification document uploaded',
+    'property.restore': 'Property suspension lifted, changes requested',
+    'room.availability_updated': 'Room availability updated',
     'owner.suspended': 'Owner suspended',
     'something.new_here': 'Something new here',
   };
   expect(Object.keys(titles).map(auditTitle)).toEqual(Object.values(titles));
   for (const action of AUDIT_ACTIONS)
-    expect(auditTitle(action)).toMatch(/^[A-Z][A-Za-z ]+(d|issued)$|investigation$/);
+    expect(auditTitle(action)).toMatch(/^[A-Z][A-Za-z, ]+(d|investigation|to admin|with MFA)$/);
+});
+
+const base = {
+  ...{ id: 'e', created_at: '', actor, target_type: 'room_configuration', target_id: null },
+  reason: null,
+};
+
+it('tells a confirmed bed count from a changed one', () => {
+  const room = (from: unknown, to: unknown, action = 'room.availability_updated') => ({
+    ...base,
+    action,
+    before: { property_id: 'p', available_beds: from, total_beds: 4 },
+    after: { property_id: 'p', available_beds: to },
+  });
+  for (const beds of [0, 2]) {
+    expect(confirmedBeds(room(beds, beds))).toBe(beds);
+    expect(entryTitle(room(beds, beds))).toBe('Room availability confirmed');
+    expect(rowChanges(room(beds, beds))).toEqual([]);
+  }
+  for (const entry of [
+    room(2, 0),
+    room(undefined, undefined),
+    { ...room(2, 2), before: null },
+    { ...room(2, 2), after: null },
+  ]) {
+    expect(confirmedBeds(entry)).toBeNull();
+    expect(entryTitle(entry)).toBe('Room availability updated');
+  }
+  expect(confirmedBeds(room(2, 2, 'property.approve'))).toBeNull();
+});
+
+it('names the sanction of a report decision, and no decision that the title already says', () => {
+  const shown = (decision: string) =>
+    rowChanges({
+      ...{ ...base, action: 'report.resolved', target_type: 'report' },
+      before: { status: 'pending', review_version: 1 },
+      after: { status: 'resolved', review_version: 2, decision },
+    }).map(({ field, to }) => `${field}: ${to}`);
+  const plain = ['status: Resolved', 'review_version: v2'];
+  expect(shown('hide_listing')).toEqual([...plain, 'decision: Hide listing']);
+  expect(shown('suspend_user')).toEqual([...plain, 'decision: Suspend user']);
+  expect(shown('resolve')).toEqual(plain);
+});
+
+it('gives the time of one entry to the second, in IST and UTC', () => {
+  const iso = '2026-12-29T18:30:05.9Z';
+  expect(auditPreciseTime(iso)).toBe('30 Dec 2026, 12:00:05 am IST');
+  expect(auditUtcTime(iso)).toBe('29 Dec 2026, 6:30:05 pm UTC');
+  expect(auditExactTime(iso)).toBe('30 Dec 2026, 12:00 am IST'); // tables stay short
+  expect([auditPreciseTime('x'), auditUtcTime('x')]).toEqual(['—', '—']);
 });
 
 it('writes changes without codes or raw booleans', () => {

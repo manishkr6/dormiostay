@@ -454,6 +454,68 @@ describe('AdminAuditPage', () => {
     expect(text).not.toMatch(/Pema|pema@|98000|Photos match|pending_review/);
   });
 
+  it('says how many events the file holds, and names the limit only when it was reached', async () => {
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:audit', revokeObjectURL: () => {} }),
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    open();
+    await screen.findByRole('list', { name: 'Audit entries' });
+    const page = (from: number, length: number) =>
+      Array.from({ length }, (_, i) => entry({ id: `id-${from + i}` }));
+    // An event that was written after the first page moves the second one.
+    api.mockResolvedValueOnce({ items: page(0, 50), total: 60 });
+    api.mockResolvedValueOnce({ items: page(49, 11), total: 61 });
+    await click('Export CSV');
+    expect(await screen.findByText('Saved 60 events.')).toBeVisible();
+    api.mockImplementation(async (path) => {
+      const offset = Number(new URLSearchParams(path.split('?')[1]).get('offset'));
+      return { items: page(offset, 50), total: 1200 };
+    });
+    await click('Export CSV');
+    expect(
+      await screen.findByText(
+        'Saved 1,000 events, the most that one file holds. Choose a shorter period for the rest.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('describes a confirmed bed count and a sanction without opening the details', async () => {
+    const room = { action: 'room.availability_updated', target_type: 'room_configuration' };
+    respond([
+      entry({
+        ...room,
+        reason: null,
+        before: { property_id: 'p', available_beds: 1, total_beds: 4 },
+        after: { property_id: 'p', available_beds: 1 },
+      }),
+      entry({
+        ...{ id: 'e2', action: 'report.resolved', target_type: 'report' },
+        before: { status: 'pending', review_version: 1 },
+        after: { status: 'resolved', review_version: 2, decision: 'hide_listing' },
+      }),
+    ]);
+    open();
+    const inspect = await screen.findByRole('button', {
+      name: 'Inspect: Room availability confirmed',
+    });
+    const [first, second] = list()
+      .getAllByRole('button', { name: /^Inspect/ })
+      .map((button) => button.closest('li')!);
+    expect(first).toHaveTextContent('No change: 1 bed available');
+    expect(second).toHaveTextContent('DecisionHide listing');
+    await userEvent.click(inspect);
+    const drawer = within(
+      await screen.findByRole('dialog', { name: 'Room availability confirmed' }),
+    );
+    // The entry records the total only next to the old count; the total itself did not change.
+    expect(drawer.getByText('Total beds').parentElement).toHaveTextContent(
+      'Total beds4not part of this update',
+    );
+    expect(drawer.getByText('Available beds').parentElement).toHaveTextContent(/^Available beds1$/);
+  });
+
   it('drops entries and filters when the Admin changes', async () => {
     const { rerender } = open();
     await screen.findByRole('list', { name: 'Audit entries' });
@@ -679,8 +741,8 @@ describe('AdminAuditPage', () => {
     row.focus();
     await userEvent.keyboard('{Enter}');
     const drawer = within(await screen.findByRole('dialog', { name: 'Property approved' }));
-    expect(drawer.getByText('27 Dec 2026, 7:28 pm IST')).toBeVisible();
-    expect(drawer.getByText('27 Dec 2026, 1:58 pm UTC')).toBeVisible();
+    expect(drawer.getByText('27 Dec 2026, 7:28:00 pm IST')).toBeVisible();
+    expect(drawer.getByText('27 Dec 2026, 1:58:00 pm UTC')).toBeVisible();
     expect(drawer.getByText('pema@example.com')).toBeVisible();
     expect(drawer.getByText('••••3210')).toBeVisible();
     expect(drawer.getByText('Photos match')).toBeVisible();
@@ -688,7 +750,7 @@ describe('AdminAuditPage', () => {
     expect(drawer.getByText('Approved')).toBeVisible();
     expect(drawer.getByText('v1')).toBeVisible(); // unchanged
     expect(drawer.getByText('MG Marg')).toBeVisible();
-    expect(drawer.getByText('4').parentElement).toHaveTextContent('4before only');
+    expect(drawer.getByText('4').parentElement).toHaveTextContent('4not part of this update');
     expect(drawer.getByText(TARGET)).toBeVisible();
     expect(drawer.getByText(id)).toBeVisible();
     expect(drawer.getByRole('button', { name: `Copy event ID ${id}` })).toBeVisible();

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { csvCell } from './audit-csv';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AuditLogItem } from './admin-overview-api';
+import { auditCsv, collectAuditEntries, csvCell } from './audit-csv';
 import { axisTicks, share, smoothPath } from './chart';
 import { bucketTick, bucketTitle, lastYear, rangeProblem } from './audit-range';
 
@@ -12,6 +13,81 @@ describe('csvCell', () => {
     expect(csvCell('a,"b"\nc')).toBe('"a,""b""\nc"');
     expect(csvCell('22 Dec 2026 - ok')).toBe('"22 Dec 2026 - ok"');
     expect(csvCell(null)).toBe('""');
+  });
+});
+
+const api = vi.hoisted(() => vi.fn<(path: string) => Promise<unknown>>());
+vi.mock('./api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./api-client')>()),
+  apiClient: (path: string) => api(path),
+}));
+
+const item = (id: string, changes: Partial<AuditLogItem> = {}): AuditLogItem => ({
+  ...{ id, created_at: '2026-12-22T06:30:00Z', target_type: 'property', target_id: 't' },
+  actor: {
+    ...{ id: 'a', role: 'admin', display_name: 'A', email: null, phone: null },
+    avatar_url: null,
+  },
+  ...{ action: 'property.approve', reason: null, before: null, after: null, target_user: null },
+  ...changes,
+});
+
+describe('exported entries', () => {
+  afterEach(() => void api.mockReset());
+
+  /** Serves `count` entries; `arrivals` new ones are written after the first page was read. */
+  const serve = (count: number, arrivals = 0) => {
+    let log = Array.from({ length: count }, (_, i) => item(`e${i}`));
+    api.mockImplementation(async (path) => {
+      const query = new URLSearchParams(path.split('?')[1]);
+      const [offset, limit] = [Number(query.get('offset')), Number(query.get('limit'))];
+      const page = { items: log.slice(offset, offset + limit), total: log.length };
+      if (offset === 0)
+        log = [...Array.from({ length: arrivals }, (_, i) => item(`new${i}`)), ...log];
+      return page;
+    });
+  };
+
+  it.each([
+    // log, written meanwhile, rows in the file, cut at the limit
+    [60, 0, 60, false],
+    [60, 1, 60, false],
+    [999, 0, 999, false],
+    [1000, 0, 1000, false],
+    [1001, 0, 1000, true],
+    [1200, 3, 1000, true],
+  ])(
+    'of %i with %i more meanwhile: saves %i, cut: %s',
+    async (count, arrivals, rows, truncated) => {
+      serve(count, arrivals);
+      const result = await collectAuditEntries({});
+      expect(result.entries).toHaveLength(rows);
+      expect(new Set(result.entries.map(({ id }) => id)).size).toBe(rows);
+      expect(result.truncated).toBe(truncated);
+    },
+  );
+
+  it('names the category as the page does, and keeps the action code', () => {
+    const user = { target_type: 'user' };
+    const room = { available_beds: 2 };
+    const lines = auditCsv([
+      item('1'),
+      item('2', { ...user, action: 'owner.reactivated' }),
+      item('3', { ...user, action: 'admin_mfa_verified' }),
+      item('4', { action: 'verification_document.confirmed' }),
+      item('5', { action: 'room.availability_updated', before: room, after: room }),
+    ])
+      .trim()
+      .split('\r\n')
+      .slice(1)
+      .map((line) => line.split(',').slice(-7, -4).join());
+    expect(lines).toEqual([
+      '"Property approved","property.approve","Approval"',
+      '"Owner reactivated","owner.reactivated","Reinstated"',
+      '"Admin signed in with MFA","admin_mfa_verified","Security"',
+      '"Verification document uploaded","verification_document.confirmed","Update"',
+      '"Room availability confirmed","room.availability_updated","Update"',
+    ]);
   });
 });
 

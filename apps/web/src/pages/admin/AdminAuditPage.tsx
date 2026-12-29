@@ -19,7 +19,7 @@ import { ApiError } from '../../lib/api-client';
 import { useNow } from '../../hooks/use-now';
 import type { AuditJump } from '../../layouts/admin/QuickSearch';
 import { useEmailSummary, useSessionCheck } from '../../lib/admin-console';
-import { auditCsv, collectAuditEntries, CSV_MAX_ROWS, downloadCsv } from '../../lib/audit-csv';
+import { auditCsv, collectAuditEntries, downloadCsv } from '../../lib/audit-csv';
 import { auditDay } from '../../lib/audit-format';
 import { istDay, lastYear, rangeLabel } from '../../lib/audit-range';
 import { useOptionalAuth } from '../../lib/auth-store';
@@ -60,10 +60,11 @@ function ExportButton({ query, disabled }: { query: AuditFilters; disabled: bool
     try {
       const { entries, truncated } = await collectAuditEntries(query);
       downloadCsv(`dormiostay-audit-${istDay(Date.now())}.csv`, auditCsv(entries));
+      const saved = `Saved ${entries.length.toLocaleString('en-IN')} ${entries.length === 1 ? 'event' : 'events'}`;
       setMessage(
         truncated
-          ? `Saved the newest ${CSV_MAX_ROWS.toLocaleString('en-IN')} events. Choose a shorter period for the rest.`
-          : `Saved ${entries.length.toLocaleString('en-IN')} ${entries.length === 1 ? 'event' : 'events'}.`,
+          ? `${saved}, the most that one file holds. Choose a shorter period for the rest.`
+          : `${saved}.`,
       );
     } catch {
       setMessage('Could not export. Try again.');

@@ -3,27 +3,17 @@ import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from '
 import type { AuditAccount, AuditLogItem } from '../../lib/admin-overview-api';
 import {
   auditCategory,
+  CATEGORY_LABELS,
   initials,
   isTransition,
   maskPhone,
   shortId,
-  type AuditCategory,
   type AuditChange,
   type AuditTone,
 } from '../../lib/audit-format';
 import { cn } from '../../lib/utils';
 import { roleTint } from '../../lib/console-colors';
 import { subjectStyle } from './audit-colors';
-
-const CATEGORY_LABELS: Record<AuditCategory, string> = {
-  system: 'System',
-  security: 'Security',
-  report: 'Report',
-  approval: 'Approval',
-  pending: 'Pending',
-  restriction: 'Restriction',
-  update: 'Update',
-};
 
 const DOTS: Record<AuditTone, string> = {
   success: 'bg-success',
@@ -210,8 +200,8 @@ export function ChangeValue({ change }: { change: AuditChange }) {
         {dot}
         {to ?? from}
       </span>
-      {/* A snapshot can leave a field out, which is not the same as a change to nothing. */}
-      {to === null && <span className="text-xs text-muted">before only</span>}
+      {/* The later snapshot leaves out what the event did not touch, such as the total beds. */}
+      {to === null && <span className="text-xs text-muted">not part of this update</span>}
     </span>
   );
 }
