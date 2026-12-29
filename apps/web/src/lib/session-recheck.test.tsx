@@ -32,6 +32,8 @@ let approval: string;
 let profile: Record<string, unknown>;
 let applicationDown: boolean;
 let profileDown: boolean;
+/** The status and code that refuse a read of the profile. */
+let profileRefusal: [number, string] | null;
 let adminRefused: boolean;
 let application: Record<string, unknown> | null;
 /** The listing that the wizard edits, and what answers a read of it. */
@@ -62,6 +64,7 @@ beforeEach(() => {
   };
   applicationDown = false;
   profileDown = false;
+  profileRefusal = null;
   adminRefused = false;
   application = null;
   listing = {
@@ -101,6 +104,7 @@ beforeEach(() => {
       if (typeof body['full_name'] === 'string') body['full_name'] = body['full_name'].trim();
       profile = { ...profile, ...body };
     }
+    if (path === '/users/me/profile' && profileRefusal) return failure(...profileRefusal);
     if (path === '/users/me/profile' && profileDown) return failure(503, 'UNAVAILABLE');
     if (path === '/users/me/profile')
       return json({ account: { ...user, owner_application_status: approval }, profile });
@@ -388,13 +392,43 @@ describe('returning to the window', () => {
     const name = await screen.findByLabelText(/Full name/);
     await age(client);
     await userEvent.type(name, ' Two');
+    // The save makes the profile recent, but the saved list stays out of date.
+    const list = client.getQueryCache().find({ queryKey: ['saved'], exact: false, type: 'active' });
+    expect(list?.isStale()).toBe(true);
     requests = [];
-    // A save checks the session again, but only its own answer updates the page.
+    const before = sessionChecks;
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Profile updated successfully.');
+    await waitFor(() => expect(sessionChecks).toBe(before + 1));
     await settle();
-    expect(requests.filter((path) => path === PROFILE)).toHaveLength(1);
+    expect(list?.isStale()).toBe(true);
+    expect(reads().filter((path) => path !== '/auth/csrf')).toEqual([PROFILE]);
   });
+
+  // The listing wizard closes itself when approval is refused. These pages stay open.
+  it.each([
+    ['/owner/account', 401, 'SESSION_REVOKED'],
+    ['/owner/account', 403, 'ACCOUNT_DISABLED'],
+    ['/owner/application', 401, 'SESSION_REVOKED'],
+    ['/owner/application', 403, 'FORBIDDEN_ROLE'],
+  ])(
+    'reads nothing more on %s when the approval read answers %i %s',
+    async (path, status, code) => {
+      user = account('owner');
+      approval = path === '/owner/account' ? 'approved' : 'draft';
+      const client = open(path);
+      const name = await screen.findByLabelText(/full name/i);
+      await settle();
+      await age(client);
+      profileRefusal = [status, code];
+      requests = [];
+      await focusWindow();
+      await settle();
+      expect(client.getQueryState(['owner', user.id, 'profile'])?.error).toMatchObject({ code });
+      expect(reads()).toEqual([PROFILE]);
+      expect(name).toBeInTheDocument();
+    },
+  );
 
   it('asks for the session once, not in a loop, when the server refuses the reads', async () => {
     user = account('admin');

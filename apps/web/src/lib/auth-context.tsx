@@ -10,6 +10,7 @@ import {
   type UserResponse,
 } from './auth-api';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './auth-store';
+import { profileAccessDenied } from './profile-api';
 import { ownerProfileQueryKey } from './visits-session';
 
 const EXPIRED_CODES = new Set([
@@ -36,7 +37,8 @@ async function refreshStalePages(
     await client.refetchQueries({ ...stale, queryKey: approval, exact: true }, options);
     // React Query tells the pages about the answer in a task of its own, queued before this one.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    if (!isCurrent()) return;
+    // A refusal is for the page to handle. Asking for more would only be refused as well.
+    if (!isCurrent() || profileAccessDenied(client.getQueryState(approval)?.error)) return;
   }
   // Approval was just asked for, so it is not asked for again even if that failed.
   const predicate = (query: { queryHash: string }) => query.queryHash !== hashKey(approval);

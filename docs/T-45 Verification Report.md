@@ -504,14 +504,14 @@ These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and
 
 ## 23. Web session re-check keeps unsaved input (`fix/web-session-recheck-keeps-forms`, 2026-12-29)
 
-- **Status:** implemented from `6927e68` and checked locally. Self-review completed (caught and fixed the `ProfileSections.tsx` flag bug and the `TenantVisits.test.tsx` gap). Independent review of `b81fec8` and `be080ac` completed on 2026-12-29; its findings are corrected in the commit that follows them (see below), and **that commit has not been reviewed independently**. PR, CI, merge and deployment are PENDING.
+- **Status:** implemented from `6927e68` and checked locally. Self-review completed (caught and fixed the `ProfileSections.tsx` flag bug and the `TenantVisits.test.tsx` gap). Independent review of `b81fec8` and `be080ac` completed on 2026-12-29; its findings are corrected in `df35681`. The same agent that wrote `df35681` then checked it and corrected two findings (R1 and R2) in a fourth commit. **Neither `df35681` nor the fourth commit has been reviewed independently.** PR, CI, merge and deployment are PENDING.
 - **Problem:** closing the file picker, or returning to the window, focuses the page and re-checks the session. The Web app then showed "Verifying your session…", which unmounted the page and lost unsaved input for Tenants, Owners and Admins.
 - **Scope:** Web client and documents only. No API, migration, grant, secret, variable or dependency changes, so no new readiness prerequisite.
 
 | Item | Change | Test |
 | --- | --- | --- |
 | Session check on focus | Runs in the background. No connection, `429` and `5xx` keep the page of a confirmed session. `401`, a refused Admin session, another account, a sign-in or sign-out, and a change in another tab still remove it | `session-recheck.test.tsx` and the existing session tests |
-| Data on return to the window | After a check confirms the same account, active queries older than their `staleTime` are read again, host approval first. Nothing is read after a failed, refused or overtaken check | `session-recheck.test.tsx`, "returning to the window"; `OwnerVisitsPage.test.tsx`, F4 |
+| Data on return to the window | After a check confirms the same account, active queries older than their `staleTime` are read again, host approval first. Nothing is read after a failed, refused or overtaken check, or once the approval read is refused | `session-recheck.test.tsx`, "returning to the window"; `OwnerVisitsPage.test.tsx`, F4 |
 | Host application, listing wizard (approval and listing reads) and profile pages | A failed background refresh keeps a page that has already loaded | `session-recheck.test.tsx`, "a failed refresh of …" (5 tests) |
 | Profile form (Tenant and Owner) | A new copy of the profile fills only the fields that were not edited. A save clears only the fields that still hold what was sent; anything typed during the save stays as an unsaved edit | `session-recheck.test.tsx`, "saving …" |
 | Visit request dialog | No code change. Tests now cover both loading states: no Send button before the first session check has finished, and Send disabled in an open dialog while a replaced session loads | `TenantVisits.test.tsx` |
@@ -539,20 +539,34 @@ These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and
 | `refreshSession` changes on every check, which makes refused reads loop | 1 |
 | Validation messages dropped, visited fields dropped, or messages kept past a save | 1 each |
 
+**Author's check of `df35681`, corrected in the fourth commit:**
+
+- **R1, refused approval read.** When the approval read of an Owner was itself refused, the other stale queries were still read once. The refresh now stops if `profileAccessDenied` recognises the refusal: any `401`, or a `403` with `ACCOUNT_DISABLED` or `FORBIDDEN_ROLE`. Four tests cover `/owner/account` and `/owner/application`, which stay open.
+- **R2, a test that could not fail.** "does not reload pages when a page itself asks for a check" looked only at the profile, which the save had just made recent. It now also requires that the saved list, which is still out of date, is not read.
+
+| Change put in (scratch copies; the unchanged copy passed 111 of 111) | Tests that failed |
+| --- | --- |
+| The check for a refused approval read is removed | 4, the new R1 tests |
+| `refreshSession()` also refreshes pages (only the R2 test was run, because this change makes refused reads loop) | 1, in under 3 seconds |
+
 **Follow-ups, not changed here:**
+
+- **Profile form, budget message (R3, minor).** If the minimum is above the maximum and a background refresh then raises the maximum, the message stays on the valid field until it is visited or saved. Saving works.
+- **Profile form, message during a save (minor).** If a field is made invalid while a save is in flight, its message goes when the save succeeds, and returns at the next save. Nothing invalid is sent.
+- **Listing wizard, cancelled read (minor).** `updateCachedProperty` does not wait for `cancelQueries`. A read that has ended but is not stored yet, a gap of a few microtasks, could still replace a save.
 
 - **Non-JSON `200` replies.** A captive Wi-Fi portal can answer the session check with a page of its own. That is not treated as a missing answer, so it still closes the page.
 - **`notifications-context.tsx`.** The list stays in memory when one Tenant or Owner account replaces another, until the next successful refresh. This was so before this branch.
 
-**Local results (in `apps/web`, 2026-12-29), for the branch with all three commits, unless a row says otherwise:**
+**Local results (in `apps/web`, 2026-12-29), for the branch with all four commits, unless a row says otherwise:**
 
 | Command | Result |
 | --- | --- |
 | `npx tsc --noEmit -p .` | PASS |
 | `npm run lint` | PASS, zero warnings |
 | `npm run build` | PASS |
-| `npx vitest run --shard=1/2` and `--shard=2/2` | PASS: 1,407 tests in 82 files (681 and 726). As of `be080ac` it was 1,383 (680 and 703) |
-| Chromium through Playwright, `/owner/application` at 320, 360, 768, 1024 and 1440 px, with a **mocked API** | PASS: no sideways scroll; the ID number hint shares the line of the character count from 768 px, and stands above it at 320 and 360 px |
+| `npx vitest run --shard=1/2` and `--shard=2/2` | PASS: 1,411 tests in 82 files (681 and 730). It was 1,407 as of `df35681` and 1,383 as of `be080ac` |
+| Chromium through Playwright, `/owner/application` at 320, 360, 768, 1024 and 1440 px, with a **mocked API**, run as of `df35681` | PASS: no sideways scroll; the ID number hint shares the line of the character count from 768 px, and stands above it at 320 and 360 px |
 | The same at 360, 1024, 1280 and 1440 px, run as of `be080ac` | PASS: no sideways scroll; the seven footer links share one row from 1024 px, with the email beside them from 1280 px; Card 01, Card 02, Readiness in that order at 360 px; submitting an incomplete form shows the missing fields |
 
 **Live browser checks (PENDING; they run after the deployment on Render):** choosing a file with the macOS file picker without losing typed input, an upload to the staging Backblaze B2 bucket and its preview in Admin, and `GET /api/v1/geo/reverse`. The mocked checks above do not count towards these.
