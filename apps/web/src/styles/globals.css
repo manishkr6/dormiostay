@@ -746,6 +746,20 @@
   .host-theme textarea + .field-helper {
     justify-content: flex-end;
   }
+  /* A hint shares the line of the count, and wraps above it where there is no room. */
+  .host-theme .field:has(> textarea ~ p.field-helper) {
+    flex-flow: row wrap;
+  }
+  .host-theme .field:has(> textarea ~ p.field-helper) > :is(label, textarea) {
+    flex: 0 0 100%;
+  }
+  .host-theme textarea ~ p.field-helper {
+    order: 1;
+  }
+  .host-theme textarea + .field-helper:has(+ p.field-helper) {
+    order: 2;
+    margin-left: auto;
+  }
   .host-canvas {
     background: radial-gradient(900px 420px at 50% 0, rgba(109, 74, 255, 0.055), transparent)
       var(--color-bg);

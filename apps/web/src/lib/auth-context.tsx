@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiError, clearCsrfToken, isTransientError } from './api-client';
 import {
   fetchAdminSession,
@@ -10,6 +10,7 @@ import {
   type UserResponse,
 } from './auth-api';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './auth-store';
+import { ownerProfileQueryKey } from './visits-session';
 
 const EXPIRED_CODES = new Set([
   'SESSION_EXPIRED',
@@ -17,6 +18,30 @@ const EXPIRED_CODES = new Set([
   'SESSION_INVALID',
   'UNAUTHORIZED',
 ]);
+
+/**
+ * Reads the out-of-date queries of the open pages again. Pages stay mounted, and queries that are
+ * younger than their `staleTime` or already loading are left alone. Host approval goes first, so
+ * that pages which need it close before they can ask for anything else.
+ */
+async function refreshStalePages(
+  client: QueryClient,
+  user: UserResponse,
+  isCurrent: () => boolean,
+) {
+  const stale = { type: 'active', stale: true } as const;
+  const options = { cancelRefetch: false };
+  const approval = ownerProfileQueryKey(user.id);
+  if (user.role === 'owner') {
+    await client.refetchQueries({ ...stale, queryKey: approval, exact: true }, options);
+    // React Query tells the pages about the answer in a task of its own, queued before this one.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (!isCurrent()) return;
+  }
+  // Approval was just asked for, so it is not asked for again even if that failed.
+  const predicate = (query: { queryHash: string }) => query.queryHash !== hashKey(approval);
+  await client.refetchQueries({ ...stale, predicate }, options);
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -36,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hadAuthenticatedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  /** Resolves with the account if it is the one already on screen, and unchanged. */
   const loadSession = useCallback(async () => {
     if (writing.current) return;
     abortRef.current?.abort();
@@ -82,7 +108,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setErrorMessage(null);
       setStatus('authenticated');
       queryClient.setQueryData(['auth', 'me'], me);
-      if (identityChanged && sameAccount) void queryClient.invalidateQueries();
+      if (!sameAccount) return;
+      if (identityChanged) void queryClient.invalidateQueries();
+      else
+        return {
+          user: me.user,
+          isCurrent: () => epoch === authEpochRef.current && !controller.signal.aborted,
+        };
     } catch (err: unknown) {
       if (epoch !== authEpochRef.current || controller.signal.aborted) return;
       // A re-check that got no answer says nothing about the session. Keep the page and its
@@ -146,7 +178,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     // Runs in the background: closing a file picker also focuses the window, and `loading` would
     // unmount the page together with its unsaved input.
-    const onFocus = () => void loadSession();
+    const checkInBackground = async () => {
+      const confirmed = await loadSession();
+      if (confirmed?.isCurrent())
+        await refreshStalePages(queryClient, confirmed.user, confirmed.isCurrent);
+    };
+    const onFocus = () => void checkInBackground();
     window.addEventListener('focus', onFocus);
     const channel =
       typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dormiostay-session') : null;
@@ -206,6 +243,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Pages run effects on this function, so it must stay the same one between checks.
+  const refreshSession = useCallback(async () => {
+    await loadSession();
+  }, [loadSession]);
+
   const clearExpiredNotice = useCallback(() => {
     setSessionExpired(false);
   }, []);
@@ -219,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       authDisabled,
       errorMessage,
-      refreshSession: loadSession,
+      refreshSession,
       logout,
       clearExpiredNotice,
     }),
@@ -231,7 +273,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       authDisabled,
       errorMessage,
-      loadSession,
+      refreshSession,
       logout,
       clearExpiredNotice,
     ],

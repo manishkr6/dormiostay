@@ -78,8 +78,8 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Record<st
 /**
  * Availability writes and dashboard access of one Owner authorization.
  *
- * It lives outside React because a focus check of the same session unmounts the dashboard: a
- * write that is still in flight, or whose result is unknown, must keep its room locked in the
+ * It lives outside React because the owner can leave the dashboard and return in the same session:
+ * a write that is still in flight, or whose result is unknown, must keep its room locked in the
  * remounted page. Writes are sent once, directly, and never queued or replayed.
  */
 export class OwnerAvailabilitySession {

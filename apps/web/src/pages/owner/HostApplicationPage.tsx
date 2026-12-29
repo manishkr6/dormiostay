@@ -543,6 +543,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
                   }}
                   rows={2}
                   placeholder="Street, area, and nearby landmark"
+                  helper="Never enter full ID numbers here."
                 />
                 {detection.addressFilled && !isLocked && (
                   <span className="absolute -top-1 right-0">

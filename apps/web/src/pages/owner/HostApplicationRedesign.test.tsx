@@ -247,6 +247,9 @@ describe('required fields', () => {
     const documents = screen.getByRole('heading', { name: 'Verification documents' });
     expect(within(documents).getByText('*')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getAllByText('*')).toHaveLength(4);
+    expect(screen.getByLabelText(/^Property address/)).toHaveAccessibleDescription(
+      'Never enter full ID numbers here.',
+    );
     for (const label of ['PG / Hostel name (optional)', 'Additional notes (optional)'])
       expect(screen.getByLabelText(label)).not.toHaveAttribute('aria-required');
     expect(locality()).not.toHaveAttribute('aria-required');

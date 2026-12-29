@@ -144,14 +144,25 @@ export function ProfileEditForm({
   /** The form as it was sent, while a save is in flight. */
   const sent = useRef<TenantProfileFormValues | null>(null);
 
-  /** Takes over the server's profile, except in the fields that `keep` names. */
+  /**
+   * Takes over the server's profile, except in the fields that `keep` names. A background refresh
+   * also keeps the validation messages; a save starts without any.
+   */
   const merge = useCallback(
-    (next: OwnProfileData, keep: (name: keyof TenantProfileFormValues) => boolean) => {
+    (
+      next: OwnProfileData,
+      keep: (name: keyof TenantProfileFormValues) => boolean,
+      keepMessages = false,
+    ) => {
       const values = toFormValues(next);
       for (const name of Object.keys(values) as (keyof TenantProfileFormValues)[])
         if (!keep(name)) setValue(name, values[name]);
       // Every field now counts as edited only if it differs from the server's profile.
-      reset(values, { keepValues: true });
+      reset(values, {
+        keepValues: true,
+        keepErrors: keepMessages,
+        keepTouched: keepMessages,
+      });
     },
     [reset, setValue],
   );
@@ -164,6 +175,7 @@ export function ProfileEditForm({
       profile,
       (name) =>
         getFieldState(name).isDirty || (before !== null && getValues(name) !== before[name]),
+      true,
     );
   }, [profile, merge, getFieldState, getValues]);
 

@@ -1,5 +1,5 @@
 // T-30 owner journeys over the real router, auth provider and API client.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { istDateInput, istTimeInput } from '../../../../visits';
@@ -407,6 +407,36 @@ describe('OwnerVisitsPage', () => {
     expect(screen.queryByText('Stay 1')).toBeNull();
     expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
     await pause();
+    expect(server.calls.some(isList)).toBe(false);
+  });
+
+  it('F4: returning to the window notices withdrawn approval and asks for no visits', async () => {
+    server.add('pending');
+    const { client } = openPage();
+    await findButton('Accept');
+    const refocus = async () => {
+      act(() => {
+        for (const query of client.getQueryCache().getAll())
+          query.setState({ dataUpdatedAt: Date.now() - 120_000 });
+      });
+      await pause();
+      server.calls.length = 0;
+      await focusWindow();
+      await pause();
+    };
+    await refocus();
+    // Still approved: approval is asked first, then the visits, and the page stays open.
+    const order = server.calls.filter((call) => isProfile(call) || isList(call)).map(isProfile);
+    expect(order[0]).toBe(true);
+    expect(order.lastIndexOf(true)).toBe(0);
+    expect(order).toContain(false);
+    expect(button('Accept')).toBeEnabled();
+    server.approval = 'rejected';
+    await refocus();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
+    expect(screen.queryByText('Stay 1')).toBeNull();
     expect(server.calls.some(isList)).toBe(false);
   });
 

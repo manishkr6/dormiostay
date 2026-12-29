@@ -504,29 +504,55 @@ These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and
 
 ## 23. Web session re-check keeps unsaved input (`fix/web-session-recheck-keeps-forms`, 2026-12-29)
 
-- **Status:** implemented from `6927e68` and checked locally. Self-review completed (caught and fixed the `ProfileSections.tsx` flag bug and the `TenantVisits.test.tsx` gap); **independent review still PENDING before merge**. PR, CI, merge and deployment are PENDING.
+- **Status:** implemented from `6927e68` and checked locally. Self-review completed (caught and fixed the `ProfileSections.tsx` flag bug and the `TenantVisits.test.tsx` gap). Independent review of `b81fec8` and `be080ac` completed on 2026-12-29; its findings are corrected in the commit that follows them (see below), and **that commit has not been reviewed independently**. PR, CI, merge and deployment are PENDING.
 - **Problem:** closing the file picker, or returning to the window, focuses the page and re-checks the session. The Web app then showed "Verifying your session…", which unmounted the page and lost unsaved input for Tenants, Owners and Admins.
 - **Scope:** Web client and documents only. No API, migration, grant, secret, variable or dependency changes, so no new readiness prerequisite.
 
 | Item | Change | Test |
 | --- | --- | --- |
 | Session check on focus | Runs in the background. No connection, `429` and `5xx` keep the page of a confirmed session. `401`, a refused Admin session, another account, a sign-in or sign-out, and a change in another tab still remove it | `session-recheck.test.tsx` and the existing session tests |
-| Host approval, host application, listing wizard and profile pages | A failed background refresh keeps a page that has already loaded | `session-recheck.test.tsx` |
+| Data on return to the window | After a check confirms the same account, active queries older than their `staleTime` are read again, host approval first. Nothing is read after a failed, refused or overtaken check | `session-recheck.test.tsx`, "returning to the window"; `OwnerVisitsPage.test.tsx`, F4 |
+| Host application, listing wizard (approval and listing reads) and profile pages | A failed background refresh keeps a page that has already loaded | `session-recheck.test.tsx`, "a failed refresh of …" (5 tests) |
 | Profile form (Tenant and Owner) | A new copy of the profile fills only the fields that were not edited. A save clears only the fields that still hold what was sent; anything typed during the save stays as an unsaved edit | `session-recheck.test.tsx`, "saving …" |
 | Visit request dialog | No code change. Tests now cover both loading states: no Send button before the first session check has finished, and Send disabled in an open dialog while a replaced session loads | `TenantVisits.test.tsx` |
 
-**Self-review findings, both corrected.** (1) A "saving" flag let a background refresh replace typed words after a save that changed nothing, or during a save that then failed. The flag is gone. With the earlier form put back, 10 of the new profile tests failed. (2) After the focus check stopped disabling Send, no test covered Send while the session is loading.
+**Self-review findings, both corrected.** (1) A "saving" flag let a background refresh replace typed words after a save that changed nothing, or during a save that then failed. The flag is gone. With the form of `6927e68` put back, 11 of the profile tests in `session-recheck.test.tsx` as of `be080ac` fail. (2) After the focus check stopped disabling Send, no test covered Send while the session is loading.
 
 **Tests changed because focus no longer remounts a page:** `OwnerDashboardPage.test.tsx`, `OwnerVisitsPage.test.tsx`, `TenantVisits.test.tsx` and `visit-harness.tsx` now leave the page and return, or use a message from another tab.
 
-**Local results (in `apps/web`, 2026-12-29), for the branch with the `/owner/application` and footer polish that follows as its own commit:**
+**Independent review findings, corrected in the third commit:**
+
+- **M1, tests that could not fail.** The test of a failed host application refresh looked at the page before React had shown the error, so it passed with the old code too. The profile pages and the listing wizard had no such test. All five tests now wait and assert that the query is in `error`.
+- **M2, out-of-date data.** Keeping the pages mounted had also removed the refresh that the remount gave. A confirmed focus check now reads stale active queries again. Because such a read can overlap a save, the wizard cancels a listing read that is in flight before it stores what was saved.
+- **m1:** four comments no longer say that a focus check remounts pages. **m2:** a background refresh keeps the profile form's validation messages and visited fields; a save or another account starts without them. **m3:** the hint "Never enter full ID numbers here." is back, under the property address. The 12-digit Aadhaar check is unchanged.
+
+**Mutation check (scratch copies outside the repository, `session-recheck.test.tsx` and `OwnerVisitsPage.test.tsx`).** The unchanged copy passed 107 of 107. Each change below was made alone, and made the intended tests fail:
+
+| Change put in | Tests that failed |
+| --- | --- |
+| Old error gate of the host application, the profile pages, the wizard's approval read or the wizard's listing read | 2, 4, 2 and 2 |
+| No refresh on focus | 13 |
+| Refresh ignores `staleTime`; refresh restarts reads in flight | 1 each |
+| Refresh also after a check that got no answer; or after one that a newer check overtook | 2 and 1 |
+| Host approval not read first | 2 |
+| Wizard does not cancel the read in flight on save | 1 |
+| `refreshSession` changes on every check, which makes refused reads loop | 1 |
+| Validation messages dropped, visited fields dropped, or messages kept past a save | 1 each |
+
+**Follow-ups, not changed here:**
+
+- **Non-JSON `200` replies.** A captive Wi-Fi portal can answer the session check with a page of its own. That is not treated as a missing answer, so it still closes the page.
+- **`notifications-context.tsx`.** The list stays in memory when one Tenant or Owner account replaces another, until the next successful refresh. This was so before this branch.
+
+**Local results (in `apps/web`, 2026-12-29), for the branch with all three commits, unless a row says otherwise:**
 
 | Command | Result |
 | --- | --- |
 | `npx tsc --noEmit -p .` | PASS |
 | `npm run lint` | PASS, zero warnings |
 | `npm run build` | PASS |
-| `npx vitest run --shard=1/2` and `--shard=2/2` | PASS: 1,383 tests in 82 files (680 and 703) |
-| Chromium through Playwright, `/owner/application` at 360, 1024, 1280 and 1440 px, with a **mocked API** | PASS: no sideways scroll; the seven footer links share one row from 1024 px, with the email beside them from 1280 px; Card 01, Card 02, Readiness in that order at 360 px; submitting an incomplete form shows the missing fields |
+| `npx vitest run --shard=1/2` and `--shard=2/2` | PASS: 1,407 tests in 82 files (681 and 726). As of `be080ac` it was 1,383 (680 and 703) |
+| Chromium through Playwright, `/owner/application` at 320, 360, 768, 1024 and 1440 px, with a **mocked API** | PASS: no sideways scroll; the ID number hint shares the line of the character count from 768 px, and stands above it at 320 and 360 px |
+| The same at 360, 1024, 1280 and 1440 px, run as of `be080ac` | PASS: no sideways scroll; the seven footer links share one row from 1024 px, with the email beside them from 1280 px; Card 01, Card 02, Readiness in that order at 360 px; submitting an incomplete form shows the missing fields |
 
 **Live browser checks (PENDING; they run after the deployment on Render):** choosing a file with the macOS file picker without losing typed input, an upload to the staging Backblaze B2 bucket and its preview in Admin, and `GET /api/v1/geo/reverse`. The mocked checks above do not count towards these.

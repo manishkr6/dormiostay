@@ -236,7 +236,10 @@ function WizardWorkspace({
   }, [ownerId, activePropertyId, property, step]);
 
   function updateCachedProperty(next: OwnerPropertyDetail) {
-    queryClient.setQueryData(ownerPropertyDetailQueryKey(ownerId, next.id), next);
+    const queryKey = ownerPropertyDetailQueryKey(ownerId, next.id);
+    // A background read that is still in flight may hold the version before this save.
+    void queryClient.cancelQueries({ queryKey, exact: true });
+    queryClient.setQueryData(queryKey, next);
     queryClient.setQueryData<OwnerPropertyDetail[]>(ownerPropertiesQueryKey(ownerId), (prev) => {
       if (!prev) return undefined;
       const exists = prev.some((item) => item.id === next.id);
