@@ -361,6 +361,49 @@ it('removes the badge only with a reason, and shows what the API refuses', async
   expect(await screen.findByText('0 of 2 live listings')).toBeVisible();
 });
 
+it.each(['123456789012', '1234 5678 9012', '1234-5678-9012'])(
+  'refuses a full Aadhaar number (%s) in every reason before sending',
+  async (number) => {
+    widen();
+    const user = open('?status=approved&badge=verified');
+    const warned = () => {
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Remove the 12-digit number.');
+      expect(alert).not.toHaveTextContent(/1234|5678|9012/);
+      expect(screen.queryByRole('dialog', { name: /Confirm action/ })).toBeNull();
+    };
+    const suspend = () => user.click(screen.getByRole('button', { name: 'Suspend listing' }));
+
+    const notes = await screen.findByLabelText(/Review notes/);
+    await user.type(notes, `Owner sent ${number}`);
+    await suspend();
+    warned();
+    await user.clear(notes);
+    await user.type(notes, 'Call +91 98320 12345 by 26-12-2026');
+    const internal = screen.getByLabelText(/Internal note/);
+    await user.type(internal, `ID ${number}`);
+    await suspend();
+    warned();
+
+    await user.click(screen.getByRole('tab', { name: 'Verified badge' }));
+    await user.type(screen.getByLabelText(/Reason for removal/), `Owner sent ${number}`);
+    await user.click(screen.getByRole('button', { name: 'Remove Verified badge' }));
+    warned();
+    expect(patches()).toHaveLength(0);
+
+    await user.click(screen.getByRole('tab', { name: /^Moderation/ }));
+    await user.clear(screen.getByLabelText(/Internal note/));
+    await suspend();
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0]![1]!.body).toEqual({
+      action: 'suspend',
+      notes: 'Call +91 98320 12345 by 26-12-2026',
+      expected_review_version: 2,
+    });
+  },
+);
+
 it('shows the owner by name and email, and finds a listing by the name of its owner', async () => {
   widen();
   listings[0]!.owner_name = 'Dawa Bhutia';
