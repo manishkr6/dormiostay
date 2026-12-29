@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
+import { isTransientError } from '../../lib/api-client';
 import { useAuth } from '../../lib/auth-store';
 import {
   formatProfileError,
@@ -101,7 +102,8 @@ function AccountProfile({
     );
   }
 
-  if (profileQuery.isError) {
+  // A failed refresh keeps the form that is being filled in.
+  if (profileQuery.isError && !(profileQuery.data && isTransientError(profileQuery.error))) {
     const isExpired = profileAccessDenied(profileQuery.error);
     return (
       <Card className="p-6 space-y-4" role="alert">
@@ -149,7 +151,11 @@ function AccountProfile({
         onSubmitPayload={async (payload) => {
           setSaveError(null);
           setSaveSuccess(null);
-          updateMutation.mutate(payload);
+          // A failure is reported by the mutation's onError.
+          return updateMutation.mutateAsync(payload).then(
+            (updated) => updated.profile,
+            () => null,
+          );
         }}
       />
     </section>

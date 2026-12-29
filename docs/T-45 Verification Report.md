@@ -501,3 +501,32 @@ These fixes start from `main` (`9001b63`). They are tested with Jest, Vitest and
 - **Independent review (2026-12-26):** one important finding, now corrected. If the answer to a submission was lost, the kept entries stayed in memory and could later cover newer data from the server. They are now erased as soon as the app loads the application as submitted or approved. One narrow case stays: if a reviewer returns the application before the app has loaded it as submitted, the old entries are still shown. This fix was tested with unit tests only, not in the running app.
 - **Branch protection (`D6`): DONE.** Ruleset `30392155`, read through the API on 2026-12-26, requires seven checks whose names all match our CI jobs. PR #78 passed all seven and was merged without a bypass.
 - **Local results:** Mobile 1,595 tests in 62 suites and Web 1,140 tests in 71 files passed, with typecheck and lint for both clients, `config:mobile`, the Web production build and the root format check.
+
+## 23. Web session re-check keeps unsaved input (`fix/web-session-recheck-keeps-forms`, 2026-12-29)
+
+- **Status:** implemented from `6927e68` and checked locally. Self-review completed (caught and fixed the `ProfileSections.tsx` flag bug and the `TenantVisits.test.tsx` gap); **independent review still PENDING before merge**. PR, CI, merge and deployment are PENDING.
+- **Problem:** closing the file picker, or returning to the window, focuses the page and re-checks the session. The Web app then showed "Verifying your session…", which unmounted the page and lost unsaved input for Tenants, Owners and Admins.
+- **Scope:** Web client and documents only. No API, migration, grant, secret, variable or dependency changes, so no new readiness prerequisite.
+
+| Item | Change | Test |
+| --- | --- | --- |
+| Session check on focus | Runs in the background. No connection, `429` and `5xx` keep the page of a confirmed session. `401`, a refused Admin session, another account, a sign-in or sign-out, and a change in another tab still remove it | `session-recheck.test.tsx` and the existing session tests |
+| Host approval, host application, listing wizard and profile pages | A failed background refresh keeps a page that has already loaded | `session-recheck.test.tsx` |
+| Profile form (Tenant and Owner) | A new copy of the profile fills only the fields that were not edited. A save clears only the fields that still hold what was sent; anything typed during the save stays as an unsaved edit | `session-recheck.test.tsx`, "saving …" |
+| Visit request dialog | No code change. Tests now cover both loading states: no Send button before the first session check has finished, and Send disabled in an open dialog while a replaced session loads | `TenantVisits.test.tsx` |
+
+**Self-review findings, both corrected.** (1) A "saving" flag let a background refresh replace typed words after a save that changed nothing, or during a save that then failed. The flag is gone. With the earlier form put back, 10 of the new profile tests failed. (2) After the focus check stopped disabling Send, no test covered Send while the session is loading.
+
+**Tests changed because focus no longer remounts a page:** `OwnerDashboardPage.test.tsx`, `OwnerVisitsPage.test.tsx`, `TenantVisits.test.tsx` and `visit-harness.tsx` now leave the page and return, or use a message from another tab.
+
+**Local results (in `apps/web`, 2026-12-29), for the branch with the `/owner/application` and footer polish that follows as its own commit:**
+
+| Command | Result |
+| --- | --- |
+| `npx tsc --noEmit -p .` | PASS |
+| `npm run lint` | PASS, zero warnings |
+| `npm run build` | PASS |
+| `npx vitest run --shard=1/2` and `--shard=2/2` | PASS: 1,383 tests in 82 files (680 and 703) |
+| Chromium through Playwright, `/owner/application` at 360, 1024, 1280 and 1440 px, with a **mocked API** | PASS: no sideways scroll; the seven footer links share one row from 1024 px, with the email beside them from 1280 px; Card 01, Card 02, Readiness in that order at 360 px; submitting an incomplete form shows the missing fields |
+
+**Live browser checks (PENDING; they run after the deployment on Render):** choosing a file with the macOS file picker without losing typed input, an upload to the staging Backblaze B2 bucket and its preview in Admin, and `GET /api/v1/geo/reverse`. The mocked checks above do not count towards these.

@@ -21,7 +21,7 @@ import {
   useLocalityDetection,
   type LocalityChoice,
 } from '../../hooks/use-locality-detection';
-import { ApiError } from '../../lib/api-client';
+import { ApiError, isTransientError } from '../../lib/api-client';
 import { cleanPhoneInput, contactPhoneError } from '../../lib/contact-phone';
 import {
   confirmOwnerDocument,
@@ -394,7 +394,8 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
         Loading your application…
       </p>
     );
-  if (appQuery.isError)
+  // A failed refresh keeps the form that is being filled in.
+  if (appQuery.isError && !(appQuery.data !== undefined && isTransientError(appQuery.error)))
     return (
       <div className="host-theme host-card mx-auto max-w-xl p-6">
         <ErrorState

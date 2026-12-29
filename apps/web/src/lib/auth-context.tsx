@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, clearCsrfToken } from './api-client';
+import { ApiError, clearCsrfToken, isTransientError } from './api-client';
 import {
   fetchAdminSession,
   fetchMe,
@@ -30,6 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const authEpochRef = useRef(0);
   const identity = useRef<string | null>(null);
+  /** The account on screen. Null until a session is confirmed, and while one is being replaced. */
+  const shown = useRef<{ id: string; role: string } | null>(null);
   const writing = useRef(false);
   const hadAuthenticatedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -45,6 +47,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await fetchMe(controller.signal);
       if (epoch !== authEpochRef.current || controller.signal.aborted) return;
 
+      const sameAccount = shown.current?.id === me.user.id && shown.current.role === me.user.role;
+      // Another account must never fall back to the previous one's screen.
+      if (!sameAccount) shown.current = null;
+
       let mfaOk = false;
       if (me.user.role === 'admin') {
         const admin = await fetchAdminSession(controller.signal);
@@ -59,11 +65,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         me.user.email_verified,
         mfaOk,
       ]);
-      if (identity.current !== nextIdentity) {
-        queryClient.clear();
+      const identityChanged = identity.current !== nextIdentity;
+      if (identityChanged) {
+        // The pages of the same account stay mounted, so their queries must stay attached.
+        if (!sameAccount) queryClient.clear();
         clearCsrfToken();
       }
       identity.current = nextIdentity;
+      shown.current = { id: me.user.id, role: me.user.role };
       hadAuthenticatedRef.current = true;
       setUser(me.user);
       setProfile(me.profile);
@@ -73,9 +82,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setErrorMessage(null);
       setStatus('authenticated');
       queryClient.setQueryData(['auth', 'me'], me);
+      if (identityChanged && sameAccount) void queryClient.invalidateQueries();
     } catch (err: unknown) {
       if (epoch !== authEpochRef.current || controller.signal.aborted) return;
+      // A re-check that got no answer says nothing about the session. Keep the page and its
+      // unsaved input; the API still authorizes every request.
+      if (shown.current && isTransientError(err)) return;
 
+      shown.current = null;
       queryClient.clear();
       if (identity.current !== null) clearCsrfToken();
       identity.current = null;
@@ -130,15 +144,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void Promise.resolve().then(() => {
       if (!cancelled) void loadSession();
     });
-    const onFocus = () => {
-      if (identity.current && !writing.current) {
-        setStatus('loading');
-        setUser(null);
-        setProfile(null);
-        setAdminMfaVerified(false);
-      }
-      void loadSession();
-    };
+    // Runs in the background: closing a file picker also focuses the window, and `loading` would
+    // unmount the page together with its unsaved input.
+    const onFocus = () => void loadSession();
     window.addEventListener('focus', onFocus);
     const channel =
       typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dormiostay-session') : null;
@@ -147,17 +155,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.dispatchEvent(new Event('dormiostay-session-changed'));
         clearCsrfToken();
         queryClient.clear();
+        shown.current = null;
         setUser(null);
         setProfile(null);
         setAdminMfaVerified(false);
         setStatus('loading');
-        onFocus();
+        void loadSession();
       };
     const unsubscribe = observeSessionWrites(async (phase, path, confirmed) => {
       if (phase === 'begin') {
         writing.current = true;
         ++authEpochRef.current;
         abortRef.current?.abort();
+        shown.current = null;
         if (identity.current) {
           setUser(null);
           setProfile(null);

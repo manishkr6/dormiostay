@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -104,8 +104,18 @@ export interface ProfileEditFormProps {
   isSaving: boolean;
   saveError: string | null;
   saveSuccess: string | null;
-  onSubmitPayload: (payload: UpdateProfilePayload) => Promise<void>;
+  /** Resolves with the profile the server saved, or null when the save failed. */
+  onSubmitPayload: (payload: UpdateProfilePayload) => Promise<OwnProfileData | null>;
 }
+
+const toFormValues = (profile: OwnProfileData): TenantProfileFormValues => ({
+  fullName: profile.full_name,
+  phone: profile.phone ?? '',
+  gender: profile.gender ?? '',
+  budgetMin: profile.preferred_budget_min !== null ? String(profile.preferred_budget_min) : '',
+  budgetMax: profile.preferred_budget_max !== null ? String(profile.preferred_budget_max) : '',
+  preferredAreasText: profile.preferred_areas.join(', '),
+});
 
 export function ProfileEditForm({
   role,
@@ -121,30 +131,41 @@ export function ProfileEditForm({
     register,
     handleSubmit,
     reset,
+    setValue,
+    getValues,
+    getFieldState,
     formState: { dirtyFields, errors, isDirty },
   } = useForm<TenantProfileFormValues>({
     resolver: zodResolver(tenantProfileFormSchema),
     mode: 'onTouched',
-    defaultValues: {
-      fullName: profile.full_name,
-      phone: profile.phone ?? '',
-      gender: profile.gender ?? '',
-      budgetMin: profile.preferred_budget_min !== null ? String(profile.preferred_budget_min) : '',
-      budgetMax: profile.preferred_budget_max !== null ? String(profile.preferred_budget_max) : '',
-      preferredAreasText: profile.preferred_areas.join(', '),
-    },
+    defaultValues: toFormValues(profile),
   });
 
+  /** The form as it was sent, while a save is in flight. */
+  const sent = useRef<TenantProfileFormValues | null>(null);
+
+  /** Takes over the server's profile, except in the fields that `keep` names. */
+  const merge = useCallback(
+    (next: OwnProfileData, keep: (name: keyof TenantProfileFormValues) => boolean) => {
+      const values = toFormValues(next);
+      for (const name of Object.keys(values) as (keyof TenantProfileFormValues)[])
+        if (!keep(name)) setValue(name, values[name]);
+      // Every field now counts as edited only if it differs from the server's profile.
+      reset(values, { keepValues: true });
+    },
+    [reset, setValue],
+  );
+
+  // A new copy of the profile never replaces what was typed. While a save is in flight, that
+  // includes a field put back to its old value after the save was sent.
   useEffect(() => {
-    reset({
-      fullName: profile.full_name,
-      phone: profile.phone ?? '',
-      gender: profile.gender ?? '',
-      budgetMin: profile.preferred_budget_min !== null ? String(profile.preferred_budget_min) : '',
-      budgetMax: profile.preferred_budget_max !== null ? String(profile.preferred_budget_max) : '',
-      preferredAreasText: profile.preferred_areas.join(', '),
-    });
-  }, [profile, reset]);
+    const before = sent.current;
+    merge(
+      profile,
+      (name) =>
+        getFieldState(name).isDirty || (before !== null && getValues(name) !== before[name]),
+    );
+  }, [profile, merge, getFieldState, getValues]);
 
   const onSubmit = async (values: TenantProfileFormValues) => {
     const payload: UpdateProfilePayload = {
@@ -164,7 +185,12 @@ export function ProfileEditForm({
       if (dirtyFields.preferredAreasText)
         payload.preferred_areas = parsePreferredAreas(values.preferredAreasText);
     }
-    await onSubmitPayload(payload);
+    const submitted = getValues();
+    sent.current = submitted;
+    const saved = await onSubmitPayload(payload);
+    sent.current = null;
+    // Anything typed after the save was sent is still unsaved.
+    if (saved) merge(saved, (name) => getValues(name) !== submitted[name]);
   };
 
   return (

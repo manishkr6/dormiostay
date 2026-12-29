@@ -7,6 +7,7 @@ import {
   apiError,
   DAY,
   focusWindow,
+  remountPage,
   held,
   HOUR,
   json,
@@ -329,11 +330,42 @@ describe('requesting a visit', () => {
     server.intercept = (call) => (call.path === '/auth/me' ? me.promise : undefined);
     await focusWindow();
     expect(screen.getByLabelText(/Message to the owner/)).toHaveValue('Is the room quiet?');
-    expect(send()).toBeDisabled();
+    expect(send()).toBeEnabled();
     server.intercept = () => undefined;
     await me.release(json({ user: TENANT, profile: null }));
     await waitFor(() => expect(send()).toBeEnabled());
     expect(screen.getByLabelText(/Message to the owner/)).toHaveValue('Is the room quiet?');
+  });
+
+  it('offers no way to send until the first session check has finished', async () => {
+    const me = held();
+    server.intercept = (call) => (call.path === '/auth/me' ? me.promise : undefined);
+    renderApp('/property/hill-view');
+    await open();
+    expect(within(await dialog()).getByLabelText('Checking your session')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
+    server.intercept = () => undefined;
+    await me.release(json({ user: TENANT, profile: null }));
+    await waitFor(() => expect(send()).toBeEnabled());
+    expect(server.writes).toHaveLength(0);
+  });
+
+  it('disables Send in an open dialog while a replaced session is loading', async () => {
+    await openForm();
+    fill();
+    const me = held();
+    server.intercept = (call) => (call.path === '/auth/me' ? me.promise : undefined);
+    // Another tab signed in, perhaps to another account, so the input is dropped as well.
+    const otherTab = new BroadcastChannel('dormiostay-session');
+    otherTab.postMessage('/auth/login');
+    otherTab.close();
+    await waitFor(() => expect(send()).toBeDisabled());
+    expect(screen.getByLabelText(/Message to the owner/)).toHaveValue('');
+    await userEvent.click(send());
+    expect(server.writes).toHaveLength(0);
+    server.intercept = () => undefined;
+    await me.release(json({ user: TENANT, profile: null }));
+    await waitFor(() => expect(send()).toBeEnabled());
   });
 
   it('closes for another account and drops the previous input', async () => {
@@ -793,7 +825,7 @@ describe('My visits', () => {
     expect(await findCard('Stay 1')).toBeVisible();
   });
 
-  it('keeps an action in flight, locked, across the remount of a session check', async () => {
+  it('keeps an action in flight, locked, across a remount of the page', async () => {
     server.add('pending');
     openPage();
     await findCard('Stay 1');
@@ -808,7 +840,7 @@ describe('My visits', () => {
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel visit' }),
     );
-    await focusWindow();
+    await remountPage();
     await findCard('Stay 1');
     expect(screen.getByText(/isn’t confirmed yet/)).toBeVisible();
     expect(screen.queryByRole('button', { name: /Cancel visit/ })).toBeNull();
@@ -881,7 +913,7 @@ describe('My visits', () => {
       expect(updates()).toBeEmptyDOMElement();
       if (visit.hidden) expect(document.body).not.toHaveTextContent('Stay 1');
       const before = updates();
-      await focusWindow();
+      await remountPage();
       await screen.findAllByRole('article');
       // The region itself was replaced, so this is a new mount reading the kept session state.
       expect(updates()).not.toBe(before);

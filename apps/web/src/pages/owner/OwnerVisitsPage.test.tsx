@@ -7,6 +7,7 @@ import {
   apiError,
   DAY,
   focusWindow,
+  remountPage,
   held,
   HOUR,
   json,
@@ -423,7 +424,10 @@ describe('OwnerVisitsPage', () => {
     await pause();
     server.intercept = () => undefined;
     server.approval = 'rejected';
-    await focusWindow();
+    // Another tab signed in again, which starts every read afresh.
+    const otherTab = new BroadcastChannel('dormiostay-session');
+    otherTab.postMessage('/auth/login');
+    otherTab.close();
     expect(
       await screen.findByRole('heading', { name: 'Host verification application' }),
     ).toBeVisible();
@@ -442,7 +446,7 @@ describe('OwnerVisitsPage', () => {
     const answer = held();
     server.intercept = (call) => (isProfile(call) ? answer.promise : undefined);
     server.calls.length = 0;
-    await focusWindow();
+    await remountPage();
     expect(await screen.findByLabelText('Checking host approval')).toBeVisible();
     expect(screen.queryByText('Stay 1')).toBeNull();
     expect(server.calls.some(isList)).toBe(false);

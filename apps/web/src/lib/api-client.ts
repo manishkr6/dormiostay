@@ -12,6 +12,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The server gave no real answer: offline, a timeout, too many requests or a server fault. */
+export function isTransientError(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500)
+  );
+}
+
 const listeners = new Set<() => void>();
 let slowRequests = 0;
 export const requestActivity = {
