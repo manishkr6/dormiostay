@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -11,9 +12,13 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from app.api.v1 import admin_hosts, admin_properties
 from app.core.config import Settings, get_settings
+from app.core.csrf import verify_csrf
+from app.core.permissions import require_admin
 from app.db.session import get_session, get_session_factory
 from app.main import create_app
+from app.schemas.host_application import AdminHostApplicationDecisionRequest
 from app.schemas.property import (
     AdminPropertyModerationRequest,
     AdminPropertyVerificationRequest,
@@ -93,6 +98,94 @@ def test_admin_moderation_and_verification_schemas_enforce_constraints() -> None
     assert award.reason is None
     with pytest.raises(ValidationError):
         AdminPropertyVerificationRequest(action="remove", reason="no", expected_review_version=2)
+
+
+# Synthetic numbers only.
+_FULL_IDS = ("123456789012", "1234 5678 9012", "1234-5678-9012")
+_REASON_FIELDS = (
+    ("moderation", {"action": "reject"}, "notes"),
+    ("moderation", {"action": "suspend", "notes": "Photos are misleading"}, "internal_note"),
+    ("verification", {"action": "remove"}, "reason"),
+)
+
+
+@pytest.mark.parametrize("number", _FULL_IDS)
+@pytest.mark.parametrize(("route", "body", "field"), _REASON_FIELDS)
+async def test_listing_decisions_refuse_a_full_aadhaar_number(
+    monkeypatch: pytest.MonkeyPatch, route: str, body: dict[str, str], field: str, number: str
+) -> None:
+    """Refused before the service runs, with the same error as a host review and no digit in it."""
+    services = [
+        (admin_properties.property_service, "moderate_admin_property"),
+        (admin_properties.property_service, "update_admin_property_verification"),
+        (admin_hosts.host_application_service, "review_host_application"),
+    ]
+    calls = [AsyncMock(), AsyncMock(), AsyncMock()]
+    for (service, name), call in zip(services, calls, strict=True):
+        monkeypatch.setattr(service, name, call)
+    app = create_app(_test_settings())
+    for dependency in (require_admin, verify_csrf, get_session):
+        app.dependency_overrides[dependency] = lambda: None
+    text = f"The owner sent {number} by mistake"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ) as client:
+        listing = await client.patch(
+            f"/api/v1/admin/properties/{uuid4()}/{route}",
+            json={**body, field: text, "expected_review_version": 1},
+        )
+        host = await client.patch(
+            f"/api/v1/admin/hosts/{uuid4()}",
+            json={
+                "action": "reject",
+                "review_notes": text,
+                "expected_updated_at": datetime.now(UTC).isoformat(),
+            },
+        )
+    for call in calls:
+        call.assert_not_awaited()
+    assert listing.status_code == host.status_code == 422
+    error, expected = listing.json()["error"], host.json()["error"]
+    assert (error["code"], error["message"]) == (expected["code"], expected["message"])
+    assert list(error["fields"]) == [field]
+    assert error["fields"][field] == expected["fields"]["review_notes"].replace(
+        "review_notes", field
+    )
+    for part in (number, "1234", "5678", "9012"):
+        assert part not in error["fields"][field]
+        assert part not in error["message"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Call +91 98320 12345 after 26 December 2026",
+        "Submitted on 2026-12-26 at 14:30, rent 8500",
+        "Reference 12345678901 has 11 digits",
+        "Reference 1234567890123 has 13 digits",
+        "Aadhaar ending XXXX XXXX 9012 is masked",
+    ],
+)
+def test_listing_decisions_keep_other_numbers(text: str) -> None:
+    """The same rule as a host review: only a full 12-digit number is refused."""
+    assert AdminHostApplicationDecisionRequest(
+        action="reject", review_notes=text, expected_updated_at=datetime.now(UTC)
+    )
+    moderation = AdminPropertyModerationRequest(
+        action="suspend", notes=f"  {text} ", internal_note=f" {text}  ", expected_review_version=1
+    )
+    assert (moderation.notes, moderation.internal_note) == (text, text)
+    badge = AdminPropertyVerificationRequest(
+        action="remove", reason=f" {text} ", expected_review_version=1
+    )
+    assert badge.reason == text
+    for blank in (None, "   "):
+        assert (
+            AdminPropertyVerificationRequest(
+                action="award", reason=blank, expected_review_version=1
+            ).reason
+            is None
+        )
 
 
 async def test_t22_submit_and_admin_endpoints_reject_unauthenticated_and_missing_csrf() -> None:

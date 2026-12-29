@@ -17,6 +17,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.host_application import _reject_full_aadhaar
+
 PropertyStatus = Literal[
     "draft",
     "pending_review",
@@ -482,15 +484,15 @@ class AdminPropertyModerationRequest(BaseModel):
     @field_validator("notes")
     @classmethod
     def clean_notes(cls, value: str) -> str:
-        value = value.strip()
-        if len(value) < 5:
+        cleaned = _reject_full_aadhaar(value, "notes") or ""
+        if len(cleaned) < 5:
             raise ValueError("Record a decision reason of at least 5 characters.")
-        return value
+        return cleaned
 
     @field_validator("internal_note")
     @classmethod
     def clean_internal_note(cls, value: str | None, info: ValidationInfo) -> str | None:
-        cleaned = _clean_optional_text(value)
+        cleaned = _reject_full_aadhaar(value, "internal_note") or None
         if cleaned is not None and info.data.get("action") not in {"suspend", "restore"}:
             raise ValueError("An internal note is recorded only when suspending or restoring.")
         return cleaned
@@ -506,7 +508,7 @@ class AdminPropertyVerificationRequest(BaseModel):
     @field_validator("reason")
     @classmethod
     def clean_reason(cls, value: str | None) -> str | None:
-        return _clean_optional_text(value)
+        return _reject_full_aadhaar(value, "reason") or None
 
     @model_validator(mode="after")
     def validate_reason(self) -> AdminPropertyVerificationRequest:

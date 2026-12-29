@@ -22,6 +22,7 @@ import {
 } from '../../lib/admin-properties-api';
 import { ApiError } from '../../lib/api-client';
 import { useOptionalAuth } from '../../lib/auth-store';
+import { containsFullAadhaarNumber } from '../../lib/host-application-api';
 import { listPublicLocations, listPublicPropertyCategories } from '../../lib/master-data-api';
 import { cn } from '../../lib/utils';
 import { GradientDot, LoadingRows, Problem } from './console-parts';
@@ -208,21 +209,23 @@ function Listings({ adminId }: { adminId: string | undefined }) {
   ) {
     if (!detail || mutation.current) return;
     const text = (choice.kind === 'moderation' ? draft.notes : draft.reason).trim();
-    if (choice.action !== 'award' && text.length < 5)
-      return setNotice({
-        id: detail.id,
-        tone: 'error',
-        text: `Please enter at least 5 characters ${
-          choice.kind === 'moderation' ? 'of review notes' : 'explaining the removal'
-        }.`,
-      });
+    // The API accepts an internal note for these two only.
+    const internal =
+      choice.action === 'suspend' || choice.action === 'restore' ? draft.internal.trim() : '';
+    const problem =
+      choice.action !== 'award' && text.length < 5
+        ? `Please enter at least 5 characters ${
+            choice.kind === 'moderation' ? 'of review notes' : 'explaining the removal'
+          }.`
+        : containsFullAadhaarNumber(text) || containsFullAadhaarNumber(internal)
+          ? 'Remove the 12-digit number. Full Aadhaar numbers must not be stored.'
+          : null;
+    if (problem) return setNotice({ id: detail.id, tone: 'error', text: problem });
     setNotice(null);
     decisionTrigger.current = document.activeElement as HTMLElement;
     const target = { id: detail.id, name: detail.name, text, version: detail.review_version };
     setPending(
-      choice.kind === 'moderation'
-        ? { ...target, ...choice, internal: draft.internal.trim() }
-        : { ...target, ...choice },
+      choice.kind === 'moderation' ? { ...target, ...choice, internal } : { ...target, ...choice },
     );
   }
 
@@ -242,11 +245,7 @@ function Listings({ adminId }: { adminId: string | undefined }) {
               {
                 action: pending.action,
                 notes: pending.text,
-                // The API accepts an internal note for these two only.
-                ...((pending.action === 'suspend' || pending.action === 'restore') &&
-                pending.internal
-                  ? { internal_note: pending.internal }
-                  : {}),
+                ...(pending.internal ? { internal_note: pending.internal } : {}),
                 expected_review_version: pending.version,
               },
               controller.signal,

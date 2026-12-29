@@ -195,3 +195,15 @@ Local evidence only. Independent review, PR, CI, merge and deployment are pendin
 - **Owner name (deploy the API before or with Web).** `GET /admin/properties`, its detail and the moderation responses return `owner_name` through an outer join on the profile. It is `null` without a name, or when the name looks like contact details, by the rule of the audit log (Security and Access Document, 4.7). Web shows the name above a one-line email with a copy button; an older API without the field still works, with the email only.
 - **Behaviour kept.** Every moderation and badge action, required notes, the version check, the conflict message, the separate internal note and the student preview. Closing a review does not cancel a decision that was already sent.
 - **Local results.** API unit and security tests 1,540 passed, 8 skipped (they need a database); PostgreSQL T-22 3 and T-33 8 passed; ruff and mypy passed. Web unit tests 1,295 passed; Playwright W1–W5 14 of 14 passed, with the listing selectors changed in the owner and admin specs; lint, typecheck, formatting, environment tests and build passed. No sideways scrolling at 1440×900, 1366×768 or 390×844, empty and with a review open.
+
+## Full Aadhaar numbers in listing decisions (`fix/listing-reason-id-guard`, 2026-12-29)
+
+Local evidence only. Independent review, PR, CI, merge and deployment are pending.
+
+- **Problem.** The reason of a listing decision is stored in the append-only audit log and sent to the owner, but could hold a full 12-digit Aadhaar number. Host reviews and report decisions already refuse one.
+- **API.** `notes`, `internal_note` and the badge `reason` now use the check of the host review, with the same `422 VALIDATION_ERROR`. The message never repeats the number. The host review itself did not change.
+- **Web.** The review panel shows the warning of the Hosts page before it asks for a confirmation. The API check stays authoritative.
+- **Limits.** The rule matches 12 digits, with a space or hyphen between the groups of four. A phone number written as `919832012345` is therefore refused too, as in a host review. Entries that are already stored do not change.
+- **Follow-up.** Report decisions are guarded in the API, but the Reports page has no warning before sending.
+- **Scope.** No migration, grant, audit action, environment variable or dependency change, so no new readiness prerequisite.
+- **Local results.** API unit and security tests 1,662 passed, 8 skipped; ruff and mypy passed. Web `src/pages/admin` and `src/lib` 765 passed; typecheck, lint and formatting passed. Without the fix, the 9 new API refusal cases and the 3 new Web cases fail. PostgreSQL integration tests, the full Web suite, the build and Playwright were not run locally.
