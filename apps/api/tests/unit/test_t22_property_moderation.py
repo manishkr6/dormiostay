@@ -12,7 +12,6 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app.api.v1 import admin_hosts, admin_properties
 from app.core.config import Settings, get_settings
 from app.core.csrf import verify_csrf
 from app.core.permissions import require_admin
@@ -23,7 +22,7 @@ from app.schemas.property import (
     AdminPropertyModerationRequest,
     AdminPropertyVerificationRequest,
 )
-from app.services import email_service
+from app.services import email_service, host_application_service, property_service
 from scripts.check_t06_pg_junit import validate_t22_pg_junit
 
 pytestmark = pytest.mark.anyio
@@ -116,9 +115,9 @@ async def test_listing_decisions_refuse_a_full_aadhaar_number(
 ) -> None:
     """Refused before the service runs, with the same error as a host review and no digit in it."""
     services = [
-        (admin_properties.property_service, "moderate_admin_property"),
-        (admin_properties.property_service, "update_admin_property_verification"),
-        (admin_hosts.host_application_service, "review_host_application"),
+        (property_service, "moderate_admin_property"),
+        (property_service, "update_admin_property_verification"),
+        (host_application_service, "review_host_application"),
     ]
     calls = [AsyncMock(), AsyncMock(), AsyncMock()]
     for (service, name), call in zip(services, calls, strict=True):
