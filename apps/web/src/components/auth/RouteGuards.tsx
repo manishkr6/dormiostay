@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useAuth } from '../../lib/auth-store';
 import { getSafeReturnTo, roleHomePath, type UserRole } from '../../lib/auth-api';
@@ -55,7 +55,8 @@ export function RequireAuth({
     return <Navigate to="/verify-email" state={{ email: user.email }} replace />;
   }
 
-  return <>{children}</>;
+  // A re-check keeps the page mounted, so another account must start with a new one.
+  return <Fragment key={user.id}>{children}</Fragment>;
 }
 
 export function GuestOnly({ children }: { children: ReactNode }) {

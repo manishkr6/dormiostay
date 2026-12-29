@@ -1,5 +1,5 @@
 // T-30 owner journeys over the real router, auth provider and API client.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { istDateInput, istTimeInput } from '../../../../visits';
@@ -7,6 +7,7 @@ import {
   apiError,
   DAY,
   focusWindow,
+  remountPage,
   held,
   HOUR,
   json,
@@ -409,6 +410,36 @@ describe('OwnerVisitsPage', () => {
     expect(server.calls.some(isList)).toBe(false);
   });
 
+  it('F4: returning to the window notices withdrawn approval and asks for no visits', async () => {
+    server.add('pending');
+    const { client } = openPage();
+    await findButton('Accept');
+    const refocus = async () => {
+      act(() => {
+        for (const query of client.getQueryCache().getAll())
+          query.setState({ dataUpdatedAt: Date.now() - 120_000 });
+      });
+      await pause();
+      server.calls.length = 0;
+      await focusWindow();
+      await pause();
+    };
+    await refocus();
+    // Still approved: approval is asked first, then the visits, and the page stays open.
+    const order = server.calls.filter((call) => isProfile(call) || isList(call)).map(isProfile);
+    expect(order[0]).toBe(true);
+    expect(order.lastIndexOf(true)).toBe(0);
+    expect(order).toContain(false);
+    expect(button('Accept')).toBeEnabled();
+    server.approval = 'rejected';
+    await refocus();
+    expect(
+      await screen.findByRole('heading', { name: 'Host verification application' }),
+    ).toBeVisible();
+    expect(screen.queryByText('Stay 1')).toBeNull();
+    expect(server.calls.some(isList)).toBe(false);
+  });
+
   it('F4: a late approval answer cannot reopen visits after approval was lost', async () => {
     server.add('pending');
     openPage();
@@ -423,7 +454,10 @@ describe('OwnerVisitsPage', () => {
     await pause();
     server.intercept = () => undefined;
     server.approval = 'rejected';
-    await focusWindow();
+    // Another tab signed in again, which starts every read afresh.
+    const otherTab = new BroadcastChannel('dormiostay-session');
+    otherTab.postMessage('/auth/login');
+    otherTab.close();
     expect(
       await screen.findByRole('heading', { name: 'Host verification application' }),
     ).toBeVisible();
@@ -442,7 +476,7 @@ describe('OwnerVisitsPage', () => {
     const answer = held();
     server.intercept = (call) => (isProfile(call) ? answer.promise : undefined);
     server.calls.length = 0;
-    await focusWindow();
+    await remountPage();
     expect(await screen.findByLabelText('Checking host approval')).toBeVisible();
     expect(screen.queryByText('Stay 1')).toBeNull();
     expect(server.calls.some(isList)).toBe(false);

@@ -1,8 +1,9 @@
 // A stateful stand-in for the T-29 API behind the real router, auth provider and API client.
 // Its transition table is written out separately from the client rules on purpose.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
+import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router';
 import { vi } from 'vitest';
 import { AppRoutes } from '../app/router';
 import { ToastProvider } from '../components/ui/toast';
@@ -428,6 +429,26 @@ export function held() {
 export const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
 export const pause = (ms = 30) => act(() => settle(ms));
 
+let navigate: NavigateFunction;
+// eslint-disable-next-line react-refresh/only-export-components -- a test helper is never hot-reloaded
+function Navigator() {
+  const current = useNavigate();
+  useEffect(() => {
+    navigate = current;
+  }, [current]);
+  return null;
+}
+/** Leaves for a public page and comes back, so the page mounts again in the same session. */
+export async function remountPage() {
+  await act(async () => void (await navigate('/privacy')));
+  // The page loads on demand; until it is shown, the previous one is still mounted.
+  await screen.findByRole('heading', { level: 1, name: /privacy/i });
+  await act(async () => {
+    await navigate(-1);
+    await settle();
+  });
+}
+
 export function renderApp(path: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
@@ -439,6 +460,7 @@ export function renderApp(path: string) {
         <AuthProvider>
           <ToastProvider>
             <MemoryRouter initialEntries={[path]}>
+              <Navigator />
               <AppRoutes />
             </MemoryRouter>
           </ToastProvider>

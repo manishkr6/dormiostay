@@ -34,7 +34,7 @@ import {
 } from '../../components/property/wizard/Step5HouseRules';
 import { Step6Photos } from '../../components/property/wizard/Step6Photos';
 import { Step7ReviewSubmit } from '../../components/property/wizard/Step7ReviewSubmit';
-import { ApiError } from '../../lib/api-client';
+import { ApiError, isTransientError } from '../../lib/api-client';
 import { useAuth } from '../../lib/auth-store';
 import { clearGeoAutocompleteCache } from '../../lib/geo-api';
 import { usePublicMasterData } from '../../lib/master-data-api';
@@ -173,8 +173,11 @@ function WizardWorkspace({
     retry: false,
   });
   const applicationStatus = profileQuery.data?.account.owner_application_status ?? null;
+  // A failed refresh keeps the last answer, so the step that is being filled in stays open.
+  const profileFailed =
+    profileQuery.isError && !(profileQuery.data && isTransientError(profileQuery.error));
   const isApprovedOwner =
-    userStatus === 'active' && profileQuery.isSuccess && applicationStatus === 'approved';
+    userStatus === 'active' && !profileFailed && applicationStatus === 'approved';
 
   const masterData = usePublicMasterData(['categories', 'locations', 'amenities']);
 
@@ -233,7 +236,10 @@ function WizardWorkspace({
   }, [ownerId, activePropertyId, property, step]);
 
   function updateCachedProperty(next: OwnerPropertyDetail) {
-    queryClient.setQueryData(ownerPropertyDetailQueryKey(ownerId, next.id), next);
+    const queryKey = ownerPropertyDetailQueryKey(ownerId, next.id);
+    // A background read that is still in flight may hold the version before this save.
+    void queryClient.cancelQueries({ queryKey, exact: true });
+    queryClient.setQueryData(queryKey, next);
     queryClient.setQueryData<OwnerPropertyDetail[]>(ownerPropertiesQueryKey(ownerId), (prev) => {
       if (!prev) return undefined;
       const exists = prev.some((item) => item.id === next.id);
@@ -612,7 +618,7 @@ function WizardWorkspace({
     );
   }
 
-  if (profileQuery.isError)
+  if (profileFailed)
     return (
       <ErrorState
         title="Could not check host approval"
@@ -642,7 +648,11 @@ function WizardWorkspace({
     );
   }
 
-  if (routePropertyId && propertyQuery.error) {
+  if (
+    routePropertyId &&
+    propertyQuery.error &&
+    !(propertyQuery.data && isTransientError(propertyQuery.error))
+  ) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
         <PageHead title="Property Not Found | DormioStay" description="Could not load draft." />

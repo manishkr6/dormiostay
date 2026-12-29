@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link, MemoryRouter, Route, Routes } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, clearCsrfToken } from '../../lib/api-client';
 import { loginApi, type UserResponse } from '../../lib/auth-api';
@@ -512,8 +512,15 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
 
   function Session() {
     const auth = useAuth();
+    const navigate = useNavigate();
     return (
       <>
+        <button type="button" onClick={() => void navigate('/elsewhere')}>
+          Leave page
+        </button>
+        <button type="button" onClick={() => void navigate(-1)}>
+          Return to page
+        </button>
         <p data-testid="auth-status">{auth.status}</p>
         <button type="button" onClick={() => void auth.logout()}>
           Sign out now
@@ -541,6 +548,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
           <MemoryRouter initialEntries={[path]}>
             <Session />
             <Routes>
+              <Route path="/elsewhere" element={null} />
               <Route path="/owner" element={<OwnerDashboardPage />} />
               <Route
                 path="/owner/availability"
@@ -839,17 +847,15 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     expect(screen.queryByText('Pinecrest PG')).not.toBeInTheDocument();
   });
 
-  it('re-reads the dashboard when a focus check of the same session remounts the page', async () => {
+  it('re-reads the dashboard when the page is opened again', async () => {
     const u = userEvent.setup();
     renderApp();
     await screen.findByTestId(`room-availability-${ROOM}`);
     await tapSave(u);
     const reads = dashboardReads.length;
     const answer = writes[0]!.commit();
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await expectStatus('authenticated');
+    act(() => button('Leave page').click());
+    act(() => button('Return to page').click());
     await waitFor(() => expect(dashboardReads.length).toBeGreaterThan(reads));
     expect(await within(editor()).findByText('1 of 4 beds available')).toBeVisible();
     await writes[0]!.respond(answer);
@@ -859,14 +865,12 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
 
   // --- R-1: outstanding and uncertain writes outlive a remount of the same session ---
 
-  /** The focus check of an unchanged session: the page unmounts, then mounts again. */
-  async function remountByFocus() {
+  /** Leaving the page and coming back in an unchanged session. */
+  async function remountPage() {
     const before = editor();
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
+    act(() => button('Leave page').click());
     expect(screen.queryByTestId(`room-availability-${ROOM}`)).not.toBeInTheDocument();
-    await expectStatus('authenticated');
+    act(() => button('Return to page').click());
     await screen.findByTestId(`room-availability-${ROOM}`);
     expect(editor()).not.toBe(before);
     await settle();
@@ -905,7 +909,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     await screen.findByTestId(`room-availability-${ROOM}`);
     await tapSave(u);
     const reads = dashboardReads.length;
-    await remountByFocus();
+    await remountPage();
     // The replacement read has completed with the old value; it must not unlock anything.
     expect(dashboardReads.length).toBe(reads + 1);
     expect(within(editor()).getByText('2 of 4 beds available')).toBeVisible();
@@ -936,7 +940,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     const oldRead = deferred();
     const oldBody = dashboardBody(null);
     onDashboardRead = () => oldRead.promise;
-    await remountByFocus();
+    await remountPage();
     // The write fails without a clear result while that read is still travelling.
     await writes[0]!.respond(apiError(500, 'INTERNAL_SERVER_ERROR'));
     expect(await screen.findByText(/Could not confirm whether the update saved/)).toBeVisible();
@@ -959,7 +963,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     const oldRead = deferred();
     const oldBody = dashboardBody(null);
     onDashboardRead = () => oldRead.promise;
-    await remountByFocus();
+    await remountPage();
     onDashboardRead = () => undefined;
     await writes[0]!.respond(writes[0]!.commit());
     await settle();
@@ -989,7 +993,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
       const sent = writes.length;
 
       dashboardDown = true;
-      await remountByFocus();
+      await remountPage();
       expect(screen.getByText(/Could not confirm whether the update saved/)).toBeVisible();
       expect(screen.getByText(/latest state could not be loaded/)).toBeVisible();
       await expectLocked(u);
@@ -1019,7 +1023,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     writes[0]!.commit(); // applied, but the answer was lost
     await writes[0]!.respond(apiError(502, 'BAD_GATEWAY'));
     expect(await screen.findByText(/Could not confirm whether the update saved/)).toBeVisible();
-    await remountByFocus();
+    await remountPage();
     expect(within(editor()).getByText('1 of 4 beds available')).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText(/Unsaved:/)).not.toBeInTheDocument();
@@ -1032,19 +1036,19 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     renderApp();
     await screen.findByTestId(`room-availability-${ROOM}`);
     await tapSave(u);
-    sessionDown = true;
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await expectStatus('error');
-    sessionDown = false;
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await expectStatus('authenticated');
-    await screen.findByTestId(`room-availability-${ROOM}`);
-    await settle();
-    await expectLocked(u);
+    const before = editor();
+    for (const down of [true, false]) {
+      sessionDown = down;
+      const checks = sessionReads;
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      await waitFor(() => expect(sessionReads).toBe(checks + 1));
+      await settle();
+      await expectStatus('authenticated');
+      expect(editor()).toBe(before);
+      await expectLocked(u);
+    }
     await writes[0]!.respond(writes[0]!.commit());
     expect(await within(editor()).findByText('Saved: 1 of 4 beds available')).toBeVisible();
   });
@@ -1054,20 +1058,14 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     renderApp();
     await screen.findByTestId(`room-availability-${ROOM}`);
     await tapSave(u);
-    // A failed session check drops every cached read, so the next one has nothing to fall back on.
-    sessionDown = true;
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await expectStatus('error');
-    sessionDown = false;
+    // Without a cached read, the next one has nothing to fall back on.
+    act(() => button('Leave page').click());
+    client.removeQueries({ queryKey: ['owner', OWNER.id, 'dashboard'] });
     const oldRead = deferred();
     const oldBody = dashboardBody(null);
     const reads = dashboardReads.length;
     onDashboardRead = () => oldRead.promise;
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
+    act(() => button('Return to page').click());
     await waitFor(() => expect(dashboardReads).toHaveLength(reads + 1));
     onDashboardRead = () => undefined;
     await writes[0]!.respond(writes[0]!.commit());
@@ -1098,7 +1096,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     renderApp();
     await screen.findByTestId(`room-availability-${ROOM}`);
     await tapSave(u);
-    await remountByFocus();
+    await remountPage();
     await writes[0]!.respond(apiError(422, 'INVALID_BED_COUNT', 'Choose a valid bed count.'));
     expect(await screen.findByText('Choose a valid bed count.')).toBeVisible();
     expect(save()).toBeEnabled();
@@ -1121,7 +1119,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     renderApp();
     await screen.findByTestId(`room-availability-${ROOM}`);
     await tapSave(u);
-    await remountByFocus();
+    await remountPage();
     await expectLocked(u);
     const other = 'Pinecrest PG Triple sharing';
     await u.click(button(`Decrease available beds for ${other}`));

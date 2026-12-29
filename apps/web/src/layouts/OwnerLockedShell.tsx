@@ -53,9 +53,9 @@ export function OwnerLockedShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="bg-[#261c63] text-surface">
-        <div className="mx-auto flex max-w-[1140px] flex-col gap-4 px-4 py-8 text-sm sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-[1140px] flex-col gap-4 px-4 py-8 text-sm sm:px-6 lg:text-[13px] min-[1280px]:flex-row min-[1280px]:items-center min-[1280px]:justify-between">
           <LegalLinks
-            className="flex flex-wrap gap-x-5"
+            className="flex flex-wrap gap-x-5 lg:gap-x-3"
             linkClassName="inline-flex min-h-11 items-center text-[#ede9fe] underline-offset-4 hover:underline focus-visible:outline-surface"
           />
           <a

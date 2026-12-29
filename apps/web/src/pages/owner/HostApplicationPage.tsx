@@ -21,7 +21,7 @@ import {
   useLocalityDetection,
   type LocalityChoice,
 } from '../../hooks/use-locality-detection';
-import { ApiError } from '../../lib/api-client';
+import { ApiError, isTransientError } from '../../lib/api-client';
 import { cleanPhoneInput, contactPhoneError } from '../../lib/contact-phone';
 import {
   confirmOwnerDocument,
@@ -130,7 +130,7 @@ function ApprovalCheck({ ownerId, onChecked }: { ownerId: string; onChecked: () 
         Check approval status
       </Button>
       <p role="status" className="text-xs text-muted">
-        {result || 'You can list rooms as soon as your application is approved.'}
+        {result || 'List rooms once your application is approved.'}
       </p>
     </div>
   );
@@ -253,6 +253,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
     { label: 'Property address', ready: contactReady.propertyAddress },
   ];
   const contactLeft = contactItems.filter((item) => !item.ready).length;
+  const itemsLeft = contactLeft + (hasUsableDocument ? 0 : 1);
   const selectedLocality = activeLocations.find((location) => location.id === locality.id);
 
   function buildPayload(action: 'draft' | 'submit') {
@@ -394,7 +395,8 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
         Loading your application…
       </p>
     );
-  if (appQuery.isError)
+  // A failed refresh keeps the form that is being filled in.
+  if (appQuery.isError && !(appQuery.data !== undefined && isTransientError(appQuery.error)))
     return (
       <div className="host-theme host-card mx-auto max-w-xl p-6">
         <ErrorState
@@ -426,7 +428,7 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
         {lock.state !== 'open' && (
           <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#ede9fe] bg-[#f4f0ff] px-3 py-1 text-xs font-semibold text-primary-900">
             <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-            Owner onboarding · Locked view
+            Owner onboarding · Verification required
           </p>
         )}
         <h1 className="text-[28px]! leading-9! lg:text-4xl! lg:leading-[44px]!">
@@ -540,7 +542,8 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
                     setPropertyAddressOverride(e.target.value);
                   }}
                   rows={2}
-                  placeholder="Street / landmark near campus (never enter full ID numbers)"
+                  placeholder="Street, area, and nearby landmark"
+                  helper="Never enter full ID numbers here."
                 />
                 {detection.addressFilled && !isLocked && (
                   <span className="absolute -top-1 right-0">
@@ -607,6 +610,11 @@ function OwnerApplicationForm({ ownerId, verified }: { ownerId: string; verified
             >
               {returned ? 'Resubmit application' : 'Submit application'}
             </Button>
+          )}
+          {!isLocked && itemsLeft > 0 && (
+            <p className="text-center text-xs text-muted">
+              {itemsLeft} required {itemsLeft === 1 ? 'item' : 'items'} left before you can submit
+            </p>
           )}
           {!isLocked && (
             <Button

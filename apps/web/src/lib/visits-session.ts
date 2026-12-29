@@ -204,8 +204,8 @@ export function isApprovedOwner(profile: OwnProfileResponse | undefined, userId:
 /**
  * Visits, unsent input and outstanding writes of one signed-in authorization.
  *
- * It lives outside React because the focus check of an unchanged session unmounts protected
- * pages: drafts, writes in flight and unknown results must survive that. It ends with the
+ * It lives outside React because the user can leave a page and return in the same session:
+ * drafts, writes in flight and unknown results must survive that. It ends with the
  * session. Writes are sent once, directly, and never queued or replayed.
  *
  * Order is decided by the state machine and by when requests began and answers arrived, never by

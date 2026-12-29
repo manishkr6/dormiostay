@@ -1,12 +1,20 @@
 import { useState, type ChangeEvent, type DragEvent } from 'react';
-import { CircleCheck, CircleX, LoaderCircle, Lock, ShieldCheck, Upload } from 'lucide-react';
+import {
+  ChevronDown,
+  CircleCheck,
+  CircleX,
+  LoaderCircle,
+  Lock,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react';
 import type {
   AllowedDocumentContentType,
   DocumentType,
   VerificationDocument,
 } from '../../../lib/host-application-api';
 import { Select } from '../../ui/select';
-import { Pill, StepCard } from './StepCard';
+import { Pill, RequiredLabel, StepCard } from './StepCard';
 
 const DOCUMENT_TYPES: Record<DocumentType, string> = {
   property_proof: 'Property ownership / lease proof',
@@ -67,7 +75,7 @@ export function DocumentsCard({
     <StepCard
       number="02"
       id="host-documents"
-      title="Verification documents"
+      title={<RequiredLabel>Verification documents</RequiredLabel>}
       description="Add at least one document that links you to the property."
       complete={documents.some((document) => document.status !== 'rejected')}
       progress={`${documents.length} uploaded`}
@@ -107,19 +115,27 @@ export function DocumentsCard({
               </details>
             </div>
 
-            <Select
-              id="host-doc-type"
-              label="Document type"
-              value={docType}
-              disabled={uploading}
-              onChange={(event) => onDocTypeChange(event.target.value as DocumentType)}
-            >
-              {Object.entries(DOCUMENT_TYPES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
+            <div className="relative">
+              <Select
+                id="host-doc-type"
+                label="Document type"
+                className="appearance-none pr-10 text-ellipsis"
+                value={docType}
+                disabled={uploading}
+                onChange={(event) => onDocTypeChange(event.target.value as DocumentType)}
+              >
+                {Object.entries(DOCUMENT_TYPES).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+              {/* The select is the last 50px of the field, which puts a 20px icon at its middle. */}
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 bottom-[15px] text-muted"
+              />
+            </div>
 
             <div className="relative">
               <input

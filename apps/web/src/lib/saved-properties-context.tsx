@@ -102,12 +102,12 @@ function TenantSavedPropertiesProvider({ children }: { children: ReactNode }) {
   else if (status === 'guest' || status === 'expired') mode = 'guest';
   else mode = 'unavailable';
 
-  // The authorization scope. While a same-session check is in progress (for example on window
-  // focus) the previous scope is kept (its state is not displayed); any other change starts a
-  // new generation, which discards local intents and makes every late response or rollback from
-  // the old scope a no-op. A session can change without the account changing (sign-out and
-  // sign-in to the same account, here or in another tab), so the session-change signals below
-  // also end the generation immediately, before the auth check settles.
+  // The authorization scope. A window-focus check runs in the background and changes nothing here.
+  // While a session is loading, the previous scope is kept (its state is not displayed); any other
+  // change starts a new generation, which discards local intents and makes every late response or
+  // rollback from the old scope a no-op. A session can change without the account changing
+  // (sign-out and sign-in to the same account, here or in another tab), so the session-change
+  // signals below also end the generation immediately, before the auth check settles.
   const nextScope = mode === 'tenant' && user ? `tenant:${user.id}` : null;
   const [scope, setScope] = useState<{ key: string | null; gen: number }>({ key: null, gen: 0 });
   const genRef = useRef(0);

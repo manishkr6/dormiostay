@@ -738,6 +738,28 @@
   .host-theme :is(input, select).control {
     height: 50px;
   }
+  /* Lighter than the muted text, so an example does not look like an answer. Still 4.5:1. */
+  .host-theme .control::placeholder {
+    color: #76728a;
+  }
+  /* The character count under a text area. */
+  .host-theme textarea + .field-helper {
+    justify-content: flex-end;
+  }
+  /* A hint shares the line of the count, and wraps above it where there is no room. */
+  .host-theme .field:has(> textarea ~ p.field-helper) {
+    flex-flow: row wrap;
+  }
+  .host-theme .field:has(> textarea ~ p.field-helper) > :is(label, textarea) {
+    flex: 0 0 100%;
+  }
+  .host-theme textarea ~ p.field-helper {
+    order: 1;
+  }
+  .host-theme textarea + .field-helper:has(+ p.field-helper) {
+    order: 2;
+    margin-left: auto;
+  }
   .host-canvas {
     background: radial-gradient(900px 420px at 50% 0, rgba(109, 74, 255, 0.055), transparent)
       var(--color-bg);
