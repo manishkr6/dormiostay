@@ -585,6 +585,8 @@ The native API adapter takes relative resource paths against an allowlisted HTTP
 
 **Rules:** allowed types PDF, JPG, PNG; maximum 5 MB; storage key is random (never the user's filename); CORS on the bucket allows only your website origin for browser PUT; native signed uploads do not require opening browser CORS to wildcard origins; no public bucket access; links expire in minutes; log every admin view.
 
+**Optional Backblaze B2:** when the API sets `R2_ENDPOINT_HOST` (`s3.<region>.backblazeb2.com`), links use that exact host and its region instead. Clients accept only HTTPS links to an R2 account host or a host matching `^s3\.[a-z]+-[a-z]+-[0-9]{3}\.backblazeb2\.com$`; Mobile also requires its build-time `EXPO_PUBLIC_R2_UPLOAD_ORIGIN`. Send `If-None-Match: *` on upload only when `X-Amz-SignedHeaders` in the link lists `if-none-match`: R2 links sign it, while B2 answers it with `501 NotImplemented`.
+
 ## D6. Brevo (transactional email)
 
 **Where used:** only the backend email worker reads `email_outbox` and sends.

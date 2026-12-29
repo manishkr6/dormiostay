@@ -1057,3 +1057,45 @@ test('C1 quoted keys: reuse of a private credential is found however the key is 
   assert.equal(api.status, 0, api.stdout);
   assert.match(api.stdout, /Feature Geocoding: configured/);
 });
+
+const R2_KEYS =
+  'R2_ACCESS_KEY_ID=synthetic-id\nR2_SECRET_ACCESS_KEY=synthetic-key\nR2_BUCKET_PRIVATE=documents\n';
+const B2_HOST = 's3.us-east-005.backblazeb2.com';
+
+test('R2_ENDPOINT_HOST: a Backblaze B2 host replaces the Cloudflare account ID', () => {
+  const check = (extra, env) =>
+    run(fixture({ 'apps/api/.env': `${API_OK}${R2_KEYS}${extra}` }), ['--app', 'api'], env);
+  const missing = /Feature Private documents \(R2\): not configured \(R2_ACCOUNT_ID\)/;
+  const ready = /Feature Private documents \(R2\): configured/;
+  for (const [extra, env, state] of [
+    ['', {}, missing],
+    ['R2_ENDPOINT_HOST=\n', {}, missing],
+    ['R2_ACCOUNT_ID=acct\n', {}, ready],
+    [`R2_ENDPOINT_HOST=${B2_HOST}\n`, {}, ready],
+    ['', { R2_ENDPOINT_HOST: B2_HOST }, ready],
+  ]) {
+    const r = check(extra, env);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, state);
+  }
+});
+
+test('R2_ENDPOINT_HOST: any other value is an error and is not printed', () => {
+  for (const value of [
+    `https://${B2_HOST}`,
+    `${B2_HOST}:443`,
+    `${B2_HOST}/documents`,
+    `${B2_HOST}/`,
+    `" ${B2_HOST}"`,
+    'S3.us-east-005.backblazeb2.com',
+    's3.*.backblazeb2.com',
+    `${B2_HOST}.evil.com`,
+    'acct.r2.cloudflarestorage.com',
+  ]) {
+    const dir = fixture({ 'apps/api/.env': `${API_OK}R2_ENDPOINT_HOST=${value}\n` });
+    const r = run(dir, ['--app', 'api']);
+    assert.equal(r.status, 1, value);
+    assert.match(r.stdout, /R2_ENDPOINT_HOST \(apps\/api\/\.env\) is invalid: expected an exact/);
+    assert.ok(!r.stdout.includes(value), 'the rejected value was printed');
+  }
+});

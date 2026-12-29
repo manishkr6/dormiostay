@@ -3,6 +3,7 @@
 import base64
 import ipaddress
 import json
+import re
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -19,6 +20,9 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict, SettingsError
 
 AppEnvironment = Literal["development", "staging", "production"]
+
+# Backblaze B2 S3-compatible endpoint; the capture group is the SigV4 region. Use `fullmatch`.
+B2_ENDPOINT_HOST_RE = re.compile(r"s3\.([a-z]+-[a-z]+-[0-9]{3})\.backblazeb2\.com")
 
 
 def decode_totp_key(value: str) -> bytes:
@@ -196,11 +200,16 @@ class Settings(BaseSettings):
         description="Brevo SMTP API endpoint",
     )
 
-    # T-16 Private Verification Documents (Cloudflare R2 S3-compatible)
+    # T-16 Private Verification Documents (Cloudflare R2, or Backblaze B2 by R2_ENDPOINT_HOST)
     r2_account_id: str | None = Field(
         default=None,
         validation_alias=AliasChoices("r2_account_id", "R2_ACCOUNT_ID"),
         description="Cloudflare R2 account identifier",
+    )
+    r2_endpoint_host: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("r2_endpoint_host", "R2_ENDPOINT_HOST"),
+        description="Exact Backblaze B2 S3 host; unset or empty uses Cloudflare R2",
     )
     r2_access_key_id: str | None = Field(
         default=None,
@@ -354,6 +363,18 @@ class Settings(BaseSettings):
         if value is None or value == "":
             return value
         return "***"
+
+    @field_validator("r2_endpoint_host")
+    @classmethod
+    def validate_r2_endpoint_host(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        if not B2_ENDPOINT_HOST_RE.fullmatch(value):
+            raise ValueError(
+                "R2_ENDPOINT_HOST must be an exact lowercase Backblaze B2 host such as "
+                "s3.us-east-005.backblazeb2.com, without scheme, port or path."
+            )
+        return value
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

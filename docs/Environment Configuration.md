@@ -102,7 +102,8 @@ Status: **R** required for basic startup · **F** required only for the named fe
 | `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Signed uploads | F (images) | secret |
 | `CLOUDINARY_TIMEOUT_SECONDS`, `CLOUDINARY_SIGN_TTL_SECONDS` | Image tuning | O | private |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_PRIVATE` | Private document storage | F (private documents) | private |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 credentials | F (private documents) | secret |
+| `R2_ENDPOINT_HOST` | Backblaze B2 instead of Cloudflare R2: the exact lowercase host `s3.<region>.backblazeb2.com`, without scheme, port or path. The API refuses to start with any other value. The other `R2_*` variables then hold the B2 key and bucket, and `R2_ACCOUNT_ID` is not used. Unset or empty: R2 | O | private |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 (or B2) credentials | F (private documents) | secret |
 | `R2_PRESIGN_EXPIRY_SECONDS` | Presigned URL lifetime (default 300) | O | private |
 | `AI_PROVIDER`, `AI_MODEL`, `GEMINI_API_KEY`, `AI_DEFAULT_DAILY_LIMIT_PER_USER`, `AI_GLOBAL_DAILY_LIMIT`, `PUBLIC_CONTACT_EMAIL` | Architecture §6.1 settings; no AI integration exists yet | P | private (`GEMINI_API_KEY` secret) |
 | `TEST_DATABASE_URL`, `TEST_DATABASE_NAME`, `TEST_APP_DATABASE_URL`, `T06_POSTGRES_TEST`, `T08_REDIS_TEST`, `OFFLINE_ONLY` | Opt-in disposable-database, Redis and grant-guard tests | T | secret/private |
@@ -129,7 +130,7 @@ The Web app has no API-URL variable: it calls same-origin `/api` (Vite proxy loc
 | --- | --- | --- |
 | `APP_VARIANT`, `EXPO_PUBLIC_APP_VARIANT` | `development` (default) / `preview` / `production` identity and scheme | O |
 | `EXPO_PUBLIC_API_BASE_URL` | HTTPS API base ending in `/api/v1`; unset runs the offline showcase | F (API connectivity) |
-| `EXPO_PUBLIC_R2_UPLOAD_ORIGIN` | Exact R2 HTTPS origin for presigned host-document uploads | F (host document upload) |
+| `EXPO_PUBLIC_R2_UPLOAD_ORIGIN` | Exact HTTPS origin for presigned host-document uploads: the R2 account origin, or `https://` plus `R2_ENDPOINT_HOST`. Fixed at build time, so a change of provider needs a new build | F (host document upload) |
 | `EXPO_PUBLIC_SENTRY_DSN` | Native error tracking (DSN only) | F (monitoring) |
 | `EXPO_PUBLIC_GEOAPIFY_MAP_KEY` | Native map style (Geoapify OSM Bright Smooth, T-26M); a separate native-only key, never the server or Web key. Without it the map shows "The map is not available here" and the list works | F (native map) |
 | `EXPO_PUBLIC_SUPPORTED_AREA_RADIUS_KM` | Owner pin non-blocking service-area warning radius in km (e.g., `20` for Gangtok MVP) | O |

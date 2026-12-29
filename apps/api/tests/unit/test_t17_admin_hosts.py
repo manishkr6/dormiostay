@@ -121,6 +121,36 @@ def test_create_presigned_get_contract_and_unconfigured_error() -> None:
     assert exc.value.code == "STORAGE_UNAVAILABLE"
 
 
+def test_admin_view_link_uses_the_b2_endpoint_and_region() -> None:
+    import hashlib
+    import hmac
+
+    host = "s3.us-east-005.backblazeb2.com"
+    settings = _settings().model_copy(update={"r2_endpoint_host": host, "r2_account_id": None})
+    link = create_presigned_get(
+        settings,
+        storage_key="host-applications/o/d.pdf",
+        content_type="application/pdf",
+        now=datetime(2026, 12, 11, 8, tzinfo=UTC),
+    )
+    base, query = link.url.split("?")
+    path = "/dormiostay-private/host-applications/o/d.pdf"
+    assert base == f"https://{host}{path}"
+    scope = "20261211/us-east-005/s3/aws4_request"
+    assert f"X-Amz-Credential=key123%2F{scope.replace('/', '%2F')}&" in query
+    assert "X-Amz-SignedHeaders=host&" in query
+    assert "response-content-disposition=attachment" in query
+
+    query, signature = query.split("&X-Amz-Signature=")
+    canonical = f"GET\n{path}\n{query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD"
+    key = f"AWS4{settings.r2_secret_access_key}".encode()
+    for part in scope.split("/"):
+        key = hmac.digest(key, part.encode(), "sha256")
+    digest = hashlib.sha256(canonical.encode()).hexdigest()
+    message = f"AWS4-HMAC-SHA256\n20261211T080000Z\n{scope}\n{digest}"
+    assert signature == hmac.new(key, message.encode(), "sha256").hexdigest()
+
+
 def test_admin_host_routes_hidden_when_auth_disabled() -> None:
     app = create_app(settings=_settings(auth_enabled=False))
     client = TestClient(app)
