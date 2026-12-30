@@ -1,3 +1,4 @@
+import { AlertTriangle, CalendarClock } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { formatVisitTime, visitActions, type Visit, type VisitAction } from '../../../../visits';
 import { checkVisitTime, visitTextCount, visitTextError } from '../../lib/visit-form';
@@ -130,13 +131,22 @@ export function VisitActionDialog({
       }
       footer={
         <>
-          <Button variant="ghost" onClick={() => session.setDraft(visit.id, { dialog: null })}>
+          <Button
+            variant="secondary"
+            className="min-h-[42px] rounded-xl border-[#DCD8EB] bg-white px-4 text-xs font-semibold text-[#231E5C] hover:bg-[#F7F6FC]"
+            onClick={() => session.setDraft(visit.id, { dialog: null })}
+          >
             Go back
           </Button>
           <Button
             type="submit"
             form={formId}
             variant={copy?.destructive ? 'destructive' : 'primary'}
+            className={
+              copy?.destructive
+                ? 'min-h-[42px] rounded-xl px-5 text-xs font-semibold'
+                : 'min-h-[42px] rounded-xl bg-[#5B3FF6] px-5 text-xs font-semibold hover:bg-[#4C32E0]'
+            }
           >
             {copy?.confirm}
           </Button>
@@ -144,6 +154,25 @@ export function VisitActionDialog({
       }
     >
       <form id={formId} noValidate onSubmit={submit} className="space-y-4">
+        {isProposal && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#E2DCFB] bg-[#F4F2FE] px-3.5 py-2.5 text-xs text-[#312E81]">
+            <CalendarClock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#5B3FF6]" />
+            <p className="max-w-none leading-relaxed">
+              <span className="font-semibold">Currently requested slot:</span>{' '}
+              {formatVisitTime(visit.effective_scheduled_datetime, now)}. Propose an alternate date
+              and time in India Standard Time below.
+            </p>
+          </div>
+        )}
+        {copy?.destructive && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+            <p className="max-w-none leading-relaxed">
+              Please confirm carefully before proceeding. This status change is recorded in the
+              visit history and cannot be undone.
+            </p>
+          </div>
+        )}
         {isProposal && (
           <VisitDateTimeFields
             date={draft.date}
@@ -160,7 +189,7 @@ export function VisitActionDialog({
             rows={3}
             value={draft.note}
             onChange={(event) => session.setDraft(visit.id, { note: event.target.value })}
-            helper={visitTextCount(draft.note)}
+            helper={`Shared with the recipient. ${visitTextCount(draft.note)}`}
             {...(noteError ? { error: noteError } : {})}
           />
         )}

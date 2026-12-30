@@ -3,12 +3,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
+  BedDouble,
+  Camera,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   CloudOff,
+  FileText,
   Loader2,
   Lock,
+  MapPin,
   Save,
+  ScrollText,
+  Sparkles,
 } from 'lucide-react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router';
 import { BrandWordmark } from '../../components/brand/BrandWordmark';
@@ -69,6 +76,91 @@ import { useToast } from '../../lib/toast-context';
 import { cn } from '../../lib/utils';
 
 type SaveState = 'idle' | 'unsaved' | 'saving' | 'saved' | 'error';
+
+const STEP_VISUALS: Record<
+  WizardStepNumber,
+  {
+    icon: typeof FileText;
+    subtitle: string;
+    topBar: string;
+    iconBg: string;
+    activeBg: string;
+    activeBorder: string;
+    activeText: string;
+    eyebrow: string;
+  }
+> = {
+  1: {
+    icon: FileText,
+    subtitle: 'Name & category',
+    topBar: 'from-[#5B3FF6] via-[#7C3AED] to-[#4F46E5]',
+    iconBg: 'from-[#5B3FF6] to-[#7C3AED]',
+    activeBg: 'bg-gradient-to-r from-[#F5F3FF] to-[#EEF2FF]',
+    activeBorder: 'border-l-[#5B3FF6]',
+    activeText: 'text-[#4338CA]',
+    eyebrow: 'text-[#5B3FF6]',
+  },
+  2: {
+    icon: MapPin,
+    subtitle: 'Location & pin',
+    topBar: 'from-[#0284C7] via-[#0EA5E9] to-[#4F46E5]',
+    iconBg: 'from-[#0284C7] to-[#2563EB]',
+    activeBg: 'bg-gradient-to-r from-[#F0F9FF] to-[#EFF6FF]',
+    activeBorder: 'border-l-[#0284C7]',
+    activeText: 'text-[#0369A1]',
+    eyebrow: 'text-[#0284C7]',
+  },
+  3: {
+    icon: BedDouble,
+    subtitle: 'Rents & beds',
+    topBar: 'from-[#0D9488] via-[#14B8A6] to-[#10B981]',
+    iconBg: 'from-[#0D9488] to-[#059669]',
+    activeBg: 'bg-gradient-to-r from-[#F0FDFA] to-[#ECFDF5]',
+    activeBorder: 'border-l-[#0D9488]',
+    activeText: 'text-[#0F766E]',
+    eyebrow: 'text-[#0D9488]',
+  },
+  4: {
+    icon: Sparkles,
+    subtitle: 'Facilities',
+    topBar: 'from-[#4F46E5] via-[#6366F1] to-[#8B5CF6]',
+    iconBg: 'from-[#4F46E5] to-[#7C3AED]',
+    activeBg: 'bg-gradient-to-r from-[#EEF2FF] to-[#F5F3FF]',
+    activeBorder: 'border-l-[#4F46E5]',
+    activeText: 'text-[#4338CA]',
+    eyebrow: 'text-[#4F46E5]',
+  },
+  5: {
+    icon: ScrollText,
+    subtitle: 'Stay policies',
+    topBar: 'from-[#F59E0B] via-[#FB923C] to-[#D97706]',
+    iconBg: 'from-[#F59E0B] to-[#D97706]',
+    activeBg: 'bg-gradient-to-r from-[#FFFBEB] to-[#FFF7ED]',
+    activeBorder: 'border-l-[#F59E0B]',
+    activeText: 'text-[#B45309]',
+    eyebrow: 'text-[#D97706]',
+  },
+  6: {
+    icon: Camera,
+    subtitle: 'Gallery & cover',
+    topBar: 'from-[#EC4899] via-[#F43F5E] to-[#8B5CF6]',
+    iconBg: 'from-[#EC4899] to-[#E11D48]',
+    activeBg: 'bg-gradient-to-r from-[#FDF2F8] to-[#FFF1F2]',
+    activeBorder: 'border-l-[#E11D48]',
+    activeText: 'text-[#BE185D]',
+    eyebrow: 'text-[#DB2777]',
+  },
+  7: {
+    icon: ClipboardCheck,
+    subtitle: 'Preview & submit',
+    topBar: 'from-[#10B981] via-[#0D9488] to-[#5B3FF6]',
+    iconBg: 'from-[#10B981] to-[#059669]',
+    activeBg: 'bg-gradient-to-r from-[#ECFDF5] to-[#F0FDFA]',
+    activeBorder: 'border-l-[#10B981]',
+    activeText: 'text-[#047857]',
+    eyebrow: 'text-[#059669]',
+  },
+};
 
 const propertyIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -716,9 +808,11 @@ function WizardWorkspace({
   };
 
   const progressPct = Math.round((step / WIZARD_STEPS.length) * 100);
+  const stepVisual = STEP_VISUALS[step];
+  const StepIcon = stepVisual.icon;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAF9F6]">
+    <div className="flex min-h-screen flex-col bg-[#F5F6FC] bg-[radial-gradient(950px_520px_at_12%_4%,rgba(109,74,255,0.08),transparent),radial-gradient(900px_520px_at_88%_12%,rgba(16,185,129,0.07),transparent),radial-gradient(750px_420px_at_70%_88%,rgba(59,130,246,0.06),transparent)]">
       <a
         className="skip-link"
         href="#main-content"
@@ -734,37 +828,62 @@ function WizardWorkspace({
         description="Seven-step guided Owner property creation wizard."
       />
 
-      {/* Compact Branded Wizard Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E2DA] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <BrandWordmark variant="light" size="sm" showPeriod />
-            <span className="hidden text-xs font-medium text-[#64748B] sm:inline">
-              · Owner Studio
+      {/* Compact Branded Frosted Glass Wizard Header */}
+      <header className="sticky top-0 z-30 border-b border-[#E3DFEF]/90 bg-white/90 shadow-[0_4px_20px_-14px_rgba(35,30,92,0.16)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <Link
+              to="/owner"
+              className="flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6]"
+              aria-label="Back to Owner workspace"
+            >
+              <BrandWordmark variant="light" size="sm" showPeriod />
+            </Link>
+            <span className="hidden items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#5B3FF6] sm:inline-flex">
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              Owner Studio
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="hidden items-center gap-2 lg:flex">
+            <span className="text-xs font-semibold text-[#1E1B4B]">
+              Step {step} <span className="font-normal text-[#64748B]">of 7</span>
+            </span>
+            <span className="h-1 w-1 rounded-full bg-[#CBD5E1]" aria-hidden="true" />
+            <span className="text-xs font-medium text-[#64748B]">{currentStepMeta.label}</span>
+            <span className="rounded-full bg-[#EFEAFE] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#5B3FF6]">
+              {progressPct}%
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <span role="status" aria-live="polite" className="text-xs font-medium">
               {saveState === 'saving' ? (
-                <Badge tone="info">
-                  <Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden="true" />
-                  Saving…
+                <Badge tone="info" className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  <span className="hidden sm:inline">Saving…</span>
                 </Badge>
               ) : photosPendingWork || roomPending ? (
-                <Badge tone="warning">Unsaved changes</Badge>
+                <Badge tone="warning" className="whitespace-nowrap">
+                  <span className="sm:hidden">Unsaved</span>
+                  <span className="hidden sm:inline">Unsaved changes</span>
+                </Badge>
               ) : saveState === 'saved' ? (
-                <Badge tone="success">
-                  <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
+                <Badge tone="success" className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                   Saved
                 </Badge>
               ) : saveState === 'error' ? (
-                <Badge tone="error">
-                  <CloudOff className="mr-1 h-3 w-3" aria-hidden="true" />
-                  Save failed
+                <Badge tone="error" className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <CloudOff className="h-3 w-3" aria-hidden="true" />
+                  <span className="sm:hidden">Error</span>
+                  <span className="hidden sm:inline">Save failed</span>
                 </Badge>
               ) : saveState === 'unsaved' ? (
-                <Badge tone="warning">Unsaved changes</Badge>
+                <Badge tone="warning" className="whitespace-nowrap">
+                  <span className="sm:hidden">Unsaved</span>
+                  <span className="hidden sm:inline">Unsaved changes</span>
+                </Badge>
               ) : null}
             </span>
 
@@ -774,85 +893,141 @@ function WizardWorkspace({
               variant="secondary"
               disabled={saveState === 'saving'}
               onClick={() => void handleSaveAndExit()}
-              className="min-h-[40px]"
+              className="min-h-[38px] rounded-xl border-[#DCD8EB] bg-white px-3 text-xs font-semibold text-[#1E1B4B] hover:border-[#C4B5FD] hover:bg-[#F8F7FD] sm:min-h-[40px] sm:px-3.5"
             >
-              <Save className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              Save &amp; exit
+              <Save className="mr-1.5 h-3.5 w-3.5 text-[#5B3FF6]" aria-hidden="true" />
+              <span className="hidden sm:inline">Save &amp; exit</span>
+              <span className="sm:hidden">Save</span>
             </Button>
           </div>
         </div>
 
         {/* Mobile / Tablet compact Step n of 7 bar */}
-        <div className="border-t border-[#F1F5F9] px-4 py-2 lg:hidden">
-          <div className="mx-auto flex max-w-3xl items-center justify-between text-xs font-medium text-[#312E81]">
-            <span>Step {step} of 7</span>
-            <span className="text-[#64748B]">{currentStepMeta.label}</span>
+        <div className="border-t border-[#F1EEF8] px-3.5 py-2 lg:hidden">
+          <div className="mx-auto flex max-w-3xl items-center justify-between text-xs">
+            <span className="font-semibold text-[#1E1B4B]">
+              Step {step} of 7 · <span className="text-[#5B3FF6]">{currentStepMeta.label}</span>
+            </span>
+            <span className="font-bold tabular-nums text-[#5B3FF6]">{progressPct}%</span>
           </div>
+        </div>
+
+        {/* Full-width slim gradient progress track along bottom of navbar */}
+        <div
+          role="progressbar"
+          aria-label="Property wizard progress"
+          aria-valuemin={1}
+          aria-valuemax={7}
+          aria-valuenow={step}
+          className="h-[3px] w-full bg-[#EDE9FE]"
+        >
           <div
-            role="progressbar"
-            aria-label="Property wizard progress"
-            aria-valuemin={1}
-            aria-valuemax={7}
-            aria-valuenow={step}
-            className="mx-auto mt-1.5 h-1.5 max-w-3xl overflow-hidden rounded-full bg-[#EDE9FE]"
-          >
-            <div
-              className="h-full rounded-full bg-[#6D4AFF] transition-all motion-reduce:transition-none"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
+            className="h-full bg-gradient-to-r from-[#5B3FF6] via-[#0EA5E9] to-[#10B981] transition-all duration-500 motion-reduce:transition-none"
+            style={{ width: `${progressPct}%` }}
+          />
         </div>
       </header>
 
       {/* Main Responsive Workspace */}
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-3 py-5 sm:px-6 lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8 lg:py-8">
-        {/* Desktop Refined 7-Step Stepper */}
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-5 px-3 py-5 sm:px-6 lg:grid-cols-[252px_minmax(0,1fr)] lg:gap-7 lg:py-8">
+        {/* Desktop Floating Multi-Color 7-Step Sidebar Card */}
         <nav aria-label="Property wizard steps" className="hidden lg:block">
-          <ol className="sticky top-24 space-y-1.5">
-            {WIZARD_STEPS.map((item) => {
-              const isCurrent = item.step === step;
-              const isCompleted = item.step < step;
-              const canJump = item.step === 1 || Boolean(activePropertyId);
-              return (
-                <li key={item.step}>
-                  <button
-                    type="button"
-                    disabled={!canJump || saveState === 'saving'}
-                    aria-current={isCurrent ? 'step' : undefined}
-                    onClick={() => void changeStep(item.step)}
-                    className={cn(
-                      'flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] motion-reduce:transition-none',
-                      isCurrent
-                        ? 'bg-[#312E81] font-semibold text-white shadow-sm'
-                        : isCompleted
-                          ? 'bg-white text-[#312E81] hover:bg-[#F3F0FF]'
-                          : canJump
-                            ? 'text-[#64748B] hover:bg-white hover:text-[#312E81]'
-                            : 'cursor-not-allowed text-[#64748B]/50',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-                        isCurrent
-                          ? 'bg-[#6D4AFF] text-white'
-                          : isCompleted
-                            ? 'bg-[#E4F5EC] text-[#116644]'
-                            : 'bg-[#F3F1EC] text-[#64748B]',
-                      )}
-                    >
-                      {isCompleted ? (
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        item.step
-                      )}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="sticky top-24 space-y-3">
+            <div className="rounded-2xl border border-[#E3DFEF] bg-white p-3 shadow-[0_1px_3px_rgba(35,30,92,0.05),0_14px_34px_-18px_rgba(35,30,92,0.14)]">
+              <div className="mb-2.5 flex items-center justify-between px-2 pt-0.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+                  Listing steps
+                </span>
+                <span className="rounded-full bg-[#F3F1FE] px-2 py-0.5 text-[10.5px] font-bold tabular-nums text-[#5B3FF6]">
+                  {step}/7
+                </span>
+              </div>
+
+              <ol className="space-y-1">
+                {WIZARD_STEPS.map((item) => {
+                  const isCurrent = item.step === step;
+                  const isCompleted = item.step < step;
+                  const canJump = item.step === 1 || Boolean(activePropertyId);
+                  const visual = STEP_VISUALS[item.step];
+                  const ItemIcon = visual.icon;
+                  return (
+                    <li key={item.step}>
+                      <button
+                        type="button"
+                        disabled={!canJump || saveState === 'saving'}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        onClick={() => void changeStep(item.step)}
+                        className={cn(
+                          'group relative flex min-h-[48px] w-full items-center gap-2.5 rounded-xl border-l-[3px] px-2.5 py-2 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] motion-reduce:transition-none',
+                          isCurrent
+                            ? cn(visual.activeBg, visual.activeBorder, 'shadow-xs')
+                            : isCompleted
+                              ? 'border-l-transparent bg-white hover:bg-[#F8F7FD]'
+                              : canJump
+                                ? 'border-l-transparent text-[#64748B] hover:bg-[#FAF9FE] hover:text-[#1E1B4B]'
+                                : 'cursor-not-allowed border-l-transparent opacity-55',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-200',
+                            isCurrent
+                              ? cn('bg-gradient-to-br text-white shadow-xs', visual.iconBg)
+                              : isCompleted
+                                ? 'bg-[#DCFCE7] text-[#059669]'
+                                : 'bg-[#F3F4F6] text-[#64748B] group-hover:bg-[#EFEAFE] group-hover:text-[#5B3FF6]',
+                          )}
+                        >
+                          {isCompleted ? (
+                            <Check className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                          ) : (
+                            <ItemIcon className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={cn(
+                              'block truncate text-[13px] leading-tight',
+                              isCurrent
+                                ? cn('font-bold', visual.activeText)
+                                : isCompleted
+                                  ? 'font-semibold text-[#1E1B4B]'
+                                  : 'font-medium text-[#475569]',
+                            )}
+                          >
+                            <span className="sr-only">{item.step}. </span>
+                            {item.label}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10.5px] font-medium text-[#94A3B8]">
+                            {isCompleted ? 'Completed' : visual.subtitle}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {/* Compact progress summary footer */}
+              <div className="mt-3 rounded-xl border border-[#ECE9F6] bg-[#FAF9FE] p-3">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-[#1E1B4B]">Progress</span>
+                  <span className="font-bold tabular-nums text-[#5B3FF6]">{progressPct}%</span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#5B3FF6] via-[#0EA5E9] to-[#10B981] transition-all duration-500"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-[10.5px] leading-snug text-[#64748B]">
+                  {activePropertyId
+                    ? 'Draft auto-persists as you advance each step.'
+                    : 'Save Step 1 to create your draft and unlock jumping.'}
+                </p>
+              </div>
+            </div>
+          </div>
         </nav>
 
         {/* Active Step Content Card */}
@@ -860,9 +1035,9 @@ function WizardWorkspace({
           {!editable && property ? (
             <div
               role="status"
-              className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#E5E2DA] bg-[#F3F1EC] px-4 py-3 text-xs font-medium text-[#312E81]"
+              className="mb-4 flex items-center gap-2.5 rounded-2xl border border-[#DDD6FE] border-l-4 border-l-[#5B3FF6] bg-white px-4 py-3 text-xs font-medium text-[#312E81] shadow-xs"
             >
-              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Lock className="h-4 w-4 shrink-0 text-[#5B3FF6]" aria-hidden="true" />
               <span>
                 This property is currently <strong>{property.status.replace(/_/g, ' ')}</strong> and
                 locked for editing.
@@ -870,18 +1045,41 @@ function WizardWorkspace({
             </div>
           ) : null}
 
-          <Card className="border border-[#E5E2DA] bg-white p-4 shadow-[0_1px_2px_rgba(23,25,35,0.06),0_4px_12px_rgba(23,25,35,0.06)] sm:p-8">
-            <div className="mb-6 space-y-1.5 border-b border-[#F1F5F9] pb-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6D4AFF]">
-                Step {step} of 7 · {currentStepMeta.label}
-              </p>
-              <h1
-                ref={stepHeadingRef}
-                tabIndex={-1}
-                className="font-heading text-2xl font-bold text-[#312E81] focus:outline-none sm:text-3xl"
+          <Card className="relative overflow-hidden rounded-2xl border border-[#E3DFEF] bg-white p-4 pt-6 shadow-[0_1px_3px_rgba(35,30,92,0.05),0_16px_38px_-20px_rgba(35,30,92,0.16)] sm:p-8 sm:pt-9">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute inset-x-0 top-0 h-1 bg-gradient-to-r',
+                stepVisual.topBar,
+              )}
+            />
+
+            <div className="mb-6 flex items-start gap-3.5 border-b border-[#F1EEF8] pb-5">
+              <span
+                className={cn(
+                  'hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm sm:flex',
+                  stepVisual.iconBg,
+                )}
               >
-                {currentStepMeta.title}
-              </h1>
+                <StepIcon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p
+                  className={cn(
+                    'text-[11px] font-bold uppercase tracking-[0.14em]',
+                    stepVisual.eyebrow,
+                  )}
+                >
+                  Step {step} of 7 · {currentStepMeta.label}
+                </p>
+                <h1
+                  ref={stepHeadingRef}
+                  tabIndex={-1}
+                  className="font-heading text-2xl font-bold leading-tight text-[#1E1B4B] focus:outline-none sm:text-[2rem]"
+                >
+                  {currentStepMeta.title}
+                </h1>
+              </div>
             </div>
 
             {saveError ? (
@@ -1040,21 +1238,48 @@ function WizardWorkspace({
         </main>
       </div>
 
-      {/* Sticky Back & Next Action Bar */}
-      <footer className="sticky bottom-0 z-30 border-t border-[#E5E2DA] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-6">
+      {/* Sticky Frosted Glass Back & Next Action Bar */}
+      <footer className="sticky bottom-0 z-30 border-t border-[#E3DFEF]/90 bg-white/92 shadow-[0_-6px_22px_-16px_rgba(35,30,92,0.2)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
           <Button
             type="button"
             variant="secondary"
             disabled={!editable || step <= 1 || saveState === 'saving'}
             onClick={() => void changeStep((step - 1) as WizardStepNumber)}
-            className="min-h-[44px] min-w-[96px]"
+            className="min-h-[42px] min-w-[92px] rounded-xl border-[#DCD8EB] bg-white text-xs font-semibold text-[#1E1B4B] hover:border-[#C4B5FD] hover:bg-[#F8F7FD] sm:min-h-[44px] sm:min-w-[104px] sm:text-sm"
           >
             <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
             Back
           </Button>
 
-          <span className="hidden text-xs text-[#64748B] sm:inline">Step {step} of 7</span>
+          {/* 7-dot step indicator */}
+          <div
+            className="hidden items-center gap-1.5 rounded-full border border-[#ECE9F6] bg-[#FAF9FE] px-3 py-1.5 sm:flex"
+            aria-label={`Step ${step} of 7`}
+          >
+            {WIZARD_STEPS.map((item) => {
+              const isCurrent = item.step === step;
+              const isCompleted = item.step < step;
+              return (
+                <span
+                  key={item.step}
+                  aria-hidden="true"
+                  title={`Step ${item.step}: ${item.label}`}
+                  className={cn(
+                    'h-2 rounded-full transition-all',
+                    isCurrent
+                      ? 'w-6 bg-gradient-to-r from-[#5B3FF6] to-[#7C3AED]'
+                      : isCompleted
+                        ? 'w-2 bg-[#10B981]'
+                        : 'w-2 bg-[#CBD5E1]',
+                  )}
+                />
+              );
+            })}
+            <span className="ml-1.5 text-[11px] font-semibold tabular-nums text-[#64748B]">
+              Step {step} of 7
+            </span>
+          </div>
 
           {step < 7 ? (
             <Button
@@ -1062,7 +1287,7 @@ function WizardWorkspace({
               variant="primary"
               loading={saveState === 'saving'}
               onClick={() => void handleNext()}
-              className="min-h-[44px] min-w-[132px]"
+              className="min-h-[42px] min-w-[132px] rounded-xl bg-gradient-to-r from-[#5B3FF6] to-[#7C3AED] px-5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(91,63,246,0.65)] transition hover:brightness-105 sm:min-h-[44px] sm:min-w-[148px] sm:text-sm"
             >
               {editable ? 'Save & next' : 'Next'}
               <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
@@ -1070,7 +1295,7 @@ function WizardWorkspace({
           ) : (
             <Link
               to="/owner/properties"
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-[#312E81] px-4 py-2 text-sm font-semibold text-white hover:bg-[#43309F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF]"
+              className="inline-flex min-h-[42px] items-center rounded-xl bg-gradient-to-r from-[#1E1B4B] to-[#312E81] px-5 text-xs font-semibold text-white shadow-sm transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] sm:min-h-[44px] sm:text-sm"
             >
               Done for now
             </Link>

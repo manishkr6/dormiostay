@@ -46,6 +46,8 @@ Semantics (documented in the T-27 Verification Report and the Technical Architec
   block browsing and never reveal whether a listing exists.
 - The counter is written with one narrowly scoped `system`-context UPDATE of `view_count` only; it
   never changes `updated_at`, `last_availability_update_at`, moderation state or availability.
+- The same transaction adds the view to `listing_daily_views` (one row per listing and IST day),
+  which is the source of the Owner's view history. If either write fails, neither persists.
 """
 
 from __future__ import annotations
@@ -422,6 +424,9 @@ async def record_public_view(
                 target.property_id,
                 viewer_id=viewer.id if viewer is not None else None,
             )
+            if new_count is not None:
+                # One transaction: the lifetime total and the daily history never disagree.
+                await property_repo.record_daily_view(session, target.property_id)
             # Leaving the block now commits. A failure after this point may follow a durable
             # COMMIT whose acknowledgement was lost.
             body_completed = True

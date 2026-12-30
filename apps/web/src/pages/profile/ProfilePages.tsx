@@ -14,6 +14,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { AccountSummarySection, ProfileEditForm } from '../../components/profile/ProfileSections';
+import { OwnerAccountView } from '../../components/profile/OwnerAccountView';
 
 interface WorkspaceProps {
   expectedRole: 'tenant' | 'owner';
@@ -96,7 +97,15 @@ function AccountProfile({
 
   if (profileQuery.isLoading) {
     return (
-      <div role="status" aria-live="polite" className="py-10 text-sm text-muted">
+      <div
+        role="status"
+        aria-live="polite"
+        className={
+          expectedRole === 'owner'
+            ? 'px-3.5 py-10 text-sm text-muted sm:px-6 lg:px-0'
+            : 'py-10 text-sm text-muted'
+        }
+      >
         Loading your {expectedRole === 'owner' ? 'owner account' : 'student profile'}…
       </div>
     );
@@ -106,29 +115,55 @@ function AccountProfile({
   if (profileQuery.isError && !(profileQuery.data && isTransientError(profileQuery.error))) {
     const isExpired = profileAccessDenied(profileQuery.error);
     return (
-      <Card className="p-6 space-y-4" role="alert">
-        <div className="flex items-center gap-2 text-error-text font-medium text-sm">
-          <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{formatProfileError(profileQuery.error)}</span>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          {isExpired ? (
-            <Button type="button" variant="primary" onClick={() => void refreshSession()}>
-              Refresh session
-            </Button>
-          ) : (
-            <Button type="button" variant="secondary" onClick={() => void profileQuery.refetch()}>
-              Retry
-            </Button>
-          )}
-        </div>
-      </Card>
+      <div className={expectedRole === 'owner' ? 'px-3.5 py-6 sm:px-6 lg:px-0' : undefined}>
+        <Card className="p-6 space-y-4" role="alert">
+          <div className="flex items-center gap-2 text-error-text font-medium text-sm">
+            <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{formatProfileError(profileQuery.error)}</span>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {isExpired ? (
+              <Button type="button" variant="primary" onClick={() => void refreshSession()}>
+                Refresh session
+              </Button>
+            ) : (
+              <Button type="button" variant="secondary" onClick={() => void profileQuery.refetch()}>
+                Retry
+              </Button>
+            )}
+          </div>
+        </Card>
+      </div>
     );
   }
 
   const data = profileQuery.data;
   if (!data) {
     return null;
+  }
+
+  const handleSubmitPayload = async (payload: UpdateProfilePayload) => {
+    setSaveError(null);
+    setSaveSuccess(null);
+    // A failure is reported by the mutation's onError.
+    return updateMutation.mutateAsync(payload).then(
+      (updated) => updated.profile,
+      () => null,
+    );
+  };
+
+  if (expectedRole === 'owner') {
+    return (
+      <OwnerAccountView
+        account={data.account}
+        profile={data.profile}
+        isSaving={updateMutation.isPending}
+        saveError={saveError}
+        saveSuccess={saveSuccess}
+        onLogout={logout}
+        onSubmitPayload={handleSubmitPayload}
+      />
+    );
   }
 
   return (
@@ -148,15 +183,7 @@ function AccountProfile({
         isSaving={updateMutation.isPending}
         saveError={saveError}
         saveSuccess={saveSuccess}
-        onSubmitPayload={async (payload) => {
-          setSaveError(null);
-          setSaveSuccess(null);
-          // A failure is reported by the mutation's onError.
-          return updateMutation.mutateAsync(payload).then(
-            (updated) => updated.profile,
-            () => null,
-          );
-        }}
+        onSubmitPayload={handleSubmitPayload}
       />
     </section>
   );

@@ -248,7 +248,7 @@ export function PublicFooter() {
 
           <nav
             aria-label="Footer navigation"
-            className="grid grid-cols-2 gap-x-5 gap-y-6 sm:gap-y-8 md:grid-cols-[repeat(4,auto)] md:justify-between md:gap-x-4"
+            className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4 lg:gap-x-4"
           >
             <LinkColumn
               icon={Compass}

@@ -162,7 +162,7 @@ function makeDashboard(overrides: Partial<OwnerDashboardResponse> = {}): OwnerDa
 
 function renderDashboard(
   authOverrides: Partial<AuthContextValue> = {},
-  initialFocus?: 'overview' | 'availability' | undefined,
+  initialFocus: 'overview' | 'availability' = 'availability',
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -199,19 +199,22 @@ describe('OwnerDashboardPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders stat cards, honest enquiries unavailable state, needs attention, and property cards', async () => {
+  it('renders focused availability metrics, stale jump bar, and property cards', async () => {
     vi.spyOn(profileApi, 'getMyProfileApi').mockResolvedValue(makeProfile());
     vi.spyOn(ownerDashboardApi, 'getOwnerDashboard').mockResolvedValue(makeDashboard());
 
     renderDashboard();
 
-    expect(await screen.findByText('Pinecrest PG')).toBeInTheDocument();
-    expect(screen.getByText('Pending visit requests')).toBeInTheDocument();
-    expect(screen.getByText('Not yet enabled')).toBeInTheDocument();
-    expect(screen.getByText(/Enquiries \(coming in T-40\)/)).toBeInTheDocument();
-    expect(screen.getByText('Changes requested: Hilltop Hostel')).toBeInTheDocument();
-    expect(screen.getByText('Availability older than 14 days: Pinecrest PG')).toBeInTheDocument();
+    expect((await screen.findAllByText('Pinecrest PG')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Total beds')).toBeInTheDocument();
+    expect(screen.getAllByText('Open beds').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Full rooms')).toBeInTheDocument();
+    expect(screen.getAllByText('Needs check').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('link', { name: 'Update beds for Pinecrest PG' })).toBeInTheDocument();
     expect(screen.getByText('Currently full')).toBeInTheDocument();
+    expect(screen.queryByText('Pending visits')).not.toBeInTheDocument();
+    expect(screen.queryByText('Changes requested: Hilltop Hostel')).not.toBeInTheDocument();
+    expect(screen.queryByText('Analytics summary')).not.toBeInTheDocument();
   });
 
   it('renders empty state when owner has zero listings', async () => {
@@ -274,7 +277,7 @@ describe('OwnerDashboardPage', () => {
 
     renderDashboard();
 
-    await screen.findByText('Pinecrest PG');
+    await screen.findAllByText('Pinecrest PG');
     await user.click(
       screen.getByRole('button', {
         name: 'Decrease available beds for Pinecrest PG Double sharing',
@@ -310,7 +313,7 @@ describe('OwnerDashboardPage', () => {
 
     renderDashboard();
 
-    await screen.findByText('Pinecrest PG');
+    await screen.findAllByText('Pinecrest PG');
     await user.click(
       screen.getByRole('button', {
         name: 'Confirm availability still accurate for Pinecrest PG Double sharing',
@@ -484,6 +487,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
             : json(dashboardBody(url.searchParams.get('property_id'))),
         );
       }
+      if (path === '/owner/analytics') return Promise.resolve(apiError(503, 'UNAVAILABLE'));
       if (path === `/owner/rooms/${ROOM}/availability` && init?.method === 'PATCH') {
         const body: unknown = JSON.parse(String(init.body));
         return new Promise<Response>((resolve) => {
@@ -538,7 +542,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     );
   }
 
-  function renderApp(path = '/owner') {
+  function renderApp(path = '/owner/availability') {
     client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
     });
@@ -1311,8 +1315,9 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     cleanup();
 
     renderApp('/owner');
-    await screen.findByTestId(`room-availability-${ROOM}`);
-    expect(section()).not.toHaveFocus();
+    await screen.findByRole('heading', { name: 'Your properties' });
+    // The editors live on the availability page only.
+    expect(screen.queryByTestId(`room-availability-${ROOM}`)).not.toBeInTheDocument();
     await u.click(screen.getByRole('link', { name: 'Availability link' }));
     await waitFor(() => expect(section()).toHaveFocus());
     // A refetch must not steal focus back from the control in use.
@@ -1333,7 +1338,7 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
 
     onPage = false;
     renderApp();
-    await screen.findByText('Hilltop Hostel');
+    await screen.findAllByText('Hilltop Hostel');
     expect(screen.queryByTestId(`room-availability-${ROOM}`)).not.toBeInTheDocument();
     await u.click(screen.getByRole('link', { name: /Update beds/ }));
     await screen.findByTestId(`room-availability-${ROOM}`);
@@ -1354,20 +1359,5 @@ describe('OwnerDashboardPage over the real session and API clients', () => {
     expect(
       await screen.findByText('The selected listing was not found among your listings.'),
     ).toBeVisible();
-  });
-
-  it('shows a subtotal for every listing status', async () => {
-    renderApp();
-    const stats = await screen.findByRole('region', { name: 'Dashboard statistics' });
-    for (const text of [
-      '7 live',
-      '6 in review',
-      '5 changes requested',
-      '4 drafts',
-      '3 rejected',
-      '2 suspended',
-      '1 archived',
-    ])
-      expect(stats).toHaveTextContent(text);
   });
 });

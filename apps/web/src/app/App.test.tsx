@@ -189,14 +189,16 @@ it('keeps the student pages in the tenant layout, with real links only', async (
   await waitFor(() => expect(document.querySelector('.layout-tenant')).toBeInTheDocument());
   const header = screen.getByRole('banner');
   expect(
-    within(within(header).getByRole('navigation', { name: 'Main navigation' }))
+    within(within(header).getByRole('navigation', { name: 'Primary navigation' }))
       .getAllByRole('link')
       .map((link) => [link.textContent, link.getAttribute('href')]),
   ).toEqual([
     ['Home', '/'],
-    ['Search', '/search'],
+    ['About Us', '/about'],
+    ['Explore Stays', '/search'],
+    ['For Owners', '/for-owners'],
   ]);
-  for (const name of ['Saved', 'Visits', 'Reports', 'Profile'])
+  for (const name of ['Saved', 'Visits', 'My profile'])
     expect(within(header).getByRole('link', { name })).toBeVisible();
   expect(within(header).queryByRole('link', { name: 'My workspace' })).toBeNull();
   expect(screen.queryByText(/UI kit|layout preview|foundation/i)).not.toBeInTheDocument();
@@ -317,7 +319,7 @@ it('preserves initial keyboard access and focuses each destination across all la
   expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
   for (const [name, heading] of [
     ['Saved', /saved/i],
-    ['Search', SEARCH_HEADING],
+    ['Explore Stays', SEARCH_HEADING],
     ['DormioStay home', /Find a place that feels like home/i],
   ] as const) {
     const header = screen.getByRole('banner');
@@ -333,10 +335,10 @@ it('preserves initial keyboard access and focuses each destination across all la
 
 it.each([
   ['Home', 'tenant'],
-  ['Search', 'tenant'],
-  ['Saved', 'tenant'],
-  ['My workspace', 'owner'],
-  ['Dashboard', 'admin'],
+  ['Explore Stays', 'tenant'],
+  ['Saved Stays', 'tenant'],
+  ['My Workspace', 'owner'],
+  ['My Workspace', 'admin'],
 ] as const)(
   'mobile drawer navigation to %s keeps focus on the destination after closing',
   async (name, role) => {
@@ -345,10 +347,10 @@ it.each([
     mockAuthenticatedFetch(role);
     renderRoutes('/showcase');
     // An owner's pages open once the approval is known.
-    if (role === 'owner') await screen.findByRole('link', { name });
-    await user.click(screen.getByRole('button', { name: 'Open navigation' }));
-    const dialog = screen.getByRole('dialog', { name: 'Menu' });
-    (await within(dialog).findByRole('link', { name })).focus();
+    if (role === 'owner') await screen.findAllByRole('link', { name: /My workspace/i });
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const dialog = screen.getByRole('dialog', { name: 'DormioStay menu' });
+    (await within(dialog).findByRole('link', { name: new RegExp(`^${name}`, 'i') })).focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const main = await screen.findByRole('main');
@@ -361,13 +363,15 @@ it.each([
 it('navigation drawer Escape and same-page links restore trigger focus', async () => {
   const user = userEvent.setup();
   renderRoutes('/tenant/saved');
-  const trigger = await screen.findByRole('button', { name: 'Open navigation' });
+  const trigger = await screen.findByRole('button', { name: 'Open navigation menu' });
   await user.click(trigger);
   await user.keyboard('{Escape}');
   await waitFor(() => expect(trigger).toHaveFocus());
   await user.click(trigger);
-  const dialog = screen.getByRole('dialog');
-  within(dialog).getByRole('link', { name: 'Saved' }).focus();
+  const dialog = screen.getByRole('dialog', { name: 'DormioStay menu' });
+  within(dialog)
+    .getByRole('link', { name: /Saved Stays/i })
+    .focus();
   await user.keyboard('{Enter}');
   await waitFor(() => expect(trigger).toHaveFocus());
 });
@@ -433,32 +437,39 @@ it('keeps header account actions inside desktop-nav and exposes role-scoped link
     </Providers>,
   );
   await screen.findByRole('heading', { level: 1, name: 'Owner overview' });
-  const header = document.querySelector('.site-header');
-  expect(header).not.toBeNull();
-  // Header should only expose account/sign-out inside .desktop-nav (collapsed on mobile/tablet)
-  expect(header?.querySelector('.desktop-nav')).toHaveTextContent('Sign out');
-  const directChildren = Array.from(header?.querySelector('.header-inner')?.children ?? []);
-  const outsideDesktopNav = directChildren.filter(
-    (el) => !el.classList.contains('desktop-nav') && !el.classList.contains('mobile-menu'),
+  const header = screen.getByRole('banner');
+  expect(within(header).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+  expect(within(header).getByRole('link', { name: 'Explore Stays' })).toHaveAttribute(
+    'href',
+    '/search',
   );
-  for (const el of outsideDesktopNav) {
-    expect(el).not.toHaveTextContent('Sign out');
-    expect(el).not.toHaveTextContent('Availability');
-  }
-
-  await user.click(screen.getByRole('button', { name: 'Open navigation' }));
-  const dialog = screen.getByRole('dialog', { name: 'Menu' });
-  const workspaceNav = within(dialog).getByRole('navigation', { name: 'Workspace navigation' });
-  expect(await within(workspaceNav).findByRole('link', { name: 'Overview' })).toHaveAttribute(
+  expect(within(header).getByRole('link', { name: 'My workspace' })).toHaveAttribute(
     'href',
     '/owner',
   );
-  expect(within(workspaceNav).getByRole('link', { name: 'Availability' })).toHaveAttribute(
+  expect(within(header).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+
+  const ownerNav = screen.getByRole('navigation', {
+    name: /Owner (management|workspace navigation)/i,
+  });
+  expect(within(ownerNav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+    'href',
+    '/owner',
+  );
+  expect(within(ownerNav).getByRole('link', { name: 'Availability' })).toHaveAttribute(
     'href',
     '/owner/availability',
   );
-  expect(within(workspaceNav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-  expect(
-    within(workspaceNav).queryByRole('link', { name: 'Host applications' }),
-  ).not.toBeInTheDocument();
+  expect(within(ownerNav).getByRole('link', { name: 'Host application' })).toHaveAttribute(
+    'href',
+    '/owner/application',
+  );
+  expect(within(ownerNav).getByRole('link', { name: 'Account' })).toHaveAttribute(
+    'href',
+    '/owner/account',
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+  const dialog = screen.getByRole('dialog', { name: 'DormioStay menu' });
+  expect(within(dialog).getByRole('button', { name: 'Sign Out' })).toBeInTheDocument();
 });

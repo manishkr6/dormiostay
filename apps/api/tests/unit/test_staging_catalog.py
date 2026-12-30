@@ -161,7 +161,7 @@ def test_a_run_needs_its_own_confirmation_and_a_dry_run_needs_none(
 
 def test_every_reviewed_delta_is_offered_once_in_a_working_order() -> None:
     offered = staging_catalog.GRANTS
-    assert len(offered) == 19
+    assert len(offered) == 20
     assert sorted(offered) == sorted(delta.delta_id for delta in GRANT_DELTAS)
     listings = [offered.index(d) for d in ("public_owner_set", "properties", "public_locations")]
     assert listings == sorted(listings)

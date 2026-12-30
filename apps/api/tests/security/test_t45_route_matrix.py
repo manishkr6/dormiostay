@@ -110,6 +110,7 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         "POST /owner/application",
         "POST /owner/documents",
         "POST /owner/documents/presign",
+        "GET /owner/analytics",
         "GET /owner/dashboard",
         # Approval is checked in the service; the T-45 PostgreSQL suite covers it.
         "PATCH /owner/rooms/{room_id}/availability",

@@ -452,6 +452,22 @@ async def increment_public_view_count(
     return int(value) if value is not None else None
 
 
+# The day is the IST date of the transaction, like every other calendar day the product shows. The
+# upsert takes the row lock, so concurrent views of one listing are all counted.
+_RECORD_DAILY_VIEW_SQL = text(
+    """
+    INSERT INTO public.listing_daily_views AS daily (property_id, view_date, view_count)
+    VALUES (CAST(:property_id AS uuid), (now() AT TIME ZONE 'Asia/Kolkata')::date, 1)
+    ON CONFLICT (property_id, view_date) DO UPDATE SET view_count = daily.view_count + 1
+    """
+)
+
+
+async def record_daily_view(session: AsyncSession, property_id: UUID) -> None:
+    """Add one view to the listing's current IST day, in the caller's counting transaction."""
+    await session.execute(_RECORD_DAILY_VIEW_SQL, {"property_id": str(property_id)})
+
+
 async def touch_property_availability_timestamp(
     session: AsyncSession, prop: Property, now: datetime
 ) -> None:

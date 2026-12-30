@@ -1,4 +1,11 @@
-import { CalendarClock, ChevronDown, MessageSquareText, Phone } from 'lucide-react';
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  Flag,
+  MessageSquareText,
+  Phone,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
@@ -92,6 +99,14 @@ export function VisitCard({
   const noteError = visitTextError(draft.note);
   const canAccept = actions.includes('accept');
   const subject = role === 'owner' ? `${title}, ${listing}` : listing;
+  const initials = title
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0] ?? '')
+    .join('')
+    .toUpperCase() || 'ST';
 
   return (
     <article
@@ -99,21 +114,31 @@ export function VisitCard({
       tabIndex={-1}
       aria-labelledby={`${visitCardId(visit.id)}-title`}
       aria-busy={saving || undefined}
-      className="rounded-2xl border border-border bg-surface p-4 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:p-5"
+      className="rounded-2xl border border-[#EBE8F5] bg-white p-3.5 shadow-[0_1px_3px_rgba(35,30,92,0.04),0_10px_26px_-18px_rgba(35,30,92,0.14)] transition-all hover:border-[#C7D2FE] hover:shadow-[0_4px_18px_-8px_rgba(35,30,92,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] sm:p-5"
     >
-      <div className="flex items-start gap-3 sm:gap-4">
-        <span
-          aria-hidden="true"
-          data-testid="visit-thumbnail"
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary-100 sm:h-20 sm:w-20"
-        >
-          <img src="/logo-icon.png" alt="" className="h-8 w-8 sm:h-11 sm:w-11" />
-        </span>
+      <div className="flex items-start gap-2.5 sm:gap-3.5">
+        {role === 'owner' ? (
+          <span
+            aria-hidden="true"
+            data-testid="visit-thumbnail"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#EFEAFE] to-[#DDD6FE] text-xs font-bold text-[#4338CA] ring-2 ring-white shadow-xs sm:h-12 sm:w-12 sm:text-sm"
+          >
+            {initials}
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            data-testid="visit-thumbnail"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary-100 sm:h-20 sm:w-20"
+          >
+            <img src="/logo-icon.png" alt="" className="h-8 w-8 sm:h-11 sm:w-11" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <div className="flex items-start justify-between gap-2">
             <h3
               id={`${visitCardId(visit.id)}-title`}
-              className="min-w-0 font-heading text-lg font-semibold break-words text-primary-900"
+              className="min-w-0 break-words font-heading text-[16px] font-semibold leading-snug text-[#1E1B4B] sm:text-lg"
             >
               {role === 'tenant' && visit.property_slug ? (
                 <Link
@@ -126,33 +151,50 @@ export function VisitCard({
                 title
               )}
             </h3>
-            <VisitStatusBadge status={status} />
+            <span className="shrink-0">
+              <VisitStatusBadge status={status} />
+            </span>
           </div>
-          {role === 'owner' && <p className="text-sm break-words text-ink">{listing}</p>}
-          <p className="mt-1 flex items-start gap-1.5 text-sm font-semibold text-ink">
-            <CalendarClock
-              className="mt-0.5 h-4 w-4 shrink-0 text-primary-600"
-              aria-hidden="true"
-            />
-            {formatVisitTime(time, now)}
-          </p>
-          {rescheduled && (
-            <p className="text-sm text-muted">
-              First requested for {formatVisitTime(visit.requested_datetime, now)}
+          {role === 'owner' && (
+            <p className="mt-0.5 break-words text-[13.5px] font-medium text-[#334155]">
+              {visit.property_slug ? (
+                <Link
+                  to={`/property/${visit.property_slug}`}
+                  className="hover:text-[#5B3FF6] hover:underline"
+                >
+                  {listing}
+                </Link>
+              ) : (
+                listing
+              )}
             </p>
           )}
-          {visit.room_configuration_id !== null && !hidden && (
-            <p className="text-sm text-muted">
-              Room:{' '}
-              {visit.room_sharing_type
-                ? VISIT_SHARING_LABELS[visit.room_sharing_type]
-                : 'option no longer offered'}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1B4B] sm:text-[13px]">
+              <CalendarClock
+                className="h-3.5 w-3.5 shrink-0 text-[#5B3FF6]"
+                aria-hidden="true"
+              />
+              {formatVisitTime(time, now)}
+            </p>
+            {visit.room_configuration_id !== null && !hidden && (
+              <span className="inline-flex items-center rounded-full border border-[#E6E4F0] bg-[#F7F6FC] px-2.5 py-0.5 text-[11px] font-medium text-[#475569]">
+                Room:{' '}
+                {visit.room_sharing_type
+                  ? VISIT_SHARING_LABELS[visit.room_sharing_type]
+                  : 'option no longer offered'}
+              </span>
+            )}
+          </div>
+          {rescheduled && (
+            <p className="mt-1 text-xs text-muted">
+              First requested for {formatVisitTime(visit.requested_datetime, now)}
             </p>
           )}
         </div>
       </div>
 
-      <div className="mt-3 space-y-3">
+      <div className="mt-3.5 space-y-3">
         {role === 'tenant' && hidden && (
           <p className="text-sm text-muted">
             This stay isn’t listed right now, so its details are hidden.
@@ -160,21 +202,21 @@ export function VisitCard({
           </p>
         )}
         {visit.message && (
-          <p className="flex items-start gap-1.5 text-sm break-words whitespace-pre-wrap text-ink">
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-sm text-[#78350F]">
             <MessageSquareText
-              className="mt-0.5 h-4 w-4 shrink-0 text-primary-600"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]"
               aria-hidden="true"
             />
-            <span className="min-w-0">
-              <span className="font-semibold">
+            <p className="min-w-0 max-w-none break-words whitespace-pre-wrap leading-relaxed">
+              <span className="font-semibold text-[#78350F]">
                 {role === 'owner' ? 'Student’s message: ' : 'Your message: '}
               </span>
               {visit.message}
-            </span>
-          </p>
+            </p>
+          </div>
         )}
         {visit.owner_response_note && (
-          <p className="text-sm break-words whitespace-pre-wrap text-ink">
+          <p className="max-w-none break-words whitespace-pre-wrap rounded-xl border border-[#E2DCFB] bg-[#F4F2FE] px-3.5 py-2.5 text-sm text-[#312E81]">
             <span className="font-semibold">
               {role === 'owner' ? 'Your note: ' : 'Owner’s note: '}
             </span>
@@ -247,27 +289,40 @@ export function VisitCard({
             open={noteOpen}
             onToggle={(event) => setNoteOpen(event.currentTarget.open)}
           >
-            <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg font-semibold text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600">
+            <summary className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg text-[13px] font-semibold text-[#5B3FF6] transition-colors hover:text-[#4330C8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6]">
               Add a response note
-              <ChevronDown className="h-4 w-4 group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown
+                className="h-4 w-4 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
-            <Textarea
-              label={`Response note for ${title}`}
-              rows={2}
-              value={draft.note}
-              onChange={(event) => session.setDraft(visit.id, { note: event.target.value })}
-              helper={`Sent with your reply. ${visitTextCount(draft.note)}`}
-              {...(noteError ? { error: noteError } : {})}
-            />
+            <div className="mt-2 rounded-xl border border-[#E6E3F0] bg-[#FAF9FD] p-3.5">
+              <Textarea
+                label={`Response note for ${title}`}
+                rows={2}
+                value={draft.note}
+                onChange={(event) => session.setDraft(visit.id, { note: event.target.value })}
+                helper={`Included with your response. ${visitTextCount(draft.note)}`}
+                {...(noteError ? { error: noteError } : {})}
+              />
+            </div>
           </details>
         )}
         {(available.length > 0 || canRequestAgain) && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2">
             {available.map((action) => (
               <Button
                 key={action}
                 variant={ACTION_BUTTONS[action].variant}
-                className="min-h-11"
+                className={
+                  action === 'accept'
+                    ? 'col-span-2 min-h-[44px] w-full justify-center rounded-xl bg-[#5B3FF6] px-4 text-xs font-semibold hover:bg-[#4C32E0] sm:col-span-1 sm:min-h-[40px] sm:w-auto'
+                    : action === 'cancel'
+                      ? 'min-h-[42px] w-full justify-center rounded-xl border border-[#FECACA] bg-white px-2.5 text-center text-xs font-semibold leading-tight text-[#DC2626] hover:bg-[#FEF2F2] sm:min-h-[40px] sm:w-auto sm:px-4'
+                      : action === 'reject'
+                        ? 'min-h-[42px] w-full justify-center rounded-xl border border-[#FECACA]/80 bg-white px-2.5 text-center text-xs font-semibold leading-tight text-[#DC2626] hover:border-[#FCA5A5] hover:bg-[#FEF2F2] sm:min-h-[40px] sm:w-auto sm:px-4'
+                        : 'min-h-[42px] w-full justify-center rounded-xl border border-[#DCD8EB] bg-white px-2.5 text-center text-[11.5px] font-semibold leading-tight text-[#231E5C] hover:border-[#C4B5FD] hover:bg-[#FAF9FF] sm:min-h-[40px] sm:w-auto sm:px-4 sm:text-xs'
+                }
                 aria-label={`${ACTION_BUTTONS[action].label}: ${subject}`}
                 disabled={action === 'accept' && noteError !== undefined}
                 onClick={() =>
@@ -276,6 +331,7 @@ export function VisitCard({
                     : session.openDialog(visit.id, action)
                 }
               >
+                {action === 'accept' && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
                 {ACTION_BUTTONS[action].label}
               </Button>
             ))}
@@ -283,7 +339,7 @@ export function VisitCard({
               <Link
                 to={`/property/${visit.property_slug}`}
                 aria-label={`Request again: ${subject}`}
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border px-5 text-sm font-semibold text-primary-900 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                className="col-span-2 inline-flex min-h-[42px] items-center justify-center rounded-full border border-border px-5 text-sm font-semibold text-primary-900 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:col-span-1"
               >
                 Request again
               </Link>
@@ -291,42 +347,82 @@ export function VisitCard({
           </div>
         )}
 
-        <details className="group text-sm">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600">
-            Visit history
-            <ChevronDown className="h-4 w-4 group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          {visit.events.length === 0 ? (
-            <p className="text-muted">History isn’t available for this visit right now.</p>
-          ) : (
-            <ol className="space-y-2 border-l-2 border-border pl-3">
-              {visit.events.map((event) => (
-                <li key={event.id}>
-                  <span className="font-medium text-ink">
-                    {event.action === 'cancel'
-                      ? `Cancelled by the ${event.actor_role === 'tenant' ? 'student' : event.actor_role}`
-                      : (EVENT_LABELS[event.action] ?? VISIT_STATUS_LABELS[event.to_status])}
-                  </span>
-                  <span className="block text-muted">{formatVisitTime(event.created_at, now)}</span>
-                  {event.note && (
-                    <span className="block break-words whitespace-pre-wrap text-ink">
-                      {event.note}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          )}
-        </details>
-        <Button
-          variant="ghost"
-          size="small"
-          className="min-h-11"
-          aria-label={`Report this user: ${subject}`}
-          onClick={() => setReporting(true)}
-        >
-          Report this user
-        </Button>
+        <div className="relative border-t border-[#F1EEF8] pt-2">
+          <details className="group w-full text-xs sm:text-sm">
+            <summary className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg pr-36 text-[13px] font-medium text-[#475569] transition-colors hover:text-[#1E1B4B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6]">
+              <span>Visit history</span>
+              <ChevronDown
+                className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            {visit.events.length === 0 ? (
+              <p className="mt-2 w-full max-w-none rounded-xl border border-[#EBE8F5] bg-[#FAF9FD] px-3.5 py-2.5 text-xs text-muted">
+                History isn’t available for this visit right now.
+              </p>
+            ) : (
+              <ol className="mt-2 w-full space-y-3 rounded-xl border border-[#EBE8F5] bg-[#FAF9FD] p-3.5">
+                {visit.events.map((event, idx) => {
+                  const dotColor =
+                    event.to_status === 'pending'
+                      ? 'bg-[#F59E0B]'
+                      : event.to_status === 'reschedule_requested'
+                        ? 'bg-[#5B3FF6]'
+                        : event.to_status === 'accepted' ||
+                            event.to_status === 'confirmed' ||
+                            event.to_status === 'completed'
+                          ? 'bg-[#10B981]'
+                          : 'bg-[#EF4444]';
+                  const isLast = idx === visit.events.length - 1;
+                  return (
+                    <li key={event.id} className="relative flex gap-3">
+                      <div className="flex flex-col items-center pt-1">
+                        <span
+                          aria-hidden="true"
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white ${dotColor}`}
+                        />
+                        {!isLast && (
+                          <span
+                            aria-hidden="true"
+                            className="mt-1 w-0.5 flex-1 bg-[#E2E0EC]"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 pb-0.5">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                          <span className="text-[13px] font-semibold text-[#1E1B4B]">
+                            {event.action === 'cancel'
+                              ? `Cancelled by the ${event.actor_role === 'tenant' ? 'student' : event.actor_role}`
+                              : (EVENT_LABELS[event.action] ??
+                                VISIT_STATUS_LABELS[event.to_status])}
+                          </span>
+                          <span className="text-[11.5px] font-medium tabular-nums text-[#64748B]">
+                            {formatVisitTime(event.created_at, now)}
+                          </span>
+                        </div>
+                        {event.note && (
+                          <p className="mt-1.5 max-w-none rounded-lg border border-[#E6E3F0] bg-white px-3 py-2 text-xs leading-relaxed break-words whitespace-pre-wrap text-[#334155]">
+                            {event.note}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </details>
+          <Button
+            variant="ghost"
+            size="small"
+            className="absolute right-0 top-2 min-h-[36px] shrink-0 gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-[#64748B] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+            aria-label={`Report this user: ${subject}`}
+            onClick={() => setReporting(true)}
+          >
+            <Flag aria-hidden="true" className="h-3.5 w-3.5" />
+            Report this user
+          </Button>
+        </div>
       </div>
 
       {reporting && (

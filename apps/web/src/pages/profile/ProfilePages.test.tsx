@@ -234,14 +234,23 @@ describe('Profile & Account Pages (T-14P)', () => {
 
     renderWithQuery(<OwnerAccountPage />);
 
-    expect(await screen.findByText(/Not started yet/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Not started yet/)).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByLabelText(/Minimum monthly budget/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Preferred areas/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Reset password' })).toHaveAttribute(
       'href',
       '/forgot-password',
     );
-    expect(screen.getByText('Help (dormiostay@gmail.com)')).toBeInTheDocument();
+    expect(screen.getByText('dormiostay@gmail.com')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Email support' })).toHaveAttribute(
+      'href',
+      'mailto:dormiostay@gmail.com',
+    );
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
+    expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact');
 
     const nameInput = screen.getByLabelText('Full name');
     const phoneInput = screen.getByLabelText('Phone number (optional)');

@@ -458,7 +458,7 @@ describe('returning to the window', () => {
     application = { ...application, status: 'approved' };
     await focusWindow();
     await waitFor(() => expect(screen.queryByText(/Owner onboarding/)).toBeNull());
-    expect(screen.getByLabelText(/Legal full name/)).toHaveValue('Pema Lepcha');
+    expect(screen.getByText('Pema Lepcha')).toBeVisible();
   });
 
   it('notices a withdrawn approval, and asks for nothing that needs it', async () => {

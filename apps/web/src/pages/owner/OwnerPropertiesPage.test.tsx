@@ -121,6 +121,64 @@ describe('OwnerPropertiesPage preview navigation (T-27 C5)', () => {
       'href',
       '/owner/properties/new',
     );
+    expect(screen.getByRole('link', { name: 'Manage availability' })).toHaveAttribute(
+      'href',
+      '/owner/availability',
+    );
+  });
+
+  it('supports filtering by status, searching, clearing filters, and switching to list view', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Maple Draft PG' });
+
+    await user.click(screen.getByRole('button', { name: /Approved \(1\)/ }));
+    expect(screen.queryByRole('heading', { name: 'Maple Draft PG' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cedar Live PG' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /All \(2\)/ }));
+    expect(screen.getByRole('heading', { name: 'Maple Draft PG' })).toBeInTheDocument();
+
+    const search = screen.getByRole('searchbox', { name: /Search by property or locality/ });
+    await user.type(search, 'nonexistent');
+    expect(screen.getByText('No properties match your filters')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByRole('heading', { name: 'Maple Draft PG' })).toBeInTheDocument();
+
+    const listBtn = screen.getByRole('button', { name: 'List view' });
+    await user.click(listBtn);
+    expect(listBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Cedar Live PG' })).toBeInTheDocument();
+  });
+
+  it('opens interactive Room types and Photos panels and resets filters from Total listings', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Maple Draft PG' });
+
+    expect(screen.getByRole('link', { name: /Open beds:/ })).toHaveAttribute(
+      'href',
+      '/owner/availability',
+    );
+
+    const roomsCard = screen.getByRole('button', { name: /Room types/ });
+    await user.click(roomsCard);
+    expect(roomsCard).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Room types breakdown' })).toBeInTheDocument();
+
+    const photosCard = screen.getByRole('button', { name: /Photos uploaded/ });
+    await user.click(photosCard);
+    expect(roomsCard).toHaveAttribute('aria-expanded', 'false');
+    expect(photosCard).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Photo & cover coverage' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Approved \(1\)/ }));
+    expect(screen.queryByRole('heading', { name: 'Maple Draft PG' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Total listings/ }));
+    expect(screen.getByRole('heading', { name: 'Maple Draft PG' })).toBeInTheDocument();
+    expect(photosCard).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('navigates to the private preview route with the correct slug, without any write', async () => {

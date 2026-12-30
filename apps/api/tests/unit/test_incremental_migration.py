@@ -330,9 +330,9 @@ def test_an_unexpected_intermediate_revision_blocks_every_other_step(
 @pytest.mark.parametrize(
     ("name", "predecessor", "extra"),
     [
-        ("0017_unreviewed", REVISION_CHAIN[-1], ""),
+        ("0018_unreviewed", REVISION_CHAIN[-1], ""),
         ("0007a_branch", "0007_property_moderation", ""),
-        ("0017_dependent", REVISION_CHAIN[-1], f'depends_on = "{FIRST}"'),
+        ("0018_dependent", REVISION_CHAIN[-1], f'depends_on = "{FIRST}"'),
     ],
     ids=["new_head", "second_head", "dependency"],
 )
@@ -345,7 +345,7 @@ def test_an_unreviewed_migration_file_blocks_every_step(
 def test_a_missing_or_unreadable_history_is_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    script = _changed_script(tmp_path, "0017_unreviewed", REVISION_CHAIN[-1])
+    script = _changed_script(tmp_path, "0018_unreviewed", REVISION_CHAIN[-1])
     (tmp_path / "alembic" / "versions" / "0006_properties.py").unlink()
     broken = ScriptDirectory(script.dir)
     with warnings.catch_warnings():
@@ -800,6 +800,14 @@ def test_visit_history_and_availability_privileges() -> None:
         "column:policy_acceptances:INSERT:user_id",
         "column:policy_acceptances:INSERT:document",
         "column:policy_acceptances:INSERT:version",
+    }
+    # Daily views: the counter is the only column that can change.
+    assert {token for token in final if ":listing_daily_views:" in token} == {
+        "table:listing_daily_views:SELECT",
+        "column:listing_daily_views:INSERT:property_id",
+        "column:listing_daily_views:INSERT:view_date",
+        "column:listing_daily_views:INSERT:view_count",
+        "column:listing_daily_views:UPDATE:view_count",
     }
 
 

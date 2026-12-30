@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import cast
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +20,10 @@ from app.db.repositories import (
 )
 from app.schemas.owner_dashboard import (
     ChangesRequestedAttentionItem,
+    OwnerAnalyticsBucket,
+    OwnerAnalyticsProperty,
+    OwnerAnalyticsRange,
+    OwnerAnalyticsResponse,
     OwnerDashboardPropertyItem,
     OwnerDashboardResponse,
     OwnerDashboardRoomItem,
@@ -34,6 +39,7 @@ from app.schemas.property import PropertyStatus, PropertyVerificationStatus, Sha
 from app.services.property_service import _to_room_response
 
 PRIVATE_NO_STORE = "private, no-store"
+_IST = ZoneInfo("Asia/Kolkata")
 _AVAILABILITY_EDITABLE_STATUSES = frozenset({"draft", "changes_requested", "approved"})
 
 
@@ -100,6 +106,8 @@ async def get_owner_dashboard(
         session, owner.id, property_ids
     )
 
+    covers = await owner_dashboard_repo.get_cover_image_urls(session, owner.id, property_ids)
+
     properties: list[OwnerDashboardPropertyItem] = []
     for prop, public_address_text in prop_rows:
         rooms = rooms_by_prop.get(prop.id, [])
@@ -126,6 +134,7 @@ async def get_owner_dashboard(
                 review_notes=prop.review_notes,
                 rejection_reason=prop.rejection_reason,
                 suspension_reason=prop.suspension_reason,
+                cover_image_url=covers.get(prop.id),
                 rooms=[
                     OwnerDashboardRoomItem(
                         id=r.id,
@@ -177,6 +186,84 @@ async def get_owner_dashboard(
         total_properties=counts_dict["total"] if property_id is None else len(prop_rows),
         limit=limit,
         offset=offset,
+    )
+
+
+def analytics_bucket_starts(period: OwnerAnalyticsRange, today: date) -> list[date]:
+    """First day of every bucket: 30 or 90 days, or this calendar month and the five before."""
+    if period == "6m":
+        this_month = today.year * 12 + today.month - 1
+        return [date(n // 12, n % 12 + 1, 1) for n in range(this_month - 5, this_month + 1)]
+    days = 30 if period == "30d" else 90
+    return [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
+
+
+async def get_owner_analytics(
+    session: AsyncSession,
+    owner: User,
+    period: OwnerAnalyticsRange,
+    *,
+    now: datetime | None = None,
+) -> OwnerAnalyticsResponse:
+    """Views and visit requests of every listing of the Owner, by IST day or month."""
+    if not await is_owner_approved(session, owner.id):
+        raise AppError(
+            code="OWNER_NOT_APPROVED",
+            message="Only active, approved owners may access owner analytics.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            headers={"Cache-Control": PRIVATE_NO_STORE},
+        )
+
+    today = (now or datetime.now(UTC)).astimezone(_IST).date()
+    starts = analytics_bucket_starts(period, today)
+    first = starts[0]
+    previous_first = first - (today - first + timedelta(days=1))
+
+    views = await owner_dashboard_repo.get_daily_view_totals(
+        session, owner.id, previous_first, today
+    )
+    visits = await owner_dashboard_repo.get_daily_visit_totals(
+        session,
+        owner.id,
+        datetime.combine(first, time.min, tzinfo=_IST),
+        datetime.combine(today + timedelta(days=1), time.min, tzinfo=_IST),
+    )
+    per_property = await owner_dashboard_repo.get_property_view_totals(
+        session, owner.id, first, today
+    )
+
+    by_month = period == "6m"
+    series = {day: OwnerAnalyticsBucket(period_start=day, views=0, visits=0) for day in starts}
+    views_previous_period = 0
+    for day, count in views.items():
+        if day < first:
+            views_previous_period += count
+        else:
+            series[day.replace(day=1) if by_month else day].views += count
+    visits_by_property: dict[UUID, int] = {}
+    for day, property_id, count in visits:
+        series[day.replace(day=1) if by_month else day].visits += count
+        visits_by_property[property_id] = visits_by_property.get(property_id, 0) + count
+    views_by_property = dict(per_property)
+
+    buckets = list(series.values())
+    return OwnerAnalyticsResponse(
+        range=period,
+        bucket="month" if by_month else "day",
+        period_start=first,
+        period_end=today,
+        views_total=sum(item.views for item in buckets),
+        views_previous_period=views_previous_period,
+        visits_total=sum(item.visits for item in buckets),
+        views_series=buckets,
+        properties=[
+            OwnerAnalyticsProperty(
+                property_id=pid,
+                view_count=views_by_property.get(pid, 0),
+                visit_count=visits_by_property.get(pid, 0),
+            )
+            for pid in dict.fromkeys([*views_by_property, *visits_by_property])
+        ],
     )
 
 

@@ -52,6 +52,25 @@ export function visitHistoryQueryKey(userId: string) {
   return [...visitsScopeKey(userId), 'history'] as const;
 }
 
+export function visitCountsQueryKey(userId: string) {
+  return [...visitsScopeKey(userId), 'counts'] as const;
+}
+
+/** How many visits have each of `statuses`, read from the totals without loading the visits. */
+export async function countVisits(
+  viewer: VisitViewer,
+  statuses: readonly VisitStatus[],
+  signal?: AbortSignal,
+): Promise<Partial<Record<VisitStatus, number>>> {
+  const totals = await Promise.all(
+    statuses.map(async (status) => {
+      const { total } = await listVisits(viewer, { status, limit: 1, offset: 0 }, signal);
+      return [status, total] as const;
+    }),
+  );
+  return Object.fromEntries(totals) as Partial<Record<VisitStatus, number>>;
+}
+
 export async function listVisits(
   viewer: VisitViewer,
   params: { status?: VisitStatus; limit: number; offset: number },

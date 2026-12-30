@@ -26,6 +26,7 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
         "room_configurations",
         "property_images",
         "property_amenities",
+        "listing_daily_views",
         "visits",
         "visit_events",
         "notifications",
@@ -43,8 +44,11 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
     assert (
         isinstance(acceptance.accepted_at.type, DateTime) and acceptance.accepted_at.type.timezone
     )
+    # A daily counter is one number per listing and day; its day is its only time.
+    daily = Base.metadata.tables["listing_daily_views"].c
+    assert set(daily.keys()) == {"id", "property_id", "view_date", "view_count"}
     for name, table in Base.metadata.tables.items():
-        if name == "policy_acceptances":
+        if name in {"policy_acceptances", "listing_daily_views"}:
             continue
         expected_cols = (
             {"id", "created_at"} if name in append_only else {"id", "created_at", "updated_at"}

@@ -188,6 +188,8 @@ There are five access states. Each person has exactly one at a time. These are b
 
 - **Write authority.** The counter uses the existing `dormiostay_app` `UPDATE` grant on `properties`, the existing `system` branch of `properties_update` RLS and the existing column-protection trigger. No privilege was expanded and no migration added. The update cannot change `updated_at`, status, moderation, verification or availability fields.
 
+**Daily view totals (`0017`).** `listing_daily_views` stores a listing, an India date and a count, and nothing about the visitor. Forced RLS allows writes only in the `system` context, reads of an Owner's own listings, and Admin reads; tenants and guests see nothing. `dormiostay_app` holds `SELECT`, column `INSERT (property_id, view_date, view_count)` and column `UPDATE (view_count)`, and no `DELETE`. `GET /owner/analytics` also filters by the signed-in Owner in SQL and requires an approved, active Owner.
+
 ## 4. Row-level security (the database's own locks)
 
 ### 4.1 What this means

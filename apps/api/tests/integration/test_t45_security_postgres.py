@@ -1,4 +1,4 @@
-"""T-45 cross-feature security suite against real PostgreSQL at migration 0016.
+"""T-45 cross-feature security suite against real PostgreSQL at migration 0017.
 
 Requests run through the HTTP application as `dormiostay_app` under forced RLS. It covers what no
 single feature suite does: every table at the final schema, every protected route with a dead
@@ -89,6 +89,7 @@ _PRIVATE: Final = {
     "room_configurations": "property_id",
     "property_images": "property_id",
     "property_amenities": "property_id",
+    "listing_daily_views": "property_id",
     "saved_properties": "user_id",
     "visits": "tenant_id",
     "visit_events": "actor_id",
@@ -288,7 +289,7 @@ async def _rows_or_denied(
 # -------------------------------------------------------------------- tables and isolation
 
 
-async def test_t45_01_all_29_tables_force_rls_and_refuse_removal(
+async def test_t45_01_all_30_tables_force_rls_and_refuse_removal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async with _suite(monkeypatch) as h:
@@ -297,7 +298,7 @@ async def test_t45_01_all_29_tables_force_rls_and_refuse_removal(
             "WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') "
             "AND relname <> 'alembic_version'"
         )
-        assert {row["relname"] for row in catalog} == _TABLES and len(_TABLES) == 29
+        assert {row["relname"] for row in catalog} == _TABLES and len(_TABLES) == 30
         assert [row["relname"] for row in catalog if not row["forced"]] == []
         assert await h.read("SELECT version_num FROM alembic_version") == [
             {"version_num": REVISION_CHAIN[-1]}
@@ -351,7 +352,7 @@ class _World:
     report: UUID
 
     def key(self, table: str) -> list[UUID]:
-        if table.startswith("propert") or table == "room_configurations":
+        if table.startswith("propert") or table in {"room_configurations", "listing_daily_views"}:
             return [self.draft.id]
         return [self.tenant.id, self.owner.id, self.admin.id]
 
@@ -437,6 +438,11 @@ async def _world(h: _Suite) -> _World:
         (
             "INSERT INTO public.property_amenities (property_id, amenity_id) VALUES (:p, :a)",
             {"p": draft.id, "a": amenity},
+        ),
+        (
+            "INSERT INTO public.listing_daily_views (property_id, view_date, view_count) "
+            "VALUES (:p, current_date, 3)",
+            {"p": draft.id},
         ),
     )
     async with system_transaction(h.factory) as session:
@@ -614,7 +620,7 @@ async def test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route(
         "FROM public.user_sessions WHERE token_hash = :h"
     )
     async with _suite(monkeypatch) as h:
-        assert len(_PROTECTED) == 70
+        assert len(_PROTECTED) == 71
         for role in ("tenant", "owner", "admin"):
             routes = [
                 key

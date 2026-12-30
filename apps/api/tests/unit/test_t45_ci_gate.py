@@ -17,11 +17,12 @@ _REPO_ROOT = _API_ROOT.parents[1]
 _NAME = "dormiostay_t03_test_ci"
 
 
-def test_ci_runs_the_gate_at_0016_after_every_other_postgresql_suite() -> None:
+def test_ci_runs_the_gate_at_0017_after_every_other_postgresql_suite() -> None:
     ci = (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     markers = [
-        "alembic upgrade 0016_policy_acceptances",
+        "alembic upgrade 0017_listing_daily_views",
         "--suite t44 /tmp/t44-pg-junit.xml",
+        "--suite views /tmp/views-pg-junit.xml",
         "tests/integration/test_t45_security_postgres.py -v --junitxml=/tmp/t45-pg-junit.xml",
         "--suite t45 /tmp/t45-pg-junit.xml",
         "- name: Run mandatory T-08 Redis integration tests",

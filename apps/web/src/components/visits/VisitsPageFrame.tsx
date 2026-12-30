@@ -1,6 +1,8 @@
+import { RefreshCw } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useAuth } from '../../lib/auth-store';
 import type { VisitsSession } from '../../lib/visits-session';
+import { cn } from '../../lib/utils';
 import { PageHead } from '../seo/PageHead';
 import { Button } from '../ui/button';
 import { ErrorState } from '../ui/error-state';
@@ -20,6 +22,8 @@ interface VisitsRead {
 export function VisitsPageFrame({
   title,
   intro,
+  breadcrumb,
+  wide = false,
   session,
   snapshot,
   query,
@@ -29,6 +33,8 @@ export function VisitsPageFrame({
 }: {
   title: string;
   intro: string;
+  breadcrumb?: ReactNode;
+  wide?: boolean;
   session: VisitsSession;
   snapshot: ReturnType<VisitsSession['getSnapshot']>;
   query: VisitsRead;
@@ -52,26 +58,46 @@ export function VisitsPageFrame({
   }, [announcement, settledId]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 py-6">
+    <div
+      className={cn(
+        'space-y-5',
+        wide
+          ? 'px-3.5 py-4 sm:px-6 sm:py-6 lg:px-0 lg:py-0'
+          : 'mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-0',
+      )}
+    >
       <p className="sr-only" role="status" aria-live="polite" aria-label="Visit updates">
         {announcement}
       </p>
       <PageHead title={title} description={intro} noIndex />
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h1 className="font-heading text-3xl font-bold text-primary-950">{title}</h1>
-          <p className="text-sm text-muted">{intro}</p>
-        </div>
-        {!refused && query.data !== undefined && (
-          <Button
-            variant="secondary"
-            className="min-h-11"
-            loading={query.isFetching}
-            onClick={() => void query.refetch()}
+      <div className="space-y-1.5">
+        {breadcrumb}
+        <div className="flex items-center justify-between gap-2.5">
+          <h1
+            className={cn(
+              'min-w-0 font-heading font-semibold text-[#231E5C]',
+              wide
+                ? 'text-[28px]! leading-9! lg:text-[34px]! lg:leading-[40px]!'
+                : 'text-3xl font-bold text-primary-950',
+            )}
           >
-            Refresh
-          </Button>
-        )}
+            {title}
+          </h1>
+          {!refused && query.data !== undefined && (
+            <Button
+              variant="secondary"
+              className="min-h-[38px] shrink-0 rounded-xl border-[#DCD8EB] bg-white px-3 text-xs font-semibold text-[#231E5C] hover:border-[#C4B5FD] hover:bg-[#FAF9FF] sm:min-h-[42px] sm:px-4"
+              loading={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              {!query.isFetching && (
+                <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 text-[#5B3FF6]" />
+              )}
+              <span>Refresh</span>
+            </Button>
+          )}
+        </div>
+        <p className="max-w-none text-sm text-[#475569]">{intro}</p>
       </div>
       {refused ? (
         <ErrorState

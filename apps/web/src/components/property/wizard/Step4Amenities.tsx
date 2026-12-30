@@ -46,10 +46,23 @@ export function Step4Amenities({
         </div>
       ) : null}
 
-      <p className="text-xs text-[#64748B]">
-        Select every amenity currently available to residents.{' '}
-        <span className="font-semibold text-[#312E81]">{selectedIds.length} selected</span>.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DCFB] bg-[#F5F3FF]/70 px-3.5 py-2.5 text-xs">
+        <p className="text-[#475569]">
+          Select every amenity currently available to residents.{' '}
+          <span className="ml-1 inline-flex items-center rounded-full bg-[#4F46E5] px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
+            {selectedIds.length} selected
+          </span>
+        </p>
+        {selectedIds.length > 0 && !disabled ? (
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="text-xs font-semibold text-[#5B3FF6] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6]"
+          >
+            Clear all
+          </button>
+        ) : null}
+      </div>
 
       {!amenitiesLoading &&
         !amenitiesError &&
@@ -67,7 +80,7 @@ export function Step4Amenities({
             </button>
           ))}
       {amenitiesLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Skeleton label="Loading amenities" className="h-14 w-full rounded-xl" />
           <Skeleton label="Loading amenities" className="h-14 w-full rounded-xl" />
           <Skeleton label="Loading amenities" className="h-14 w-full rounded-xl" />
@@ -90,7 +103,7 @@ export function Step4Amenities({
         <div
           role="group"
           aria-label="Property amenities"
-          className="grid gap-3 sm:grid-cols-2 md:grid-cols-3"
+          className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
         >
           {amenities.map((amenity) => {
             const checked = selectedIds.includes(amenity.id);
@@ -99,10 +112,10 @@ export function Step4Amenities({
               <label
                 key={amenity.id}
                 className={cn(
-                  'flex min-h-[52px] cursor-pointer items-center justify-between gap-3 rounded-[12px] border px-3.5 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-[#6D4AFF] focus-within:ring-offset-2 motion-reduce:transition-none',
+                  'group flex min-h-[54px] cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 transition-all focus-within:ring-2 focus-within:ring-[#5B3FF6] focus-within:ring-offset-2 motion-reduce:transition-none',
                   checked
-                    ? 'border-[#6D4AFF] bg-[#F3F0FF] text-[#312E81]'
-                    : 'border-[#E5E2DA] bg-white text-[#171923] hover:border-[#CFCABD]',
+                    ? 'border-[#4F46E5] bg-gradient-to-r from-[#EEF2FF] to-[#F5F3FF] text-[#1E1B4B] shadow-xs ring-1 ring-[#4F46E5]/15'
+                    : 'border-[#E3DFEF] bg-white text-[#1E1B4B] hover:border-[#C4B5FD] hover:bg-[#FAF9FE]',
                   disabled && 'cursor-not-allowed opacity-60',
                 )}
               >
@@ -113,20 +126,30 @@ export function Step4Amenities({
                   onChange={() => toggleAmenity(amenity.id)}
                   className="sr-only"
                 />
-                <span className="flex items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-2.5">
                   <span
                     className={cn(
-                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                      checked ? 'bg-[#6D4AFF] text-white' : 'bg-[#F3F1EC] text-[#312E81]',
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                      checked
+                        ? 'bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white shadow-xs'
+                        : 'bg-[#F3F1FE] text-[#4338CA] group-hover:bg-[#E7E3FC]',
                     )}
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  <span className="text-sm font-medium">{amenity.name}</span>
+                  <span className="truncate text-sm font-medium">{amenity.name}</span>
                 </span>
-                {checked ? (
-                  <Check className="h-4 w-4 shrink-0 text-[#6D4AFF]" aria-hidden="true" />
-                ) : null}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors',
+                    checked
+                      ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                      : 'border-[#CBD5E1] bg-white',
+                  )}
+                >
+                  {checked ? <Check className="h-3 w-3 stroke-[3]" /> : null}
+                </span>
               </label>
             );
           })}
