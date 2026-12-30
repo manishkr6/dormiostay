@@ -558,8 +558,12 @@ describe('mobile menu', () => {
   ] as const)('keeps every %s link and signs out', async (role, account, home) => {
     const { menu, logout } = await openMenu(role);
     expect(within(menu).getByText('asha@example.com')).toBeVisible();
+    const expectedNav =
+      role === 'tenant'
+        ? NAV.filter(([, path]) => path !== '/for-owners').map(([, path]) => path)
+        : NAV.map(([, path]) => path);
     expect(hrefs(menu)).toEqual([
-      ...NAV.map(([, path]) => path),
+      ...expectedNav,
       ...account,
       home,
       'mailto:dormiostay@gmail.com',

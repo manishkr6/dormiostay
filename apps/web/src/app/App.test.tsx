@@ -50,6 +50,33 @@ function mockAuthenticatedFetch(role: 'tenant' | 'owner' | 'admin' = 'tenant') {
         }),
       );
     }
+    if (url.includes('/api/v1/users/me/profile') && role === 'tenant') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            account: {
+              id: '9a5acc0c-7c13-45ac-b35b-08b9c2f93735',
+              email: 'tenant@dormiostay.in',
+              role: 'tenant',
+              status: 'active',
+              email_verified: true,
+              created_at: '2026-12-03T00:00:00Z',
+            },
+            profile: {
+              full_name: 'Student Tester',
+              phone: null,
+              avatar_url: null,
+              gender: null,
+              preferred_budget_min: null,
+              preferred_budget_max: null,
+              preferred_areas: [],
+              institution_id: null,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }
     if (url.includes('/api/v1/admin/overview')) {
       return Promise.resolve(
         new Response(
@@ -161,7 +188,7 @@ it('renders the component showcase with all button variants and states', () => {
   expect(document.querySelectorAll('.button-matrix-row button')).toHaveLength(36);
   expect(screen.getByText('Skip to content')).toHaveAttribute('href', '#main-content');
 });
-it('sends a signed-in student from /tenant to Search, with no placeholder page', async () => {
+it('sends a signed-in student from /tenant to their profile, with no placeholder page', async () => {
   const user = userEvent.setup();
   render(
     <Providers>
@@ -171,20 +198,22 @@ it('sends a signed-in student from /tenant to Search, with no placeholder page',
       </MemoryRouter>
     </Providers>,
   );
-  expect(await screen.findByRole('heading', { level: 1, name: SEARCH_HEADING })).toBeVisible();
-  expect(screen.getByTestId('path')).toHaveTextContent(/^\/search$/);
+  await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/tenant\/profile$/));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Student Profile' })).toBeVisible();
   expect(screen.queryByText(/tenant workspace|layout preview|foundation/i)).not.toBeInTheDocument();
-  // The redirect replaced /tenant, so Back leaves Search instead of returning to it.
+  // The redirect replaced /tenant, so Back leaves the profile instead of returning to it.
   await user.click(screen.getByRole('button', { name: 'Go back' }));
   await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/));
-  // The site header leads a student to their own pages.
-  expect(await screen.findByRole('link', { name: 'My profile' })).toHaveAttribute(
+  // The site header opens the student's account menu containing their profile link.
+  await user.click(await screen.findByRole('button', { name: /Account menu/ }));
+  expect(screen.getByRole('menuitem', { name: 'My profile' })).toHaveAttribute(
     'href',
     '/tenant/profile',
   );
 });
 
 it('keeps the student pages in the tenant layout, with real links only', async () => {
+  const user = userEvent.setup();
   renderRoutes('/tenant/profile');
   await waitFor(() => expect(document.querySelector('.layout-tenant')).toBeInTheDocument());
   const header = screen.getByRole('banner');
@@ -196,10 +225,12 @@ it('keeps the student pages in the tenant layout, with real links only', async (
     ['Home', '/'],
     ['About Us', '/about'],
     ['Explore Stays', '/search'],
-    ['For Owners', '/for-owners'],
   ]);
+  await user.click(within(header).getByRole('button', { name: /Account menu/ }));
+  const menu = within(header).getByRole('menu', { name: 'Account menu' });
   for (const name of ['Saved', 'Visits', 'My profile'])
-    expect(within(header).getByRole('link', { name })).toBeVisible();
+    expect(within(menu).getByRole('menuitem', { name })).toBeVisible();
+  expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
   expect(within(header).queryByRole('link', { name: 'My workspace' })).toBeNull();
   expect(screen.queryByText(/UI kit|layout preview|foundation/i)).not.toBeInTheDocument();
 });
@@ -317,8 +348,23 @@ it('preserves initial keyboard access and focuses each destination across all la
   renderRoutes();
   await user.tab();
   expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+
+  // Navigate to Saved via the keyboard-accessible Account menu dropdown.
+  const accountTrigger = await within(screen.getByRole('banner')).findByRole('button', {
+    name: /Account menu/,
+  });
+  accountTrigger.focus();
+  await user.keyboard('{Enter}');
+  const savedItem = await screen.findByRole('menuitem', { name: 'Saved' });
+  savedItem.focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('heading', { level: 1, name: /saved/i })).toBeVisible();
+  let main = screen.getByRole('main');
+  await waitFor(() => expect(main).toHaveFocus());
+  await user.tab();
+  expect(main).toContainElement(document.activeElement as HTMLElement);
+
   for (const [name, heading] of [
-    ['Saved', /saved/i],
     ['Explore Stays', SEARCH_HEADING],
     ['DormioStay home', /Find a place that feels like home/i],
   ] as const) {
@@ -326,7 +372,7 @@ it('preserves initial keyboard access and focuses each destination across all la
     (await within(header).findByRole('link', { name })).focus();
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeVisible();
-    const main = screen.getByRole('main');
+    main = screen.getByRole('main');
     await waitFor(() => expect(main).toHaveFocus());
     await user.tab();
     expect(main).toContainElement(document.activeElement as HTMLElement);

@@ -51,6 +51,10 @@ function isAmenity(v: unknown): boolean {
   return isRecord(v) && isId(v.id) && isString(v.name) && nullable(isString)(v.icon);
 }
 
+function isSharingPrice(v: unknown): boolean {
+  return isRecord(v) && isString(v.sharing_type) && isCount(v.monthly_rent);
+}
+
 /** A renderable public search card (list row, map marker and preview). */
 export function isPublicPropertySearchItem(v: unknown): v is PublicPropertySearchItem {
   return (
@@ -71,8 +75,11 @@ export function isPublicPropertySearchItem(v: unknown): v is PublicPropertySearc
     isCount(v.total_available_beds) &&
     Array.isArray(v.sharing_types) &&
     v.sharing_types.every(isString) &&
+    (v.sharing_prices === undefined ||
+      (Array.isArray(v.sharing_prices) && v.sharing_prices.every(isSharingPrice))) &&
     (v.location === null || isLocation(v.location)) &&
     (v.cover_image === null || isCoverImage(v.cover_image)) &&
+    (v.images === undefined || (Array.isArray(v.images) && v.images.every(isCoverImage))) &&
     Array.isArray(v.amenities) &&
     v.amenities.every(isAmenity) &&
     optionalNullable(isNumber)(v.distance_km) &&

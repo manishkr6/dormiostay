@@ -245,8 +245,8 @@ export function AppRoutes() {
                   </RequireAuth>
                 }
               >
-                {/* Students have no dashboard: after the role check, they browse stays. */}
-                <Route index element={<Navigate to="/search" replace />} />
+                {/* Students have no dashboard: after the role check, they land on their profile. */}
+                <Route index element={<Navigate to="/tenant/profile" replace />} />
                 <Route path="profile" element={<TenantProfilePage />} />
                 <Route path="saved" element={<SavedPropertiesPage />} />
                 <Route path="visits" element={<TenantVisitsPage />} />

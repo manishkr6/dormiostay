@@ -124,6 +124,9 @@ describe('Profile & Account Pages (T-14P)', () => {
 
     expect(await screen.findByText('aarav@dormiostay.test')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Aarav Sharma')).toBeInTheDocument();
+    const browse = () => screen.getByRole('link', { name: 'Browse matching stays' });
+    const savedLink = '/search?areas=Tadong&min_rent=5000&max_rent=10000&gender_policy=boys';
+    expect(browse()).toHaveAttribute('href', savedLink);
 
     const minInput = screen.getByLabelText('Minimum monthly budget (INR, optional)');
     const maxInput = screen.getByLabelText('Maximum monthly budget (INR, optional)');
@@ -148,6 +151,8 @@ describe('Profile & Account Pages (T-14P)', () => {
     const areasInput = screen.getByLabelText(/Preferred areas/);
     await user.clear(areasInput);
     await user.type(areasInput, 'Tadong, tadong, 5th Mile');
+    // Unsaved edits do not change the search.
+    expect(browse()).toHaveAttribute('href', savedLink);
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(1));
@@ -164,6 +169,10 @@ describe('Profile & Account Pages (T-14P)', () => {
     expect(sentPayload).not.toHaveProperty('email_verified');
     expect(await screen.findByText('Profile updated successfully.')).toBeInTheDocument();
     expect(mockRefreshSession).toHaveBeenCalled();
+    expect(browse()).toHaveAttribute(
+      'href',
+      '/search?areas=Tadong&areas=5th+Mile&min_rent=6000&max_rent=12000&gender_policy=boys',
+    );
   });
 
   it('renders Owner account without tenant preferences and shows honest T-16 availability note', async () => {

@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuth } from './auth-store';
 import { AuthProvider } from './auth-context';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -440,13 +440,35 @@ it.each([
     { ...tenant, role: 'owner', email_verified: false },
     'Check your inbox.',
   ],
-  ['wrong role', 'owner', tenant, 'Explore student stays'],
+  ['wrong role', 'owner', tenant, 'Student Profile'],
   ['disabled account', 'tenant', { ...tenant, status: 'suspended' }, 'Welcome to DormioStay.'],
   ['malformed flag', 'tenant', { ...tenant, email_verified: 'false' }, 'Welcome to DormioStay.'],
 ])('guards the workspace for %s', async (_name, route, account, heading) => {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-    jsonRes({ user: account, profile: null }),
-  );
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith('/users/me/profile') || url.endsWith('/profile'))
+      return jsonRes({
+        account: {
+          id: account.id,
+          email: account.email,
+          role: account.role,
+          status: account.status,
+          email_verified: account.email_verified,
+          created_at: account.created_at,
+        },
+        profile: {
+          full_name: 'Student Tester',
+          phone: null,
+          avatar_url: null,
+          gender: null,
+          preferred_budget_min: null,
+          preferred_budget_max: null,
+          preferred_areas: [],
+          institution_id: null,
+        },
+      });
+    return jsonRes({ user: account, profile: null });
+  });
   render(
     <Providers>
       <MemoryRouter initialEntries={['/' + route]}>
@@ -463,6 +485,20 @@ it('shows failed logout while the authoritative session is still valid', async (
     if (String(path).endsWith('/csrf')) return jsonRes({ token: 'session' });
     if (String(path).endsWith('/logout'))
       return jsonRes({ error: { code: 'UNAVAILABLE', message: 'Unavailable' } }, 503);
+    if (String(path).endsWith('/profile'))
+      return jsonRes({
+        account: tenant,
+        profile: {
+          full_name: 'Student Tester',
+          phone: null,
+          avatar_url: null,
+          gender: null,
+          preferred_budget_min: null,
+          preferred_budget_max: null,
+          preferred_areas: [],
+          institution_id: null,
+        },
+      });
     return jsonRes({ user: tenant, profile: null });
   });
   render(
@@ -472,15 +508,67 @@ it('shows failed logout while the authoritative session is still valid', async (
       </MemoryRouter>
     </Providers>,
   );
-  await screen.findByRole('heading', { name: 'Explore student stays' });
-  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  await screen.findByRole('heading', { name: 'Student Profile' });
+  await userEvent.click(
+    within(screen.getByRole('banner')).getByRole('button', { name: /Account menu/ }),
+  );
+  await userEvent.click(
+    within(screen.getByRole('banner')).getByRole('menuitem', { name: 'Sign out' }),
+  );
   expect(await screen.findByText(/^Sign-out could not be confirmed/)).toHaveAttribute(
     'role',
     'alert',
   );
-  expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Explore student stays' })).toBeVisible();
+  expect(
+    within(screen.getByRole('banner')).getByRole('button', { name: /Account menu/ }),
+  ).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Student Profile' })).toBeVisible();
   expect(fetchMock.mock.calls.filter(([p]) => String(p).endsWith('/logout'))).toHaveLength(1);
+});
+
+it('routes tenant login to /tenant/profile by default and respects explicit return destinations', async () => {
+  const { roleHomePath } = await import('./auth-api');
+  expect(roleHomePath('tenant')).toBe('/tenant/profile');
+  expect(roleHomePath('owner')).toBe('/owner');
+  expect(roleHomePath('admin', true)).toBe('/admin');
+  expect(roleHomePath('admin', false)).toBe('/admin/mfa');
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
+    if (String(path).endsWith('/profile'))
+      return jsonRes({
+        account: tenant,
+        profile: {
+          full_name: 'Student Tester',
+          phone: null,
+          avatar_url: null,
+          gender: null,
+          preferred_budget_min: null,
+          preferred_budget_max: null,
+          preferred_areas: [],
+          institution_id: null,
+        },
+      });
+    return jsonRes({ user: tenant, profile: null });
+  });
+
+  const { unmount } = render(
+    <Providers>
+      <MemoryRouter initialEntries={['/login']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  );
+  expect(await screen.findByRole('heading', { name: 'Student Profile' })).toBeVisible();
+  unmount();
+
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/search?q=tadong' } }]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  );
+  expect(await screen.findByRole('heading', { name: 'Explore student stays' })).toBeVisible();
 });
 
 it('removes regenerated codes and password when the confirmed Admin identity changes', async () => {

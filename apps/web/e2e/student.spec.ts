@@ -65,7 +65,7 @@ test('W1 a student signs up, finds a stay, saves it and asks for a visit in priv
   const second = await visitor();
   await signUp(second, 'Karma Synthetic', 'student.second@example.com');
   await second.goto('/tenant/saved');
-  await expect(second.getByRole('heading', { level: 1, name: 'Saved properties' })).toBeVisible();
+  await expect(second.getByRole('heading', { level: 1, name: 'Saved Stays' })).toBeVisible();
   await expect(second.getByRole('link', { name: 'Browse stays' })).toBeVisible();
   await expect(second.getByText(LISTING.search)).toHaveCount(0);
   await second.goto('/tenant/visits');

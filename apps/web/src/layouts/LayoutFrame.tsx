@@ -153,7 +153,9 @@ export function LayoutFrame({ kind }: { kind: 'Public' | 'Tenant' | 'Owner' }) {
         `layout layout-${kind.toLowerCase()} flex min-h-screen flex-col text-ink`,
         dashboard
           ? 'bg-[#F5F6FC] bg-[radial-gradient(950px_520px_at_12%_4%,rgba(109,74,255,0.08),transparent),radial-gradient(900px_520px_at_88%_12%,rgba(16,185,129,0.08),transparent),radial-gradient(750px_420px_at_70%_88%,rgba(59,130,246,0.05),transparent)]'
-          : 'bg-canvas',
+          : kind === 'Tenant'
+            ? 'bg-[#F7F6FB]'
+            : 'bg-canvas',
       )}
     >
       <a className="skip-link" href="#main-content">

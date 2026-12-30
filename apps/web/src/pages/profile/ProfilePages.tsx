@@ -13,8 +13,8 @@ import {
 } from '../../lib/profile-api';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
-import { AccountSummarySection, ProfileEditForm } from '../../components/profile/ProfileSections';
 import { OwnerAccountView } from '../../components/profile/OwnerAccountView';
+import { TenantProfileView } from '../../components/profile/TenantProfileView';
 
 interface WorkspaceProps {
   expectedRole: 'tenant' | 'owner';
@@ -26,12 +26,7 @@ function SharedProfileWorkspace(props: WorkspaceProps) {
   if (status !== 'authenticated' || user?.role !== props.expectedRole) return null;
   return <AccountProfile key={user.id} {...props} userId={user.id} />;
 }
-function AccountProfile({
-  expectedRole,
-  heading,
-  subtitle,
-  userId,
-}: WorkspaceProps & { userId: string }) {
+function AccountProfile({ expectedRole, userId }: WorkspaceProps & { userId: string }) {
   const { logout, refreshSession } = useAuth();
   const queryClient = useQueryClient();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -167,25 +162,15 @@ function AccountProfile({
   }
 
   return (
-    <section aria-labelledby="profile-heading" className="space-y-6 py-6 max-w-3xl">
-      <div>
-        <h1 id="profile-heading" className="font-heading text-3xl text-ink">
-          {heading}
-        </h1>
-        <p className="mt-1 text-sm text-muted">{subtitle}</p>
-      </div>
-
-      <AccountSummarySection account={data.account} onLogout={logout} />
-
-      <ProfileEditForm
-        role={data.account.role}
-        profile={data.profile}
-        isSaving={updateMutation.isPending}
-        saveError={saveError}
-        saveSuccess={saveSuccess}
-        onSubmitPayload={handleSubmitPayload}
-      />
-    </section>
+    <TenantProfileView
+      account={data.account}
+      profile={data.profile}
+      isSaving={updateMutation.isPending}
+      saveError={saveError}
+      saveSuccess={saveSuccess}
+      onLogout={logout}
+      onSubmitPayload={handleSubmitPayload}
+    />
   );
 }
 

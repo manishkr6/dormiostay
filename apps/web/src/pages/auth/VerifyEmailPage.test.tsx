@@ -271,7 +271,7 @@ describe('an unverified account on the email page', () => {
   it('does not send a signed-in tenant from sign-in back to the email page', async () => {
     server.user = account('tenant', false);
     open('/login');
-    await waitFor(() => expect(path()).toBe('/search'));
+    await waitFor(() => expect(path()).toBe('/tenant/profile'));
   });
 });
 
@@ -280,7 +280,7 @@ const banner = () => screen.queryByRole('region', { name: BANNER });
 
 describe('pages open to an unverified account', () => {
   it.each([
-    ['/tenant/saved', 'Saved properties'],
+    ['/tenant/saved', 'Saved Stays'],
     ['/tenant/visits', 'My visits'],
     ['/tenant/reports', 'My reports'],
     ['/tenant/profile', 'Student Profile'],
@@ -331,12 +331,12 @@ describe('pages open to an unverified account', () => {
   );
 
   it.each([
-    ['a guest', null, /Sign In/],
-    ['a verified tenant', account('tenant', true), /My profile/],
-  ])('shows no banner to %s', async (_name, user, link) => {
+    ['a guest', null, 'link', /Sign In/],
+    ['a verified tenant', account('tenant', true), 'button', /Account menu/],
+  ] as const)('shows no banner to %s', async (_name, user, role, label) => {
     server.user = user;
     open('/');
-    expect((await screen.findAllByRole('link', { name: link })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole(role, { name: label })).length).toBeGreaterThan(0);
     expect(banner()).toBeNull();
   });
 });

@@ -38,7 +38,7 @@ const show = (props: Partial<ExploreStayCardProps> = {}) =>
     </MemoryRouter>,
   );
 
-it('shows only what the search result says', () => {
+it('shows real quick-scan details from the search result', () => {
   show();
   const card = screen.getByRole('article');
   expect(screen.getByRole('link', { name: 'Pine Ridge' })).toHaveAttribute(
@@ -47,23 +47,33 @@ it('shows only what the search result says', () => {
   );
   expect(card).toHaveTextContent('From ₹12,500 /mo');
   expect(card).toHaveTextContent('No photo yet');
+  expect(card).toHaveTextContent('4 beds left');
+  expect(card).toHaveTextContent('Double');
+  expect(card).toHaveTextContent('View stay');
+  expect(card).not.toHaveTextContent(/Updated /i);
   expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    'Double',
     'Wi-Fi',
     'Meals',
-    '+2 more',
+    'Laundry',
+    '+1 more',
   ]);
-  expect(card).not.toHaveTextContent(/beds left|Updated|rating/i);
+  expect(card).not.toHaveTextContent(/rating/i);
   expect(screen.queryByRole('button', { name: /map/ })).toBeNull();
 });
 
 it('leaves out empty facts, and says when a stay is full or has no listed rent', () => {
-  const bare = { ...item, gender_policy: null, sharing_types: [], amenities: [] };
+  const bare = {
+    ...item,
+    gender_policy: null,
+    sharing_types: [],
+    amenities: [],
+    updated_at: '',
+  };
   const { unmount } = show({ item: bare });
   expect(screen.queryByRole('list')).toBeNull();
   unmount();
   show({ item: { ...bare, total_available_beds: 0, starting_monthly_rent: null } });
-  expect(screen.getByRole('listitem')).toHaveTextContent('Currently full');
+  expect(screen.getByText('Currently full')).toBeInTheDocument();
   expect(screen.getByText('Rent on request')).toBeInTheDocument();
 });
 
@@ -87,5 +97,5 @@ it('links to its pin by pointer, focus and button, and marks the selected card',
     'aria-pressed',
     'true',
   );
-  expect(screen.getByText('View')).toBeInTheDocument();
+  expect(screen.getByText('View stay')).toBeInTheDocument();
 });

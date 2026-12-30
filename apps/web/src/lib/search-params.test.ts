@@ -62,6 +62,24 @@ describe('search-params URL parsing and serialization', () => {
     expect(params.page).toBe(1);
   });
 
+  it('keeps several areas, and lets a single location replace them', () => {
+    const sp = serializeSearchUrlParams({
+      areas: ['Tadong', ' tadong ', '', '5th  Mile'],
+      gender_policy: 'girls',
+    });
+    expect(sp.toString()).toBe('areas=Tadong&areas=5th+Mile&gender_policy=girls');
+    const { params, invalidParamsRemoved } = parseSearchUrlParams(sp);
+    expect(invalidParamsRemoved).toBe(false);
+    expect(params.areas).toEqual(['Tadong', '5th Mile']);
+
+    expect(buildSearchPath({ ...params, location_id: LOC_ID })).toBe(
+      `/search?location_id=${LOC_ID}&gender_policy=girls`,
+    );
+    expect(buildSearchPath({ ...params, location_query: 'Ranipool' })).toBe(
+      '/search?location_query=Ranipool&gender_policy=girls',
+    );
+  });
+
   it('omits default parameters in buildSearchPath', () => {
     expect(buildSearchPath({ sort: 'relevance', page: 1 })).toBe('/search');
     expect(buildSearchPath({ max_rent: 8000, sort: 'price_asc', page: 1 })).toBe(

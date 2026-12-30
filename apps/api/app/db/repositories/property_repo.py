@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -78,6 +78,7 @@ class PublicSearchRoomStats:
     total_available_beds: int
     matching_available_beds: int
     sharing_types: list[str]
+    sharing_prices: list[tuple[str, int]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,7 @@ class PublicSearchRow:
     room_stats: PublicSearchRoomStats
     cover_image: tuple[str, str] | None
     amenities: list[tuple[UUID, str, str | None]]
+    images: list[tuple[str, str]] = field(default_factory=list)
 
 
 def public_visibility_clause() -> ColumnElement[bool]:
@@ -1248,6 +1250,26 @@ async def search_public_properties(
         .group_by(RoomConfiguration.property_id)
     )
     sharing_order = {"single": 0, "double": 1, "triple": 2, "four": 3}
+    sharing_price_stmt = (
+        select(
+            RoomConfiguration.property_id,
+            RoomConfiguration.sharing_type,
+            func.min(RoomConfiguration.monthly_rent).label("min_rent"),
+        )
+        .where(
+            RoomConfiguration.property_id == func.any(page_pids),
+            RoomConfiguration.is_active.is_(True),
+        )
+        .group_by(RoomConfiguration.property_id, RoomConfiguration.sharing_type)
+    )
+    prices_by_pid: dict[UUID, list[tuple[str, int]]] = {pid: [] for pid in page_pids}
+    for p_row in (await session.execute(sharing_price_stmt)).all():
+        pid = cast(UUID, p_row[0])
+        if p_row[2] is not None:
+            prices_by_pid.setdefault(pid, []).append((str(p_row[1]), int(p_row[2])))
+    for pid_prices in prices_by_pid.values():
+        pid_prices.sort(key=lambda item: sharing_order.get(item[0], 99))
+
     stats_by_pid: dict[UUID, PublicSearchRoomStats] = {}
     min_rent_by_pid: dict[UUID, int | None] = {}
     for r_row in (await session.execute(room_stats_stmt)).all():
@@ -1260,12 +1282,12 @@ async def search_public_properties(
             total_available_beds=int(r_row[1] or 0),
             matching_available_beds=int(r_row[2] or 0),
             sharing_types=sorted_sharing,
+            sharing_prices=prices_by_pid.get(pid, []),
         )
         min_rent_by_pid[pid] = int(r_row[4]) if r_row[4] is not None else None
 
-    cover_stmt = (
+    images_stmt = (
         select(PropertyImage.property_id, PropertyImage.url, PropertyImage.alt_text)
-        .distinct(PropertyImage.property_id)
         .where(
             PropertyImage.property_id == func.any(page_pids),
             PropertyImage.is_active.is_(True),
@@ -1277,9 +1299,14 @@ async def search_public_properties(
             PropertyImage.created_at.asc(),
         )
     )
+    images_by_pid: dict[UUID, list[tuple[str, str]]] = {pid: [] for pid in page_pids}
+    for c_row in (await session.execute(images_stmt)).all():
+        pid = cast(UUID, c_row[0])
+        pid_images = images_by_pid.setdefault(pid, [])
+        if len(pid_images) < 8:
+            pid_images.append((cast(str, c_row[1]), cast(str, c_row[2])))
     covers_by_pid: dict[UUID, tuple[str, str]] = {
-        cast(UUID, c_row[0]): (cast(str, c_row[1]), cast(str, c_row[2]))
-        for c_row in (await session.execute(cover_stmt)).all()
+        pid: imgs[0] for pid, imgs in images_by_pid.items() if imgs
     }
 
     amenities_stmt = (
@@ -1344,6 +1371,7 @@ async def search_public_properties(
                 distance_km=dist_km,
                 room_stats=stats_by_pid.get(prop.id, empty_stats),
                 cover_image=covers_by_pid.get(prop.id),
+                images=images_by_pid.get(prop.id, []),
                 amenities=amenities_by_pid.get(prop.id, []),
             )
         )

@@ -401,71 +401,71 @@ function PropertyDetailView({
         </div>
       )}
 
-      <div className={`${CONTAINER} pt-4 lg:pt-6`}>
-        <Link
-          to="/search"
-          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted hover:text-primary-900"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          All stays
-        </Link>
-        {isDesktop && (
-          <div className="mt-2">
-            <PropertyGallery images={detail.images} propertyName={detail.name} layout="desktop" />
-          </div>
-        )}
-      </div>
-      {!isDesktop && (
-        <div className="mt-1">
-          <PropertyGallery images={detail.images} propertyName={detail.name} layout="mobile" />
-        </div>
-      )}
-
-      <div className={CONTAINER}>
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
-          <div className="min-w-0">
-            {!isDesktop && (
-              <MobilePropertySummary
-                detail={detail}
-                summary={s}
-                onShare={share}
-                canSave={!isPreview}
-              />
-            )}
-            {/* A direct child of the tall column, so the nav can stay sticky on desktop. */}
-            <SectionNav />
-            <OverviewSection detail={detail} summary={s} />
-            <RoomsSection rooms={detail.rooms} canRequestVisit={visitAction !== null} />
-            <AmenitiesSection detail={detail} />
-            <HouseRulesSection detail={detail} />
-            <LocationSection detail={detail} summary={s} institution={institutionChoice} />
-            {!isPreview && <ReportLink onReport={report} />}
-          </div>
+      <div className="min-h-screen bg-[#F7F6FB]">
+        <div className={`${CONTAINER} pt-4 lg:pt-6`}>
+          <Link
+            to="/search"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#EAE7F2] bg-white px-4 text-sm font-semibold text-[#231E5C] shadow-xs transition hover:border-[#C4B5FD] hover:text-[#5B3FF6]"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            All stays
+          </Link>
           {isDesktop && (
-            <aside aria-label="Rent and actions" className="relative z-10 -mt-[220px]">
-              <div className="sticky top-[96px]">
-                <PropertyInfoCard detail={detail} summary={s} actions={actions} />
-              </div>
-            </aside>
+            <div className="mt-4">
+              <PropertyGallery images={detail.images} propertyName={detail.name} layout="desktop" />
+            </div>
           )}
         </div>
-
-        {!isPreview && locationId && (
-          <SimilarPropertiesSection
-            locationName={detail.location?.location_name ?? null}
-            status={similarQuery.isError ? 'error' : similarQuery.data ? 'ready' : 'loading'}
-            items={similarItems}
-            institutionId={institutionId}
-            onRetry={() => void similarQuery.refetch()}
-            searchHref={searchHref}
-          />
+        {!isDesktop && (
+          <div className="mt-3">
+            <PropertyGallery images={detail.images} propertyName={detail.name} layout="mobile" />
+          </div>
         )}
 
-        {!isDesktop ? (
-          <MobileActionBar summary={s} onRequestVisit={visitAction} />
-        ) : (
-          <div className="h-16" />
-        )}
+        <div className={CONTAINER}>
+          <div className="mt-6 lg:mt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-10">
+            <div className="min-w-0 space-y-6">
+              {!isDesktop && (
+                <MobilePropertySummary
+                  detail={detail}
+                  summary={s}
+                  onShare={share}
+                  canSave={!isPreview}
+                />
+              )}
+              {/* A direct child of the tall column, so the nav can stay sticky on desktop. */}
+              <SectionNav />
+              <OverviewSection detail={detail} summary={s} />
+              <RoomsSection rooms={detail.rooms} canRequestVisit={visitAction !== null} />
+              <AmenitiesSection detail={detail} />
+              <HouseRulesSection detail={detail} />
+              <LocationSection detail={detail} summary={s} institution={institutionChoice} />
+              {!isPreview && <ReportLink onReport={report} />}
+            </div>
+            {isDesktop && (
+              <aside aria-label="Rent and actions" className="lg:sticky lg:top-[96px]">
+                <PropertyInfoCard detail={detail} summary={s} actions={actions} />
+              </aside>
+            )}
+          </div>
+
+          {!isPreview && locationId && (
+            <SimilarPropertiesSection
+              locationName={detail.location?.location_name ?? null}
+              status={similarQuery.isError ? 'error' : similarQuery.data ? 'ready' : 'loading'}
+              items={similarItems}
+              institutionId={institutionId}
+              onRetry={() => void similarQuery.refetch()}
+              searchHref={searchHref}
+            />
+          )}
+
+          {!isDesktop ? (
+            <MobileActionBar summary={s} onRequestVisit={visitAction} />
+          ) : (
+            <div className="h-16" />
+          )}
+        </div>
       </div>
 
       <Modal

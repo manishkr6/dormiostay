@@ -21,7 +21,7 @@ export function VisitDateTimeFields({
 }) {
   const bounds = visitDateBounds(now);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-3.5 sm:grid-cols-2">
       <Input
         label="Date"
         type="date"
@@ -30,6 +30,7 @@ export function VisitDateTimeFields({
         max={bounds.max}
         value={date}
         disabled={disabled}
+        className="rounded-xl border-[#E6E2F5] bg-white text-sm font-medium text-[#231E5C] transition focus:border-[#5B3FF6] focus:outline-none focus:ring-2 focus:ring-[#5B3FF6]/15"
         onChange={(event) => onChange({ date: event.target.value })}
         helper="Within the next 30 days"
         {...(dateError ? { error: dateError } : {})}
@@ -40,6 +41,7 @@ export function VisitDateTimeFields({
         required
         value={time}
         disabled={disabled}
+        className="rounded-xl border-[#E6E2F5] bg-white text-sm font-medium text-[#231E5C] transition focus:border-[#5B3FF6] focus:outline-none focus:ring-2 focus:ring-[#5B3FF6]/15"
         onChange={(event) => onChange({ time: event.target.value })}
         helper="India Standard Time"
         {...(timeError ? { error: timeError } : {})}

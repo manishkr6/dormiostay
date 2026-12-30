@@ -52,6 +52,7 @@ from app.schemas.property import (
     PublicPropertySearchLocation,
     PublicPropertySearchQuery,
     PublicPropertySearchResponse,
+    PublicPropertySearchSharingPrice,
     RoomConfigurationCreateRequest,
     RoomConfigurationResponse,
     RoomConfigurationUpdateRequest,
@@ -760,8 +761,19 @@ def _to_public_search_item(
         matching_available_beds=row.room_stats.matching_available_beds,
         total_available_beds=row.room_stats.total_available_beds,
         sharing_types=[cast(SharingType, st) for st in row.room_stats.sharing_types],
+        sharing_prices=[
+            PublicPropertySearchSharingPrice(
+                sharing_type=cast(SharingType, st),
+                monthly_rent=rent,
+            )
+            for st, rent in row.room_stats.sharing_prices
+        ],
         location=loc_model,
         cover_image=cover_model,
+        images=[
+            PublicPropertySearchCoverImage(url=url, alt_text=alt_text)
+            for url, alt_text in (row.images or ([row.cover_image] if row.cover_image else []))
+        ],
         amenities=[
             PublicPropertySearchAmenity(id=aid, name=aname, icon=aicon)
             for aid, aname, aicon in row.amenities
@@ -866,6 +878,18 @@ async def search_public_properties(
     if query.location_query is not None:
         query_scores = await property_repo.resolve_location_query_subtree_scores(
             session, query.location_query
+        )
+    if query.areas:
+        area_scores: dict[UUID, float] = {}
+        for area in query.areas:
+            matches = await property_repo.resolve_location_query_subtree_scores(session, area)
+            for lid, score in matches.items():
+                area_scores[lid] = max(score, area_scores.get(lid, 0.0))
+        # Any area may match; a location_query beside them narrows the result further.
+        query_scores = (
+            area_scores
+            if query_scores is None
+            else {lid: score for lid, score in query_scores.items() if lid in area_scores}
         )
 
     target_location_ids: list[UUID] | None = None

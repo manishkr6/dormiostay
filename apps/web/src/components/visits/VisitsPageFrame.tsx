@@ -24,6 +24,7 @@ export function VisitsPageFrame({
   intro,
   breadcrumb,
   wide = false,
+  containerClassName,
   session,
   snapshot,
   query,
@@ -35,6 +36,7 @@ export function VisitsPageFrame({
   intro: string;
   breadcrumb?: ReactNode;
   wide?: boolean;
+  containerClassName?: string;
   session: VisitsSession;
   snapshot: ReturnType<VisitsSession['getSnapshot']>;
   query: VisitsRead;
@@ -61,9 +63,11 @@ export function VisitsPageFrame({
     <div
       className={cn(
         'space-y-5',
-        wide
-          ? 'px-3.5 py-4 sm:px-6 sm:py-6 lg:px-0 lg:py-0'
-          : 'mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-0',
+        containerClassName
+          ? containerClassName
+          : wide
+            ? 'px-3.5 py-4 sm:px-6 sm:py-6 lg:px-0 lg:py-0'
+            : 'mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-0',
       )}
     >
       <p className="sr-only" role="status" aria-live="polite" aria-label="Visit updates">

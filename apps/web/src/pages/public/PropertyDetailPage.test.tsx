@@ -241,7 +241,7 @@ describe('PropertyDetailPage', () => {
     expect(screen.getByText('WiFi')).toBeInTheDocument();
     // Approximate public location with the non-map alternative; no map key in tests.
     expect(screen.getByText('Approximate area')).toBeInTheDocument();
-    expect(screen.getByText('Near Near the fixture landmark')).toBeInTheDocument();
+    expect(screen.getByText('Near the fixture landmark')).toBeInTheDocument();
     expect(screen.getByText('Map unavailable')).toBeInTheDocument();
     expect(
       screen.getByText('Choose a campus to see the straight-line distance.'),

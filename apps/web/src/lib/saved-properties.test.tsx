@@ -538,7 +538,7 @@ describe('T-28 guests, other roles and disabled sign-in', () => {
 describe('T-28 Saved page', () => {
   it('shows loading, then an error with Retry, then the saved list newest first', async () => {
     renderSaved(TENANT_1, '/tenant/saved');
-    expect(screen.getByRole('heading', { level: 1, name: 'Saved properties' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Saved Stays' })).toBeVisible();
     expect(screen.getByText('Loading your saved properties…')).toBeInTheDocument();
     await waitFor(() => expect(listCalls()).toHaveLength(1));
     await release(listCalls()[0], apiError(500, 'INTERNAL_ERROR'));
@@ -551,7 +551,8 @@ describe('T-28 Saved page', () => {
       'Stay Bravo',
       'Stay Alpha',
     ]);
-    expect(screen.getByText('2 saved properties · you can save up to 200')).toBeInTheDocument();
+    expect(screen.getByText('2 / 200 saved')).toBeInTheDocument();
+    expect(screen.getByText('2 Verified')).toBeInTheDocument();
     await expectSaved(ITEM_A.name, true, 1);
   });
 
@@ -587,7 +588,7 @@ describe('T-28 Saved page', () => {
       expect(screen.queryByRole('article', { name: /no longer available/ })).toBeNull(),
     );
     await release(del, noContent());
-    expect(await screen.findByText('1 saved property · you can save up to 200')).toBeVisible();
+    expect(await screen.findByText('1 / 200 saved')).toBeVisible();
     expect(screen.getByText('Removed from your saved properties.')).toBeInTheDocument();
     expect(toasts).toEqual([]);
   });
@@ -604,6 +605,108 @@ describe('T-28 Saved page', () => {
       'We couldn’t remove this property from your saved list. Please try again.',
     );
     expect(await screen.findByRole('article', { name: /no longer available/ })).toBeVisible();
+  });
+
+  it('filters by verification/gender, sorts by rent, handles filtered-empty state, and updates counts on unsave', async () => {
+    const idC = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const richItems = [
+      {
+        property_id: A,
+        saved_at: '2026-12-16T10:00:00Z',
+        available: true,
+        property: {
+          ...card(A, 'Sichey Co-ed Stay'),
+          gender_policy: 'coed' as const,
+          verification_status: 'unverified' as const,
+          starting_monthly_rent: 4800,
+          amenities: [
+            { id: 'am-1', name: 'Geyser', icon: 'flame' },
+            { id: 'am-2', name: 'Laundry', icon: 'shirt' },
+            { id: 'am-3', name: 'Parking', icon: 'car' },
+            { id: 'am-4', name: 'Wi-Fi', icon: 'wifi' },
+          ],
+        },
+      },
+      {
+        property_id: B,
+        saved_at: '2026-12-15T10:00:00Z',
+        available: true,
+        property: {
+          ...card(B, 'Majitar Boys PG'),
+          gender_policy: 'boys' as const,
+          verification_status: 'verified' as const,
+          starting_monthly_rent: 6500,
+          amenities: [{ id: 'am-5', name: 'Meals', icon: 'utensils' }],
+        },
+      },
+      {
+        property_id: idC,
+        saved_at: '2026-12-14T10:00:00Z',
+        available: true,
+        property: {
+          ...card(idC, 'Tadong Verified Co-ed'),
+          gender_policy: 'coed' as const,
+          verification_status: 'verified' as const,
+          starting_monthly_rent: 5800,
+          amenities: [],
+        },
+      },
+    ];
+    let serverItems = [...richItems];
+    answer = (c) => {
+      if (c.method === 'GET') {
+        return json({ items: serverItems, total: serverItems.length, limit: 200 });
+      }
+      if (c.method === 'DELETE') {
+        const deletedId = c.path.split('/').pop();
+        serverItems = serverItems.filter((item) => item.property_id !== deletedId);
+        return noContent();
+      }
+      return noContent();
+    };
+
+    const u = userEvent.setup();
+    renderSaved(TENANT_1, '/tenant/saved');
+
+    expect(await screen.findByText('3 / 200 saved')).toBeVisible();
+    expect(screen.getByText('2 Verified')).toBeVisible();
+    expect(screen.getByText('₹4,800 – ₹6,500 /mo')).toBeVisible();
+    expect(screen.getByText('+1')).toBeVisible();
+
+    const headings = () =>
+      within(screen.getByRole('list', { name: 'Saved properties' }))
+        .getAllByRole('listitem')
+        .filter((li) => within(li).queryByRole('heading'))
+        .map((li) => within(li).getByRole('heading').textContent);
+
+    // Default preserves API order.
+    expect(headings()).toEqual(['Sichey Co-ed Stay', 'Majitar Boys PG', 'Tadong Verified Co-ed']);
+
+    // Sort low to high and high to low.
+    const sortSelect = screen.getByLabelText('Sort saved stays');
+    await u.selectOptions(sortSelect, 'price_asc');
+    expect(headings()).toEqual(['Sichey Co-ed Stay', 'Tadong Verified Co-ed', 'Majitar Boys PG']);
+    await u.selectOptions(sortSelect, 'price_desc');
+    expect(headings()).toEqual(['Majitar Boys PG', 'Tadong Verified Co-ed', 'Sichey Co-ed Stay']);
+
+    // Filter Verified.
+    await u.click(screen.getByRole('button', { name: 'Verified' }));
+    expect(headings()).toEqual(['Majitar Boys PG', 'Tadong Verified Co-ed']);
+
+    // Filter Boys.
+    await u.click(screen.getByRole('button', { name: 'Boys' }));
+    expect(headings()).toEqual(['Majitar Boys PG']);
+
+    // Filtered-empty state on Girls with Reset filter button.
+    await u.click(screen.getByRole('button', { name: 'Girls' }));
+    expect(screen.getByText('No saved stays match this filter')).toBeVisible();
+    await u.click(screen.getByRole('button', { name: 'Reset filter' }));
+    expect(headings()).toHaveLength(3);
+
+    // Unsave updates live counts.
+    await u.click(screen.getByRole('button', { name: 'Save Majitar Boys PG' }));
+    await waitFor(() => expect(screen.getByText('2 / 200 saved')).toBeVisible());
+    expect(screen.getByText('1 Verified')).toBeVisible();
   });
 
   it('explains the limit when 200 properties are saved', async () => {
@@ -679,9 +782,7 @@ describe('T-28 Saved route protection (D1)', () => {
 
   it('lets an active tenant without a verified email open Saved', async () => {
     renderApp(authValue('authenticated', user('u', 'tenant', false)));
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Saved properties' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Saved Stays' })).toBeVisible();
     expect(await screen.findByText('No saved properties yet')).toBeVisible();
     expect(screen.getByRole('status', { name: 'path' })).toHaveTextContent('/tenant/saved|');
   });

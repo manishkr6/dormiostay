@@ -147,25 +147,41 @@ export function PropertyGallery({ images, propertyName, layout }: PropertyGaller
   const hidden = photos.length - rail.length;
   return (
     <section aria-label="Property photos" className="relative">
-      <div className="relative aspect-[16/7] overflow-hidden rounded-[28px] bg-surface-muted shadow-card">
-        <GalleryImage
-          key={featured.id}
-          photo={featured}
-          width={1600}
-          name={propertyName}
-          eager
-          failed={failed.has(featured.id)}
-          onFailed={markFailed}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-primary-950/45 to-transparent"
-        />
+      <div
+        className={cn(
+          'grid gap-3',
+          photos.length > 1 ? 'grid-cols-[minmax(0,1fr)_188px]' : 'grid-cols-1',
+        )}
+      >
+        <div className="relative aspect-[16/9] max-h-[460px] w-full overflow-hidden rounded-3xl border border-[#EAE7F2] bg-[#F4F2FA] shadow-[0_8px_30px_-14px_rgba(35,30,92,0.18)]">
+          <GalleryImage
+            key={featured.id}
+            photo={featured}
+            width={1600}
+            name={propertyName}
+            eager
+            failed={failed.has(featured.id)}
+            onFailed={markFailed}
+            className="transition-transform duration-500 ease-out hover:scale-[1.02]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1E1B4B]/45 via-[#1E1B4B]/10 to-transparent"
+          />
+          <div className="absolute right-5 bottom-5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={(event) => openLightbox(current, event.currentTarget)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/80 bg-white/95 px-5 text-sm font-semibold text-[#231E5C] shadow-md backdrop-blur transition hover:bg-white hover:text-[#5B3FF6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#5B3FF6]/40"
+            >
+              <Images className="h-4 w-4 text-[#5B3FF6]" aria-hidden="true" />
+              View photos <span className="font-normal text-[#64748B]">({countLabel})</span>
+            </button>
+          </div>
+        </div>
+
         {photos.length > 1 && (
-          <ul
-            aria-label="Choose a photo"
-            className="absolute top-5 bottom-5 left-5 flex w-[min(19%,168px)] flex-col gap-3"
-          >
+          <ul aria-label="Choose a photo" className="flex max-h-[460px] flex-col gap-3">
             {rail.map((photo, index) => {
               const isCurrent = index === current;
               const isLast = index === rail.length - 1 && hidden > 0;
@@ -181,10 +197,10 @@ export function PropertyGallery({ images, propertyName, layout }: PropertyGaller
                     aria-pressed={isCurrent}
                     onClick={() => setSelected(index)}
                     className={cn(
-                      'relative block h-full w-full overflow-hidden rounded-2xl border-2 bg-surface-muted shadow-sm transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/90',
+                      'relative block h-full w-full overflow-hidden rounded-2xl border-2 bg-[#F4F2FA] shadow-xs transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#5B3FF6]/40',
                       isCurrent
-                        ? 'border-white ring-2 ring-primary-600'
-                        : 'border-white/70 opacity-90 hover:opacity-100',
+                        ? 'border-[#5B3FF6] shadow-[0_0_0_3px_rgba(91,63,246,0.18)]'
+                        : 'border-[#EAE7F2] opacity-85 hover:border-[#C4B5FD] hover:opacity-100',
                     )}
                   >
                     <GalleryImage
@@ -195,7 +211,7 @@ export function PropertyGallery({ images, propertyName, layout }: PropertyGaller
                       onFailed={markFailed}
                     />
                     {isLast && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-primary-950/55 text-sm font-semibold text-white">
+                      <span className="absolute inset-0 flex items-center justify-center bg-[#1E1B4B]/60 text-sm font-bold text-white backdrop-blur-[1px]">
                         +{hidden}
                       </span>
                     )}
@@ -205,16 +221,6 @@ export function PropertyGallery({ images, propertyName, layout }: PropertyGaller
             })}
           </ul>
         )}
-        <div className="absolute bottom-6 left-[calc(min(19%,168px)+44px)] flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={(event) => openLightbox(current, event.currentTarget)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-5 text-sm font-semibold text-primary-900 shadow-card backdrop-blur transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-600/60"
-          >
-            <Images className="h-4 w-4" aria-hidden="true" />
-            View photos <span className="font-normal text-muted">({countLabel})</span>
-          </button>
-        </div>
       </div>
       {lightbox}
     </section>
