@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -612,6 +612,13 @@ class PublicPropertySearchAmenity(BaseModel):
     icon: str | None
 
 
+class PublicPropertySearchSharingPrice(BaseModel):
+    """Lowest active monthly rent (integer rupees) for a sharing type."""
+
+    sharing_type: SharingType
+    monthly_rent: int
+
+
 class PublicPropertySearchItem(BaseModel):
     """Public-safe property summary excluding owner PII, private address, and hidden exact coords.
 
@@ -644,8 +651,10 @@ class PublicPropertySearchItem(BaseModel):
     matching_available_beds: int
     total_available_beds: int
     sharing_types: list[SharingType]
+    sharing_prices: list[PublicPropertySearchSharingPrice] = Field(default_factory=list)
     location: PublicPropertySearchLocation | None
     cover_image: PublicPropertySearchCoverImage | None
+    images: list[PublicPropertySearchCoverImage] = Field(default_factory=list)
     amenities: list[PublicPropertySearchAmenity]
     distance_km: float | None = None
     distance_is_approximate: bool | None = None
@@ -679,6 +688,8 @@ class PublicPropertySearchQuery(BaseModel):
 
     location_id: UUID | None = None
     location_query: str | None = Field(default=None, max_length=120)
+    # Any of these area names may match. The limits are those of a profile's preferred areas.
+    areas: list[Annotated[str, Field(max_length=80)]] | None = Field(default=None, max_length=10)
     institution_id: UUID | None = None
     min_rent: int | None = Field(default=None, ge=0, le=2_147_483_647)
     max_rent: int | None = Field(default=None, ge=0, le=2_147_483_647)
@@ -708,6 +719,12 @@ class PublicPropertySearchQuery(BaseModel):
             return None
         cleaned = " ".join(value.split())
         return cleaned if cleaned else None
+
+    @field_validator("areas")
+    @classmethod
+    def clean_areas(cls, value: list[str] | None) -> list[str] | None:
+        cleaned = {area.lower(): area for raw in value or [] if (area := " ".join(raw.split()))}
+        return list(cleaned.values()) or None
 
     @field_validator("amenities")
     @classmethod

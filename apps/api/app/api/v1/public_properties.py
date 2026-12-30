@@ -49,6 +49,10 @@ async def search_public_properties(
     db_session: Annotated[AsyncSession, Depends(get_public_search_session, scope="function")],
     location_id: Annotated[UUID | None, Query()] = None,
     location_query: Annotated[str | None, Query(max_length=120)] = None,
+    areas: Annotated[
+        list[str] | None,
+        Query(max_length=10, description="Area names; a stay in any of them matches."),
+    ] = None,
     institution_id: Annotated[UUID | None, Query()] = None,
     min_rent: Annotated[int | None, Query(ge=0, le=2_147_483_647)] = None,
     max_rent: Annotated[int | None, Query(ge=0, le=2_147_483_647)] = None,
@@ -78,6 +82,7 @@ async def search_public_properties(
         search_query = PublicPropertySearchQuery(
             location_id=location_id,
             location_query=location_query,
+            areas=areas,
             institution_id=institution_id,
             min_rent=min_rent,
             max_rent=max_rent,

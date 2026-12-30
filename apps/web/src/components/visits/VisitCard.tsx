@@ -56,6 +56,49 @@ export interface VisitCardProps {
   canRequestAgain?: boolean;
 }
 
+const IST_DAY_NUM = new Intl.DateTimeFormat('en-IN', { day: 'numeric', timeZone: 'Asia/Kolkata' });
+const IST_MONTH_SHORT = new Intl.DateTimeFormat('en-IN', {
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+});
+const IST_WEEKDAY_SHORT = new Intl.DateTimeFormat('en-IN', {
+  weekday: 'short',
+  timeZone: 'Asia/Kolkata',
+});
+
+function getTenantDateBadgeTheme(status: Visit['status']): {
+  box: string;
+  top: string;
+  day: string;
+} {
+  if (status === 'accepted' || status === 'confirmed' || status === 'completed') {
+    return {
+      box: 'border-[#A7F3D0] bg-gradient-to-b from-[#ECFDF5] to-[#D1FAE5]/70',
+      top: 'text-[#059669]',
+      day: 'text-[#065F46]',
+    };
+  }
+  if (status === 'pending') {
+    return {
+      box: 'border-[#FDE68A] bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7]/75',
+      top: 'text-[#D97706]',
+      day: 'text-[#92400E]',
+    };
+  }
+  if (status === 'reschedule_requested') {
+    return {
+      box: 'border-[#DDD6FE] bg-gradient-to-b from-[#F5F3FF] to-[#EDE9FE]/80',
+      top: 'text-[#5B3FF6]',
+      day: 'text-[#312E81]',
+    };
+  }
+  return {
+    box: 'border-[#E2E8F0] bg-gradient-to-b from-[#F8FAFC] to-[#F1F5F9]',
+    top: 'text-[#64748B]',
+    day: 'text-[#334155]',
+  };
+}
+
 export function VisitCard({
   visit,
   write,
@@ -120,13 +163,40 @@ export function VisitCard({
             {initials}
           </span>
         ) : (
-          <span
-            aria-hidden="true"
-            data-testid="visit-thumbnail"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary-100 sm:h-20 sm:w-20"
-          >
-            <img src="/logo-icon.png" alt="" className="h-8 w-8 sm:h-11 sm:w-11" />
-          </span>
+          (() => {
+            const theme = getTenantDateBadgeTheme(status);
+            const dt = new Date(time);
+            const validDate = !Number.isNaN(dt.getTime());
+            return (
+              <span
+                aria-hidden="true"
+                data-testid="visit-thumbnail"
+                className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border shadow-xs sm:h-[68px] sm:w-[68px] ${theme.box}`}
+              >
+                {validDate ? (
+                  <>
+                    <span
+                      className={`text-[10px] font-bold uppercase leading-none tracking-[0.06em] ${theme.top}`}
+                    >
+                      {IST_WEEKDAY_SHORT.format(dt)}
+                    </span>
+                    <span
+                      className={`mt-0.5 text-xl font-bold leading-none tabular-nums sm:text-2xl ${theme.day}`}
+                    >
+                      {IST_DAY_NUM.format(dt)}
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[10px] font-semibold uppercase leading-none ${theme.top}`}
+                    >
+                      {IST_MONTH_SHORT.format(dt)}
+                    </span>
+                  </>
+                ) : (
+                  <CalendarClock className={`h-6 w-6 ${theme.top}`} />
+                )}
+              </span>
+            );
+          })()
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
@@ -218,9 +288,9 @@ export function VisitCard({
           <p className="text-sm text-ink">
             <a
               href={`tel:${phone.replace(/[^+\d]/g, '')}`}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg font-semibold text-primary-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 text-sm font-semibold text-[#047857] shadow-xs transition hover:border-[#6EE7B7] hover:bg-[#DCFCE7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] sm:w-auto"
             >
-              <Phone className="h-4 w-4" aria-hidden="true" />
+              <Phone className="h-4 w-4 text-[#059669]" aria-hidden="true" />
               Call the owner: {phone}
             </a>
           </p>
@@ -306,10 +376,12 @@ export function VisitCard({
                 key={action}
                 variant={ACTION_BUTTONS[action].variant}
                 className={
-                  action === 'accept'
-                    ? 'col-span-2 min-h-[44px] w-full justify-center rounded-xl bg-[#5B3FF6] px-4 text-xs font-semibold hover:bg-[#4C32E0] sm:col-span-1 sm:min-h-[40px] sm:w-auto'
+                  action === 'accept' ||
+                  action === 'confirm-new-time' ||
+                  action === 'tenant-confirm-completed'
+                    ? 'col-span-2 min-h-[44px] w-full justify-center rounded-xl bg-[#5B3FF6] px-4 text-xs font-semibold text-white hover:bg-[#4C32E0] sm:col-span-1 sm:min-h-[40px] sm:w-auto'
                     : action === 'cancel'
-                      ? 'min-h-[42px] w-full justify-center rounded-xl border border-[#FECACA] bg-white px-2.5 text-center text-xs font-semibold leading-tight text-[#DC2626] hover:bg-[#FEF2F2] sm:min-h-[40px] sm:w-auto sm:px-4'
+                      ? `${available.length === 1 && !canRequestAgain ? 'col-span-2 ' : ''}min-h-[42px] w-full justify-center rounded-xl border border-[#FECACA] bg-white px-2.5 text-center text-xs font-semibold leading-tight text-[#DC2626] hover:bg-[#FEF2F2] sm:col-span-1 sm:min-h-[40px] sm:w-auto sm:px-4`
                       : action === 'reject'
                         ? 'min-h-[42px] w-full justify-center rounded-xl border border-[#FECACA]/80 bg-white px-2.5 text-center text-xs font-semibold leading-tight text-[#DC2626] hover:border-[#FCA5A5] hover:bg-[#FEF2F2] sm:min-h-[40px] sm:w-auto sm:px-4'
                         : 'min-h-[42px] w-full justify-center rounded-xl border border-[#DCD8EB] bg-white px-2.5 text-center text-[11.5px] font-semibold leading-tight text-[#231E5C] hover:border-[#C4B5FD] hover:bg-[#FAF9FF] sm:min-h-[40px] sm:w-auto sm:px-4 sm:text-xs'

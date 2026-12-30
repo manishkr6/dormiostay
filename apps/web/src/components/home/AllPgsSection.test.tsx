@@ -92,26 +92,27 @@ it('shows what the API returned for each stay, and nothing it did not', async ()
     'href',
     '/property/stay-1',
   );
-  expect(card('Stay 1').getByText('Boys Hostel')).toBeVisible();
-  expect(card('Stay 1').getByText('4 beds open')).toBeVisible();
+  expect(card('Stay 1').getByText('Boys')).toBeVisible();
+  expect(card('Stay 1').getByText('4 beds left')).toBeVisible();
   expect(card('Stay 1').getByText('₹6,500')).toBeVisible();
   expect(card('Stay 1').queryByText('Verified')).toBeNull();
   expect(card('Stay 1').queryByRole('list')).toBeNull();
   expect(card('Stay 1').getByRole('img', { name: 'Photo unavailable for Stay 1' })).toBeVisible();
 
-  expect(card('Stay 2').getByText('Girls PG')).toBeVisible();
+  expect(card('Stay 2').getByText('Girls')).toBeVisible();
   expect(card('Stay 2').getByText('Verified')).toBeVisible();
   expect(card('Stay 2').getByText('1 bed left')).toBeVisible();
-  expect(card('Stay 2').getByText('Double / Triple sharing')).toBeVisible();
+  expect(card('Stay 2').getByText('Double')).toBeVisible();
+  expect(card('Stay 2').getByText('Triple')).toBeVisible();
   expect(card('Stay 2').getByText('Wi-Fi')).toBeVisible();
   expect(card('Stay 2').getByText('Lower Tadong')).toBeVisible();
 
-  expect(card('Stay 3').getByText('Co-ed Stay')).toBeVisible();
+  expect(card('Stay 3').getByText('Co-ed')).toBeVisible();
   expect(card('Stay 3').getByText('Rent on request')).toBeVisible();
   expect(card('Stay 3').queryByText(/bed/)).toBeNull();
   expect(card('Stay 4').getByText('Currently full')).toBeVisible();
 
-  expect(screen.getAllByText('View Stay')).toHaveLength(4);
+  expect(screen.getAllByText('View stay')).toHaveLength(4);
   expect(screen.queryByRole('button', { name: 'Load More Stays' })).toBeNull();
   expect(link('Filters')).toHaveAttribute('href', '/search');
   expect(container.querySelector('.lucide-sparkles, .lucide-sparkle, .lucide-star')).toBeNull();

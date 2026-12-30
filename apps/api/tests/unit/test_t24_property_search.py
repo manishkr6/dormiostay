@@ -78,6 +78,8 @@ async def test_t24_query_parameter_validation_and_bounds() -> None:
             "max_rent=-10",
             "min_rent=8000&max_rent=4000",
             f"location_query={'a' * 121}",
+            f"areas={'a' * 81}",
+            "&".join(f"areas=Area{n}" for n in range(11)),
             "page=0",
             "page=501",
             "page_size=24",
@@ -101,6 +103,11 @@ async def test_t24_query_parameter_validation_and_bounds() -> None:
     assert q.location_query == "Tadong East"
     assert q.amenities == [a1, a2]
     assert PublicPropertySearchQuery(location_query="   ").location_query is None
+    assert PublicPropertySearchQuery(areas=[" Tadong ", "TADONG", " ", "5th  Mile"]).areas == [
+        "TADONG",
+        "5th Mile",
+    ]
+    assert PublicPropertySearchQuery(areas=[" "]).areas is None
 
     with pytest.raises(ValidationError):
         PublicPropertySearchQuery(amenities=[uuid4() for _ in range(21)])
@@ -191,6 +198,64 @@ async def test_t24_service_catalog_validation_and_missing_institution_coords() -
             )
             assert res_disjoint.status_code == 200
             assert res_disjoint.json()["total"] == 0
+            mock_search.assert_not_called()
+
+
+async def test_t24_areas_match_any_name_and_narrow_other_location_filters() -> None:
+    cfg = _test_settings(auth_enabled=True)
+    app = create_app(cfg)
+
+    async def _fake_session() -> AsyncIterator[AsyncMock]:
+        yield AsyncMock()
+
+    app.dependency_overrides[get_settings] = lambda: cfg
+    app.dependency_overrides[get_public_search_session] = _fake_session
+    app.dependency_overrides[get_session_factory] = lambda: object()
+
+    tadong, deorali, shared = uuid4(), uuid4(), uuid4()
+    matches = {
+        "Tadong": {tadong: 2.0, shared: 0.5},
+        "Deorali": {deorali: 2.0, shared: 1.5},
+    }
+
+    async def _resolve(_session: object, name: str) -> dict[object, float]:
+        return dict(matches.get(name, {}))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://localhost",
+    ) as client:
+        with (
+            patch(
+                "app.db.repositories.property_repo.resolve_location_query_subtree_scores",
+                side_effect=_resolve,
+            ),
+            patch(
+                "app.db.repositories.property_repo.resolve_active_location_subtree_ids",
+                AsyncMock(return_value={deorali}),
+            ),
+            patch(
+                "app.db.repositories.property_repo.search_public_properties",
+                AsyncMock(return_value=([], 0)),
+            ) as mock_search,
+        ):
+            # An unknown name adds nothing and does not empty the result of the others.
+            url = "/api/v1/properties?areas=Tadong&areas=Deorali&areas=Nowhere"
+            assert (await client.get(url)).status_code == 200
+            kwargs = mock_search.call_args.kwargs
+            assert set(kwargs["target_location_ids"]) == {tadong, deorali, shared}
+            assert kwargs["location_scores"] == {tadong: 2.0, deorali: 2.0, shared: 1.5}
+
+            await client.get(f"{url}&location_query=Tadong")
+            assert mock_search.call_args.kwargs["location_scores"] == {tadong: 2.0, shared: 0.5}
+
+            await client.get(f"{url}&location_id={uuid4()}")
+            assert mock_search.call_args.kwargs["target_location_ids"] == [deorali]
+
+            # Only unknown names: no stays, instead of an unfiltered list.
+            mock_search.reset_mock()
+            res = await client.get("/api/v1/properties?areas=Nowhere")
+            assert res.json()["total"] == 0
             mock_search.assert_not_called()
 
 

@@ -194,7 +194,7 @@ export function roleHomePath(
   role: UserRole | string | undefined,
   adminMfaVerified = false,
 ): string {
-  if (role === 'tenant') return '/tenant';
+  if (role === 'tenant') return '/tenant/profile';
   if (role === 'owner') return '/owner';
   if (role === 'admin') return adminMfaVerified ? '/admin' : '/admin/mfa';
   return '/';

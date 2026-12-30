@@ -245,6 +245,44 @@ describe('SearchResultsPage', () => {
     expect(await screen.findByRole('link', { name: 'Page Two Residence' })).toBeInTheDocument();
   });
 
+  it('applies preference filters from the URL and lets each one, or all, be cleared', async () => {
+    const user = userEvent.setup();
+    const { requests } = mockSearchApis({ total: 1 });
+    const last = () => new URL(requests.at(-1)!, 'http://localhost').searchParams;
+
+    render(
+      <Providers>
+        <MemoryRouter
+          initialEntries={[
+            '/search?areas=Tadong&areas=Deorali&min_rent=5000&max_rent=10000&gender_policy=girls',
+          ]}
+        >
+          <Routes>
+            <Route path="search" element={<SearchResultsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    const chips = await screen.findByLabelText('Active search filters');
+    await waitFor(() => expect(last().getAll('areas')).toEqual(['Tadong', 'Deorali']));
+    expect(last().get('min_rent')).toBe('5000');
+    expect(last().get('max_rent')).toBe('10000');
+    expect(last().get('gender_policy')).toBe('girls');
+
+    await user.click(within(chips).getByRole('button', { name: /Area: Tadong/ }));
+    await waitFor(() => expect(last().getAll('areas')).toEqual(['Deorali']));
+    expect(last().get('min_rent')).toBe('5000');
+    expect(last().get('gender_policy')).toBe('girls');
+
+    await user.click(within(chips).getByRole('button', { name: /Clear all/i }));
+    await waitFor(() => expect(last().has('areas')).toBe(false));
+    expect(last().has('min_rent')).toBe(false);
+    expect(last().has('max_rent')).toBe(false);
+    expect(last().has('gender_policy')).toBe(false);
+    expect(screen.queryByLabelText('Active search filters')).not.toBeInTheDocument();
+  });
+
   it('supports browser back/forward navigation preserving filter state', async () => {
     const user = userEvent.setup();
     mockSearchApis({ total: 1 });

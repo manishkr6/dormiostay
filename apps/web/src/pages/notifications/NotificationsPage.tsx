@@ -221,18 +221,26 @@ export function NotificationsPage() {
       count: counts.visits,
       idleClass: 'border-[#DDD6FE] bg-[#F5F3FF] text-[#5B21B6] hover:border-[#C4B5FD]',
     },
-    {
-      id: 'listings',
-      label: 'Listings',
-      count: counts.listings,
-      idleClass: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] hover:border-[#6EE7B7]',
-    },
-    {
-      id: 'availability',
-      label: 'Availability',
-      count: counts.availability,
-      idleClass: 'border-[#C7D2FE] bg-[#EEF2FF] text-[#3730A3] hover:border-[#A5B4FC]',
-    },
+    ...(isOwner || counts.listings > 0
+      ? [
+          {
+            id: 'listings' as const,
+            label: 'Listings',
+            count: counts.listings,
+            idleClass: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] hover:border-[#6EE7B7]',
+          },
+        ]
+      : []),
+    ...(isOwner || counts.availability > 0
+      ? [
+          {
+            id: 'availability' as const,
+            label: 'Availability',
+            count: counts.availability,
+            idleClass: 'border-[#C7D2FE] bg-[#EEF2FF] text-[#3730A3] hover:border-[#A5B4FC]',
+          },
+        ]
+      : []),
     {
       id: 'system',
       label: 'System',
@@ -256,7 +264,13 @@ export function NotificationsPage() {
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1.5">
           <nav aria-label="Breadcrumb" className="text-xs font-medium text-[#64748B]">
-            <span>{isOwner ? 'Owner workspace' : 'My workspace'}</span>
+            {isOwner ? (
+              <span>Owner workspace</span>
+            ) : (
+              <Link to="/tenant/profile" className="hover:text-[#231E5C] hover:underline">
+                Student account
+              </Link>
+            )}
             <span className="mx-1.5 text-[#94A3B8]" aria-hidden="true">
               /
             </span>
@@ -307,30 +321,36 @@ export function NotificationsPage() {
 
       {/* Filter, Search & Sort Toolbar */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div
-          role="tablist"
-          aria-label="Filter notifications"
-          className="flex flex-wrap gap-1.5 sm:flex-nowrap sm:gap-2 sm:overflow-x-auto sm:pb-1 sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden xl:pb-0"
-        >
-          {filterTabs.map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleFilterChange(tab.id)}
-                className={cn(
-                  'inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] sm:min-h-[38px] sm:px-3.5 sm:text-xs',
-                  active ? 'border-[#2E3268] bg-[#2E3268] text-white shadow-sm' : tab.idleClass,
-                )}
-              >
-                <span>{tab.label}</span>{' '}
-                <span className={active ? 'text-[#C7D2FE]' : 'opacity-80'}>({tab.count})</span>
-              </button>
-            );
-          })}
+        <div className="relative min-w-0">
+          <div
+            role="tablist"
+            aria-label="Filter notifications"
+            className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-2 sm:pr-0 xl:pb-0"
+          >
+            {filterTabs.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleFilterChange(tab.id)}
+                  className={cn(
+                    'inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] sm:min-h-[38px] sm:px-3.5 sm:text-xs',
+                    active ? 'border-[#2E3268] bg-[#2E3268] text-white shadow-sm' : tab.idleClass,
+                  )}
+                >
+                  <span>{tab.label}</span>{' '}
+                  <span className={active ? 'text-[#C7D2FE]' : 'opacity-80'}>({tab.count})</span>
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#F5F6FC] to-transparent sm:hidden"
+          />
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">

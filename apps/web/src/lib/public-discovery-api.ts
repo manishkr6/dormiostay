@@ -37,6 +37,11 @@ export interface PublicPropertySearchAmenity {
   icon: string | null;
 }
 
+export interface PublicPropertySearchSharingPrice {
+  sharing_type: SharingType;
+  monthly_rent: number;
+}
+
 export interface PublicPropertySearchItem {
   id: string;
   name: string;
@@ -52,8 +57,10 @@ export interface PublicPropertySearchItem {
   matching_available_beds: number;
   total_available_beds: number;
   sharing_types: SharingType[];
+  sharing_prices?: PublicPropertySearchSharingPrice[];
   location: PublicPropertySearchLocation | null;
   cover_image: PublicPropertySearchCoverImage | null;
+  images?: PublicPropertySearchCoverImage[];
   amenities: PublicPropertySearchAmenity[];
   distance_km: number | null;
   distance_is_approximate: boolean | null;
@@ -70,6 +77,8 @@ export interface PublicPropertySearchResponse {
 export interface PublicPropertySearchParams {
   location_id?: string | null;
   location_query?: string | null;
+  /** Area names; a stay in any of them matches. Choosing a single location replaces them. */
+  areas?: string[];
   institution_id?: string | null;
   min_rent?: number | null;
   max_rent?: number | null;
@@ -97,6 +106,18 @@ export interface PublicHomepageResponse {
   budget_threshold?: number | null;
 }
 
+const MAX_AREAS = 10;
+const MAX_AREA_LENGTH = 80;
+
+function normalizeAreas(areas: string[]): string[] {
+  const byName = new Map<string, string>();
+  for (const raw of areas) {
+    const area = Array.from(raw.trim().replace(/\s+/g, ' ')).slice(0, MAX_AREA_LENGTH).join('');
+    if (area && !byName.has(area.toLowerCase())) byName.set(area.toLowerCase(), area);
+  }
+  return [...byName.values()].slice(0, MAX_AREAS);
+}
+
 export function normalizeSearchParams(params: PublicPropertySearchParams): Required<{
   location_id: string | null;
   location_query: string | null;
@@ -110,14 +131,16 @@ export function normalizeSearchParams(params: PublicPropertySearchParams): Requi
   verified_only: boolean;
   sort: PropertySearchSort;
   page: number;
-}> {
+}> & { areas?: string[] } {
   const institutionId = params.institution_id || null;
   const sort: PropertySearchSort =
     params.sort === 'distance' && !institutionId ? 'relevance' : (params.sort ?? 'relevance');
   const trimmedQuery = params.location_query?.trim().replace(/\s+/g, ' ') || null;
+  const areas = params.location_id || trimmedQuery ? [] : normalizeAreas(params.areas ?? []);
   return {
     location_id: params.location_id || null,
     location_query: trimmedQuery ? trimmedQuery.slice(0, 120) : null,
+    ...(areas.length > 0 && { areas }),
     institution_id: institutionId,
     min_rent: typeof params.min_rent === 'number' && params.min_rent >= 0 ? params.min_rent : null,
     max_rent: typeof params.max_rent === 'number' && params.max_rent >= 0 ? params.max_rent : null,
@@ -136,6 +159,7 @@ export function buildPropertySearchQueryString(params: PublicPropertySearchParam
   const sp = new URLSearchParams();
   if (n.location_id) sp.set('location_id', n.location_id);
   if (n.location_query) sp.set('location_query', n.location_query);
+  for (const area of n.areas ?? []) sp.append('areas', area);
   if (n.institution_id) sp.set('institution_id', n.institution_id);
   if (n.min_rent !== null) sp.set('min_rent', String(n.min_rent));
   if (n.max_rent !== null) sp.set('max_rent', String(n.max_rent));

@@ -227,6 +227,18 @@ export function SearchResultsPage({
         onRemove: () => commitFilters({ ...committedFilters, location_query: null, page: 1 }),
       });
     }
+    for (const area of committedFilters.areas ?? []) {
+      chips.push({
+        key: `area:${area}`,
+        label: `Area: ${area}`,
+        onRemove: () =>
+          commitFilters({
+            ...committedFilters,
+            areas: (committedFilters.areas ?? []).filter((name) => name !== area),
+            page: 1,
+          }),
+      });
+    }
     if (committedFilters.institution_id) {
       chips.push({
         key: 'institution_id',
@@ -301,6 +313,25 @@ export function SearchResultsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, loadedIds],
   );
+
+  const priceSamples = useMemo(() => {
+    const samples: number[] = [];
+    for (const item of items) {
+      if (item.sharing_prices && item.sharing_prices.length > 0) {
+        for (const sp of item.sharing_prices) {
+          if (typeof sp.monthly_rent === 'number' && Number.isFinite(sp.monthly_rent)) {
+            samples.push(sp.monthly_rent);
+          }
+        }
+      } else if (
+        typeof item.starting_monthly_rent === 'number' &&
+        Number.isFinite(item.starting_monthly_rent)
+      ) {
+        samples.push(item.starting_monthly_rent);
+      }
+    }
+    return samples;
+  }, [items]);
 
   // ---- T-26 map/list state ----
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -569,7 +600,7 @@ export function SearchResultsPage({
         {...(typeof window !== 'undefined' ? { url: `${window.location.origin}/search` } : {})}
       />
 
-      <div className="bg-[#F8F7FC]">
+      <div className="overflow-x-clip bg-[#F7F6FB]">
         <ExploreHero>
           <ExploreSearchPanel
             params={committedFilters}
@@ -604,6 +635,7 @@ export function SearchResultsPage({
                   amenities={amenityList}
                   amenitiesError={amenities.isError}
                   activeFilterCount={activeFilterCount}
+                  priceSamples={priceSamples}
                 />
               }
             />
@@ -685,7 +717,7 @@ export function SearchResultsPage({
                 <div
                   className={cn(
                     'grid grid-cols-1 gap-5',
-                    splitLayout ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+                    splitLayout ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3',
                   )}
                   aria-label={
                     view.kind === 'pending-campus'
@@ -836,9 +868,7 @@ export function SearchResultsPage({
                   <div
                     className={cn(
                       'grid grid-cols-1 gap-5',
-                      splitLayout
-                        ? 'sm:grid-cols-2'
-                        : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+                      splitLayout ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3',
                     )}
                   >
                     {listed.map((item, idx) => (
@@ -969,7 +999,7 @@ export function SearchResultsPage({
             </div>
 
             {splitLayout && (
-              <div className="hidden min-w-0 lg:sticky lg:top-[96px] lg:block lg:h-[min(calc(100vh-112px),700px)]">
+              <div className="hidden min-w-0 lg:sticky lg:top-[96px] lg:block lg:h-[min(calc(100vh-112px),700px)] overflow-hidden rounded-[20px] border border-[#EAE7F2] bg-white shadow-[0_1px_3px_rgb(30_27_75/0.04),0_12px_28px_-14px_rgb(30_27_75/0.14)]">
                 {renderMap('h-full')}
               </div>
             )}

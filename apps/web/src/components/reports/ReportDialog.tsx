@@ -1,5 +1,6 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Flag, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../lib/api-client';
@@ -14,10 +15,10 @@ import {
   type ReportReason,
 } from '../../lib/reports-api';
 import { useMediaQuery } from '../../lib/use-media-query';
+import { cn } from '../../lib/utils';
 import { AuthGateModal } from '../property/AuthGateModal';
 import { Button } from '../ui/button';
 import { ErrorState } from '../ui/error-state';
-import { Modal } from '../ui/modal';
 import { Select } from '../ui/select';
 import { Skeleton } from '../ui/skeleton';
 import { Textarea } from '../ui/textarea';
@@ -40,19 +41,64 @@ function ReportFrame({
 }: FrameProps & { footer?: ReactNode; children: ReactNode }) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   return (
-    <Modal
-      variant={isDesktop ? 'modal' : 'sheet'}
+    <Dialog.Root
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      trigger={<span className="hidden" aria-hidden="true" />}
-      title={target.kind === 'listing' ? 'Report this listing' : 'Report this user'}
-      description={target.label}
-      footer={footer ?? <Button onClick={onClose}>Close</Button>}
     >
-      {children}
-    </Modal>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-[2px]" />
+        <Dialog.Content
+          className={cn(
+            'fixed z-50 flex max-h-[90dvh] w-full flex-col overflow-hidden border border-[#EAE7F2] bg-white shadow-[0_24px_64px_-16px_rgba(35,30,92,0.32)] focus:outline-none',
+            isDesktop
+              ? 'top-1/2 left-1/2 max-w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-3xl'
+              : 'right-0 bottom-0 left-0 rounded-t-3xl border-b-0',
+          )}
+        >
+          {!isDesktop && (
+            <div className="flex justify-center pt-2.5 pb-1" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-[#CBD5E1]" />
+            </div>
+          )}
+          <header className="flex items-start gap-3 border-b border-[#F1EEF8] px-5 py-4 sm:px-6">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#E11D48] ring-1 ring-inset ring-[#FECDD3]">
+              <Flag className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 pr-2">
+              <Dialog.Title className="font-heading text-[18px]! font-bold! leading-snug! text-[#231E5C]">
+                {target.kind === 'listing' ? 'Report this listing' : 'Report this user'}
+              </Dialog.Title>
+              <Dialog.Description className="mt-0.5 truncate text-xs font-medium text-[#64748B]">
+                {target.label}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                aria-label="Close dialog"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EAE7F2] bg-white text-[#64748B] transition hover:border-[#CBD5E1] hover:bg-[#F7F6FB] hover:text-[#231E5C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </Dialog.Close>
+          </header>
+          <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+          <footer className="flex items-center justify-end gap-2.5 border-t border-[#F1EEF8] bg-[#FCFBFD] px-5 py-3.5 pb-[max(14px,env(safe-area-inset-bottom))] sm:px-6">
+            {footer ?? (
+              <Button
+                variant="secondary"
+                className="min-h-[42px] rounded-xl border-[#DCD8EB] bg-white px-5 text-xs font-semibold text-[#231E5C] hover:bg-[#F7F6FB]"
+                onClick={onClose}
+              >
+                Close
+              </Button>
+            )}
+          </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -237,7 +283,7 @@ function ReportForm({
         <>
           <Button
             variant="secondary"
-            className="min-h-[42px] rounded-xl border-[#DCD8EB] bg-white px-4 text-xs font-semibold text-[#231E5C] hover:bg-[#F7F6FC]"
+            className="min-h-[42px] rounded-xl border-[#DCD8EB] bg-white px-5 text-xs font-semibold text-[#231E5C] hover:bg-[#F7F6FB]"
             onClick={onClose}
           >
             Cancel
@@ -247,7 +293,7 @@ function ReportForm({
             form={formId}
             loading={send.isPending}
             disabled={!ready}
-            className="min-h-[42px] rounded-xl bg-[#5B3FF6] px-5 text-xs font-semibold hover:bg-[#4C32E0]"
+            className="min-h-[42px] rounded-xl bg-[#E11D48] px-5 text-xs font-semibold text-white shadow-[0_8px_20px_-8px_rgba(225,29,72,0.6)] hover:bg-[#BE123C] focus-visible:ring-[#E11D48]/35"
           >
             Send report
           </Button>
@@ -255,7 +301,7 @@ function ReportForm({
       }
     >
       <form id={formId} noValidate onSubmit={submit} className="space-y-4">
-        <div className="flex items-start gap-2.5 rounded-xl border border-[#E2DCFB] bg-[#F4F2FE] px-3.5 py-2.5 text-xs text-[#4338CA]">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[#E2DCFB] bg-[#F4F2FE] px-3.5 py-2.5 text-xs text-[#4338CA]">
           <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#5B3FF6]" />
           <p className="max-w-none leading-relaxed">
             Your report is strictly confidential. Only the DormioStay Trust &amp; Safety team can
@@ -265,7 +311,7 @@ function ReportForm({
         {failure && (
           <p
             role="alert"
-            className="rounded-xl border border-amber-300 bg-warning-bg px-3.5 py-2.5 text-sm text-warning-text"
+            className="rounded-2xl border border-amber-300 bg-warning-bg px-3.5 py-2.5 text-sm text-warning-text"
           >
             {describeFailure(failure)}
           </p>
@@ -274,6 +320,7 @@ function ReportForm({
           label="What’s wrong?"
           value={reason}
           disabled={send.isPending}
+          className="rounded-xl border-[#E6E2F5] bg-[#FCFBFD] text-sm font-medium text-[#231E5C] transition focus:border-[#5B3FF6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#5B3FF6]/15"
           onChange={(event) => setReason(event.target.value as ReportReason | '')}
           {...(shownReasonError ? { error: shownReasonError } : {})}
         >
@@ -286,15 +333,17 @@ function ReportForm({
         </Select>
         <Textarea
           label="What happened?"
-          rows={5}
+          rows={4}
           value={details}
           maxLength={REPORT_DETAILS_MAX}
           disabled={send.isPending}
+          placeholder="Share specific details so our team can review this quickly…"
+          className="rounded-xl border-[#E6E2F5] bg-[#FCFBFD] text-sm text-[#231E5C] placeholder:text-[#94A3B8] transition focus:border-[#5B3FF6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#5B3FF6]/15"
           onChange={(event) => setDetails(event.target.value)}
           helper="Please avoid including passwords, bank details, or government ID numbers."
           {...(shownDetailsError ? { error: shownDetailsError } : {})}
         />
-        <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[#FDE68A]/90 bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
           <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
           <p className="max-w-none leading-relaxed">
             In an immediate emergency, please call <strong className="font-semibold">112</strong>.

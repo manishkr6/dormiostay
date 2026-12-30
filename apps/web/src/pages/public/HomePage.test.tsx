@@ -482,7 +482,7 @@ describe('HomePage', () => {
     );
     expect(await screen.findByText('3 beds open')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Up to ₹8,000' }));
-    expect(await screen.findByText('No matching beds')).toBeInTheDocument();
+    expect(await screen.findByText('No matching beds available')).toBeInTheDocument();
     expect(screen.queryByText('Currently full')).not.toBeInTheDocument();
   });
 });

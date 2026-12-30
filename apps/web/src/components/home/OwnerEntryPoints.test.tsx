@@ -82,7 +82,7 @@ describe('ownerEntryPath', () => {
 });
 
 describe('owner entry points', () => {
-  it.each([null, 'owner', 'tenant', 'admin'] as const)(
+  it.each([null, 'owner', 'admin'] as const)(
     'the header and footer of a %s lead to the public owner page',
     (role) => {
       const { header, footer } = renderEntryPoints(role);
@@ -93,6 +93,15 @@ describe('owner entry points', () => {
         );
     },
   );
+
+  it('hides For Owners in the header for a tenant while keeping it in the footer', () => {
+    const { header, footer } = renderEntryPoints('tenant');
+    expect(within(header).queryByRole('link', { name: 'For Owners' })).toBeNull();
+    expect(within(footer).getByRole('link', { name: 'For Owners' })).toHaveAttribute(
+      'href',
+      '/for-owners',
+    );
+  });
 
   it('guests get sign-in or sign-up owner actions in the header, banner and footer', () => {
     const { header, cta, footer } = renderEntryPoints(null);

@@ -104,6 +104,7 @@ export function parseSearchUrlParams(sp: URLSearchParams): ParsedSearchParamsRes
   const params = normalizeSearchParams({
     location_id: locationId,
     location_query: locationQuery,
+    areas: sp.getAll('areas'),
     institution_id: institutionId,
     min_rent: minRent,
     max_rent: maxRent,
@@ -160,6 +161,7 @@ export function serializeSearchUrlParams(
   const sp = new URLSearchParams();
   if (n.location_id) sp.set('location_id', n.location_id);
   if (n.location_query) sp.set('location_query', n.location_query);
+  for (const area of n.areas ?? []) sp.append('areas', area);
   if (n.institution_id) sp.set('institution_id', n.institution_id);
   if (n.min_rent !== null) sp.set('min_rent', String(n.min_rent));
   if (n.max_rent !== null) sp.set('max_rent', String(n.max_rent));
