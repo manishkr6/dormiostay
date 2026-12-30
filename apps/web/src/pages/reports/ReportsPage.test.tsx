@@ -99,8 +99,20 @@ describe('ReportsPage', () => {
   it('filters, searches, expands details, and opens the File a report chooser', async () => {
     api.mockResolvedValue({
       items: [
-        report({ id: 'rep-open-1', target_type: 'user', target_label: 'Rohan Sharma', status: 'under_investigation', reason: 'no_show_or_misconduct' }),
-        report({ id: 'rep-res-2', target_type: 'listing', target_label: 'Teesta Riverside Boys Hostel', status: 'resolved', reason: 'wrong_price_or_availability' }),
+        report({
+          id: 'rep-open-1',
+          target_type: 'user',
+          target_label: 'Rohan Sharma',
+          status: 'under_investigation',
+          reason: 'no_show_or_misconduct',
+        }),
+        report({
+          id: 'rep-res-2',
+          target_type: 'listing',
+          target_label: 'Teesta Riverside Boys Hostel',
+          status: 'resolved',
+          reason: 'wrong_price_or_availability',
+        }),
       ],
       total: 2,
     });
@@ -109,7 +121,9 @@ describe('ReportsPage', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: /Resolved \(1\)/ }));
     expect(screen.queryByRole('heading', { name: 'Rohan Sharma' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Teesta Riverside Boys Hostel' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Teesta Riverside Boys Hostel' }),
+    ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('tab', { name: /All reports \(2\)/ }));
     await userEvent.click(screen.getAllByRole('button', { name: /View details/ })[0]!);
@@ -117,14 +131,32 @@ describe('ReportsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /File a report/ }));
     expect(screen.getByRole('dialog')).toBeVisible();
-    expect(screen.getByRole('link', { name: /Report a listing/ })).toHaveAttribute('href', '/search');
+    expect(screen.getByRole('link', { name: /Report a listing/ })).toHaveAttribute(
+      'href',
+      '/search',
+    );
   });
 
   it('toggles interactive charts panel, switches chart ranges, and filters from status legend', async () => {
     api.mockResolvedValue({
       items: [
-        report({ id: 'rep-open-1', target_type: 'user', target_label: 'Rohan Sharma', status: 'under_investigation', reason: 'no_show_or_misconduct', created_at: '2026-12-29T06:00:00Z' }),
-        report({ id: 'rep-res-2', target_type: 'listing', target_label: 'Teesta Riverside Boys Hostel', status: 'resolved', reason: 'wrong_price_or_availability', created_at: '2026-12-18T06:00:00Z', updated_at: '2026-12-20T09:00:00Z' }),
+        report({
+          id: 'rep-open-1',
+          target_type: 'user',
+          target_label: 'Rohan Sharma',
+          status: 'under_investigation',
+          reason: 'no_show_or_misconduct',
+          created_at: '2026-12-29T06:00:00Z',
+        }),
+        report({
+          id: 'rep-res-2',
+          target_type: 'listing',
+          target_label: 'Teesta Riverside Boys Hostel',
+          status: 'resolved',
+          reason: 'wrong_price_or_availability',
+          created_at: '2026-12-18T06:00:00Z',
+          updated_at: '2026-12-20T09:00:00Z',
+        }),
       ],
       total: 2,
     });

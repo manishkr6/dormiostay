@@ -1,11 +1,4 @@
-import {
-  CalendarClock,
-  Check,
-  ChevronDown,
-  Flag,
-  MessageSquareText,
-  Phone,
-} from 'lucide-react';
+import { CalendarClock, Check, ChevronDown, Flag, MessageSquareText, Phone } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
@@ -99,14 +92,15 @@ export function VisitCard({
   const noteError = visitTextError(draft.note);
   const canAccept = actions.includes('accept');
   const subject = role === 'owner' ? `${title}, ${listing}` : listing;
-  const initials = title
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0] ?? '')
-    .join('')
-    .toUpperCase() || 'ST';
+  const initials =
+    title
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0] ?? '')
+      .join('')
+      .toUpperCase() || 'ST';
 
   return (
     <article
@@ -171,10 +165,7 @@ export function VisitCard({
           )}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E1B4B] sm:text-[13px]">
-              <CalendarClock
-                className="h-3.5 w-3.5 shrink-0 text-[#5B3FF6]"
-                aria-hidden="true"
-              />
+              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[#5B3FF6]" aria-hidden="true" />
               {formatVisitTime(time, now)}
             </p>
             {visit.room_configuration_id !== null && !hidden && (
@@ -382,10 +373,7 @@ export function VisitCard({
                           className={`h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white ${dotColor}`}
                         />
                         {!isLast && (
-                          <span
-                            aria-hidden="true"
-                            className="mt-1 w-0.5 flex-1 bg-[#E2E0EC]"
-                          />
+                          <span aria-hidden="true" className="mt-1 w-0.5 flex-1 bg-[#E2E0EC]" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1 pb-0.5">

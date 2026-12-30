@@ -72,7 +72,10 @@ export function Step1BasicInfo({
           <fieldset className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <legend className="text-sm font-semibold text-[#1E1B4B]">
-                Property category <span className="text-[#DC2626]" aria-hidden="true">*</span>
+                Property category{' '}
+                <span className="text-[#DC2626]" aria-hidden="true">
+                  *
+                </span>
               </legend>
               <span className="text-[11px] font-medium text-[#64748B]">Pick 1 type</span>
             </div>
@@ -263,9 +266,7 @@ export function Step1BasicInfo({
                     <span
                       className={cn(
                         'flex h-4 w-4 shrink-0 items-center justify-center rounded-full',
-                        row.done
-                          ? 'bg-[#10B981] text-white'
-                          : 'border border-[#CBD5E1] bg-white',
+                        row.done ? 'bg-[#10B981] text-white' : 'border border-[#CBD5E1] bg-white',
                       )}
                     >
                       {row.done ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : null}

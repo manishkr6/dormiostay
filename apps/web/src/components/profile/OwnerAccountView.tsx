@@ -707,7 +707,9 @@ export function OwnerAccountView({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-semibold text-[#1E1B4B]">Email address</span>
+                      <span className="text-[13px] font-semibold text-[#1E1B4B]">
+                        Email address
+                      </span>
                       <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10.5px] font-semibold text-[#64748B]">
                         Read-only
                       </span>

@@ -41,7 +41,13 @@ type SortOrder = 'newest' | 'oldest';
 const PAGE_SIZE = 10;
 const BUCKET_ORDER: DayBucket[] = ['TODAY', 'YESTERDAY', 'EARLIER THIS WEEK', 'OLDER'];
 
-function CategoryIcon({ kind, className }: { kind: NotificationVisualMeta['iconKind']; className?: string }) {
+function CategoryIcon({
+  kind,
+  className,
+}: {
+  kind: NotificationVisualMeta['iconKind'];
+  className?: string;
+}) {
   switch (kind) {
     case 'visit':
       return <CalendarClock className={className} aria-hidden="true" />;
@@ -102,7 +108,14 @@ export function NotificationsPage() {
   }, [openMenuId]);
 
   const counts = useMemo(() => {
-    const result = { all: items.length, unread: 0, visits: 0, listings: 0, availability: 0, system: 0 };
+    const result = {
+      all: items.length,
+      unread: 0,
+      visits: 0,
+      listings: 0,
+      availability: 0,
+      system: 0,
+    };
     for (const item of items) {
       if (!item.read_at) result.unread += 1;
       result[getNotificationCategory(item.type)] += 1;
@@ -257,9 +270,7 @@ export function NotificationsPage() {
             <span
               className={cn(
                 'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold',
-                unreadCount > 0
-                  ? 'bg-[#FCE7F3] text-[#9D174D]'
-                  : 'bg-[#DCFCE7] text-[#047857]',
+                unreadCount > 0 ? 'bg-[#FCE7F3] text-[#9D174D]' : 'bg-[#DCFCE7] text-[#047857]',
               )}
             >
               {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
@@ -312,9 +323,7 @@ export function NotificationsPage() {
                 onClick={() => handleFilterChange(tab.id)}
                 className={cn(
                   'inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] sm:min-h-[38px] sm:px-3.5 sm:text-xs',
-                  active
-                    ? 'border-[#2E3268] bg-[#2E3268] text-white shadow-sm'
-                    : tab.idleClass,
+                  active ? 'border-[#2E3268] bg-[#2E3268] text-white shadow-sm' : tab.idleClass,
                 )}
               >
                 <span>{tab.label}</span>{' '}
@@ -576,7 +585,9 @@ export function NotificationsPage() {
                               type="button"
                               aria-label={`More actions for ${item.title}`}
                               aria-expanded={menuOpen}
-                              onClick={() => setOpenMenuId((cur) => (cur === item.id ? null : item.id))}
+                              onClick={() =>
+                                setOpenMenuId((cur) => (cur === item.id ? null : item.id))
+                              }
                               className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#64748B] transition-colors hover:bg-[#F3F1FE] hover:text-[#231E5C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] sm:h-9 sm:w-9"
                             >
                               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -595,7 +606,10 @@ export function NotificationsPage() {
                                     onClick={() => void handleMarkRead(item.id)}
                                     className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#231E5C] hover:bg-[#F3F1FE] disabled:opacity-50"
                                   >
-                                    <Check className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+                                    <Check
+                                      className="h-3.5 w-3.5 text-[#059669]"
+                                      aria-hidden="true"
+                                    />
                                     Mark as read
                                   </button>
                                 ) : null}
@@ -606,7 +620,10 @@ export function NotificationsPage() {
                                     onClick={() => setOpenMenuId(null)}
                                     className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#231E5C] hover:bg-[#F3F1FE]"
                                   >
-                                    <ExternalLink className="h-3.5 w-3.5 text-[#5B3FF6]" aria-hidden="true" />
+                                    <ExternalLink
+                                      className="h-3.5 w-3.5 text-[#5B3FF6]"
+                                      aria-hidden="true"
+                                    />
                                     Open destination
                                   </Link>
                                 ) : null}
@@ -625,7 +642,10 @@ export function NotificationsPage() {
           {/* Pagination Footer */}
           <footer className="flex flex-col gap-2.5 border-t border-[#F1EEF8] bg-[#FAF9FE] px-4 py-3 text-xs text-[#64748B] sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <span>
-              Showing <strong className="font-semibold text-[#231E5C]">{showingFrom}–{showingTo}</strong>{' '}
+              Showing{' '}
+              <strong className="font-semibold text-[#231E5C]">
+                {showingFrom}–{showingTo}
+              </strong>{' '}
               of <strong className="font-semibold text-[#231E5C]">{totalFiltered}</strong>{' '}
               {totalFiltered === 1 ? 'notification' : 'notifications'}
             </span>

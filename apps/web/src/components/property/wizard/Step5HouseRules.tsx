@@ -1,11 +1,4 @@
-import {
-  Check,
-  CigaretteOff,
-  Clock,
-  DoorOpen,
-  Users,
-  UtensilsCrossed,
-} from 'lucide-react';
+import { Check, CigaretteOff, Clock, DoorOpen, Users, UtensilsCrossed } from 'lucide-react';
 import { Input } from '../../ui/input';
 import type {
   FoodPolicy,

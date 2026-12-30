@@ -13,11 +13,7 @@ import { Link } from 'react-router';
 import { formatRupees, type OwnerPropertyDetail } from '../../../lib/properties-api';
 import { cloudinaryDisplayUrl } from '../../../lib/property-detail-api';
 import { cn } from '../../../lib/utils';
-import {
-  getPropertyMetrics,
-  summarizeRoomTypes,
-  type PortfolioSummary,
-} from './property-stats';
+import { getPropertyMetrics, summarizeRoomTypes, type PortfolioSummary } from './property-stats';
 
 type OpenPanel = 'rooms' | 'photos' | null;
 
@@ -112,9 +108,7 @@ export function PortfolioKpiStrip({
             <span
               className={cn(
                 'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                summary.live > 0
-                  ? 'bg-[#DCFCE7] text-[#047857]'
-                  : 'bg-[#E2E8F0] text-[#475569]',
+                summary.live > 0 ? 'bg-[#DCFCE7] text-[#047857]' : 'bg-[#E2E8F0] text-[#475569]',
               )}
             >
               {summary.livePct}% live
@@ -403,8 +397,7 @@ export function PortfolioKpiStrip({
                         <p className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
                           <Camera className="h-3 w-3 shrink-0 text-[#6D28D9]" aria-hidden="true" />
                           <span>
-                            {metrics.activeImages}{' '}
-                            {metrics.activeImages === 1 ? 'photo' : 'photos'}
+                            {metrics.activeImages} {metrics.activeImages === 1 ? 'photo' : 'photos'}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span

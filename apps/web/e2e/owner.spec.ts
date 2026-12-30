@@ -65,7 +65,9 @@ test('W2 an owner is approved, publishes a listing and answers a visit request',
   await page.goto('/owner/properties/new');
   const next = page.getByRole('button', { name: 'Save & next' });
   const step = (number: number) =>
-    expect(page.getByText(`Step ${number} of 7 ·`, { exact: false })).toBeVisible();
+    expect(
+      page.getByRole('main').getByText(`Step ${number} of 7 ·`, { exact: false }),
+    ).toBeVisible();
   await page.getByLabel('Property name').fill(NAME);
   await page.getByRole('radio', { name: 'Co-living' }).check({ force: true });
   await next.click();

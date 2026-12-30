@@ -111,8 +111,7 @@ const DOC_META: Record<
     iconBg: 'from-[#5B3FF6] to-[#7C3AED]',
     badgeClass: 'bg-[#F5F3FF] text-[#4338CA] border-[#DDD6FE]',
     bulletDot: 'bg-[#5B3FF6]',
-    heroWash:
-      'bg-[radial-gradient(850px_380px_at_12%_0%,rgba(91,63,246,0.10),transparent)]',
+    heroWash: 'bg-[radial-gradient(850px_380px_at_12%_0%,rgba(91,63,246,0.10),transparent)]',
   },
 };
 
@@ -152,12 +151,7 @@ export function LegalPage({ id }: { id: LegalDocumentId }) {
   };
 
   return (
-    <article
-      className={cn(
-        'min-h-full w-full bg-[#F5F6FC]',
-        fullWidth && 'bg-[#F5F6FC]',
-      )}
-    >
+    <article className={cn('min-h-full w-full bg-[#F5F6FC]', fullWidth && 'bg-[#F5F6FC]')}>
       <PageHead title={doc.title} description={doc.summary} />
 
       {/* Color-Coded Hero Header */}

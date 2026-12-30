@@ -807,7 +807,12 @@ function OwnerDashboardContent({
                     {(
                       [
                         { id: 'all', label: 'All', short: 'All', count: properties.length },
-                        { id: 'open', label: 'Open beds', short: 'Open', count: openPropertiesCount },
+                        {
+                          id: 'open',
+                          label: 'Open beds',
+                          short: 'Open',
+                          count: openPropertiesCount,
+                        },
                         {
                           id: 'full',
                           label: 'Has full room',

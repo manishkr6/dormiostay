@@ -111,7 +111,8 @@ export function VisitInsights({
   const plotW = W - L - R;
   const plotH = B - T;
   const maxY = Math.max(1, ...points.map((p) => Math.max(p.pending, p.accepted)));
-  const xAt = (i: number) => (points.length > 1 ? L + (i / (points.length - 1)) * plotW : L + plotW / 2);
+  const xAt = (i: number) =>
+    points.length > 1 ? L + (i / (points.length - 1)) * plotW : L + plotW / 2;
   const yAt = (val: number) => B - (val / maxY) * plotH;
 
   const pendPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.pending) }));
@@ -119,7 +120,9 @@ export function VisitInsights({
   const pendLine = smoothPath(pendPts);
   const accLine = smoothPath(accPts);
   const area = (line: string, pts: { x: number; y: number }[]) =>
-    pts.length > 0 ? `${line} L${pts[pts.length - 1]!.x.toFixed(1)},${B} L${pts[0]!.x.toFixed(1)},${B} Z` : '';
+    pts.length > 0
+      ? `${line} L${pts[pts.length - 1]!.x.toFixed(1)},${B} L${pts[0]!.x.toFixed(1)},${B} Z`
+      : '';
 
   const waiting = counts.reschedule_requested;
   const segments: {
@@ -162,8 +165,8 @@ export function VisitInsights({
 
   const donutR = 38;
   const donutC = 2 * Math.PI * donutR;
-  const activeSeg = hoveredSlice ? segments.find((s) => s.id === hoveredSlice) ?? null : null;
-  const activePoint = hoveredIdx !== null ? points[hoveredIdx] ?? null : null;
+  const activeSeg = hoveredSlice ? (segments.find((s) => s.id === hoveredSlice) ?? null) : null;
+  const activePoint = hoveredIdx !== null ? (points[hoveredIdx] ?? null) : null;
   const maxPropCount = Math.max(1, ...byProperty.map((p) => p.count));
 
   return (
@@ -269,8 +272,20 @@ export function VisitInsights({
 
                 <path d={area(pendLine, pendPts)} fill={`url(#${gradId}-pend)`} />
                 <path d={area(accLine, accPts)} fill={`url(#${gradId}-acc)`} />
-                <path d={pendLine} fill="none" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
-                <path d={accLine} fill="none" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" />
+                <path
+                  d={pendLine}
+                  fill="none"
+                  stroke="#F59E0B"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={accLine}
+                  fill="none"
+                  stroke="#10B981"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
 
                 {hoveredIdx !== null && pendPts[hoveredIdx] ? (
                   <line
@@ -289,8 +304,22 @@ export function VisitInsights({
                   const active = hoveredIdx === idx;
                   return (
                     <g key={pt.key}>
-                      <circle cx={p.x} cy={p.y} r={active ? 4.8 : 3.2} fill="#F59E0B" stroke="#fff" strokeWidth="1.5" />
-                      <circle cx={a.x} cy={a.y} r={active ? 4.8 : 3.2} fill="#10B981" stroke="#fff" strokeWidth="1.5" />
+                      <circle
+                        cx={p.x}
+                        cy={p.y}
+                        r={active ? 4.8 : 3.2}
+                        fill="#F59E0B"
+                        stroke="#fff"
+                        strokeWidth="1.5"
+                      />
+                      <circle
+                        cx={a.x}
+                        cy={a.y}
+                        r={active ? 4.8 : 3.2}
+                        fill="#10B981"
+                        stroke="#fff"
+                        strokeWidth="1.5"
+                      />
                       <text x={p.x} y={H - 8} textAnchor="middle" fontSize="10" fill="#64748B">
                         {pt.label}
                       </text>
@@ -319,11 +348,13 @@ export function VisitInsights({
                   <p className="font-semibold text-[#231E5C]">{activePoint.label}</p>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[#475569]">
                     <span className="h-2 w-2 rounded-full bg-[#F59E0B]" aria-hidden="true" />
-                    Pending: <strong className="tabular-nums text-[#231E5C]">{activePoint.pending}</strong>
+                    Pending:{' '}
+                    <strong className="tabular-nums text-[#231E5C]">{activePoint.pending}</strong>
                   </p>
                   <p className="flex items-center gap-1.5 text-[#475569]">
                     <span className="h-2 w-2 rounded-full bg-[#10B981]" aria-hidden="true" />
-                    Accepted: <strong className="tabular-nums text-[#231E5C]">{activePoint.accepted}</strong>
+                    Accepted:{' '}
+                    <strong className="tabular-nums text-[#231E5C]">{activePoint.accepted}</strong>
                   </p>
                 </div>
               ) : null}

@@ -138,9 +138,7 @@ function OwnerPropertiesContent({ ownerId, userStatus }: { ownerId: string; user
             <span
               className={cn(
                 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold',
-                summary.live > 0
-                  ? 'bg-[#DCFCE7] text-[#047857]'
-                  : 'bg-[#F1F5F9] text-[#475569]',
+                summary.live > 0 ? 'bg-[#DCFCE7] text-[#047857]' : 'bg-[#F1F5F9] text-[#475569]',
               )}
             >
               <span

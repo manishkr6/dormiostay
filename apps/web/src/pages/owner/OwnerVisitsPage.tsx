@@ -235,7 +235,10 @@ function OwnerVisits({ user }: { user: UserResponse }) {
       intro="Answer visit requests and keep agreed visits up to date. All times are in India Standard Time."
       wide
       breadcrumb={
-        <nav aria-label="Breadcrumb" className="mb-1.5 flex items-center gap-1.5 text-xs text-muted">
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-1.5 flex items-center gap-1.5 text-xs text-muted"
+        >
           <Link to="/owner" className="font-medium hover:text-[#231E5C] hover:underline">
             Owner workspace
           </Link>
@@ -274,9 +277,7 @@ function OwnerVisits({ user }: { user: UserResponse }) {
               {tabs.map((tab) => {
                 const selected = activeTab === tab.key;
                 const mobileLabel =
-                  tab.key === 'all'
-                    ? 'All'
-                    : tab.label.replace(/\s*\((\d+)\)/, ' $1');
+                  tab.key === 'all' ? 'All' : tab.label.replace(/\s*\((\d+)\)/, ' $1');
                 return (
                   <button
                     key={tab.key}
@@ -351,10 +352,7 @@ function OwnerVisits({ user }: { user: UserResponse }) {
 
           {showPending && (
             <section aria-labelledby="pending-visits" className="space-y-3">
-              <h2
-                id="pending-visits"
-                className="font-heading text-xl font-semibold text-[#231E5C]"
-              >
+              <h2 id="pending-visits" className="font-heading text-xl font-semibold text-[#231E5C]">
                 Pending requests{incomplete ? '' : ` (${pending.length})`}
               </h2>
               {pending.length === 0 && incomplete ? null : pending.length === 0 ? (
@@ -393,7 +391,10 @@ function OwnerVisits({ user }: { user: UserResponse }) {
                   return (
                     <div key={label} className="space-y-2.5">
                       <h3 className="relative inline-flex w-fit items-center gap-1.5 rounded-full border border-[#CBE8E2] bg-[#EFF9F7] px-3 py-1 font-sans! text-xs! font-semibold! leading-4! text-[#2E3268] sm:ml-[136px]">
-                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#1E9E89]" />
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-[#1E9E89]"
+                        />
                         {label}
                       </h3>
                       <ul aria-label={label} className="space-y-3.5">
@@ -427,10 +428,7 @@ function OwnerVisits({ user }: { user: UserResponse }) {
 
           {showClosed && (closed.length > 0 || history.hasNextPage) && (
             <section aria-labelledby="closed-visits" className="space-y-3">
-              <h2
-                id="closed-visits"
-                className="font-heading text-xl font-semibold text-[#231E5C]"
-              >
+              <h2 id="closed-visits" className="font-heading text-xl font-semibold text-[#231E5C]">
                 Closed visits
               </h2>
               <ul className="space-y-3.5">{closed.map(item)}</ul>

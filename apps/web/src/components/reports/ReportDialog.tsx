@@ -204,12 +204,17 @@ function ReportForm({
           </>
         }
       >
-        <div role="status" className="space-y-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm text-[#065F46]">
+        <div
+          role="status"
+          className="space-y-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm text-[#065F46]"
+        >
           <div className="flex items-start gap-2.5">
             <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#059669]" />
             <div className="space-y-1">
               <h3 className="font-heading text-base font-semibold text-[#064E3B]">
-                {alreadyOpen ? 'You already have an open report about this' : 'Your report was sent'}
+                {alreadyOpen
+                  ? 'You already have an open report about this'
+                  : 'Your report was sent'}
               </h3>
               <p className="text-xs leading-relaxed text-[#047857]">
                 {alreadyOpen

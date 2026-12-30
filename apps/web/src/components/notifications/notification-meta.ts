@@ -33,7 +33,8 @@ export function getNotificationMeta(
 
   if (key.startsWith('visit_') || key.includes('visit')) {
     const isRequest = key === 'visit_requested';
-    const isCancelledOrRejected = key.includes('rejected') || key.includes('cancelled') || key.includes('no_show');
+    const isCancelledOrRejected =
+      key.includes('rejected') || key.includes('cancelled') || key.includes('no_show');
     return {
       category: 'visits',
       badgeLabel: isRequest ? 'Visit Request' : 'Visit Update',
@@ -82,11 +83,7 @@ export function getNotificationMeta(
         : isWarning
           ? 'bg-[#FEF3C7] text-[#92400E]'
           : 'bg-[#DCFCE7] text-[#047857]',
-      iconBgClass: isNegative
-        ? 'bg-[#FEE2E2]'
-        : isWarning
-          ? 'bg-[#FEF3C7]'
-          : 'bg-[#DCFCE7]',
+      iconBgClass: isNegative ? 'bg-[#FEE2E2]' : isWarning ? 'bg-[#FEF3C7]' : 'bg-[#DCFCE7]',
       iconColorClass: isNegative
         ? 'text-[#B91C1C]'
         : isWarning

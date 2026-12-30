@@ -71,12 +71,7 @@ function SparklineSvg({ values }: { values: number[] }) {
       : '';
   const last = coords[coords.length - 1];
   return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      className="h-7 w-16 shrink-0"
-      aria-hidden="true"
-      fill="none"
-    >
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-16 shrink-0" aria-hidden="true" fill="none">
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.28" />
@@ -228,10 +223,7 @@ function OwnReports({
   const serverTotal = query.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(serverTotal / PAGE_SIZE));
 
-  const metrics = useMemo(
-    () => computeReportMetrics(items, serverTotal),
-    [items, serverTotal],
-  );
+  const metrics = useMemo(() => computeReportMetrics(items, serverTotal), [items, serverTotal]);
 
   const visibleReports = useMemo(() => {
     const filtered = items.filter(
@@ -424,7 +416,9 @@ function OwnReports({
             </span>
             <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FCE7F3] px-2 py-0.5 text-[10.5px] font-semibold text-[#BE185D]">
               <span className="sm:hidden">{showInsights ? 'Hide' : 'Charts'}</span>
-              <span className="hidden sm:inline">{showInsights ? 'Hide charts' : 'View charts'}</span>
+              <span className="hidden sm:inline">
+                {showInsights ? 'Hide charts' : 'View charts'}
+              </span>
             </span>
           </div>
           <div className="mt-3 w-full">
@@ -432,7 +426,10 @@ function OwnReports({
             <p className="mt-1 font-heading text-2xl font-semibold leading-none tabular-nums text-[#231E5C]">
               {metrics.avgTurnaroundLabel}
             </p>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#FCE7F3]" aria-hidden="true">
+            <div
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#FCE7F3]"
+              aria-hidden="true"
+            >
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[#F43F5E] via-[#EC4899] to-[#8B5CF6] transition-all duration-500"
                 style={{
@@ -442,8 +439,22 @@ function OwnReports({
                       : metrics.avgTurnaroundLabel.startsWith('<')
                         ? 18
                         : metrics.avgTurnaroundLabel.endsWith('h')
-                          ? Math.min(85, Math.max(20, (parseInt(metrics.avgTurnaroundLabel.replace(/\D/g, ''), 10) / 72) * 100))
-                          : Math.min(100, Math.max(35, (parseInt(metrics.avgTurnaroundLabel.replace(/\D/g, ''), 10) / 7) * 100))
+                          ? Math.min(
+                              85,
+                              Math.max(
+                                20,
+                                (parseInt(metrics.avgTurnaroundLabel.replace(/\D/g, ''), 10) / 72) *
+                                  100,
+                              ),
+                            )
+                          : Math.min(
+                              100,
+                              Math.max(
+                                35,
+                                (parseInt(metrics.avgTurnaroundLabel.replace(/\D/g, ''), 10) / 7) *
+                                  100,
+                              ),
+                            )
                   }%`,
                 }}
               />
@@ -482,11 +493,7 @@ function OwnReports({
             {filterTabs.map((tab) => {
               const active = filter === tab.id;
               const shortLabel =
-                tab.id === 'all'
-                  ? 'All'
-                  : tab.id === 'under_review'
-                    ? 'Review'
-                    : tab.label;
+                tab.id === 'all' ? 'All' : tab.id === 'under_review' ? 'Review' : tab.label;
               return (
                 <button
                   key={tab.id}
@@ -666,12 +673,17 @@ function OwnReports({
                       <button
                         type="button"
                         aria-expanded={expanded}
-                        onClick={() => setExpandedId((cur) => (cur === report.id ? null : report.id))}
+                        onClick={() =>
+                          setExpandedId((cur) => (cur === report.id ? null : report.id))
+                        }
                         className="hidden min-h-[34px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#DCD8EB] bg-white px-3 text-xs font-semibold text-[#231E5C] transition-colors hover:border-[#C4B5FD] hover:bg-[#F8F7FD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B3FF6] sm:inline-flex"
                       >
                         {expanded ? 'Hide details' : 'View details'}
                         <ArrowRight
-                          className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-90')}
+                          className={cn(
+                            'h-3.5 w-3.5 transition-transform',
+                            expanded && 'rotate-90',
+                          )}
                           aria-hidden="true"
                         />
                       </button>
@@ -684,7 +696,9 @@ function OwnReports({
                       {report.property_name && report.property_name !== report.target_label ? (
                         <p className="text-xs font-medium text-[#5B3FF6]">{report.property_name}</p>
                       ) : null}
-                      <p className="text-sm text-[#334155]">{REPORT_REASON_LABELS[report.reason]}</p>
+                      <p className="text-sm text-[#334155]">
+                        {REPORT_REASON_LABELS[report.reason]}
+                      </p>
                       <p className="text-xs text-[#64748B]">
                         Sent {formatReportTime(report.created_at)} · Updated{' '}
                         {formatReportTime(report.updated_at)}
@@ -698,9 +712,15 @@ function OwnReports({
                       )}
                     >
                       {isOpen ? (
-                        <AlertCircle className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', banner.dot)} aria-hidden="true" />
+                        <AlertCircle
+                          className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', banner.dot)}
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <CheckCircle2 className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', banner.dot)} aria-hidden="true" />
+                        <CheckCircle2
+                          className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', banner.dot)}
+                          aria-hidden="true"
+                        />
                       )}
                       <span>{banner.text}</span>
                     </div>
@@ -813,7 +833,10 @@ function OwnReports({
           <div className="w-full max-w-md rounded-2xl border border-[#E3DFEF] bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="file-report-heading" className="font-heading text-xl font-semibold text-[#231E5C]">
+                <h2
+                  id="file-report-heading"
+                  className="font-heading text-xl font-semibold text-[#231E5C]"
+                >
                   File a report
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#64748B]">

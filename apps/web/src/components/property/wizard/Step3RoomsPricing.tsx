@@ -297,7 +297,10 @@ export function Step3RoomsPricing({
 
           <fieldset className="space-y-2.5">
             <legend className="text-sm font-semibold text-[#1E1B4B]">
-              Sharing type <span className="text-[#DC2626]" aria-hidden="true">*</span>
+              Sharing type{' '}
+              <span className="text-[#DC2626]" aria-hidden="true">
+                *
+              </span>
             </legend>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {SHARING_OPTIONS.map((opt) => {

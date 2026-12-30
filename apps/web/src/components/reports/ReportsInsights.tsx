@@ -52,7 +52,8 @@ export function ReportsInsights({
   const plotW = W - L - R;
   const plotH = B - T;
 
-  const xAt = (idx: number) => (points.length > 1 ? L + (idx / (points.length - 1)) * plotW : L + plotW / 2);
+  const xAt = (idx: number) =>
+    points.length > 1 ? L + (idx / (points.length - 1)) * plotW : L + plotW / 2;
   const yAt = (val: number) => B - (val / maxY) * plotH;
 
   const subPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.cumulativeSubmitted) }));
@@ -61,7 +62,9 @@ export function ReportsInsights({
   const resPath = smoothPath(resPts);
 
   const areaFrom = (line: string, pts: { x: number; y: number }[]) =>
-    pts.length > 0 ? `${line} L${pts[pts.length - 1]!.x.toFixed(1)},${B} L${pts[0]!.x.toFixed(1)},${B} Z` : '';
+    pts.length > 0
+      ? `${line} L${pts[pts.length - 1]!.x.toFixed(1)},${B} L${pts[0]!.x.toFixed(1)},${B} Z`
+      : '';
 
   const totalSlice = Math.max(1, metrics.underReview + metrics.resolved + metrics.archived);
   const donutSegments: {
@@ -97,9 +100,9 @@ export function ReportsInsights({
   const donutRadius = 38;
   const donutCirc = 2 * Math.PI * donutRadius;
   const hoveredSeg = hoveredSlice
-    ? donutSegments.find((s) => s.id === hoveredSlice) ?? null
+    ? (donutSegments.find((s) => s.id === hoveredSlice) ?? null)
     : null;
-  const activePoint = hoveredIdx !== null ? points[hoveredIdx] ?? null : null;
+  const activePoint = hoveredIdx !== null ? (points[hoveredIdx] ?? null) : null;
 
   const catTotal = Math.max(1, categories.user + categories.listing);
 
@@ -319,7 +322,14 @@ export function ReportsInsights({
           <div className="flex flex-col items-center gap-3 sm:flex-row">
             <div className="relative h-24 w-24 shrink-0">
               <svg viewBox="0 0 100 100" className="h-24 w-24 -rotate-90" aria-hidden="true">
-                <circle cx="50" cy="50" r={donutRadius} fill="none" stroke="#EAE7F2" strokeWidth="12" />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={donutRadius}
+                  fill="none"
+                  stroke="#EAE7F2"
+                  strokeWidth="12"
+                />
                 {metrics.underReview + metrics.resolved + metrics.archived > 0
                   ? (() => {
                       let offset = 0;
@@ -328,8 +338,7 @@ export function ReportsInsights({
                         const currentOffset = offset;
                         offset += segLen;
                         if (seg.count === 0) return null;
-                        const highlighted =
-                          hoveredSlice === seg.id || activeFilter === seg.id;
+                        const highlighted = hoveredSlice === seg.id || activeFilter === seg.id;
                         return (
                           <circle
                             key={seg.id}
@@ -344,9 +353,7 @@ export function ReportsInsights({
                             className="cursor-pointer transition-all duration-200"
                             onPointerEnter={() => setHoveredSlice(seg.id)}
                             onPointerLeave={() => setHoveredSlice(null)}
-                            onClick={() =>
-                              onSelectFilter(activeFilter === seg.id ? 'all' : seg.id)
-                            }
+                            onClick={() => onSelectFilter(activeFilter === seg.id ? 'all' : seg.id)}
                           />
                         );
                       });
@@ -389,7 +396,12 @@ export function ReportsInsights({
                       />
                       <span className="truncate font-medium text-[#231E5C]">{seg.label}</span>
                     </span>
-                    <span className={cn('rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums', seg.pillClass)}>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums',
+                        seg.pillClass,
+                      )}
+                    >
                       {seg.count}
                     </span>
                   </button>

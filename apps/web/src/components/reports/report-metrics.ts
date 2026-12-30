@@ -33,7 +33,10 @@ export function matchesReportQuery(report: OwnReport, rawQuery: string): boolean
 }
 
 export function formatShortCaseRef(id: string): string {
-  const clean = id.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase();
+  const clean = id
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(-8)
+    .toUpperCase();
   return clean ? `#${clean}` : '—';
 }
 
@@ -61,7 +64,10 @@ export interface ReportSummaryMetrics {
   sparklineHeights: number[];
 }
 
-export function computeReportMetrics(items: OwnReport[], serverTotal: number): ReportSummaryMetrics {
+export function computeReportMetrics(
+  items: OwnReport[],
+  serverTotal: number,
+): ReportSummaryMetrics {
   let underReview = 0;
   let resolved = 0;
   let archived = 0;
@@ -116,11 +122,7 @@ export function computeReportMetrics(items: OwnReport[], serverTotal: number): R
     return running;
   });
   const sparklineHeights =
-    cumulative.length >= 2
-      ? [0, ...cumulative]
-      : items.length > 0
-        ? [0, items.length]
-        : [0, 0];
+    cumulative.length >= 2 ? [0, ...cumulative] : items.length > 0 ? [0, items.length] : [0, 0];
 
   return {
     total: Math.max(serverTotal, items.length),

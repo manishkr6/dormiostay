@@ -58,7 +58,7 @@ export function PortfolioInsights({
   const barW = Math.min(20, Math.max(10, groupW * 0.28));
 
   const yAt = (val: number) => B - (val / maxBar) * plotH;
-  const activeBar = hoveredIdx !== null ? bars[hoveredIdx] ?? null : null;
+  const activeBar = hoveredIdx !== null ? (bars[hoveredIdx] ?? null) : null;
 
   const donutR = 38;
   const donutC = 2 * Math.PI * donutR;
@@ -166,7 +166,9 @@ export function PortfolioInsights({
                       key={bar.id}
                       className="cursor-pointer"
                       onPointerEnter={() => setHoveredIdx(idx)}
-                      onClick={() => onSelectProperty(selectedPropertyId === bar.id ? null : bar.id)}
+                      onClick={() =>
+                        onSelectProperty(selectedPropertyId === bar.id ? null : bar.id)
+                      }
                     >
                       {isActive ? (
                         <rect
@@ -197,7 +199,14 @@ export function PortfolioInsights({
                         fill={isActive ? '#059669' : '#10B981'}
                         className="transition-all duration-200"
                       />
-                      <text x={mid} y={H - 10} textAnchor="middle" fontSize="10" fill={isActive ? '#231E5C' : '#64748B'} fontWeight={isActive ? '700' : '500'}>
+                      <text
+                        x={mid}
+                        y={H - 10}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fill={isActive ? '#231E5C' : '#64748B'}
+                        fontWeight={isActive ? '700' : '500'}
+                      >
                         {bar.short}
                       </text>
                       <rect
@@ -224,7 +233,8 @@ export function PortfolioInsights({
                   <p className="font-semibold text-[#231E5C]">{activeBar.name}</p>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[#475569]">
                     <span className="h-2 w-2 rounded-full bg-[#6D4AFF]" aria-hidden="true" />
-                    Occupied: <strong className="tabular-nums text-[#231E5C]">{activeBar.occupied}</strong>
+                    Occupied:{' '}
+                    <strong className="tabular-nums text-[#231E5C]">{activeBar.occupied}</strong>
                   </p>
                   <p className="flex items-center gap-1.5 text-[#475569]">
                     <span className="h-2 w-2 rounded-full bg-[#10B981]" aria-hidden="true" />
@@ -232,7 +242,10 @@ export function PortfolioInsights({
                   </p>
                   {activeBar.minRent !== null ? (
                     <p className="mt-1 border-t border-[#F1EEF8] pt-1 text-[#475569]">
-                      From <strong className="text-[#047857]">{formatRupees(activeBar.minRent)}/mo</strong>
+                      From{' '}
+                      <strong className="text-[#047857]">
+                        {formatRupees(activeBar.minRent)}/mo
+                      </strong>
                     </p>
                   ) : null}
                 </div>

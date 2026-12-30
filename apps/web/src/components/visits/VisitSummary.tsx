@@ -62,7 +62,10 @@ function Tile({
         active && 'ring-2 ring-[#5B3FF6]/35',
       )}
     >
-      <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', topBarClass)} />
+      <span
+        aria-hidden="true"
+        className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', topBarClass)}
+      />
       {/* Keep DOM order: label -> value -> hint so existing summary text checks stay exact. */}
       <dt className={cn('order-2 mt-2 text-sm font-bold leading-5', labelClass)}>{label}</dt>
       <dd className="order-1 flex min-h-9 items-center gap-2.5">
@@ -75,13 +78,21 @@ function Tile({
         >
           <Icon className="h-4 w-4" />
         </span>
-        <span className={cn('font-sans! text-[28px]! font-bold leading-8 tabular-nums tracking-tight', valueClass)}>
+        <span
+          className={cn(
+            'font-sans! text-[28px]! font-bold leading-8 tabular-nums tracking-tight',
+            valueClass,
+          )}
+        >
           {tally.value.toLocaleString('en-IN')}
           {tally.exact ? '' : '+'}
         </span>
       </dd>
       <dd className={cn('order-3 mt-0.5 text-xs leading-4', hintClass)}>{hint}</dd>
-      <dd aria-hidden="true" className={cn('order-3 mt-2.5 h-1.5 w-full overflow-hidden rounded-full', trackClass)}>
+      <dd
+        aria-hidden="true"
+        className={cn('order-3 mt-2.5 h-1.5 w-full overflow-hidden rounded-full', trackClass)}
+      >
         <div
           className={cn('h-full rounded-full transition-[width] duration-500', fillClass)}
           style={{ width: `${Math.max(0, Math.min(100, sharePct))}%` }}

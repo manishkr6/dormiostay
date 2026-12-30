@@ -100,8 +100,7 @@ export type PropertyMetrics = {
 export function getPropertyMetrics(prop: OwnerPropertyDetail): PropertyMetrics {
   const activeRoomList = prop.rooms.filter((room) => room.is_active);
   const activeImageList = prop.images.filter((image) => image.is_active);
-  const coverImage =
-    activeImageList.find((image) => image.is_cover) ?? activeImageList[0] ?? null;
+  const coverImage = activeImageList.find((image) => image.is_cover) ?? activeImageList[0] ?? null;
 
   const totalBeds = activeRoomList.reduce((sum, room) => sum + Math.max(0, room.total_beds), 0);
   const openBeds = activeRoomList.reduce(
@@ -155,9 +154,7 @@ function formatSharingSummary(types: string[]): string {
   if (types.length === 1) return `${types[0]} sharing`;
   if (types.length === 2) return `${types[0]} & ${types[1]!.toLowerCase()} sharing`;
   const last = types[types.length - 1]!.toLowerCase();
-  const rest = types
-    .slice(0, -1)
-    .map((label, idx) => (idx === 0 ? label : label.toLowerCase()));
+  const rest = types.slice(0, -1).map((label, idx) => (idx === 0 ? label : label.toLowerCase()));
   return `${rest.join(', ')} & ${last} sharing`;
 }
 

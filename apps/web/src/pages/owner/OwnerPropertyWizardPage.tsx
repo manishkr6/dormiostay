@@ -1048,10 +1048,7 @@ function WizardWorkspace({
           <Card className="relative overflow-hidden rounded-2xl border border-[#E3DFEF] bg-white p-4 pt-6 shadow-[0_1px_3px_rgba(35,30,92,0.05),0_16px_38px_-20px_rgba(35,30,92,0.16)] sm:p-8 sm:pt-9">
             <span
               aria-hidden="true"
-              className={cn(
-                'absolute inset-x-0 top-0 h-1 bg-gradient-to-r',
-                stepVisual.topBar,
-              )}
+              className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', stepVisual.topBar)}
             />
 
             <div className="mb-6 flex items-start gap-3.5 border-b border-[#F1EEF8] pb-5">
