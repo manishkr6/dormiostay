@@ -523,8 +523,8 @@ function Reports({ adminId }: { adminId: string | undefined }) {
               <>
                 {pending.action === 'hide_review' ? (
                   <p>
-                    The reporter receives the outcome in the app. The author sees the reason privately
-                    on their review. No email is sent to the author.
+                    The reporter receives the outcome in the app. The author sees the reason
+                    privately on their review. No email is sent to the author.
                   </p>
                 ) : pending.action === 'restore_review' ? (
                   <p>

@@ -638,14 +638,14 @@ def test_the_grant_command_applies_every_other_delta_in_order_as_on_staging(
     for name in later:
         assert catalog_command("grant", name, confirmation=f"staging:grant:{name}") == 1
         assert "not available at this revision" in capsys.readouterr().err
-    assert len(later) == 12 and _snapshot() == before
+    assert len(later) == 13 and _snapshot() == before
 
     for target in REVISION_CHAIN[3:]:
         assert _upgrade(staging, target) is None
     for name in GRANTS[:2]:
         assert catalog_command("grant", name, confirmation=f"staging:grant:{name}") == 0
     remaining = GRANTS[2:]
-    assert GRANTS[:2] == ("catalog", "audit") and len(remaining) == 18
+    assert GRANTS[:2] == ("catalog", "audit") and len(remaining) == 19
     capsys.readouterr()
     for position, name in enumerate(remaining):
         delta = deltas[name]
