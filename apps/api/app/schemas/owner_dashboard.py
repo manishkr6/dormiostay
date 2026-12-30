@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -84,6 +84,8 @@ class OwnerDashboardPropertyItem(BaseModel):
     review_notes: str | None
     rejection_reason: str | None
     suspension_reason: str | None
+    # The active cover photo, for thumbnails; None when the listing has none.
+    cover_image_url: str | None = None
     rooms: list[OwnerDashboardRoomItem]
 
 
@@ -97,6 +99,37 @@ class OwnerDashboardResponse(BaseModel):
     total_properties: int
     limit: int
     offset: int
+
+
+OwnerAnalyticsRange = Literal["30d", "90d", "6m"]
+
+
+class OwnerAnalyticsBucket(BaseModel):
+    """One IST day, or one IST calendar month up to today."""
+
+    period_start: date
+    views: int
+    visits: int
+
+
+class OwnerAnalyticsProperty(BaseModel):
+    property_id: UUID
+    view_count: int
+    visit_count: int
+
+
+class OwnerAnalyticsResponse(BaseModel):
+    range: OwnerAnalyticsRange
+    bucket: Literal["day", "month"]
+    period_start: date
+    period_end: date
+    views_total: int
+    # The same number of days immediately before `period_start`.
+    views_previous_period: int
+    visits_total: int
+    views_series: list[OwnerAnalyticsBucket]
+    # Listings with at least one view or visit request in the range.
+    properties: list[OwnerAnalyticsProperty]
 
 
 class RoomAvailabilityUpdateRequest(BaseModel):

@@ -15,6 +15,8 @@ from app.core.rate_limit import get_audit_client_ip
 from app.db.models import User
 from app.db.session import get_session_factory, verified_read_snapshot, verified_transaction
 from app.schemas.owner_dashboard import (
+    OwnerAnalyticsRange,
+    OwnerAnalyticsResponse,
     OwnerDashboardResponse,
     RoomAvailabilityUpdateRequest,
     RoomAvailabilityUpdateResponse,
@@ -55,6 +57,24 @@ async def get_owner_dashboard(
         result = await owner_dashboard_service.get_owner_dashboard(
             session, owner, limit=limit, offset=offset, property_id=property_id
         )
+    response.headers["Cache-Control"] = PRIVATE_NO_STORE
+    return result
+
+
+@owner_dashboard_router.get(
+    "/analytics",
+    response_model=OwnerAnalyticsResponse,
+    dependencies=[Depends(require_verified)],
+)
+async def get_owner_analytics(
+    response: Response,
+    owner: Annotated[User, Depends(require_owner)],
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+    period: Annotated[OwnerAnalyticsRange, Query(alias="range")] = "30d",
+) -> OwnerAnalyticsResponse:
+    """Return the Owner's listing views and visit requests over a period in one read snapshot."""
+    async with verified_read_snapshot(session_factory, owner.id, "owner") as session:
+        result = await owner_dashboard_service.get_owner_analytics(session, owner, period)
     response.headers["Cache-Control"] = PRIVATE_NO_STORE
     return result
 

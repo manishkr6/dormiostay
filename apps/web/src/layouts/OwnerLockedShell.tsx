@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { BrandWordmark } from '../components/brand/BrandWordmark';
-import { LegalLinks } from '../components/navigation/LegalLinks';
-import { Button } from '../components/ui/button';
+import { PublicFooter } from '../components/navigation/PublicFooter';
 import { useOptionalAuth } from '../lib/auth-store';
 import { OWNER_APPLICATION_PATH } from '../lib/owner-lock';
 
-/** The page frame of an owner who is not approved yet: no navigation, only a way to sign out. */
+/** The page frame of an owner who is not approved yet: locked to /owner/application with Sign out only. */
 export function OwnerLockedShell({ children }: { children: ReactNode }) {
   const auth = useOptionalAuth();
   return (
@@ -14,58 +13,67 @@ export function OwnerLockedShell({ children }: { children: ReactNode }) {
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <header className="sticky top-0 z-20 border-b border-[#e7e2da]/90 bg-[#faf9f6]/88 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1140px] items-center justify-between gap-4 px-4 sm:px-6">
+      <header
+        role="banner"
+        className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-3 text-[#1E1B4B] sm:px-5 md:pt-4 lg:px-6"
+      >
+        <div className="pointer-events-auto mx-auto flex h-[60px] max-w-[1320px] items-center justify-between gap-3 rounded-2xl border border-[#EAE7F5] bg-white/95 px-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] backdrop-blur-md sm:px-4 md:h-16 md:rounded-full">
           {/* Leads to the page the owner is locked to, so it never navigates away from it. */}
           <Link
-            className="brand"
+            className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] focus-visible:ring-offset-2 sm:gap-3"
             to={OWNER_APPLICATION_PATH}
             aria-label="DormioStay host application"
           >
-            <span className="brand-icon">
-              <img src="/logo-icon.png" alt="" width={36} height={36} className="brand-icon-img" />
+            <img
+              src="/assets/dormiostay-logo.png"
+              alt=""
+              width={40}
+              height={40}
+              fetchPriority="low"
+              decoding="async"
+              className="h-10 w-10 rounded-full object-cover ring-1 ring-[#E7E5F0]"
+            />
+            <span className="flex flex-col leading-none">
+              <BrandWordmark
+                variant="light"
+                size="sm"
+                showPeriod
+                className="sm:text-xl sm:leading-none"
+              />
+              <span className="mt-1 hidden whitespace-nowrap text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#64748B] sm:block">
+                PGS · HOSTELS · CO-LIVING
+              </span>
             </span>
-            <BrandWordmark variant="light" size="sm" showPeriod />
           </Link>
-          <Button
-            variant="secondary"
-            size="small"
-            className="border-[#ddd7ce] bg-transparent text-muted hover:bg-surface hover:text-primary-900"
+          <button
+            type="button"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-full border border-[#E7E5F0] bg-white px-4 text-[13px] font-semibold text-[#1E1B4B] transition-colors hover:bg-[#F4F3F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D4AFF] focus-visible:ring-offset-2"
             onClick={() => void auth?.logout()}
           >
             Sign out
-          </Button>
+          </button>
         </div>
       </header>
-      {auth?.errorMessage && (
-        <p
-          role="alert"
-          className="host-tone-error max-w-none border-b px-4 py-3 text-center text-sm font-medium"
-        >
-          {auth.errorMessage}
-        </p>
-      )}
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-[1140px] flex-1 px-4 py-8 focus:outline-none sm:px-6 lg:py-12"
-      >
-        {children}
-      </main>
-      <footer className="bg-[#261c63] text-surface">
-        <div className="mx-auto flex max-w-[1140px] flex-col gap-4 px-4 py-8 text-sm sm:px-6 lg:text-[13px] min-[1280px]:flex-row min-[1280px]:items-center min-[1280px]:justify-between">
-          <LegalLinks
-            className="flex flex-wrap gap-x-5 lg:gap-x-3"
-            linkClassName="inline-flex min-h-11 items-center text-[#ede9fe] underline-offset-4 hover:underline focus-visible:outline-surface"
-          />
-          <a
-            href="mailto:dormiostay@gmail.com"
-            className="inline-flex min-h-11 shrink-0 items-center font-semibold underline-offset-4 hover:underline focus-visible:outline-surface"
+
+      <div className="flex flex-1 flex-col pt-[var(--nav-offset)]">
+        {auth?.errorMessage && (
+          <p
+            role="alert"
+            className="host-tone-error max-w-none border-b px-4 py-3 text-center text-sm font-medium"
           >
-            dormiostay@gmail.com
-          </a>
-        </div>
-      </footer>
+            {auth.errorMessage}
+          </p>
+        )}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-10"
+        >
+          {children}
+        </main>
+      </div>
+
+      <PublicFooter />
     </div>
   );
 }

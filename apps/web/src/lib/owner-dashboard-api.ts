@@ -1,4 +1,4 @@
-import { apiClient } from './api-client';
+import { ApiError, apiClient } from './api-client';
 import type {
   PropertyStatus,
   PropertyVerificationStatus,
@@ -74,7 +74,31 @@ export interface OwnerDashboardPropertyItem {
   review_notes: string | null;
   rejection_reason: string | null;
   suspension_reason: string | null;
+  /** Active cover photo; older API revisions omit it. */
+  cover_image_url?: string | null;
   rooms: OwnerDashboardRoomItem[];
+}
+
+export type OwnerAnalyticsRange = '30d' | '90d' | '6m';
+
+export interface OwnerAnalyticsBucket {
+  /** First IST day of the bucket, `YYYY-MM-DD`. */
+  period_start: string;
+  views: number;
+  visits: number;
+}
+
+export interface OwnerAnalyticsResponse {
+  range: OwnerAnalyticsRange;
+  bucket: 'day' | 'month';
+  period_start: string;
+  period_end: string;
+  views_total: number;
+  /** Views in the equally long period immediately before `period_start`. */
+  views_previous_period: number;
+  visits_total: number;
+  views_series: OwnerAnalyticsBucket[];
+  properties: { property_id: string; view_count: number; visit_count: number }[];
 }
 
 export interface OwnerDashboardResponse {
@@ -124,6 +148,24 @@ export async function getOwnerDashboard(
   if (params.propertyId !== undefined) query.set('property_id', params.propertyId);
   const suffix = query.toString() ? `?${query.toString()}` : '';
   return apiClient<OwnerDashboardResponse>(`/owner/dashboard${suffix}`, signal ? { signal } : {});
+}
+
+/** Apart from the dashboard scope, whose cached entries all have the dashboard's shape. */
+export function ownerAnalyticsQueryKey(ownerId: string, range: OwnerAnalyticsRange) {
+  return ['owner', ownerId, 'analytics', range] as const;
+}
+
+export async function getOwnerAnalytics(
+  range: OwnerAnalyticsRange,
+  signal?: AbortSignal,
+): Promise<OwnerAnalyticsResponse> {
+  const data = await apiClient<OwnerAnalyticsResponse>(
+    `/owner/analytics?range=${range}`,
+    signal ? { signal } : {},
+  );
+  if (!data || !Array.isArray(data.views_series) || typeof data.views_total !== 'number')
+    throw new ApiError(502, 'INVALID_RESPONSE', 'Unexpected analytics response format.');
+  return data;
 }
 
 export async function updateRoomAvailability(

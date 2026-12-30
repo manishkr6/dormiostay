@@ -233,7 +233,7 @@ export function Step2AddressMap({
               setActiveIndex(-1);
             }}
             onKeyDown={handleSearchKeyDown}
-            className="control pl-10 pr-10"
+            className="control pl-10 pr-10 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {searching ? (
             <Loader2
@@ -420,13 +420,18 @@ export function Step2AddressMap({
       </div>
 
       {/* Private vs public address privacy controls */}
-      <div className="space-y-4 rounded-[16px] border border-[#E5E2DA] bg-[#FAF9F6] p-4 sm:p-5">
-        <div className="flex items-start gap-2.5">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#312E81]" aria-hidden="true" />
-          <p className="text-xs leading-relaxed text-[#64748B]">
-            Your <strong className="text-[#171923]">private full address</strong> is kept hidden
-            from public search and previews and is only shared for approved visit coordination.
-          </p>
+      <div className="space-y-4 rounded-2xl border border-[#C7D2FE] border-l-4 border-l-[#0284C7] bg-gradient-to-b from-[#F0F9FF]/70 via-[#FAF9FE] to-white p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0284C7] to-[#2563EB] text-white shadow-xs">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-[#1E1B4B]">Address privacy protection</p>
+            <p className="text-xs leading-relaxed text-[#475569]">
+              Your <strong className="text-[#1E1B4B]">private full address</strong> is kept hidden
+              from public search and previews and is only shared for approved visit coordination.
+            </p>
+          </div>
         </div>
 
         <Input

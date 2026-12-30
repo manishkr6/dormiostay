@@ -40,7 +40,11 @@ const isList = (call: Call) => call.method === 'GET' && call.path === '/visits';
 const failed = () => Promise.reject(new TypeError('Failed to fetch'));
 const past = () => new Date(Date.now() - HOUR).toISOString();
 const openPage = () => renderApp('/owner/visits');
-const card = (stay: string) => screen.getByText(stay).closest('article')!;
+const card = (stay: string) =>
+  screen
+    .getAllByText(stay)
+    .map((el) => el.closest('article'))
+    .find((el): el is HTMLElement => el !== null)!;
 const button = (label: string, stay = 'Stay 1') =>
   screen.getByRole('button', { name: `${label}: Asha Rai, ${stay}` });
 const findButton = (label: string, stay = 'Stay 1') =>
@@ -81,16 +85,59 @@ describe('OwnerVisitsPage', () => {
     expect(document.body).not.toHaveTextContent('98765');
   });
 
+  it('puts agreed visits on a timeline by day and counts every status', async () => {
+    const at = (ms: number) => ({ proposed_datetime: new Date(Date.now() + ms).toISOString() });
+    server.add('confirmed', at(3 * DAY));
+    server.add('accepted');
+    server.add('reschedule_requested', at(4 * DAY));
+    server.add('pending');
+    for (const status of ['no_show', 'cancelled', 'completed'] as const) server.add(status);
+    openPage();
+    const timeline = await screen.findByRole('region', { name: 'Scheduled visits' });
+    // Soonest first, whatever the order they were requested in.
+    const order = within(timeline).getAllByRole('article');
+    expect(order.map((a) => /Stay \d/.exec(a.textContent ?? '')?.[0])).toEqual([
+      'Stay 2',
+      'Stay 1',
+      'Stay 3',
+    ]);
+    expect(within(timeline).getAllByRole('list', { name: /\d/ })).toHaveLength(3);
+    expect(within(timeline).getByTestId('visit-dot-accepted')).toBeInTheDocument();
+    expect(within(timeline).getByTestId('visit-dot-reschedule_requested')).toBeInTheDocument();
+    const closed = screen.getByRole('region', { name: 'Closed visits' });
+    expect(within(closed).getAllByRole('article')).toHaveLength(3);
+    const summary = screen.getByRole('group', { name: 'Visit summary' });
+    expect(summary).toHaveTextContent('Pending1Awaiting your reply');
+    expect(summary).toHaveTextContent('Accepted2+1 awaiting student');
+    expect(summary).toHaveTextContent('Closed / No-show31 no-show');
+    // Everything is loaded, so no extra reads were needed for the counts.
+    expect(server.calls.filter(isList)).toHaveLength(2);
+  });
+
+  it('counts visits beyond the loaded page, or says that the count is a minimum', async () => {
+    for (let i = 0; i < 3; i += 1) server.add('accepted');
+    for (let i = 0; i < 60; i += 1) server.add('cancelled');
+    openPage();
+    const summary = await screen.findByRole('group', { name: 'Visit summary' });
+    await waitFor(() => expect(summary).toHaveTextContent('Accepted3'));
+    expect(summary).toHaveTextContent('Closed / No-show60');
+    cleanup();
+
+    server.intercept = (call) =>
+      isList(call) && call.query.get('limit') === '1' ? failed() : undefined;
+    openPage();
+    const partial = await screen.findByRole('group', { name: 'Visit summary' });
+    expect(partial).toHaveTextContent('Accepted0+');
+    expect(partial).toHaveTextContent('Closed / No-show50+');
+  });
+
   it('accepts in one tap with a note, once, and then updates the dashboard count', async () => {
     server.add('pending');
     server.add('pending');
     renderApp('/owner');
-    const stat = async () =>
-      (await screen.findByText('Pending visit requests')).parentElement!.textContent;
+    const stat = async () => (await screen.findByText('Pending visits')).closest('a')!.textContent;
     expect(await stat()).toContain('2');
-    await userEvent.click(
-      screen.getByRole('link', { name: 'Review visit requests for Hill View PG' }),
-    );
+    await userEvent.click(screen.getByRole('link', { name: 'View all visits' }));
     await findButton('Accept');
     await userEvent.click(within(card('Stay 1')).getByText('Add a response note'));
     await userEvent.type(
@@ -116,7 +163,7 @@ describe('OwnerVisitsPage', () => {
     server.intercept = (call) => (call.path === '/owner/dashboard' ? dashboard.promise : undefined);
     await userEvent.click(screen.getAllByRole('link', { name: 'Overview' })[0]!);
     await pause();
-    expect(screen.queryByText('Pending visit requests')).toBeNull();
+    expect(screen.queryByText('Pending visits')).toBeNull();
     server.intercept = () => undefined;
     cleanup();
     renderApp('/owner');
@@ -218,7 +265,7 @@ describe('OwnerVisitsPage', () => {
         : {}),
     });
     openPage();
-    await screen.findByText('Stay 1');
+    await screen.findAllByText('Stay 1');
     expect(visitActionButtons(within(card('Stay 1'))).map((b) => b.textContent)).toEqual(actions);
   });
 
@@ -255,7 +302,7 @@ describe('OwnerVisitsPage', () => {
     ).toBeVisible();
     expect(server.writes).toHaveLength(1);
     expect(visitActionButtons(within(card('Stay 1')))).toHaveLength(0);
-    expect(screen.queryByText('Accepted')).toBeNull();
+    expect(within(card('Stay 1')).queryByText('Accepted')).toBeNull();
   });
 
   it('does not mistake a student’s cancellation for a lost rejection', async () => {
@@ -553,7 +600,7 @@ describe('OwnerVisitsPage', () => {
 
   it('links to Visits from the owner navigation and shows an honest empty state', async () => {
     renderApp('/owner');
-    await screen.findByText('Pending visit requests');
+    await screen.findByText('Pending visits');
     expect(screen.queryByText(/T-30/)).toBeNull();
     await userEvent.click(screen.getByRole('link', { name: 'Visits' }));
     expect(await screen.findByText('No visit requests yet')).toBeVisible();

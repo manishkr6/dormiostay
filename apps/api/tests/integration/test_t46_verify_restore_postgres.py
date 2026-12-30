@@ -1,6 +1,6 @@
 """Opt-in PostgreSQL test of the T-46 restore check, on copies of a migrated disposable database.
 
-It is not a CI step. It needs a local disposable server with the 0016 schema and grants, and the
+It is not a CI step. It needs a local disposable server with the 0017 schema and grants, and the
 owner connection. Each run creates databases under names of its own, `dormiostay_t03_test_t46_*`,
 and drops only those that it created. One case switches the login of `dormiostay_app` off for a
 moment, and a role belongs to the whole server, so do not run other suites there at the same time.

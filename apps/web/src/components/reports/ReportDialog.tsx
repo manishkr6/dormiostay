@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../lib/api-client';
@@ -203,15 +204,25 @@ function ReportForm({
           </>
         }
       >
-        <div role="status" className="space-y-2 text-sm text-ink">
-          <h3 className="font-heading text-lg font-semibold text-primary-900">
-            {alreadyOpen ? 'You already have an open report about this' : 'Your report was sent'}
-          </h3>
-          <p>
-            {alreadyOpen
-              ? 'Our team will review it. You can send a new one after it is closed.'
-              : 'Our team will review it and let you know in your notifications when it is closed. We don’t tell the other person who reported them.'}
-          </p>
+        <div
+          role="status"
+          className="space-y-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm text-[#065F46]"
+        >
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#059669]" />
+            <div className="space-y-1">
+              <h3 className="font-heading text-base font-semibold text-[#064E3B]">
+                {alreadyOpen
+                  ? 'You already have an open report about this'
+                  : 'Your report was sent'}
+              </h3>
+              <p className="text-xs leading-relaxed text-[#047857]">
+                {alreadyOpen
+                  ? 'Our Trust & Safety team is reviewing your existing report. You may submit a new one once it is resolved.'
+                  : 'Our Trust & Safety team will review your submission and notify you once resolved. Your identity is kept confidential from the other party.'}
+              </p>
+            </div>
+          </div>
         </div>
       </ReportFrame>
     );
@@ -224,16 +235,33 @@ function ReportForm({
       onClose={onClose}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button
+            variant="secondary"
+            className="min-h-[42px] rounded-xl border-[#DCD8EB] bg-white px-4 text-xs font-semibold text-[#231E5C] hover:bg-[#F7F6FC]"
+            onClick={onClose}
+          >
             Cancel
           </Button>
-          <Button type="submit" form={formId} loading={send.isPending} disabled={!ready}>
+          <Button
+            type="submit"
+            form={formId}
+            loading={send.isPending}
+            disabled={!ready}
+            className="min-h-[42px] rounded-xl bg-[#5B3FF6] px-5 text-xs font-semibold hover:bg-[#4C32E0]"
+          >
             Send report
           </Button>
         </>
       }
     >
       <form id={formId} noValidate onSubmit={submit} className="space-y-4">
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#E2DCFB] bg-[#F4F2FE] px-3.5 py-2.5 text-xs text-[#4338CA]">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#5B3FF6]" />
+          <p className="max-w-none leading-relaxed">
+            Your report is strictly confidential. Only the DormioStay Trust &amp; Safety team can
+            view these details, and the other party is never notified of who submitted it.
+          </p>
+        </div>
         {failure && (
           <p
             role="alert"
@@ -263,12 +291,16 @@ function ReportForm({
           maxLength={REPORT_DETAILS_MAX}
           disabled={send.isPending}
           onChange={(event) => setDetails(event.target.value)}
-          helper="Only the DormioStay team reads this. Don’t include passwords or ID numbers."
+          helper="Please avoid including passwords, bank details, or government ID numbers."
           {...(shownDetailsError ? { error: shownDetailsError } : {})}
         />
-        <p className="text-xs text-muted">
-          In an emergency, call 112. You can send up to 10 reports a day.
-        </p>
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
+          <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+          <p className="max-w-none leading-relaxed">
+            In an immediate emergency, please call <strong className="font-semibold">112</strong>.
+            Accounts may submit up to 10 reports per day.
+          </p>
+        </div>
       </form>
     </ReportFrame>
   );

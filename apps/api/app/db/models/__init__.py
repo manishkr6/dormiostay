@@ -1,12 +1,13 @@
 """T-03 foundation models; later-ticket tables are deliberately absent."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -429,6 +430,23 @@ class PropertyImage(Base):
     is_cover: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     property: Mapped[Property] = relationship(back_populates="images", lazy="raise")
+
+
+class ListingDailyView(Base):
+    """Deduplicated public views of one listing on one IST day (written with the T-27 counter)."""
+
+    __tablename__ = "listing_daily_views"
+    __table_args__ = (
+        CheckConstraint("view_count >= 0", name="view_count"),
+        UniqueConstraint("property_id", "view_date"),
+    )
+    # No Python default: the runtime role may not write `id`, so the database generates it.
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    created_at = None  # type: ignore[assignment]
+    updated_at = None  # type: ignore[assignment]
+    property_id: Mapped[UUID] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
+    view_date: Mapped[date] = mapped_column(Date)
+    view_count: Mapped[int] = mapped_column(Integer, server_default="0")
 
 
 class PropertyAmenity(Base):

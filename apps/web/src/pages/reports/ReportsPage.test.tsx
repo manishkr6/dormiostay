@@ -95,4 +95,82 @@ describe('ReportsPage', () => {
       expect(api).toHaveBeenLastCalledWith('/reports?limit=20&offset=20', expect.anything()),
     );
   });
+
+  it('filters, searches, expands details, and opens the File a report chooser', async () => {
+    api.mockResolvedValue({
+      items: [
+        report({
+          id: 'rep-open-1',
+          target_type: 'user',
+          target_label: 'Rohan Sharma',
+          status: 'under_investigation',
+          reason: 'no_show_or_misconduct',
+        }),
+        report({
+          id: 'rep-res-2',
+          target_type: 'listing',
+          target_label: 'Teesta Riverside Boys Hostel',
+          status: 'resolved',
+          reason: 'wrong_price_or_availability',
+        }),
+      ],
+      total: 2,
+    });
+    open();
+    await screen.findByRole('heading', { name: 'Rohan Sharma' });
+
+    await userEvent.click(screen.getByRole('tab', { name: /Resolved \(1\)/ }));
+    expect(screen.queryByRole('heading', { name: 'Rohan Sharma' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Teesta Riverside Boys Hostel' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: /All reports \(2\)/ }));
+    await userEvent.click(screen.getAllByRole('button', { name: /View details/ })[0]!);
+    expect(screen.getByText('Reference')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: /File a report/ }));
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Report a listing/ })).toHaveAttribute(
+      'href',
+      '/search',
+    );
+  });
+
+  it('toggles interactive charts panel, switches chart ranges, and filters from status legend', async () => {
+    api.mockResolvedValue({
+      items: [
+        report({
+          id: 'rep-open-1',
+          target_type: 'user',
+          target_label: 'Rohan Sharma',
+          status: 'under_investigation',
+          reason: 'no_show_or_misconduct',
+          created_at: '2026-12-29T06:00:00Z',
+        }),
+        report({
+          id: 'rep-res-2',
+          target_type: 'listing',
+          target_label: 'Teesta Riverside Boys Hostel',
+          status: 'resolved',
+          reason: 'wrong_price_or_availability',
+          created_at: '2026-12-18T06:00:00Z',
+          updated_at: '2026-12-20T09:00:00Z',
+        }),
+      ],
+      total: 2,
+    });
+    open();
+    await screen.findByRole('heading', { name: 'Reports overview' });
+
+    const btn30d = screen.getByRole('button', { name: '30d' });
+    await userEvent.click(btn30d);
+    expect(btn30d).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: /Response time/ }));
+    expect(screen.queryByRole('heading', { name: 'Reports overview' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Response time/ }));
+    expect(screen.getByRole('heading', { name: 'Reports overview' })).toBeVisible();
+  });
 });

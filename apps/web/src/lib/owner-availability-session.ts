@@ -156,7 +156,10 @@ export class OwnerAvailabilitySession {
 
   private reconcile(data: OwnerDashboardResponse, startedAt: number) {
     let { writes, saved } = this.snapshot;
-    for (const room of data.properties.flatMap((property) => property.rooms)) {
+    const properties = Array.isArray(data?.properties) ? data.properties : [];
+    for (const room of properties.flatMap((property) =>
+      Array.isArray(property?.rooms) ? property.rooms : [],
+    )) {
       const write = writes[room.id];
       // Unlock even when the version is unchanged: that means the write never applied. An
       // unlocked problem only describes the version it was shown for.

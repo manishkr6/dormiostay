@@ -373,5 +373,17 @@
       "relation:policy_acceptances:r:rls_forced:",
       "trigger:policy_acceptances:policy_acceptances_append_only:dormiostay_policy_acceptances_append_only:O"
     ]
+  },
+  "0017_listing_daily_views": {
+    "removed": [],
+    "added": [
+      "columns:listing_daily_views:id,property_id,view_date,view_count",
+      "constraints:listing_daily_views:ck_listing_daily_views_view_count,fk_listing_daily_views_property_id_properties,pk_listing_daily_views,uq_listing_daily_views_property_id",
+      "indexes:listing_daily_views:pk_listing_daily_views,uq_listing_daily_views_property_id",
+      "policy:listing_daily_views:listing_daily_views_insert:a:permissive:PUBLIC",
+      "policy:listing_daily_views:listing_daily_views_select:r:permissive:PUBLIC",
+      "policy:listing_daily_views:listing_daily_views_update:w:permissive:PUBLIC",
+      "relation:listing_daily_views:r:rls_forced:"
+    ]
   }
 }

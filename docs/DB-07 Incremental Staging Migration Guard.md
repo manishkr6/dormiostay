@@ -2,7 +2,7 @@
 
 **Status:** implemented and tested on local disposable databases; merged in PR #56 (`d9be14e`).
 
-**Staging is at `0016_policy_acceptances`**, the end of the reviewed chain, with all 19 reviewed grants and the catalog seed, all applied on 26 December 2026 (section 8). Production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the runtime checks.
+**Staging is at `0016_policy_acceptances`**, with the 19 grants reviewed up to that revision and the catalog seed, all applied on 26 December 2026 (section 8). The reviewed chain now ends at `0017_listing_daily_views`, which with its grant is **not applied yet** (`DB-12`). Production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the runtime checks.
 
 ## 1. Why a second mode
 
@@ -133,6 +133,7 @@ If the connection drops during the run, read the revision before doing anything 
 | `notifications` | `0014` | SELECT, INSERT; UPDATE on `read_at`, `updated_at` of `notifications`; SELECT on `admin_email_outbox_summary` | T-31, DB-09 |
 | `reports_moderation` | `0015` | SELECT on `reports`, `moderation_actions`; INSERT on `reports` (`id`, `reporter_id`, `target_type`, `target_id`, `visit_id`, `reason`, `details`); UPDATE on `reports` (`status`, `review_version`, `updated_at`); INSERT on `moderation_actions` (`id`, `report_id`, `admin_id`, `action`, `target_type`, `target_id`, `internal_note`, `user_facing_reason`); EXECUTE on `dormiostay_visit_counterparty(uuid)` | T-32, DB-10 |
 | `policy_acceptances` | `0016` | INSERT on `policy_acceptances` (`user_id`, `document`, `version`) | T-44 |
+| `listing_daily_views` | `0017` | SELECT; INSERT on `property_id`, `view_date`, `view_count`; UPDATE on `view_count` | Daily listing views, DB-12 |
 
 `0012_owner_availability` (T23-D6) and `0013_lookup_function_context` need no grant.
 

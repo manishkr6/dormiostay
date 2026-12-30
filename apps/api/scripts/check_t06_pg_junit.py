@@ -40,6 +40,7 @@ EXPECTED_T31_POSTGRES_MODULE = "tests.integration.test_t31_notifications_postgre
 EXPECTED_T32_POSTGRES_MODULE = "tests.integration.test_t32_reports_postgres"
 EXPECTED_T33_POSTGRES_MODULE = "tests.integration.test_t33_admin_overview_postgres"
 EXPECTED_T44_POSTGRES_MODULE = "tests.integration.test_t44_policy_acceptances_postgres"
+EXPECTED_VIEWS_POSTGRES_MODULE = "tests.integration.test_listing_daily_views_postgres"
 EXPECTED_T45_POSTGRES_MODULE = "tests.integration.test_t45_security_postgres"
 EXPECTED_DB07_POSTGRES_MODULE = "tests.integration.test_db07_incremental_migration_postgres"
 
@@ -221,8 +222,16 @@ EXPECTED_T44_POSTGRES_TESTS: tuple[str, ...] = (
     "test_t44_07_constraints_reject_duplicates_and_bad_values[asyncio]",
     "test_t44_08_newest_audit_entries_use_the_new_index[asyncio]",
 )
+EXPECTED_VIEWS_POSTGRES_TESTS: tuple[str, ...] = (
+    "test_views_01_schema_and_exact_grants[asyncio]",
+    "test_views_02_counting_writes_total_and_day_together[asyncio]",
+    "test_views_03_a_failed_daily_write_rolls_back_the_total[asyncio]",
+    "test_views_04_only_the_owner_reads_and_nobody_but_system_writes[asyncio]",
+    "test_views_05_analytics_buckets_previous_period_and_isolation[asyncio]",
+    "test_views_06_analytics_route_authorization_and_cover_photo[asyncio]",
+)
 EXPECTED_T45_POSTGRES_TESTS: tuple[str, ...] = (
-    "test_t45_01_all_29_tables_force_rls_and_refuse_removal[asyncio]",
+    "test_t45_01_all_30_tables_force_rls_and_refuse_removal[asyncio]",
     "test_t45_02_rls_hides_every_private_row_from_other_accounts[asyncio]",
     "test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route[asyncio]",
     "test_t45_04_credentials_that_are_mixed_forged_or_unprotected_are_refused[asyncio]",
@@ -1093,6 +1102,31 @@ def validate_t44_pg_junit(
     )
 
 
+def validate_views_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Listing daily views: restricted runtime role on disposable PostgreSQL."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("Listing daily view tests require the restricted runtime user.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module=EXPECTED_VIEWS_POSTGRES_MODULE,
+        expected_tests=EXPECTED_VIEWS_POSTGRES_TESTS,
+        suite_label="listing daily views",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def validate_t45_pg_junit(
     xml_path: Path,
     *,
@@ -1182,6 +1216,7 @@ def main(argv: list[str] | None = None) -> int:
             "t33",
             "t44",
             "t45",
+            "views",
             "db07",
         ),
         default="t06",
@@ -1243,6 +1278,8 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t44_pg_junit, "T44"
     elif parsed.suite == "t45":
         validator, prefix = validate_t45_pg_junit, "T45"
+    elif parsed.suite == "views":
+        validator, prefix = validate_views_pg_junit, "VIEWS"
     else:
         validator, prefix = validate_db07_pg_junit, "DB07"
     try:

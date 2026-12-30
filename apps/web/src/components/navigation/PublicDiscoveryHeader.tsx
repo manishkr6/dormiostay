@@ -143,6 +143,7 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
         <div className="hidden lg:flex shrink-0 items-center gap-2">
           {status === 'authenticated' && user ? (
             <>
+              <NotificationBell />
               {user.role === 'tenant' && (
                 <Link to="/tenant/saved" className={ACCOUNT_PILL}>
                   <Heart className="h-3.5 w-3.5 text-[#6D4AFF]" aria-hidden="true" />
@@ -171,7 +172,6 @@ export function PublicDiscoveryHeader({ showOffersLink = false }: PublicDiscover
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 Sign out
               </Button>
-              <NotificationBell />
             </>
           ) : (
             <>

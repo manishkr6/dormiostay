@@ -184,26 +184,40 @@ export function Step3RoomsPricing({
           {activeRooms.map((room) => (
             <Card
               key={room.id}
-              className="flex flex-col justify-between gap-4 border border-[#E5E2DA] bg-white p-4 sm:flex-row sm:items-center"
+              className={cn(
+                'flex flex-col justify-between gap-4 rounded-2xl border border-l-4 bg-white p-4 shadow-xs transition-all hover:shadow-sm sm:flex-row sm:items-center',
+                room.available_beds === 0
+                  ? 'border-[#FECDD3] border-l-[#E11D48]'
+                  : 'border-[#E3DFEF] border-l-[#0D9488]',
+              )}
             >
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#312E81]">
+                  <span
+                    className={cn(
+                      'flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-xs',
+                      room.available_beds === 0
+                        ? 'bg-gradient-to-br from-[#E11D48] to-[#F43F5E]'
+                        : 'bg-gradient-to-br from-[#0D9488] to-[#14B8A6]',
+                    )}
+                  >
                     <BedDouble className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  <h3 className="font-heading text-base font-semibold text-[#312E81]">
+                  <h3 className="font-heading text-base font-semibold text-[#1E1B4B]">
                     {sharingLabel(room.sharing_type)} room
                   </h3>
-                  <Badge tone="info">
+                  <Badge tone={room.available_beds === 0 ? 'error' : 'success'}>
                     {room.available_beds} / {room.total_beds} beds available
                   </Badge>
                 </div>
-                <p className="text-sm font-semibold text-[#171923]">
-                  {formatRupees(room.monthly_rent)} / month
-                  <span className="ml-2 text-xs font-normal text-[#64748B]">
-                    · Deposit {formatRupees(room.security_deposit)}
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold tabular-nums text-[#1E1B4B]">
+                    {formatRupees(room.monthly_rent)} / month
+                  </p>
+                  <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#475569]">
+                    Deposit {formatRupees(room.security_deposit)}
                   </span>
-                </p>
+                </div>
                 {room.additional_charges ? (
                   <p className="text-xs text-[#64748B]">Extras: {room.additional_charges}</p>
                 ) : null}
@@ -212,15 +226,16 @@ export function Step3RoomsPricing({
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="small"
                   variant="secondary"
                   disabled={disabled || busy}
                   onClick={() => openEditForm(room)}
+                  className="min-h-[38px] rounded-xl border-[#DCD8EB] bg-white hover:border-[#C4B5FD] hover:bg-[#F8F7FD]"
                 >
-                  <Edit3 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  <Edit3 className="mr-1.5 h-3.5 w-3.5 text-[#5B3FF6]" aria-hidden="true" />
                   Edit
                 </Button>
                 <Button
@@ -229,8 +244,9 @@ export function Step3RoomsPricing({
                   variant="ghost"
                   disabled={disabled || busy}
                   onClick={() => void handleRemove(room.id)}
+                  className="min-h-[38px] rounded-xl text-[#BE123C] hover:bg-[#FFF1F2]"
                 >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5 text-[#DC2626]" aria-hidden="true" />
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5 text-[#E11D48]" aria-hidden="true" />
                   Remove
                 </Button>
               </div>
@@ -251,15 +267,15 @@ export function Step3RoomsPricing({
           variant="secondary"
           disabled={disabled || busy}
           onClick={openNewForm}
-          className="min-h-[44px]"
+          className="min-h-[46px] w-full justify-center rounded-2xl border-dashed border-[#A5B4FC] bg-[#F8F7FE] text-xs font-semibold text-[#4338CA] hover:border-[#5B3FF6] hover:bg-[#EFEAFE] sm:w-auto"
         >
           <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
           Add another room configuration
         </Button>
       ) : (
-        <Card className="space-y-5 border border-[#E5E2DA] bg-[#FAF9F6] p-4 sm:p-5">
+        <Card className="space-y-5 rounded-2xl border border-[#C7D2FE] bg-gradient-to-b from-[#F0FDFA]/50 via-[#FAF9FE] to-white p-4 shadow-xs sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-heading text-lg font-semibold text-[#312E81]">
+            <h3 className="font-heading text-lg font-semibold text-[#1E1B4B]">
               {editingRoomId ? 'Edit room configuration' : 'Add a room configuration'}
             </h3>
             {activeRooms.length > 0 || pending ? (
@@ -279,9 +295,12 @@ export function Step3RoomsPricing({
             ) : null}
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-[#171923]">
-              Sharing type <span aria-hidden="true">*</span>
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-semibold text-[#1E1B4B]">
+              Sharing type{' '}
+              <span className="text-[#DC2626]" aria-hidden="true">
+                *
+              </span>
             </legend>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {SHARING_OPTIONS.map((opt) => {
@@ -290,10 +309,10 @@ export function Step3RoomsPricing({
                   <label
                     key={opt.value}
                     className={cn(
-                      'flex min-h-[56px] cursor-pointer flex-col justify-center rounded-xl border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-[#6D4AFF] motion-reduce:transition-none',
+                      'flex min-h-[60px] cursor-pointer flex-col justify-center rounded-xl border px-3 py-2.5 transition-all focus-within:ring-2 focus-within:ring-[#0D9488] motion-reduce:transition-none',
                       selected
-                        ? 'border-[#6D4AFF] bg-[#F3F0FF] text-[#312E81]'
-                        : 'border-[#E5E2DA] bg-white text-[#171923] hover:border-[#CFCABD]',
+                        ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0F766E] shadow-xs ring-1 ring-[#0D9488]/20'
+                        : 'border-[#E3DFEF] bg-white text-[#1E1B4B] hover:border-[#99F6E4]',
                     )}
                   >
                     <input
@@ -305,8 +324,8 @@ export function Step3RoomsPricing({
                       onChange={() => setDraft({ ...draft, sharing_type: opt.value })}
                       className="sr-only"
                     />
-                    <span className="text-sm font-semibold">{opt.label}</span>
-                    <span className="text-[11px] text-[#64748B]">{opt.hint}</span>
+                    <span className="text-sm font-bold">{opt.label}</span>
+                    <span className="text-[11px] opacity-80">{opt.hint}</span>
                   </label>
                 );
               })}
@@ -396,7 +415,7 @@ export function Step3RoomsPricing({
               loading={busy}
               disabled={disabled}
               onClick={() => void handleSaveRoom()}
-              className="min-h-[44px]"
+              className="min-h-[44px] rounded-xl bg-gradient-to-r from-[#0D9488] to-[#059669] px-5 text-white shadow-sm hover:brightness-105"
             >
               {editingRoomId ? 'Save room changes' : 'Save room configuration'}
             </Button>

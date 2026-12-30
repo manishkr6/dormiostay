@@ -407,6 +407,11 @@
     transform: translate(-50%, -50%);
     width: min(520px, calc(100% - 32px));
     border-radius: var(--radius-modal);
+    border: 1px solid #e3dfef;
+    overflow: hidden;
+    box-shadow:
+      0 24px 60px -20px rgba(30, 27, 75, 0.28),
+      0 4px 16px -6px rgba(30, 27, 75, 0.1);
   }
   .dialog-drawer {
     inset: 0 0 0 auto;
@@ -505,31 +510,36 @@
     right: 12px;
   }
   .dialog-header {
-    padding: var(--space-6);
-    padding-right: 64px;
+    padding: 22px 64px 16px 24px;
     flex-shrink: 0;
   }
+  .dialog-modal .dialog-header,
+  .dialog-sheet .dialog-header {
+    border-bottom: 1px solid #f1eef8;
+    background: linear-gradient(180deg, #faf9fd 0%, #ffffff 100%);
+  }
   .dialog-header p {
-    margin-top: var(--space-2);
-    color: var(--color-text-muted);
-    font-size: 14px;
+    margin-top: 6px;
+    color: #475569;
+    font-size: 13.5px;
+    line-height: 1.45;
   }
   .dialog-body {
-    padding: var(--space-6);
-    padding-top: 0;
+    padding: 20px 24px;
     overflow-y: auto;
   }
   .dialog-body > * + * {
     margin-top: var(--space-4);
   }
   .dialog-footer {
-    padding: var(--space-4) var(--space-6);
-    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    padding: 14px 24px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
-    gap: var(--space-2);
-    border-top: 1px solid var(--color-border);
+    gap: 10px;
+    border-top: 1px solid #ece9f5;
+    background: #faf9fd;
   }
   .dialog-close {
     position: absolute;
@@ -1671,6 +1681,52 @@
 }
 .animate-featured-fade {
   animation: featured-fade 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes hand-wave {
+  0%,
+  60%,
+  100% {
+    rotate: 0deg;
+  }
+  10%,
+  30%,
+  50% {
+    rotate: 16deg;
+  }
+  20%,
+  40% {
+    rotate: -10deg;
+  }
+}
+@keyframes host-halo-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+}
+@keyframes host-halo-ripple {
+  0% {
+    opacity: 0.42;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+@utility host-halo-breathe {
+  animation: host-halo-breathe 4s ease-in-out infinite;
+}
+@utility host-halo-ripple {
+  animation: host-halo-ripple 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@utility host-halo-ripple-delayed {
+  animation: host-halo-ripple 3.6s cubic-bezier(0.22, 1, 0.36, 1) 1.8s infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

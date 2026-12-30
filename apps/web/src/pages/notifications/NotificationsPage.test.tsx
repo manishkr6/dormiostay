@@ -154,4 +154,97 @@ describe('NotificationsPage & NotificationBell (T-31)', () => {
     );
     expect(screen.queryByLabelText(/Notifications/)).not.toBeInTheDocument();
   });
+
+  it('groups owner notifications by category, supports search/sort, and shows owner CTA labels', async () => {
+    const now = Date.now();
+    mockApiClient.mockImplementation((_path: string, opts?: { method?: string }) => {
+      if (opts?.method === 'POST') return Promise.resolve(undefined);
+      return Promise.resolve({
+        items: [
+          {
+            id: 'on-1',
+            type: 'visit_requested',
+            title: 'New Visit Request: Aarav Sharma',
+            body: 'Double sharing · Looking for a twin room.',
+            link: '/owner/visits',
+            property_id: 'p-1',
+            property_name: 'Kanchenjunga View Student PG',
+            read_at: null,
+            created_at: new Date(now - 10 * 60_000).toISOString(),
+          },
+          {
+            id: 'on-2',
+            type: 'listing_approved',
+            title: 'Listing Approved: Teesta Riverside Boys Hostel',
+            body: 'Approved by DormioStay review team.',
+            link: '/owner/properties',
+            property_id: 'p-2',
+            property_name: 'Teesta Riverside Boys Hostel',
+            read_at: new Date(now - 24 * 3_600_000).toISOString(),
+            created_at: new Date(now - 24 * 3_600_000).toISOString(),
+          },
+          {
+            id: 'on-3',
+            type: 'availability_stale',
+            title: 'Confirm open beds for Deorali Pines',
+            body: 'Bed counts have not been updated in 14 days.',
+            link: '/owner/availability',
+            property_id: 'p-3',
+            property_name: 'Deorali Pines Student Residency',
+            read_at: new Date(now - 2 * 24 * 3_600_000).toISOString(),
+            created_at: new Date(now - 2 * 24 * 3_600_000).toISOString(),
+          },
+        ],
+        total: 3,
+        unread_count: 1,
+      });
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider value={makeAuthValue('owner')}>
+          <NotificationsProvider>
+            <NotificationsPage />
+          </NotificationsProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('New Visit Request: Aarav Sharma')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('link', { name: 'View request' })).toHaveAttribute(
+      'href',
+      '/owner/visits',
+    );
+    expect(screen.getByRole('link', { name: 'View listing' })).toHaveAttribute(
+      'href',
+      '/owner/properties',
+    );
+    expect(screen.getByRole('link', { name: 'Update availability' })).toHaveAttribute(
+      'href',
+      '/owner/availability',
+    );
+    expect(screen.getByText('TODAY')).toBeInTheDocument();
+    expect(screen.getByText('Showing', { exact: false })).toHaveTextContent('Showing 1–3 of 3');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Listings \(1\)/ }));
+    expect(screen.queryByText('New Visit Request: Aarav Sharma')).not.toBeInTheDocument();
+    expect(screen.getByText('Listing Approved: Teesta Riverside Boys Hostel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /All \(3\)/ }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search notifications' }), {
+      target: { value: 'Deorali' },
+    });
+    expect(screen.queryByText('New Visit Request: Aarav Sharma')).not.toBeInTheDocument();
+    expect(screen.getByText('Confirm open beds for Deorali Pines')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort notifications' }), {
+      target: { value: 'oldest' },
+    });
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent);
+    expect(headings[0]).toBe('Confirm open beds for Deorali Pines');
+  });
 });

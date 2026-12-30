@@ -200,7 +200,7 @@ describe('contact phone', () => {
     await userEvent.tab();
     expect(phone()).toHaveValue(number);
     expect(phone()).not.toHaveAttribute('aria-invalid');
-    expect(screen.getByText('1 of 4 ready')).toBeVisible();
+    expect(screen.getByText('1 of 4 steps')).toBeVisible();
   });
 
   it.each([
@@ -216,7 +216,7 @@ describe('contact phone', () => {
     await userEvent.tab();
     expect(phone()).toHaveAccessibleDescription(message);
     expect(phone()).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('2 of 4 ready')).toBeVisible();
+    expect(screen.getByText('2 of 4 steps')).toBeVisible();
     await userEvent.click(button('Save draft')!);
     expect(server.posts).toEqual([]);
   });
@@ -281,11 +281,11 @@ describe('locality search', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(locality()).not.toHaveAttribute('aria-invalid');
-    expect(screen.getByText('Optional locality: Place far')).toBeVisible();
+    expect(screen.getByText('Locality: Place far')).toBeVisible();
     await userEvent.click(button('Clear locality')!);
     expect(locality()).toHaveValue('');
     expect(locality()).toHaveFocus();
-    expect(screen.queryByText(/Optional locality/)).toBeNull();
+    expect(screen.queryByText(/Locality: Place/)).toBeNull();
   });
 
   it('never drops or sends text that matches no locality', async () => {
@@ -564,7 +564,7 @@ describe('documents', () => {
       documents: [{ ...DOCUMENT, status: 'rejected' }],
     });
     await open();
-    expect(screen.getByText('3 of 4 ready')).toBeVisible();
+    expect(screen.getByText('3 of 4 steps')).toBeVisible();
     await userEvent.click(button('Resubmit application')!);
     expect(screen.getByRole('alert')).toHaveTextContent(/Upload at least one/);
     expect(server.posts).toEqual([]);
@@ -574,10 +574,10 @@ describe('documents', () => {
 describe('readiness and actions', () => {
   it('follows the form, and offers each action once', async () => {
     await open();
-    expect(screen.getByText('0 of 4 ready')).toBeVisible();
+    expect(screen.getByText('0 of 4 steps')).toBeVisible();
     expect(screen.getByText('3 required left')).toBeVisible();
     await fillDetails();
-    expect(screen.getByText('3 of 4 ready')).toBeVisible();
+    expect(screen.getByText('3 of 4 steps')).toBeVisible();
     expect(screen.getByText('Complete')).toBeVisible();
     // The optional locality is not one of the counted rows.
     await pickLocality('Place far');
@@ -600,17 +600,18 @@ describe('readiness and actions', () => {
   });
 
   it.each([
-    ['needs_info', 'Action needed'],
-    ['rejected', 'Action needed'],
-    ['draft', null],
-  ])('has three steps and marks what %s needs', async (status, caption) => {
+    ['needs_info', 'Needs infoAction needed'],
+    ['rejected', 'RejectedAction needed'],
+    ['draft', 'ApprovedPending review'],
+  ])('has three steps and marks what %s needs', async (status, thirdStep) => {
     server.application = application(status, { review_notes: 'Clearer photo, please.' });
     await open();
     const tracker = screen.getByRole('list', { name: 'Application status tracker' });
     const steps = within(tracker).getAllByRole('listitem');
     expect(steps).toHaveLength(3);
     expect(steps[0]).toHaveAttribute('aria-current', 'step');
-    expect(steps[0]!.textContent).toBe(`1. Draft${caption ?? ''}`);
+    expect(steps[0]!.textContent).toBe('DraftCompleted');
+    expect(steps[2]!.textContent).toBe(thirdStep);
     // A corrected draft still shows why it came back.
     expect(screen.getByText('Clearer photo, please.')).toBeVisible();
   });
@@ -620,8 +621,10 @@ describe('readiness and actions', () => {
     await open();
     expect(screen.getByText('Submitted for review')).toBeVisible();
     expect(screen.getByText('Your application is with our review team')).toBeVisible();
+    expect(screen.getByText('Synthetic Owner')).toBeVisible();
+    expect(screen.getByText('1 Synthetic Road')).toBeVisible();
     for (const label of [/Legal full name/, /Contact phone/, 'Locality / City', /Property address/])
-      expect(screen.getByLabelText(label)).toBeDisabled();
+      expect(screen.queryByLabelText(label)).toBeNull();
     expect(button('Submit application')).toBeDisabled();
     expect(button('Save draft')).toBeNull();
     expect(button('Use current location')).toBeNull();

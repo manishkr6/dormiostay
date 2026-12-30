@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, insert, select, text
+from sqlalchemy import Date, cast, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     AuditLog,
+    ListingDailyView,
     Property,
+    PropertyImage,
     PropertyLocation,
     RoomConfiguration,
     Visit,
@@ -176,6 +178,73 @@ async def get_pending_visit_counts_for_properties(
     )
     rows = (await session.execute(stmt)).all()
     return {r[0]: int(r[1]) for r in rows}
+
+
+async def get_cover_image_urls(
+    session: AsyncSession, owner_id: UUID, property_ids: list[UUID]
+) -> dict[UUID, str]:
+    """Batch-load the active cover photo of those of property_ids that owner_id owns."""
+    if not property_ids:
+        return {}
+    stmt = (
+        select(PropertyImage.property_id, PropertyImage.url)
+        .join(Property, Property.id == PropertyImage.property_id)
+        .where(
+            Property.owner_id == owner_id,
+            PropertyImage.property_id.in_(property_ids),
+            PropertyImage.is_cover.is_(True),
+            PropertyImage.is_active.is_(True),
+        )
+    )
+    return {r[0]: r[1] for r in (await session.execute(stmt)).all()}
+
+
+async def get_daily_view_totals(
+    session: AsyncSession, owner_id: UUID, first_day: date, last_day: date
+) -> dict[date, int]:
+    """Return views per IST day over all listings of owner_id; days without views are absent."""
+    stmt = (
+        select(ListingDailyView.view_date, func.sum(ListingDailyView.view_count))
+        .join(Property, Property.id == ListingDailyView.property_id)
+        .where(
+            Property.owner_id == owner_id,
+            ListingDailyView.view_date.between(first_day, last_day),
+        )
+        .group_by(ListingDailyView.view_date)
+    )
+    return {r[0]: int(r[1]) for r in (await session.execute(stmt)).all()}
+
+
+async def get_property_view_totals(
+    session: AsyncSession, owner_id: UUID, first_day: date, last_day: date
+) -> list[tuple[UUID, int]]:
+    """Return views per listing of owner_id in the period, most viewed first."""
+    total = func.sum(ListingDailyView.view_count)
+    stmt = (
+        select(ListingDailyView.property_id, total)
+        .join(Property, Property.id == ListingDailyView.property_id)
+        .where(
+            Property.owner_id == owner_id,
+            ListingDailyView.view_date.between(first_day, last_day),
+        )
+        .group_by(ListingDailyView.property_id)
+        .order_by(total.desc(), ListingDailyView.property_id)
+    )
+    return [(r[0], int(r[1])) for r in (await session.execute(stmt)).all()]
+
+
+async def get_daily_visit_totals(
+    session: AsyncSession, owner_id: UUID, start: datetime, end: datetime
+) -> list[tuple[date, UUID, int]]:
+    """Visit requests per IST day of creation and listing in [start, end), whatever their status."""
+    day = cast(func.timezone("Asia/Kolkata", Visit.created_at), Date).label("day")
+    stmt = (
+        select(day, Visit.property_id, func.count(Visit.id))
+        .join(Property, Property.id == Visit.property_id)
+        .where(Property.owner_id == owner_id, Visit.created_at >= start, Visit.created_at < end)
+        .group_by(day, Visit.property_id)
+    )
+    return [(r[0], r[1], int(r[2])) for r in (await session.execute(stmt)).all()]
 
 
 async def get_owned_room_property_id(

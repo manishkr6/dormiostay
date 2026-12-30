@@ -53,6 +53,7 @@ GRANTS = (
     "public_owner_set",
     "properties",
     "property_images",
+    "listing_daily_views",
     "public_locations",
     # Batch D: tenants
     "saved_properties",

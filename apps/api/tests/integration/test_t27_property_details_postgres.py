@@ -58,7 +58,8 @@ from app.main import create_app
 from app.services import property_view_service
 from app.services.geo_service import haversine_distance_km
 
-pytestmark = pytest.mark.anyio
+# CI runs this suite before 0017_listing_daily_views.
+pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_daily_view_write")]
 
 # Authorized loopback endpoints for the local and CI T-27 gates (the T-24 disposable targets).
 _T27_TARGETS = {

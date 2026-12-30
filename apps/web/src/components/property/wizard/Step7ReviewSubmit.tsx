@@ -93,7 +93,11 @@ export function Step7ReviewSubmit({
       {/* Honest Draft & Moderation Status Summary (separated from listing preview) */}
       <section
         aria-label="Draft readiness and moderation status"
-        className="space-y-3 rounded-[16px] border border-[#E5E2DA] bg-[#FAF9F6] p-4 sm:p-5"
+        className={`relative space-y-3 overflow-hidden rounded-2xl border p-4 sm:p-5 ${
+          missingChecklist.length === 0
+            ? 'border-[#A7F3D0] border-l-4 border-l-[#10B981] bg-gradient-to-r from-[#ECFDF5] via-white to-white'
+            : 'border-[#FDE68A] border-l-4 border-l-[#F59E0B] bg-gradient-to-r from-[#FFFBEB] via-white to-white'
+        }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -146,10 +150,10 @@ export function Step7ReviewSubmit({
       {/* Public-style Property Page Preview */}
       <article
         aria-label="Unpublished public listing preview"
-        className="overflow-hidden rounded-[20px] border border-[#E5E2DA] bg-white shadow-[0_1px_2px_rgba(23,25,35,0.06),0_4px_12px_rgba(23,25,35,0.06)]"
+        className="overflow-hidden rounded-2xl border border-[#E3DFEF] bg-white shadow-[0_1px_3px_rgba(35,30,92,0.05),0_14px_34px_-18px_rgba(35,30,92,0.14)]"
       >
         {/* Photo Gallery */}
-        <div className="bg-[#F3F1EC] p-4 sm:p-5">
+        <div className="bg-[#F5F3FF]/60 p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
               Photo gallery ({activeImages.length})
@@ -419,7 +423,7 @@ export function Step7ReviewSubmit({
       {/* T-22 Moderation Submission & Status */}
       <section
         aria-label="Submission status"
-        className="space-y-3 rounded-[16px] border border-[#E5E2DA] bg-[#F3F0FF]/60 p-4 sm:p-5"
+        className="space-y-3 rounded-2xl border border-[#C4B5FD] bg-gradient-to-br from-[#F5F3FF] via-white to-[#EEF2FF] p-4 shadow-xs sm:p-5"
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-[#312E81]">
@@ -508,7 +512,7 @@ export function Step7ReviewSubmit({
               disabled={missingChecklist.length > 0 || !onSubmitForReview}
               onClick={() => onSubmitForReview?.()}
               aria-describedby="wizard-submit-note"
-              className="min-h-[44px] w-full justify-center whitespace-normal text-center sm:w-auto"
+              className="min-h-[44px] w-full justify-center whitespace-normal rounded-xl bg-gradient-to-r from-[#5B3FF6] to-[#7C3AED] px-5 text-center text-white shadow-[0_8px_18px_-8px_rgba(91,63,246,0.6)] hover:brightness-105 sm:w-auto"
             >
               <Send className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>

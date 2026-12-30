@@ -416,6 +416,18 @@ GRANT_DELTAS: tuple[GrantDelta, ...] = (
         "T-44 report",
         (ObjectGrant("policy_acceptances", ("INSERT",), ("user_id", "document", "version")),),
     ),
+    GrantDelta(
+        "listing_daily_views",
+        "0017_listing_daily_views",
+        "Owner view history",
+        (
+            *_tables(("SELECT",), "listing_daily_views"),
+            ObjectGrant(
+                "listing_daily_views", ("INSERT",), ("property_id", "view_date", "view_count")
+            ),
+            ObjectGrant("listing_daily_views", ("UPDATE",), ("view_count",)),
+        ),
+    ),
 )
 
 
@@ -449,6 +461,7 @@ BOUNDARY_GRANTS: dict[str, BoundaryGrants] = {
     "0014_notifications": BoundaryGrants("0013_lookup_function_context"),
     "0015_reports_moderation": BoundaryGrants("0014_notifications"),
     "0016_policy_acceptances": BoundaryGrants("0015_reports_moderation"),
+    "0017_listing_daily_views": BoundaryGrants("0016_policy_acceptances"),
 }
 
 
