@@ -110,7 +110,19 @@ describe('requesting a visit', () => {
 
   it('sends exactly one request with IST converted to UTC, the room and the CSRF token', async () => {
     const opener = await openForm();
-    expect(screen.getByRole('dialog').className).toContain('dialog-sheet');
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass(
+      'fixed',
+      'right-0',
+      'bottom-0',
+      'left-0',
+      'max-h-[90dvh]',
+      'w-full',
+      'rounded-t-3xl',
+      'border-b-0',
+    );
+    expect(dialog).not.toHaveClass('top-1/2', '-translate-y-1/2');
+    expect(dialog.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     const requested = fill(undefined, '  Is the room quiet?  ');
     await userEvent.selectOptions(screen.getByLabelText('Room (optional)'), ROOM);
     const answer = held();
