@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -218,7 +218,7 @@ async def test_t24_areas_match_any_name_and_narrow_other_location_filters() -> N
         "Deorali": {deorali: 2.0, shared: 1.5},
     }
 
-    async def _resolve(_session: object, name: str) -> dict[object, float]:
+    async def _resolve(_session: object, name: str) -> dict[UUID, float]:
         return dict(matches.get(name, {}))
 
     async with httpx.AsyncClient(

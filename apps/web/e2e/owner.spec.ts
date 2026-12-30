@@ -132,7 +132,8 @@ test('W2 an owner is approved, publishes a listing and answers a visit request',
   await student.reload();
   await student.getByRole('link', { name: NAME }).first().click();
   await expect(student.getByRole('heading', { level: 1, name: NAME })).toBeVisible();
-  await expect(student.getByRole('cell', { name: '2 of 4 available' })).toBeVisible();
+  const rooms = student.getByRole('region', { name: 'Rooms and pricing' });
+  await expect(rooms.getByRole('listitem').filter({ hasText: '2 of 4 available' })).toBeVisible();
   await expect(student.getByText('House 45')).toHaveCount(0);
 
   // The owner's new bed count reaches the public page.
@@ -142,7 +143,7 @@ test('W2 an owner is approved, publishes a listing and answers a visit request',
   await expect(page.getByText('3 of 4 beds available').first()).toBeVisible();
   const listing = student.url();
   await student.reload();
-  await expect(student.getByRole('cell', { name: '3 of 4 available' })).toBeVisible();
+  await expect(rooms.getByRole('listitem').filter({ hasText: '3 of 4 available' })).toBeVisible();
 
   // Visit request and answer.
   await signIn(student, 'tenant', 'visitor');
