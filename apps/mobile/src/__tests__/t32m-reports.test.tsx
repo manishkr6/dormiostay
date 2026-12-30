@@ -207,6 +207,15 @@ describe('reports API', () => {
     ['a leap day', { created_at: '2024-02-29T12:00:00Z' }],
     ['an offset', { created_at: '2026-12-22T12:00:00+05:30' }],
     ['a hidden listing', { property_name: null, target_label: 'A listing that isn’t available' }],
+    [
+      'a review report',
+      {
+        target_type: 'review',
+        target_label: 'A review on a stay',
+        reason: 'harassment',
+        property_name: null,
+      },
+    ],
     ['a user report', { target_type: 'user', reason: 'fraud', property_name: null }],
   ])('accepts %s', async (_name, extra) => {
     await expect(read(page([report(1, extra)]))).resolves.toEqual(page([report(1, extra)]));
@@ -222,7 +231,7 @@ describe('reports API', () => {
     ['minute 60', { created_at: '2026-12-22T12:60:00Z' }],
     ['an offset of 24 hours', { created_at: '2026-12-22T12:00:00+24:00' }],
     ['a time without a zone', { created_at: '2026-12-22T12:00:00' }],
-    ['an unknown target', { target_type: 'review' }],
+    ['an unknown target', { target_type: 'message' }],
     ['an unknown reason', { reason: 'spam' }],
     ['a reason of the other target', { reason: 'harassment' }],
     ['an unknown status', { status: 'banned' }],

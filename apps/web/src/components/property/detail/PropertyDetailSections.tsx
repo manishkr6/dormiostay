@@ -22,6 +22,7 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Star,
   Users,
   UtensilsCrossed,
   UserRound,
@@ -181,12 +182,14 @@ const SECTION_LINKS = [
   { id: 'amenities', label: 'Amenities', icon: Sparkles },
   { id: 'house-rules', label: 'House rules', icon: ShieldCheck },
   { id: 'location', label: 'Location', icon: MapPin },
+  { id: 'reviews', label: 'Reviews', icon: Star },
 ] as const;
 
 type SectionId = (typeof SECTION_LINKS)[number]['id'];
 
 /** In-page frosted navigation pill rail clearing the sticky header with live active scroll-spy. */
-export function SectionNav() {
+export function SectionNav({ showReviews = true }: { showReviews?: boolean }) {
+  const links = showReviews ? SECTION_LINKS : SECTION_LINKS.filter((link) => link.id !== 'reviews');
   const [activeId, setActiveId] = useState<SectionId>('overview');
   const isProgrammaticRef = useRef(false);
   const unlockTimerRef = useRef<number | null>(null);
@@ -258,7 +261,7 @@ export function SectionNav() {
       className="z-20 rounded-2xl border border-[#EAE7F2] bg-white/95 p-1.5 shadow-[0_4px_18px_-8px_rgba(35,30,92,0.12)] backdrop-blur-md lg:sticky lg:top-[96px]"
     >
       <ul className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {SECTION_LINKS.map((link) => {
+        {links.map((link) => {
           const Icon = link.icon;
           const isActive = activeId === link.id;
           return (
@@ -290,6 +293,16 @@ export function SectionNav() {
 
 export function PropertyBadges({ detail }: { detail: PublicPropertyDetail }) {
   const gender = genderPolicyLabel(detail.gender_policy);
+  const ratingCount = detail.rating_count ?? 0;
+  const ratingAvg = detail.rating_avg;
+  const showRating =
+    !detail.is_preview && ratingCount > 0 && ratingAvg !== null && ratingAvg !== undefined;
+  const jumpToReviews = () => {
+    const section = document.getElementById('reviews');
+    if (!section) return;
+    section.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    document.getElementById('reviews-heading')?.focus({ preventScroll: true });
+  };
   return (
     <div className="flex flex-wrap items-center gap-2">
       {detail.verification_status === 'verified' && (
@@ -318,6 +331,17 @@ export function PropertyBadges({ detail }: { detail: PublicPropertyDetail }) {
           )}
           {gender}
         </span>
+      )}
+      {showRating && (
+        <button
+          type="button"
+          onClick={jumpToReviews}
+          className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#B45309] transition hover:bg-[#FEF3C7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+          aria-label={`Rated ${ratingAvg.toFixed(1)} out of 5 from ${ratingCount} ${ratingCount === 1 ? 'review' : 'reviews'}. Jump to reviews.`}
+        >
+          <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+          {ratingAvg.toFixed(1)} ({ratingCount})
+        </button>
       )}
     </div>
   );

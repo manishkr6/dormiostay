@@ -58,6 +58,7 @@ AUDIT_SNAPSHOT_FIELDS: dict[str, frozenset[str]] = {
     | {"type", "parent_id", "latitude", "longitude", "aliases", "display_order"},
     "property": frozenset({"status", "review_version", "verification_status", "verified_by"}),
     "property_category": _CATALOG_FIELDS,
+    "review": frozenset({"status"}),
     "report": frozenset({"status", "review_version", "decision"}),
     "room_configuration": frozenset({"property_id", "available_beds", "total_beds"}),
     "user": frozenset({"status", "sessions_revoked"}),

@@ -253,6 +253,8 @@ class PropertyDetailProjection:
     images: list[PropertyImage]
     amenity_ids: list[UUID]
     amenities: list[tuple[UUID, str, str | None]]
+    rating_avg: float | None = None
+    rating_count: int = 0
 
 
 def _public_location_response(row: Any) -> PublicPropertyLocationResponse:
@@ -265,6 +267,35 @@ def _public_location_response(row: Any) -> PublicPropertyLocationResponse:
         location_name=cast(str | None, row.location_name),
         is_exact_location=bool(row.show_exact_location),
     )
+
+
+async def get_detail_rating(session: AsyncSession, property_id: UUID) -> tuple[float | None, int]:
+    rating_row = (
+        (
+            await session.execute(
+                text("""
+                SELECT
+                    COUNT(*)::int AS rating_count,
+                    ROUND(AVG(rating)::numeric, 1)::float AS rating_avg
+                FROM public.property_reviews
+                WHERE property_id = :property_id
+                  AND status = 'published'
+                  AND deleted_at IS NULL
+            """),
+                {"property_id": property_id},
+            )
+        )
+        .mappings()
+        .one()
+    )
+    rating_count = int(rating_row["rating_count"] or 0)
+    rating_avg = (
+        float(rating_row["rating_avg"])
+        if rating_count > 0 and rating_row["rating_avg"] is not None
+        else None
+    )
+
+    return rating_avg, rating_count
 
 
 async def _load_detail_children(
@@ -320,6 +351,8 @@ async def _load_detail_children(
         for row in (await session.execute(named_stmt)).all()
     ]
 
+    rating_avg, rating_count = await get_detail_rating(session, prop.id)
+
     return PropertyDetailProjection(
         prop=prop,
         category_name=category_name,
@@ -328,6 +361,8 @@ async def _load_detail_children(
         images=images,
         amenity_ids=amenity_ids,
         amenities=amenities,
+        rating_avg=rating_avg,
+        rating_count=rating_count,
     )
 
 

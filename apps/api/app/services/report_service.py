@@ -24,6 +24,7 @@ from app.schemas.report import (
     AdminReportDetail,
     AdminReportListingTarget,
     AdminReportQueueResponse,
+    AdminReportReviewTarget,
     AdminReportSummary,
     AdminReportUserTarget,
     AdminUserStatusRequest,
@@ -38,7 +39,13 @@ from app.schemas.report import (
     ReportStatusFilter,
     ReportTargetType,
 )
-from app.services import host_application_service, notification_service, property_service
+from app.schemas.review import AdminReviewStatusRequest, ReviewStatus
+from app.services import (
+    host_application_service,
+    notification_service,
+    property_service,
+    review_service,
+)
 from app.services.admin_overview_service import shown_name
 
 # Mirrored by the 0015 `protect_report_columns` trigger. Closed reports never reopen.
@@ -55,6 +62,7 @@ _RESULTING_STATUS: dict[AdminReportAction, ReportStatus] = {
     "dismiss": "dismissed",
     "hide_listing": "resolved",
     "suspend_user": "resolved",
+    "hide_review": "resolved",
 }
 _AUDIT_ACTION: dict[ReportStatus, str] = {
     "under_investigation": "report.investigating",
@@ -77,6 +85,8 @@ def _target_not_found(target_type: str) -> AppError:
     """The same answer for a missing target and for one the caller has no access to."""
     if target_type == "listing":
         return AppError("PROPERTY_NOT_FOUND", "Property not found.", status.HTTP_404_NOT_FOUND)
+    if target_type == "review":
+        return AppError("REVIEW_NOT_FOUND", "Review not found.", status.HTTP_404_NOT_FOUND)
     return AppError("VISIT_NOT_FOUND", "Visit request not found.", status.HTTP_404_NOT_FOUND)
 
 
@@ -95,6 +105,9 @@ def _report_not_found() -> AppError:
 def _to_response(report: Report, property_name: str | None, reporter_role: str) -> ReportResponse:
     if report.target_type == "listing":
         label = property_name or "A listing that isn’t available right now"
+    elif report.target_type == "review":
+        property_name = None
+        label = "A review on a stay"
     else:
         property_name = None
         label = "A host from one of your visits"
@@ -135,6 +148,18 @@ async def create_report(
             raise AppError(
                 "SELF_REPORT_FORBIDDEN",
                 "You can’t report your own listing.",
+                status.HTTP_403_FORBIDDEN,
+            )
+    elif payload.target_type == "review":
+        assert payload.review_id is not None
+        target_id = payload.review_id
+        author_id = await report_repo.get_reportable_review_author(session, target_id)
+        if author_id is None:
+            raise _target_not_found("review")
+        if author_id == reporter.id:
+            raise AppError(
+                "SELF_REPORT_FORBIDDEN",
+                "You can’t report your own review.",
                 status.HTTP_403_FORBIDDEN,
             )
     else:
@@ -246,6 +271,11 @@ async def list_admin_reports(
                 row["Report"],
                 label=(
                     row["listing_name"]
+                    or (
+                        f"Review on {row['review_property_name']}"
+                        if row.get("review_property_name")
+                        else None
+                    )
                     or shown_name(row["target_name"])
                     or row["target_email"]
                     or "Unavailable"
@@ -269,6 +299,7 @@ async def get_admin_report_detail(session: AsyncSession, *, report_id: UUID) -> 
 
     listing: AdminReportListingTarget | None = None
     user: AdminReportUserTarget | None = None
+    review: AdminReportReviewTarget | None = None
     label = "Unavailable"
     if report.target_type == "listing":
         found = await report_repo.get_listing_with_owner(session, report.target_id)
@@ -285,6 +316,25 @@ async def get_admin_report_detail(session: AsyncSession, *, report_id: UUID) -> 
                 owner_email=owner.email,
                 owner_name=shown_name(owner_name),
                 owner_account_status=cast(OwnerAccountStatus, owner.status),
+            )
+    elif report.target_type == "review":
+        found_review = await report_repo.get_review_with_property_and_author(
+            session, report.target_id
+        )
+        if found_review is not None:
+            rev, prop, author, author_name = found_review
+            label = f"Review on {prop.name}"
+            review = AdminReportReviewTarget(
+                review_id=rev.id,
+                property_id=prop.id,
+                property_name=prop.name,
+                property_slug=prop.slug,
+                rating=rev.rating,
+                comment=rev.comment,
+                status=cast(ReviewStatus, rev.status),
+                author_email=author.email,
+                author_name=shown_name(author_name),
+                deleted_at=rev.deleted_at,
             )
     else:
         target = await report_repo.get_user_with_name(session, report.target_id)
@@ -326,6 +376,7 @@ async def get_admin_report_detail(session: AsyncSession, *, report_id: UUID) -> 
         reporter_id=report.reporter_id,
         listing=listing,
         user=user,
+        review=review,
         other_open_reports=await report_repo.count_other_open_reports(session, report),
         history=history,
     )
@@ -395,6 +446,20 @@ async def decide_report(
             action="suspend",
             user_facing_reason=payload.user_facing_reason,
             internal_note=payload.internal_note,
+            client_ip=client_ip,
+            report_id=report.id,
+        )
+    elif payload.action == "hide_review":
+        assert payload.user_facing_reason is not None
+        await review_service.moderate_review_status(
+            session,
+            admin_user=admin_user,
+            review_id=report.target_id,
+            payload=AdminReviewStatusRequest(
+                action="hide",
+                internal_note=payload.internal_note,
+                user_facing_reason=payload.user_facing_reason,
+            ),
             client_ip=client_ip,
             report_id=report.id,
         )

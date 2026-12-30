@@ -4,8 +4,8 @@ import { apiClient } from './client';
 import { apiId, apiTimestamp, checkResponse, haveUniqueIds } from './response-validation';
 
 // Keys and labels are a copy of `apps/web/src/lib/reports-api.ts`; the keys and their target types
-// come from `apps/api/app/schemas/report.py`. Reviews (T-39) and messages (T-40) come later.
-const TARGET_TYPES = ['listing', 'user'] as const;
+// come from `apps/api/app/schemas/report.py`. Messages (T-40) come later.
+const TARGET_TYPES = ['listing', 'user', 'review'] as const;
 const STATUSES = [
   'pending',
   'under_investigation',
@@ -50,6 +50,7 @@ export const REPORT_REASONS: Record<ReportTargetType, readonly ReportReason[]> =
     'inappropriate_content',
     'other',
   ],
+  review: ['inappropriate_content', 'fake_or_scam', 'harassment', 'unsafe', 'other'],
   user: ['harassment', 'fraud', 'no_show_or_misconduct', 'other'],
 };
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
@@ -76,7 +77,7 @@ const ownReport = z
     id: apiId,
     target_type: z.enum(TARGET_TYPES),
     target_label: z.string().min(1),
-    /** Null for user reports and for a listing the reporter can no longer see. */
+    /** Null for review and user reports and for a listing the reporter can no longer see. */
     property_name: z.string().nullable(),
     reason: z.enum(REASONS),
     status: z.enum(STATUSES),

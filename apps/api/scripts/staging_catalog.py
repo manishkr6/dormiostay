@@ -61,6 +61,8 @@ GRANTS = (
     # Batch E: notices and reports
     "notifications",
     "reports_moderation",
+    # 0018 depends on both visits and the reports/moderation batch.
+    "property_reviews",
 )
 SEED_CONFIRMATION = "staging:seed:catalog"
 _SEED_FROM = "0003_row_level_security"

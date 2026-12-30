@@ -35,7 +35,36 @@ const LOOKS = {
 const LINK =
   'inline-flex min-h-6 items-center gap-1 text-xs leading-4 font-semibold text-console-accent-strong pointer-coarse:min-h-11';
 
-function Target({ report: { listing, user } }: { report: AdminReportDetail }) {
+function Target({ report: { listing, user, review } }: { report: AdminReportDetail }) {
+  if (review)
+    return (
+      <>
+        <Field label="Review">
+          <span className="font-semibold text-console-ink">
+            {review.rating} / 5 stars · {review.property_name}
+          </span>
+          <span className="block text-xs text-muted">
+            Status: {review.status}
+            {review.deleted_at ? ' · deleted by author' : ''}
+          </span>
+          {review.comment && (
+            <span className="mt-1 block min-w-0 [overflow-wrap:anywhere] rounded-lg border border-console-line bg-surface px-2.5 py-2 text-xs whitespace-pre-wrap text-ink">
+              {review.comment}
+            </span>
+          )}
+          <Link
+            to={`/property/${encodeURIComponent(review.property_slug)}#reviews`}
+            className={LINK}
+          >
+            <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+            View on listing
+          </Link>
+        </Field>
+        <Field label="Author">
+          <Person name={review.author_name} email={review.author_email} />
+        </Field>
+      </>
+    );
   if (listing)
     return (
       <>
@@ -101,6 +130,7 @@ export function ReportReview({
   const sanctions = actions.filter((action) => ACTIONS[action].sanction);
   const tab = chosenTab ?? (decisions.length === 0 && sanctions.length > 0 ? 'target' : 'decision');
   const aboutListing = report.target_type === 'listing';
+  const aboutReview = report.target_type === 'review';
 
   const note = (
     <Notes
@@ -143,7 +173,9 @@ export function ReportReview({
           <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           {aboutListing
             ? 'A report alone does not hide this listing or suspend the owner.'
-            : 'A report alone does not suspend this account.'}
+            : aboutReview
+              ? 'A report alone does not hide this review.'
+              : 'A report alone does not suspend this account.'}
         </p>
       )}
 
@@ -184,7 +216,7 @@ export function ReportReview({
             Decision
           </Tabs.Trigger>
           <Tabs.Trigger value="target" className={REVIEW_TAB}>
-            {aboutListing ? 'Listing action' : 'Account action'}
+            {aboutListing ? 'Listing action' : aboutReview ? 'Review action' : 'Account action'}
           </Tabs.Trigger>
         </Tabs.List>
 

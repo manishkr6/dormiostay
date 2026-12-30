@@ -27,7 +27,7 @@ from app.db.models import (
     User,
     UserSession,
 )
-from app.db.repositories import report_repo
+from app.db.repositories import property_repo, report_repo
 from app.db.session import (
     Role,
     create_engine,
@@ -151,6 +151,8 @@ async def _seed_approved_application(
 async def test_t18_property_lifecycle_rls_privacy_and_suspension(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # This historical CI gate runs at 0008 and 0009, before property_reviews exists.
+    monkeypatch.setattr(property_repo, "get_detail_rating", AsyncMock(return_value=(None, 0)))
     db_url, db_name = _postgres_env_or_skip()
     engine = create_engine(db_url)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)

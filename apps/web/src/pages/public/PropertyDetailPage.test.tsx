@@ -154,6 +154,26 @@ function mockApi(detailHandler: Handler, options: { similar?: Handler } = {}) {
           },
         ],
       });
+    if (path.endsWith('/reviews'))
+      return json({
+        summary: {
+          review_count: 0,
+          rating_avg: null,
+          distribution: {},
+          sub_rating_avgs: { cleanliness: null, food: null, wifi_power: null, safety: null },
+        },
+        viewer_state: {
+          can_review: false,
+          is_owner: false,
+          my_reviews: [],
+          eligible_visits: [],
+          ineligible_reason: null,
+        },
+        items: [],
+        total: 0,
+        limit: 5,
+        offset: 0,
+      });
     if (path === '/api/v1/properties') {
       const res = options.similar?.(url, init);
       if (res) return res;
