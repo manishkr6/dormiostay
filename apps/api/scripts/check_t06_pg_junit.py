@@ -426,6 +426,7 @@ def _validate_pg_junit(
         "T-24",
         "T-28",
         "T-45",
+        "Reviews",
         "DB-07",
     }:
         if root.tag == "testsuites" and list(root) != suites:
@@ -441,7 +442,7 @@ def _validate_pg_junit(
                 ):
                     raise ValueError(f"Contradictory JUnit testsuites {attr} total.")
 
-    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28", "T-45", "DB-07"} and any(
+    if suite_label in {"T-20", "T-22", "T-23", "T-24", "T-28", "T-45", "Reviews", "DB-07"} and any(
         node.tag in ("skipped", "error", "failure") for node in root.iter()
     ):
         raise ValueError(f"Non-passing {suite_label} JUnit evidence.")
@@ -1157,6 +1158,36 @@ def validate_t45_pg_junit(
     )
 
 
+def validate_reviews_pg_junit(
+    xml_path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Reviews security suite: restricted runtime role and disposable fixture owner."""
+    active_env = os.environ if env is None else env
+    try:
+        target = validate_test_url(
+            active_env.get("TEST_DATABASE_URL", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+        owner = validate_test_url(
+            active_env.get("DATABASE_URL_DIRECT", ""), active_env.get("TEST_DATABASE_NAME")
+        )
+    except (ValueError, ArgumentError) as exc:
+        raise ValueError("A safe disposable PostgreSQL test target must be configured.") from exc
+    if target.username != "dormiostay_app":
+        raise ValueError("Reviews PostgreSQL tests require the restricted runtime user.")
+    if owner.username != "neondb_owner" or (owner.host, owner.port) != (target.host, target.port):
+        raise ValueError("Reviews PostgreSQL tests require a separate owner on the same service.")
+    return _validate_pg_junit(
+        xml_path,
+        expected_module="tests.integration.test_property_reviews_postgres",
+        expected_tests=("test_property_reviews_rls_grants_and_lifecycle[asyncio]",),
+        suite_label="Reviews",
+        strict_identity=True,
+        env=env,
+    )
+
+
 def validate_db07_pg_junit(
     xml_path: Path,
     *,
@@ -1216,6 +1247,7 @@ def main(argv: list[str] | None = None) -> int:
             "t33",
             "t44",
             "t45",
+            "reviews",
             "views",
             "db07",
         ),
@@ -1278,6 +1310,8 @@ def main(argv: list[str] | None = None) -> int:
         validator, prefix = validate_t44_pg_junit, "T44"
     elif parsed.suite == "t45":
         validator, prefix = validate_t45_pg_junit, "T45"
+    elif parsed.suite == "reviews":
+        validator, prefix = validate_reviews_pg_junit, "REVIEWS"
     elif parsed.suite == "views":
         validator, prefix = validate_views_pg_junit, "VIEWS"
     else:

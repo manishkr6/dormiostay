@@ -23,13 +23,17 @@ import { Select } from '../ui/select';
 import { Skeleton } from '../ui/skeleton';
 import { Textarea } from '../ui/textarea';
 
-/** A listing by its id, or the other person in one of the caller's visits. */
+/** A listing by its id, a review by its id, or the other person in one of the caller's visits. */
 export type ReportTarget = {
   label: string;
   returnTo: string;
   /** The account that opened the dialog, if known. The form never carries over to another. */
   openedBy: string | null;
-} & ({ kind: 'listing'; propertyId: string } | { kind: 'user'; visitId: string });
+} & (
+  | { kind: 'listing'; propertyId: string }
+  | { kind: 'user'; visitId: string }
+  | { kind: 'review'; reviewId: string }
+);
 
 type FrameProps = { target: ReportTarget; onClose: () => void };
 
@@ -68,7 +72,11 @@ function ReportFrame({
             </span>
             <div className="min-w-0 flex-1 pr-2">
               <Dialog.Title className="font-heading text-[18px]! font-bold! leading-snug! text-[#231E5C]">
-                {target.kind === 'listing' ? 'Report this listing' : 'Report this user'}
+                {target.kind === 'listing'
+                  ? 'Report this listing'
+                  : target.kind === 'review'
+                    ? 'Report this review'
+                    : 'Report this user'}
               </Dialog.Title>
               <Dialog.Description className="mt-0.5 truncate text-xs font-medium text-[#64748B]">
                 {target.label}
@@ -223,7 +231,9 @@ function ReportForm({
       details: text,
       ...(target.kind === 'listing'
         ? { target_type: 'listing', property_id: target.propertyId }
-        : { target_type: 'user', visit_id: target.visitId }),
+        : target.kind === 'review'
+          ? { target_type: 'review', review_id: target.reviewId }
+          : { target_type: 'user', visit_id: target.visitId }),
     });
   };
 

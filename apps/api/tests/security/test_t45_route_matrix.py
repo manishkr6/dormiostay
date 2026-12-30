@@ -69,6 +69,7 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         "GET /homepage",
         "GET /properties",
         "GET /properties/{slug}",
+        "GET /properties/{property_id_or_slug}/reviews",
         "GET /healthz",
         "GET /readyz",
         "GET /auth/csrf",
@@ -103,9 +104,17 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         "GET /visits",
         "PATCH /visits/{visit_id}",
     ),
-    "tenant": ("GET /saved", "POST /saved/{property_id}", "DELETE /saved/{property_id}"),
+    "tenant": (
+        "GET /saved",
+        "POST /saved/{property_id}",
+        "DELETE /saved/{property_id}",
+        # Email verification and confirmed-visit gating run in review_service; deletion stays open.
+        "POST /properties/{property_id_or_slug}/reviews",
+        "PATCH /reviews/{review_id}",
+        "DELETE /reviews/{review_id}",
+    ),
     "tenant_verified": ("POST /visits",),
-    "owner": ("GET /owner/application",),
+    "owner": ("GET /owner/application", "DELETE /reviews/{review_id}/reply"),
     "owner_verified": (
         "POST /owner/application",
         "POST /owner/documents",
@@ -115,7 +124,13 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         # Approval is checked in the service; the T-45 PostgreSQL suite covers it.
         "PATCH /owner/rooms/{room_id}/availability",
     ),
-    "owner_approved": ("GET /owner/properties", f"GET {_PROPERTY}"),
+    "owner_approved": (
+        "GET /owner/properties",
+        f"GET {_PROPERTY}",
+        # Email verification is checked in review_service.upsert_owner_reply.
+        "POST /reviews/{review_id}/reply",
+        "PUT /reviews/{review_id}/reply",
+    ),
     "owner_approved_verified": (
         "POST /owner/properties",
         f"PATCH {_PROPERTY}",
@@ -152,6 +167,7 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         "GET /admin/reports",
         "GET /admin/reports/{report_id}",
         "PATCH /admin/reports/{report_id}",
+        "PATCH /admin/reviews/{review_id}/status",
         "PATCH /admin/users/{user_id}/status",
         "GET /auth/admin/session",
     ),
@@ -548,6 +564,7 @@ def test_every_paging_value_is_bounded(matrix: _Matrix) -> None:
         "/owner/dashboard",
         "/visits",
         "/notifications",
+        "/properties/{property_id_or_slug}/reviews",
         "/reports",
     }
     assert paged == {path: {"page", "page_size"} for path in by_page} | {

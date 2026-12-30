@@ -10,8 +10,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInf
 
 from app.schemas.host_application import OwnerAccountStatus, _reject_full_aadhaar
 
-# `review` (T-39) and `message` (T-40) are rejected with 422 until those tickets add them.
-ReportTargetType = Literal["listing", "user"]
+# `message` (T-40) is rejected with 422 until that ticket adds it.
+ReportTargetType = Literal["listing", "user", "review"]
 ReportStatus = Literal["pending", "under_investigation", "action_required", "resolved", "dismissed"]
 # `open` groups every status that is still being handled (T-33).
 ReportStatusFilter = Literal[ReportStatus, "open"]
@@ -38,12 +38,23 @@ REASONS_BY_TARGET: dict[str, frozenset[str]] = {
         }
     ),
     "user": frozenset({"harassment", "fraud", "no_show_or_misconduct", "other"}),
+    "review": frozenset({"inappropriate_content", "fake_or_scam", "harassment", "unsafe", "other"}),
 }
 
 AdminReportAction = Literal[
-    "investigate", "require_action", "resolve", "dismiss", "hide_listing", "suspend_user"
+    "investigate",
+    "require_action",
+    "resolve",
+    "dismiss",
+    "hide_listing",
+    "suspend_user",
+    "hide_review",
 ]
-SANCTION_TARGET: dict[str, ReportTargetType] = {"hide_listing": "listing", "suspend_user": "user"}
+SANCTION_TARGET: dict[str, ReportTargetType] = {
+    "hide_listing": "listing",
+    "suspend_user": "user",
+    "hide_review": "review",
+}
 ModerationActionName = Literal[
     "investigate",
     "require_action",
@@ -53,6 +64,8 @@ ModerationActionName = Literal[
     "suspend_user",
     "restore_listing",
     "reactivate_user",
+    "hide_review",
+    "restore_review",
 ]
 
 DETAILS_MIN, DETAILS_MAX = 10, 1000
@@ -71,23 +84,29 @@ UserFacingReason = Annotated[str, Field(max_length=1000), AfterValidator(_clean_
 
 
 class ReportCreateRequest(BaseModel):
-    """A listing is named by `property_id`; a user only through a shared `visit_id`."""
+    """A listing is named by `property_id`, a user through `visit_id`, a review by `review_id`."""
 
     model_config = ConfigDict(extra="forbid")
 
     target_type: ReportTargetType
     property_id: UUID | None = Field(default=None, validate_default=True)
     visit_id: UUID | None = Field(default=None, validate_default=True)
+    review_id: UUID | None = Field(default=None, validate_default=True)
     reason: ReportReason
     details: str
 
-    @field_validator("property_id", "visit_id")
+    @field_validator("property_id", "visit_id", "review_id")
     @classmethod
     def require_matching_reference(cls, value: UUID | None, info: ValidationInfo) -> UUID | None:
         target_type = info.data.get("target_type")
         if target_type is None:
             return value  # target_type already carries its own error
-        expected = "property_id" if target_type == "listing" else "visit_id"
+        expected_map = {
+            "listing": "property_id",
+            "user": "visit_id",
+            "review": "review_id",
+        }
+        expected = expected_map[target_type]
         if info.field_name == expected and value is None:
             raise ValueError(f"{expected} is required to report a {target_type}.")
         if info.field_name != expected and value is not None:
@@ -179,6 +198,19 @@ class AdminReportUserTarget(BaseModel):
     account_status: OwnerAccountStatus
 
 
+class AdminReportReviewTarget(BaseModel):
+    review_id: UUID
+    property_id: UUID
+    property_name: str
+    property_slug: str
+    rating: int
+    comment: str | None
+    status: Literal["published", "hidden"]
+    author_email: str
+    author_name: str | None
+    deleted_at: datetime | None = None
+
+
 class ModerationActionResponse(BaseModel):
     id: UUID
     report_id: UUID | None
@@ -196,6 +228,7 @@ class AdminReportDetail(AdminReportSummary):
     reporter_id: UUID
     listing: AdminReportListingTarget | None
     user: AdminReportUserTarget | None
+    review: AdminReportReviewTarget | None = None
     other_open_reports: int
     # This report's decisions plus direct actions on the same target, oldest first.
     history: list[ModerationActionResponse]

@@ -477,7 +477,38 @@ jobs:
                   await conn.close()
           asyncio.run(grant())
           PYTHON
-      - name: Verify mandatory T-23, T-17, T-22, T-29, and T-31 operations against 0017 PostgreSQL
+      - name: Upgrade to visit-gated reviews schema and apply grants
+        timeout-minutes: 2
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync alembic upgrade 0018_property_reviews
+          uv run --no-sync python - <<'PYTHON'
+          import asyncio, os, asyncpg
+          async def grant():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL_DIRECT"].replace("postgresql+asyncpg:", "postgresql:"))
+              try:
+                  assert await conn.fetchval("SELECT current_database()='dormiostay_t03_test_ci' AND current_user='neondb_owner' AND current_user=session_user")
+                  await conn.execute("GRANT SELECT ON TABLE public.property_reviews TO dormiostay_app")
+                  await conn.execute("GRANT INSERT (id, property_id, tenant_id, visit_request_id, rating, cleanliness_rating, food_rating, wifi_power_rating, safety_rating, comment) ON TABLE public.property_reviews TO dormiostay_app")
+                  await conn.execute("GRANT UPDATE (rating, cleanliness_rating, food_rating, wifi_power_rating, safety_rating, comment, owner_reply, owner_replied_at, status, moderation_reason, deleted_at, updated_at) ON TABLE public.property_reviews TO dormiostay_app")
+                  await conn.execute("GRANT EXECUTE ON FUNCTION public.dormiostay_review_author_names(uuid[]) TO dormiostay_app")
+              finally:
+                  await conn.close()
+          asyncio.run(grant())
+          PYTHON
+      - name: Verify mandatory reviews against 0018 PostgreSQL
+        timeout-minutes: 3
+        env:
+          TEST_DATABASE_NAME: dormiostay_t03_test_ci
+          TEST_DATABASE_URL: postgresql+asyncpg://dormiostay_app:test_app_password@localhost:5432/dormiostay_t03_test_ci
+          T06_POSTGRES_TEST: '1'
+          DATABASE_URL_DIRECT: postgresql+asyncpg://neondb_owner:test_owner_password@localhost:5432/dormiostay_t03_test_ci
+        run: |
+          uv run --no-sync pytest tests/integration/test_property_reviews_postgres.py -v --junitxml=/tmp/reviews-pg-junit.xml
+          uv run --no-sync python scripts/check_t06_pg_junit.py --suite reviews /tmp/reviews-pg-junit.xml
+      - name: Verify mandatory T-23, T-17, T-22, T-29, and T-31 operations against 0018 PostgreSQL
         timeout-minutes: 8
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -494,7 +525,7 @@ jobs:
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t29 /tmp/t29-pg-junit.xml
           uv run --no-sync pytest tests/integration/test_t31_notifications_postgres.py -v --junitxml=/tmp/t31-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t31 /tmp/t31-pg-junit.xml
-      - name: Verify mandatory T-32 report and moderation operations against 0017 PostgreSQL
+      - name: Verify mandatory T-32 report and moderation operations against 0018 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -505,7 +536,7 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t32_reports_postgres.py -v --junitxml=/tmp/t32-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t32 /tmp/t32-pg-junit.xml
-      - name: Verify mandatory T-33 Admin overview and audit log operations against 0017 PostgreSQL
+      - name: Verify mandatory T-33 Admin overview and audit log operations against 0018 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -517,7 +548,7 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t33_admin_overview_postgres.py -v -s --junitxml=/tmp/t33-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t33 /tmp/t33-pg-junit.xml
-      - name: Verify mandatory T-44 policy acceptance operations against 0017 PostgreSQL
+      - name: Verify mandatory T-44 policy acceptance operations against 0018 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -529,7 +560,7 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_t44_policy_acceptances_postgres.py -v --junitxml=/tmp/t44-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite t44 /tmp/t44-pg-junit.xml
-      - name: Verify mandatory listing daily view operations against 0017 PostgreSQL
+      - name: Verify mandatory listing daily view operations against 0018 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci
@@ -538,7 +569,7 @@ jobs:
         run: |
           uv run --no-sync pytest tests/integration/test_listing_daily_views_postgres.py -v --junitxml=/tmp/views-pg-junit.xml
           uv run --no-sync python scripts/check_t06_pg_junit.py --suite views /tmp/views-pg-junit.xml
-      - name: Verify mandatory T-45 cross-feature security operations against 0017 PostgreSQL
+      - name: Verify mandatory T-45 cross-feature security operations against 0018 PostgreSQL
         timeout-minutes: 3
         env:
           TEST_DATABASE_NAME: dormiostay_t03_test_ci

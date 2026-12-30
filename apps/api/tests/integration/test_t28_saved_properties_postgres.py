@@ -19,6 +19,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -40,6 +41,7 @@ from app.db.models import (
     User,
     UserSession,
 )
+from app.db.repositories import property_repo
 from app.db.session import (
     create_engine,
     system_transaction,
@@ -57,6 +59,7 @@ pytestmark = pytest.mark.anyio
 # Authorized loopback endpoints: the local T-28 disposable database and the CI service database.
 _T28_TARGETS = {
     "dormiostay_t03_test_t28": 5433,
+    "dormiostay_t03_test_reviews": 55439,
     "dormiostay_t03_test_ci": 5432,
 }
 _ORIGIN = "http://localhost:5173"
@@ -576,7 +579,11 @@ async def test_t28_02_direct_rls_cross_account_context_and_status_isolation() ->
         assert await _saved_ids(factory, tenant_b) == []
 
 
-async def test_t28_03_save_list_remove_idempotency_unavailable_and_detail_parity() -> None:
+async def test_t28_03_save_list_remove_idempotency_unavailable_and_detail_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # At 0010 only the later rating aggregate is absent. Keep detail visibility real.
+    monkeypatch.setattr(property_repo, "get_detail_rating", AsyncMock(return_value=(None, 0)))
     db_url, db_name = _postgres_env_or_fail()
     async with _engine(db_url, db_name) as factory:
         world = await _seed_world(factory)

@@ -41,6 +41,7 @@ export function formatShortCaseRef(id: string): string {
 }
 
 export function reportCategoryLabel(targetType: OwnReport['target_type']): string {
+  if (targetType === 'review') return 'Review';
   return targetType === 'user' ? 'Guest conduct' : 'Listing detail';
 }
 
@@ -226,12 +227,18 @@ export function buildReportTimeline(
   return points;
 }
 
-export function buildCategoryCounts(items: OwnReport[]): { user: number; listing: number } {
+export function buildCategoryCounts(items: OwnReport[]): {
+  user: number;
+  listing: number;
+  review: number;
+} {
   let user = 0;
+  let review = 0;
   let listing = 0;
   for (const r of items) {
     if (r.target_type === 'user') user += 1;
+    else if (r.target_type === 'review') review += 1;
     else listing += 1;
   }
-  return { user, listing };
+  return { user, listing, review };
 }

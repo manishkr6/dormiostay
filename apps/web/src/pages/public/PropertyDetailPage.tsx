@@ -11,6 +11,7 @@ import {
   type VisitRequestTarget,
 } from '../../components/visits/RequestVisitDialog';
 import { PropertyGallery } from '../../components/property/detail/PropertyGallery';
+import { ReviewsSection } from '../../components/property/detail/ReviewsSection';
 import {
   AmenitiesSection,
   HouseRulesSection,
@@ -434,12 +435,27 @@ function PropertyDetailView({
                 />
               )}
               {/* A direct child of the tall column, so the nav can stay sticky on desktop. */}
-              <SectionNav />
+              <SectionNav showReviews={!isPreview} />
               <OverviewSection detail={detail} summary={s} />
               <RoomsSection rooms={detail.rooms} canRequestVisit={visitAction !== null} />
               <AmenitiesSection detail={detail} />
               <HouseRulesSection detail={detail} />
               <LocationSection detail={detail} summary={s} institution={institutionChoice} />
+              <ReviewsSection
+                key={JSON.stringify([detail.slug, viewerKey])}
+                propertySlug={detail.slug}
+                propertyName={detail.name}
+                viewerKey={viewerKey}
+                returnTo={returnTo}
+                onReport={(target) =>
+                  onReport({
+                    ...target,
+                    opener:
+                      document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                  })
+                }
+                isPreview={isPreview}
+              />
               {!isPreview && <ReportLink onReport={report} />}
             </div>
             {isDesktop && (

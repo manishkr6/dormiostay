@@ -209,6 +209,16 @@ RULE_REPORTS = RateLimitRule(
     fallback_fixed_window=True,
 )
 
+# Property reviews & owner replies: 20 writes per day per user.
+RULE_REVIEW_WRITES = RateLimitRule(
+    name="review_writes",
+    max_requests=20,
+    window_seconds=24 * 60 * 60,
+    fallback_max_requests=10,
+    fallback_window_seconds=24 * 60 * 60,
+    fallback_fixed_window=True,
+)
+
 # AI search daily quotas: 20/day per signed-in user, 5/day per guest (UTC midnight rollover).
 RULE_AI_SEARCH_USER = RateLimitRule(
     name="ai_search_user",

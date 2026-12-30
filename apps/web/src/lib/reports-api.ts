@@ -1,7 +1,7 @@
 import { apiClient } from './api-client';
 
-/** Reviews (T-39) and messages (T-40) are not reportable yet. */
-export type ReportTargetType = 'listing' | 'user';
+/** Messages (T-40) are not reportable yet. */
+export type ReportTargetType = 'listing' | 'user' | 'review';
 export type ReportStatus =
   'pending' | 'under_investigation' | 'action_required' | 'resolved' | 'dismissed';
 export type ReportReason =
@@ -36,6 +36,7 @@ export const REPORT_REASONS: Record<ReportTargetType, readonly ReportReason[]> =
     'other',
   ],
   user: ['harassment', 'fraud', 'no_show_or_misconduct', 'other'],
+  review: ['inappropriate_content', 'fake_or_scam', 'harassment', 'unsafe', 'other'],
 };
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
   pending: 'Received',
@@ -59,7 +60,9 @@ export const REPORT_DETAILS_MAX = 1000;
 
 /** A user is only ever named through a shared visit; the server works out who that is. */
 export type ReportCreatePayload = { reason: ReportReason; details: string } & (
-  { target_type: 'listing'; property_id: string } | { target_type: 'user'; visit_id: string }
+  | { target_type: 'listing'; property_id: string }
+  | { target_type: 'user'; visit_id: string }
+  | { target_type: 'review'; review_id: string }
 );
 
 export interface OwnReport {
@@ -107,7 +110,9 @@ export interface ModerationHistoryItem {
     | 'hide_listing'
     | 'suspend_user'
     | 'restore_listing'
-    | 'reactivate_user';
+    | 'reactivate_user'
+    | 'hide_review'
+    | 'restore_review';
   internal_note: string | null;
   user_facing_reason: string | null;
   created_at: string;
@@ -135,12 +140,30 @@ export interface AdminReportDetail extends AdminReportSummary {
     role: string;
     account_status: string;
   } | null;
+  review?: {
+    review_id: string;
+    property_id: string;
+    property_name: string;
+    property_slug: string;
+    rating: number;
+    comment: string | null;
+    status: 'published' | 'hidden';
+    author_email: string;
+    author_name?: string | null;
+    deleted_at?: string | null;
+  } | null;
   other_open_reports: number;
   history: ModerationHistoryItem[];
 }
 
 export type AdminReportAction =
-  'investigate' | 'require_action' | 'resolve' | 'dismiss' | 'hide_listing' | 'suspend_user';
+  | 'investigate'
+  | 'require_action'
+  | 'resolve'
+  | 'dismiss'
+  | 'hide_listing'
+  | 'suspend_user'
+  | 'hide_review';
 
 export interface AdminReportDecision {
   action: AdminReportAction;
