@@ -30,23 +30,29 @@ const SHORTCUTS: readonly {
     key: 'campus',
     label: 'Near Campus',
     icon: Building2,
-    tint: '#047857',
-    background: '#d1fae5',
+    tint: t.colors.successText,
+    background: t.colors.verifiedBg,
   },
   {
     key: 'single',
     label: 'Single Room',
     icon: BedSingle,
-    tint: '#1d4ed8',
-    background: '#dbeafe',
+    tint: t.colors.infoText,
+    background: t.colors.infoBg,
   },
-  { key: 'meals', label: 'Meals Incl.', icon: Utensils, tint: '#b45309', background: '#fef3c7' },
+  {
+    key: 'meals',
+    label: 'Meals Incl.',
+    icon: Utensils,
+    tint: t.colors.warningText,
+    background: t.colors.warningBg,
+  },
   {
     key: 'verified',
     label: 'Verified',
     icon: ShieldCheck,
-    tint: '#6d28d9',
-    background: '#ede9fe',
+    tint: t.colors.violetPressed,
+    background: t.colors.lavender,
   },
 ];
 
@@ -68,7 +74,7 @@ function Shortcut({
       style={[styles.shortcut, pressed ? styles.pressed : null]}
     >
       <View style={[styles.shortcutIcon, { backgroundColor: background }]}>
-        <Icon size={25} color={tint} strokeWidth={1.8} accessible={false} />
+        <Icon size={21} color={tint} strokeWidth={1.8} accessible={false} />
       </View>
       <Text maxFontSizeMultiplier={1.5} style={styles.shortcutLabel}>
         {label}
@@ -90,7 +96,7 @@ export interface HomeHeroProps {
   onToggleArea?: (name: string) => void;
 }
 
-/** Everything above the banner: account, greeting, search, area pills and shortcuts. */
+/** Everything above the stays, kept short so that listings start on the first screen: account, greeting, search, area pills and shortcuts. */
 export function HomeHero({
   onOpenSearch,
   onOpenFilters,
@@ -175,48 +181,48 @@ export function HomeHero({
 }
 
 const styles = StyleSheet.create({
-  greeting: { paddingHorizontal: 20, paddingTop: 18, gap: 2 },
-  hello: { fontFamily: t.fonts.bold, fontSize: 25, lineHeight: 32, color: t.colors.navy },
+  greeting: { paddingHorizontal: 20, paddingTop: 10 },
+  hello: { fontFamily: t.fonts.bold, fontSize: 22, lineHeight: 28, color: t.colors.navy },
   subline: { fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20, color: '#475569' },
-  searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 14 },
+  searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 10 },
   search: {
     flex: 1,
     minWidth: 0,
-    minHeight: 50,
+    minHeight: t.target,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    borderRadius: 25,
+    borderRadius: t.radius.control,
     borderWidth: 1,
     borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
-    shadowColor: '#1e1b4b',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 1,
   },
   searchHint: { flex: 1, fontFamily: t.fonts.body, fontSize: 14, color: t.colors.slate },
   filter: {
-    width: 50,
-    height: 50,
+    width: t.target,
+    height: t.target,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: t.radius.control,
     backgroundColor: t.colors.violet,
   },
   pressed: { opacity: 0.7 },
-  areas: { marginTop: 9 },
-  shortcuts: { flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingTop: 13 },
-  shortcut: { flex: 1, minWidth: 0, alignItems: 'center', gap: 7 },
+  areas: { marginTop: 5 },
+  shortcuts: { flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingTop: 7 },
+  shortcut: { flex: 1, minWidth: 0, alignItems: 'center', gap: 5 },
   shortcutIcon: {
-    width: 56,
-    height: 56,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 28,
+    borderRadius: 22,
   },
   shortcutLabel: {
     fontFamily: t.fonts.medium,

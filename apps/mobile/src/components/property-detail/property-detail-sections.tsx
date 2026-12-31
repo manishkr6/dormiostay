@@ -31,7 +31,6 @@ import {
 } from '../../../../property-detail';
 import {
   formatDistance,
-  formatGenderLabel,
   formatSharingLabel,
   type PublicPropertySearchItem,
 } from '../../../../discovery-search';
@@ -41,7 +40,7 @@ import type { NativeMapConfiguration } from '../../lib/map-config';
 import type { PublicInstitution } from '../../lib/master-data-api';
 import { tokens as t } from '../../theme';
 import { PublicPropertyCard } from '../public-property-card';
-import { TrustBadge } from '../trust-badge';
+import { StayTags } from '../stay-tags';
 import { Badge, Button, Select } from '../ui';
 
 // Loaded only when a listing with a public location renders its map (like the search map).
@@ -96,7 +95,6 @@ export function PropertySummaryBlock({
   detail: NativePropertyDetail;
   summary: PropertySummary;
 }) {
-  const gender = formatGenderLabel(detail.gender_policy);
   const locality = localityText(detail);
   const rent = rentText(summary);
   const rating =
@@ -109,15 +107,10 @@ export function PropertySummaryBlock({
   return (
     <View style={styles.summary} testID="property-summary">
       <View style={styles.badgeRow}>
-        {detail.verification_status === 'verified' && <TrustBadge kind="verified" />}
+        <StayTags item={detail} />
         {detail.category_name ? (
           <View style={styles.tag}>
             <Text style={styles.tagText}>{detail.category_name}</Text>
-          </View>
-        ) : null}
-        {gender ? (
-          <View style={styles.tag}>
-            <Text style={styles.tagText}>{gender}</Text>
           </View>
         ) : null}
       </View>
@@ -138,7 +131,7 @@ export function PropertySummaryBlock({
       ) : null}
       {locality ? (
         <View style={styles.metaRow}>
-          <MapPin size={16} color={t.colors.coral} accessible={false} />
+          <MapPin size={16} color={t.colors.violet} accessible={false} />
           <Text style={styles.meta}>{locality}</Text>
         </View>
       ) : null}
@@ -366,7 +359,7 @@ export function LocationSection({
       {location ? (
         <>
           <View style={styles.metaRow}>
-            <MapPin size={16} color={t.colors.coral} accessible={false} />
+            <MapPin size={16} color={t.colors.violet} accessible={false} />
             <Text style={styles.label}>{exact ? 'Exact location' : 'Approximate area'}</Text>
           </View>
           <Text style={styles.small}>
@@ -560,13 +553,13 @@ const styles = StyleSheet.create({
   summary: { gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
   tag: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: t.radius.full,
-    backgroundColor: t.colors.lavender,
+    backgroundColor: t.colors.cardBorder,
   },
-  tagText: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.indigo },
-  title: { fontFamily: t.fonts.heading, fontSize: 28, lineHeight: 36, color: t.colors.indigo },
+  tagText: { fontFamily: t.fonts.bold, fontSize: 11, color: t.colors.navy },
+  title: { fontFamily: t.fonts.heading, fontSize: 28, lineHeight: 36, color: t.colors.navy },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs, flexWrap: 'wrap' },
   meta: {
     fontFamily: t.fonts.body,
@@ -583,23 +576,23 @@ const styles = StyleSheet.create({
     gap: t.spacing.sm,
     marginTop: t.spacing.xs,
   },
-  price: { fontFamily: t.fonts.bold, fontSize: 24, lineHeight: 32, color: t.colors.charcoal },
+  price: { fontFamily: t.fonts.bold, fontSize: 24, lineHeight: 32, color: t.colors.navy },
   perMonth: { fontFamily: t.fonts.body, fontSize: 14, color: t.colors.slate },
   section: {
     gap: t.spacing.md,
     marginHorizontal: t.spacing.lg,
-    marginTop: t.spacing.lg,
+    marginTop: t.spacing.md,
     padding: t.spacing.lg,
     borderRadius: t.radius.card,
     borderWidth: 1,
-    borderColor: t.colors.border,
+    borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
   },
   sectionHeading: {
     fontFamily: t.fonts.heading,
     fontSize: 20,
     lineHeight: 28,
-    color: t.colors.indigo,
+    color: t.colors.navy,
   },
   body: { fontFamily: t.fonts.body, fontSize: 16, lineHeight: 24, color: t.colors.charcoal },
   small: {
@@ -614,7 +607,7 @@ const styles = StyleSheet.create({
     fontFamily: t.fonts.bold,
     fontSize: 16,
     lineHeight: 24,
-    color: t.colors.indigo,
+    color: t.colors.navy,
     flexShrink: 1,
   },
   field: { gap: t.spacing.sm },
@@ -622,9 +615,9 @@ const styles = StyleSheet.create({
     gap: t.spacing.xs,
     padding: t.spacing.md,
     borderRadius: t.radius.control,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.surface,
     borderWidth: 1,
-    borderColor: t.colors.border,
+    borderColor: t.colors.cardOutline,
   },
   roomHeader: {
     flexDirection: 'row',
@@ -633,7 +626,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: t.spacing.sm,
   },
-  roomRent: { fontFamily: t.fonts.bold, fontSize: 18, lineHeight: 24, color: t.colors.charcoal },
+  roomRent: { fontFamily: t.fonts.bold, fontSize: 18, lineHeight: 24, color: t.colors.navy },
   available: { color: t.colors.successText },
   full: { color: t.colors.warningText },
   amenityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
@@ -644,7 +637,7 @@ const styles = StyleSheet.create({
     minHeight: t.target,
     paddingHorizontal: t.spacing.md,
     borderRadius: t.radius.control,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.cardBorder,
     flexBasis: '47%',
     flexGrow: 1,
   },
@@ -669,7 +662,7 @@ const styles = StyleSheet.create({
     gap: t.spacing.sm,
     paddingVertical: t.spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: t.colors.border,
+    borderBottomColor: t.colors.cardOutline,
   },
   ruleLabel: { fontFamily: t.fonts.medium, fontSize: 15, color: t.colors.charcoal },
   ruleValue: { fontFamily: t.fonts.body, fontSize: 15, color: t.colors.charcoal, flexShrink: 1 },
@@ -678,14 +671,16 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: t.radius.control,
     overflow: 'hidden',
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.cardBorder,
   },
-  mapPlaceholder: { flex: 1, backgroundColor: t.colors.surfaceMuted },
+  mapPlaceholder: { flex: 1, backgroundColor: t.colors.cardBorder },
   notice: {
     gap: t.spacing.sm,
     padding: t.spacing.md,
     borderRadius: t.radius.control,
-    backgroundColor: t.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: t.colors.cardOutline,
+    backgroundColor: t.colors.surface,
   },
   similarList: { gap: t.spacing.md },
   similarItem: { width: 280 },
@@ -714,7 +709,12 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     borderTopWidth: 1,
-    borderTopColor: t.colors.border,
+    borderTopColor: t.colors.cardOutline,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 8,
   },
   barInline: {
     marginHorizontal: t.spacing.lg,
@@ -722,9 +722,9 @@ const styles = StyleSheet.create({
     paddingBottom: t.spacing.md,
     borderRadius: t.radius.card,
     borderWidth: 1,
-    borderColor: t.colors.border,
+    borderColor: t.colors.cardOutline,
   },
   barPrice: { flexShrink: 1, minWidth: 120 },
-  barRent: { fontFamily: t.fonts.bold, fontSize: 20, lineHeight: 28, color: t.colors.charcoal },
+  barRent: { fontFamily: t.fonts.bold, fontSize: 20, lineHeight: 28, color: t.colors.navy },
   barAction: { flexGrow: 1, minWidth: 170 },
 });

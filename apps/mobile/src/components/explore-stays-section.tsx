@@ -128,15 +128,15 @@ export function ExploreStaysSection({
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: 12 },
-  filters: { marginBottom: 9 },
+  section: { paddingTop: 6 },
+  filters: { marginBottom: 4 },
   empty: { marginHorizontal: 20 },
   notice: {
     marginHorizontal: 20,
     alignItems: 'center',
     gap: 8,
     padding: 20,
-    borderRadius: 18,
+    borderRadius: t.radius.card,
     borderWidth: 1,
     borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,

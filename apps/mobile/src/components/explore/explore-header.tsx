@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#e8e5f3',
+    borderBottomColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
   },
   field: {
@@ -126,9 +126,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingLeft: 14,
-    borderRadius: 14,
+    borderRadius: t.radius.control,
     borderWidth: 1,
-    borderColor: '#e8e5f3',
+    borderColor: t.colors.cardOutline,
     backgroundColor: '#f8f7fc',
   },
   input: {
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: t.radius.control,
     backgroundColor: t.colors.violet,
   },
   badge: {
@@ -167,6 +167,6 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontFamily: t.fonts.bold, fontSize: 11, lineHeight: 14, color: t.colors.surface },
   cancel: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
-  cancelText: { fontFamily: t.fonts.bold, fontSize: 15, color: '#5538d6' },
+  cancelText: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.violetPressed },
   pressed: { opacity: 0.6 },
 });

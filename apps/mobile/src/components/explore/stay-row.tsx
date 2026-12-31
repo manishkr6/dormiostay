@@ -97,7 +97,7 @@ export function StayRow({ item, selected, onPress, onShowOnMap }: StayRowProps) 
         onPressOut={() => setMapPressed(false)}
         style={[styles.mapLink, mapPressed ? { opacity: 0.6 } : null]}
       >
-        <MapPin size={14} color="#5538d6" accessible={false} />
+        <MapPin size={14} color={t.colors.violetPressed} accessible={false} />
         <Text style={styles.mapLinkText}>{selected ? 'Selected on map' : 'Show on map'}</Text>
       </Pressable>
     </View>
@@ -106,7 +106,7 @@ export function StayRow({ item, selected, onPress, onShowOnMap }: StayRowProps) 
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: t.radius.card,
     borderWidth: 1,
     borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
@@ -120,8 +120,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: '#f1eff7',
+    borderRadius: t.radius.control,
+    backgroundColor: t.colors.pastelPurple,
   },
   text: { flex: 1, minWidth: 0, gap: 3 },
   titleRow: {
@@ -155,5 +155,5 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 12,
   },
-  mapLinkText: { fontFamily: t.fonts.bold, fontSize: 13, color: '#5538d6' },
+  mapLinkText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.violetPressed },
 });

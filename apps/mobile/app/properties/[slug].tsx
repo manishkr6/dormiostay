@@ -675,7 +675,7 @@ function StatusScreen({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: t.colors.ivory },
+  fill: { flex: 1, backgroundColor: t.colors.surface },
   header: {
     position: 'absolute',
     top: 0,
@@ -684,15 +684,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingBottom: t.spacing.md,
     paddingHorizontal: t.target + t.spacing.xl,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: t.colors.border,
+    borderBottomColor: t.colors.cardOutline,
   },
   headerTitle: {
     fontFamily: t.fonts.bold,
     fontSize: 17,
     lineHeight: 24,
-    color: t.colors.indigo,
+    color: t.colors.navy,
     textAlign: 'center',
   },
   floating: {
@@ -721,7 +721,7 @@ const styles = StyleSheet.create({
   skeleton: {
     width: '100%',
     borderRadius: t.radius.control,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.cardBorder,
   },
   status: {
     gap: t.spacing.md,
@@ -729,14 +729,14 @@ const styles = StyleSheet.create({
     padding: t.spacing.lg,
     borderRadius: t.radius.card,
     borderWidth: 1,
-    borderColor: t.colors.border,
+    borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
   },
   statusTitle: {
     fontFamily: t.fonts.heading,
     fontSize: 24,
     lineHeight: 32,
-    color: t.colors.indigo,
+    color: t.colors.navy,
   },
   statusText: { fontFamily: t.fonts.body, fontSize: 16, lineHeight: 24, color: t.colors.charcoal },
 });

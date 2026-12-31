@@ -163,7 +163,7 @@ export const PropertyGallery = forwardRef<View, PropertyGalleryProps>(function P
           onPressOut={() => setPillPressed(false)}
           style={[styles.pill, pillPressed && styles.pressed]}
         >
-          <Images size={16} color={t.colors.indigo} accessible={false} />
+          <Images size={16} color={t.colors.navy} accessible={false} />
           <Text style={styles.pillText}>View photos</Text>
         </Pressable>
         <View style={styles.counter} accessible={false} importantForAccessibility="no">
@@ -260,14 +260,14 @@ export function PhotoViewer({
           label="Previous photo"
           variant="secondary"
           disabled={index === 0}
-          icon={<ChevronLeft size={20} color={t.colors.indigo} accessible={false} />}
+          icon={<ChevronLeft size={20} color={t.colors.navy} accessible={false} />}
           onPress={() => goTo(index - 1)}
         />
         <Button
           label="Next photo"
           variant="secondary"
           disabled={index >= count - 1}
-          icon={<ChevronRight size={20} color={t.colors.indigo} accessible={false} />}
+          icon={<ChevronRight size={20} color={t.colors.navy} accessible={false} />}
           onPress={() => goTo(index + 1)}
         />
       </View>
@@ -280,17 +280,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: t.spacing.sm,
-    backgroundColor: t.colors.lavender,
+    backgroundColor: t.colors.pastelPurple,
   },
-  emptyText: { fontFamily: t.fonts.bold, fontSize: 16, color: t.colors.indigo },
+  emptyText: { fontFamily: t.fonts.bold, fontSize: 16, color: t.colors.navy },
   missing: {
     alignItems: 'center',
     justifyContent: 'center',
     gap: t.spacing.sm,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.cardBorder,
   },
   missingDark: { backgroundColor: 'rgba(255,255,255,0.06)' },
-  missingText: { fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.slate },
+  missingText: { fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.navy },
   overlayRow: {
     position: 'absolute',
     left: t.spacing.lg,
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     borderRadius: t.radius.full,
     backgroundColor: 'rgba(255,255,255,0.94)',
   },
-  pillText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.indigo, flexShrink: 1 },
+  pillText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.navy, flexShrink: 1 },
   counter: {
     paddingHorizontal: t.spacing.md,
     paddingVertical: t.spacing.xs + 2,

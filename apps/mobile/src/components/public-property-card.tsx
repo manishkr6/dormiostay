@@ -130,7 +130,7 @@ function PublicPropertyCardComponent({
               {item.name}
             </Text>
             <View style={styles.metaRow}>
-              <MapPin size={14} color={t.colors.coral} accessible={false} />
+              <MapPin size={14} color={t.colors.violet} accessible={false} />
               <Text style={styles.metaText}>{area}</Text>
             </View>
             {distance && (
@@ -194,20 +194,20 @@ export const PublicPropertyCard = memo(PublicPropertyCardComponent);
 
 const styles = StyleSheet.create({
   shadow: {
-    borderRadius: 18,
+    borderRadius: t.radius.card,
     backgroundColor: t.colors.surface,
     ...Platform.select({
       ios: {
-        shadowColor: '#0F172A',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.08,
+        shadowColor: t.colors.navy,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
         shadowRadius: 8,
       },
       android: { elevation: 2 },
     }),
   },
   card: {
-    borderRadius: 18,
+    borderRadius: t.radius.card,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: t.colors.cardOutline,
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
   imageFrame: {
     width: '100%',
     aspectRatio: IMAGE_ASPECT,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.pastelPurple,
   },
   imageFallback: {
     position: 'absolute',
@@ -228,9 +228,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: t.colors.lavender,
+    backgroundColor: t.colors.pastelPurple,
   },
-  fallbackText: { fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.indigo },
+  fallbackText: { fontFamily: t.fonts.medium, fontSize: 13, color: t.colors.navy },
   badgeRow: {
     position: 'absolute',
     left: 12,
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaText: { flex: 1, fontFamily: t.fonts.body, fontSize: 13, color: t.colors.slate },
   amenities: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.slate },
-  divider: { height: 1, backgroundColor: t.colors.cardBorder, marginVertical: 6 },
+  divider: { height: 1, backgroundColor: t.colors.cardOutline, marginVertical: 6 },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   priceColumn: { gap: 2, flexShrink: 1 },
-  onRequest: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.indigo },
+  onRequest: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
   freshness: { fontFamily: t.fonts.body, fontSize: 12, color: t.colors.slate },
   saveButton: {
     position: 'absolute',

@@ -65,7 +65,7 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   const [selector, setSelector] = useState<'area' | 'campus' | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [bannerEnd, setBannerEnd] = useState(Infinity);
+  const [heroEnd, setHeroEnd] = useState(Infinity);
   const [scrolledPast, setScrolledPast] = useState(false);
   const filterTriggerRef = useRef<View>(null);
   // Cancel/Back returns focus to the filter button; Apply navigates away, so focus is not restored.
@@ -153,7 +153,7 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
         safeBottom={false}
         noPadding
         backgroundColor={t.colors.surface}
-        onScroll={({ nativeEvent }) => setScrolledPast(nativeEvent.contentOffset.y > bannerEnd)}
+        onScroll={({ nativeEvent }) => setScrolledPast(nativeEvent.contentOffset.y > heroEnd)}
         refreshing={refreshing}
         onRefresh={() => {
           setRefreshing(true);
@@ -162,22 +162,20 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
             .finally(() => setRefreshing(false));
         }}
       >
-        <HomeHero
-          areaLabel={areaLabel}
-          activeArea={chosen?.name ?? null}
-          onToggleArea={(name) => setChosen(name === chosen?.name ? null : { name })}
-          onOpenArea={() => setSelector('area')}
-          onOpenSearch={openSearch}
-          onOpenFilters={openFilters}
-          filterButtonRef={filterTriggerRef}
-          onShortcut={onShortcut}
-        />
-
         <View
-          testID="home-banner"
-          onLayout={({ nativeEvent: { layout } }) => setBannerEnd(layout.y + layout.height)}
+          testID="home-hero"
+          onLayout={({ nativeEvent: { layout } }) => setHeroEnd(layout.y + layout.height)}
         >
-          <VisitsBanner onLearnMore={() => router.push(legalRoute('faq'))} />
+          <HomeHero
+            areaLabel={areaLabel}
+            activeArea={chosen?.name ?? null}
+            onToggleArea={(name) => setChosen(name === chosen?.name ? null : { name })}
+            onOpenArea={() => setSelector('area')}
+            onOpenSearch={openSearch}
+            onOpenFilters={openFilters}
+            filterButtonRef={filterTriggerRef}
+            onShortcut={onShortcut}
+          />
         </View>
 
         <FeaturedResidencesCarousel items={featured} cardActions={cardActions} />
@@ -190,6 +188,7 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
           cardActions={cardActions}
         />
 
+        <VisitsBanner onLearnMore={() => router.push(legalRoute('faq'))} />
         <HomeStudentBelts onOpenArea={(name) => openResults(areaParams(name))} />
         <VisitChecklistCard />
 

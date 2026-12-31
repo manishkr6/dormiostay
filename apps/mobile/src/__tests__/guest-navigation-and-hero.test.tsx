@@ -384,7 +384,7 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(getByText('Save your favourite stays')).toBeTruthy();
       expect(
         getByText(
-          'Sign in to keep track of student PGs near your campus, compare room sharing options, and receive live availability alerts.',
+          'Sign in to shortlist student PGs near your campus, compare your saved stays, and request visits.',
         ),
       ).toBeTruthy();
 

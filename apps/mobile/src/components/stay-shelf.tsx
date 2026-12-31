@@ -170,10 +170,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     padding: 12,
-    borderRadius: 20,
+    borderRadius: t.radius.card,
     borderWidth: 1,
-    borderColor: '#dcd6f7',
-    backgroundColor: '#f2effb',
+    borderColor: t.colors.cardOutline,
+    backgroundColor: t.colors.pastelPurple,
   },
   endIcon: {
     width: 44,
@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     overflow: 'hidden',
     borderRadius: 2,
-    backgroundColor: '#e8e5f3',
+    backgroundColor: t.colors.cardOutline,
   },
   segment: { height: 3, borderRadius: 2, backgroundColor: t.colors.violet },
 });

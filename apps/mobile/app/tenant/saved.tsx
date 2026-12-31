@@ -4,6 +4,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -79,7 +80,12 @@ export default function TenantSavedScreen() {
   if (mode === 'guest') {
     return (
       <View style={styles.screenWrapper}>
-        <View style={[styles.container, { paddingBottom: insets.bottom + t.spacing.lg }]}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.container,
+            { paddingBottom: insets.bottom + t.spacing.lg },
+          ]}
+        >
           <View style={styles.guestCard} testID="saved-guest-prompt">
             <View style={styles.iconCircle}>
               <Bookmark size={28} color={t.colors.violet} accessible={false} />
@@ -88,8 +94,8 @@ export default function TenantSavedScreen() {
               Save your favourite stays
             </Text>
             <Text style={styles.guestDescription}>
-              Sign in to keep track of student PGs near your campus, compare room sharing options,
-              and receive live availability alerts.
+              Sign in to shortlist student PGs near your campus, compare your saved stays, and
+              request visits.
             </Text>
             <View style={styles.benefitsList}>
               <View style={styles.benefitItem}>
@@ -119,7 +125,7 @@ export default function TenantSavedScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </ScrollView>
         <BottomTabBar activeTab="saved" />
       </View>
     );
@@ -246,11 +252,16 @@ export default function TenantSavedScreen() {
       }
       ListEmptyComponent={
         <View style={styles.emptyWrap} testID="saved-empty">
-          <EmptyState
-            title="No saved stays yet"
-            message="Tap the heart on any stay you like to compare options here."
-          />
-          <Button label="Explore stays" variant="primary" onPress={() => router.replace('/')} />
+          <View style={styles.iconCircle}>
+            <Bookmark size={28} color={t.colors.violet} accessible={false} />
+          </View>
+          <Text accessibilityRole="header" style={styles.guestTitle}>
+            No saved stays yet
+          </Text>
+          <Text style={styles.guestDescription}>
+            Tap the heart on any stay you like to compare options here.
+          </Text>
+          <Button label="Browse stays" variant="primary" onPress={() => router.replace('/')} />
         </View>
       }
     />
@@ -260,17 +271,17 @@ export default function TenantSavedScreen() {
 const styles = StyleSheet.create({
   screenWrapper: {
     flex: 1,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.surface,
   },
   container: {
-    flex: 1,
-    backgroundColor: t.colors.ivory,
+    flexGrow: 1,
+    backgroundColor: t.colors.surface,
     padding: t.spacing.lg,
     justifyContent: 'center',
   },
   center: {
     flex: 1,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.surface,
     padding: t.spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -283,7 +294,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     flexGrow: 1,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.surface,
     paddingHorizontal: t.spacing.lg,
     paddingTop: t.spacing.md,
   },
@@ -294,9 +305,9 @@ const styles = StyleSheet.create({
   refreshErrorBanner: {
     padding: t.spacing.md,
     borderRadius: t.radius.control,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.pastelPurple,
     borderWidth: 1,
-    borderColor: t.colors.cardBorder,
+    borderColor: t.colors.cardOutline,
     gap: t.spacing.xs,
   },
   refreshErrorText: {
@@ -317,12 +328,13 @@ const styles = StyleSheet.create({
   emptyWrap: {
     flex: 1,
     justifyContent: 'center',
+    gap: t.spacing.md,
     paddingVertical: t.spacing.xl,
   },
   unavailableCard: {
     padding: t.spacing.md,
     gap: t.spacing.sm,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.pastelPurple,
   },
   unavailableContent: {
     gap: 4,
@@ -330,12 +342,12 @@ const styles = StyleSheet.create({
   unavailableTitle: {
     fontFamily: t.fonts.bold,
     fontSize: 15,
-    color: t.colors.textHeading,
+    color: t.colors.navy,
   },
   unavailableBody: {
     fontFamily: t.fonts.body,
     fontSize: 13,
-    color: t.colors.slate,
+    color: t.colors.charcoal,
   },
   removeBtn: {
     alignSelf: 'flex-start',
@@ -344,7 +356,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: t.spacing.md,
     borderRadius: t.radius.control,
     borderWidth: 1,
-    borderColor: t.colors.cardBorder,
+    borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
@@ -363,7 +375,7 @@ const styles = StyleSheet.create({
     padding: t.spacing.lg,
     gap: t.spacing.md,
     borderWidth: 1,
-    borderColor: t.colors.cardBorder,
+    borderColor: t.colors.cardOutline,
   },
   iconCircle: {
     width: 56,
@@ -377,7 +389,7 @@ const styles = StyleSheet.create({
   guestTitle: {
     fontFamily: t.fonts.heading,
     fontSize: 22,
-    color: t.colors.indigo,
+    color: t.colors.navy,
     textAlign: 'center',
   },
   guestDescription: {

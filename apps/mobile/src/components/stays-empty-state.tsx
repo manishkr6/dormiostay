@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     padding: 20,
-    borderRadius: 18,
+    borderRadius: t.radius.card,
     borderWidth: 1,
     borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     borderColor: t.colors.navy,
     backgroundColor: t.colors.surface,
   },
-  pillPrimary: { backgroundColor: t.colors.navy },
+  pillPrimary: { borderColor: t.colors.violet, backgroundColor: t.colors.violet },
   pillText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.navy },
   share: {
     minHeight: t.target,
@@ -159,5 +159,5 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#475569',
   },
-  shareLink: { fontFamily: t.fonts.bold, color: '#5538d6' },
+  shareLink: { fontFamily: t.fonts.bold, color: t.colors.violetPressed },
 });

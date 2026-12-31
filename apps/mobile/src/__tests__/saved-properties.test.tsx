@@ -802,6 +802,11 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
     fail = false;
     await fireEvent.press(view.getByLabelText('Retry'));
     await waitFor(() => expect(view.getByTestId('saved-empty')).toBeTruthy());
+    expect(view.getByRole('header', { name: 'No saved stays yet' })).toBeTruthy();
+    const browse = view.getByRole('button', { name: 'Browse stays' });
+    expect(browse).toHaveStyle({ backgroundColor: t.colors.violet });
+    await fireEvent.press(browse);
+    expect(mockReplace).toHaveBeenCalledWith('/');
     view.unmount();
   });
 
@@ -1120,6 +1125,8 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
       await view.getByTestId('saved-list').props.refreshControl.props.onRefresh();
     });
     await waitFor(() => expect(view.getByTestId('saved-guest-prompt')).toBeTruthy());
+    expect(view.getByText(/compare your saved stays, and request visits\./)).toBeTruthy();
+    expect(view.queryByText(/availability alert/i)).toBeNull();
     expect(view.queryByText(PROP_A.name)).toBeNull();
     view.unmount();
   });
