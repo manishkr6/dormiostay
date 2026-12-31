@@ -653,6 +653,30 @@ describe('T-26 mobile web', () => {
     expect(await screen.findByRole('link', { name: 'Stay a' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show map' })).toHaveFocus();
   });
+
+  it('hides the floating Show map button when zero stays match without a map area', async () => {
+    setViewport(false);
+    mockApis(() => ({
+      status: 200,
+      body: { items: [], total: 0, page: 1, page_size: 12, applied_bbox: null },
+    }));
+    renderPage('/search');
+    expect(await screen.findByRole('heading', { name: 'No stays live yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show map' })).toBeNull();
+  });
+
+  it('hides the floating Show map button when active filters match zero stays', async () => {
+    setViewport(false);
+    mockApis(() => ({
+      status: 200,
+      body: { items: [], total: 0, page: 1, page_size: 12, applied_bbox: null },
+    }));
+    renderPage('/search?min_rent=99999');
+    expect(
+      await screen.findByRole('heading', { name: 'No stays match these filters' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show map' })).toBeNull();
+  });
 });
 
 // ---- T-26 acceptance corrections ----------------------------------------------------------
