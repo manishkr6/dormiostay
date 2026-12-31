@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +23,7 @@ import {
 import { checkVisitTime, defaultIstDateAndTime, visitTextError } from '../../lib/visit-form';
 import type { VisitActionPayload } from '../../lib/visits-api';
 import type { NativeVisitsSession, Snapshot } from '../../lib/visits-session';
+import { useRevealFocusedField } from '../../hooks/use-reveal-focused-field';
 import { tokens as t } from '../../theme';
 import { Body, Button, Heading, Textarea } from '../ui';
 import { IstDateTimePicker } from './IstDateTimePicker';
@@ -76,6 +78,14 @@ export function VisitActionDialog({
   onCheckStatus,
 }: VisitActionDialogProps) {
   const [localError, setLocalError] = useState<string | null>(null);
+  // The iOS sheet starts below the top of the screen, but KeyboardAvoidingView measures inside the
+  // sheet. Without this gap it lifts the footer too little and the keyboard covers it.
+  const { height: windowHeight } = useWindowDimensions();
+  const [sheetHeight, setSheetHeight] = useState<number | null>(null);
+  const sheetTop =
+    Platform.OS === 'ios' && sheetHeight !== null ? Math.max(0, windowHeight - sheetHeight) : 0;
+  const scroll = useRef<ScrollView>(null);
+  const { scrollProps, contentProps } = useRevealFocusedField(scroll);
 
   const targetKey = `${visit?.id ?? ''}:${action ?? ''}`;
   const [prevTargetKey, setPrevTargetKey] = useState(targetKey);
@@ -175,10 +185,18 @@ export function VisitActionDialog({
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SafeAreaView
+        testID="sheet-safe-area"
+        style={styles.safe}
+        edges={['top', 'bottom']}
+        onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
+      >
         <KeyboardAvoidingView
+          testID="sheet-keyboard-avoiding"
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // Android too: an edge-to-edge window does not shrink for the keyboard.
+          behavior="padding"
+          keyboardVerticalOffset={sheetTop}
         >
           <View style={styles.header}>
             <View style={styles.headerText}>
@@ -198,74 +216,78 @@ export function VisitActionDialog({
           </View>
 
           <ScrollView
+            {...scrollProps}
+            ref={scroll}
+            testID="sheet-scroll"
             style={styles.flex}
-            contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
           >
-            {action === 'confirm-new-time' ? (
-              <InlineNotice
-                tone="info"
-                message={`Confirming will lock in ${formatVisitTime(visit.effective_scheduled_datetime, now)} for this visit.`}
-              />
-            ) : null}
-
-            {action === 'tenant-confirm-completed' ? (
-              <InlineNotice
-                tone="info"
-                message="Confirm this only after you have visited the property in person."
-              />
-            ) : null}
-
-            {action === 'mark-no-show' ? (
-              <InlineNotice
-                tone="warning"
-                message="Mark as no-show only if the scheduled visit time has passed and the student did not attend."
-              />
-            ) : null}
-
-            {needsNewTime ? (
-              <IstDateTimePicker
-                date={date}
-                time={time}
-                disabled={isBusy || isLocked}
-                onChangeDate={(nextDate) => session.setDraft(visit.id, { date: nextDate })}
-                onChangeTime={(nextTime) => session.setDraft(visit.id, { time: nextTime })}
-              />
-            ) : null}
-
-            {showsNoteField ? (
-              <Textarea
-                label={noteLabel}
-                value={note}
-                maxLength={500}
-                editable={!isBusy && !isLocked}
-                placeholder="Add helpful context if needed"
-                onChangeText={(text) => session.setDraft(visit.id, { note: text })}
-                error={localError && !needsNewTime ? localError : undefined}
-              />
-            ) : null}
-
-            {localError && (needsNewTime || !showsNoteField) ? (
-              <InlineNotice tone="error" message={localError} />
-            ) : null}
-
-            {write?.problem ? (
-              <View style={styles.problemBox}>
+            <View {...contentProps} style={styles.content}>
+              {action === 'confirm-new-time' ? (
                 <InlineNotice
-                  tone={write.problem.locked ? 'warning' : 'error'}
-                  message={write.problem.message}
+                  tone="info"
+                  message={`Confirming will lock in ${formatVisitTime(visit.effective_scheduled_datetime, now)} for this visit.`}
                 />
-                {write.problem.locked ? (
-                  <Button
-                    label={isChecking ? 'Checking…' : 'Check status'}
-                    variant="secondary"
-                    loading={isChecking}
-                    disabled={isChecking}
-                    onPress={() => void onCheckStatus(visit.id)}
+              ) : null}
+
+              {action === 'tenant-confirm-completed' ? (
+                <InlineNotice
+                  tone="info"
+                  message="Confirm this only after you have visited the property in person."
+                />
+              ) : null}
+
+              {action === 'mark-no-show' ? (
+                <InlineNotice
+                  tone="warning"
+                  message="Mark as no-show only if the scheduled visit time has passed and the student did not attend."
+                />
+              ) : null}
+
+              {needsNewTime ? (
+                <IstDateTimePicker
+                  date={date}
+                  time={time}
+                  disabled={isBusy || isLocked}
+                  onChangeDate={(nextDate) => session.setDraft(visit.id, { date: nextDate })}
+                  onChangeTime={(nextTime) => session.setDraft(visit.id, { time: nextTime })}
+                />
+              ) : null}
+
+              {showsNoteField ? (
+                <Textarea
+                  label={noteLabel}
+                  value={note}
+                  maxLength={500}
+                  editable={!isBusy && !isLocked}
+                  placeholder="Add helpful context if needed"
+                  onChangeText={(text) => session.setDraft(visit.id, { note: text })}
+                  error={localError && !needsNewTime ? localError : undefined}
+                />
+              ) : null}
+
+              {localError && (needsNewTime || !showsNoteField) ? (
+                <InlineNotice tone="error" message={localError} />
+              ) : null}
+
+              {write?.problem ? (
+                <View style={styles.problemBox}>
+                  <InlineNotice
+                    tone={write.problem.locked ? 'warning' : 'error'}
+                    message={write.problem.message}
                   />
-                ) : null}
-              </View>
-            ) : null}
+                  {write.problem.locked ? (
+                    <Button
+                      label={isChecking ? 'Checking…' : 'Check status'}
+                      variant="secondary"
+                      loading={isChecking}
+                      disabled={isChecking}
+                      onPress={() => void onCheckStatus(visit.id)}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
           </ScrollView>
 
           <View style={styles.footer}>

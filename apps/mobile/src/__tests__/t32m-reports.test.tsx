@@ -1,5 +1,6 @@
 // T-32M native reporting: API client, report sheet, own reports, links and route access.
 import React from 'react';
+import { Dimensions, KeyboardAvoidingView, Platform, ScrollView, TextInput } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -788,5 +789,59 @@ describe('routes, links and entry points', () => {
     await show(<OwnerAccountScreen />);
     await fireEvent.press(button('My reports'));
     expect(mockPush).toHaveBeenLastCalledWith('/owner/reports');
+  });
+
+  it('ReportSheet uses padding on Android, reveals focused fields, and offsets on iOS', async () => {
+    const originalOS = Platform.OS;
+    const kavProps: Array<{
+      behavior?: string | undefined;
+      keyboardVerticalOffset?: number | undefined;
+    }> = [];
+    const origRender = KeyboardAvoidingView.prototype.render;
+    jest.spyOn(KeyboardAvoidingView.prototype, 'render').mockImplementation(function (
+      this: KeyboardAvoidingView,
+    ) {
+      kavProps.push({
+        behavior: this.props.behavior,
+        keyboardVerticalOffset: this.props.keyboardVerticalOffset,
+      });
+      return origRender.call(this);
+    });
+    try {
+      signIn('tenant');
+      Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+      const scrollTo = jest
+        .spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, 'scrollTo')
+        .mockImplementation(() => undefined);
+      const focused = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({
+        measureLayout: (_view: unknown, done: (...box: number[]) => void) => done(0, 900, 0, 68),
+      } as never);
+
+      const androidUi = await show(<ReportSheet target={LISTING} onClose={jest.fn()} />);
+      expect(kavProps.at(-1)?.behavior).toBe('padding');
+      expect(kavProps.at(-1)?.keyboardVerticalOffset).toBe(0);
+
+      const scroll = screen.getByTestId('sheet-scroll');
+      await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 380 } } });
+      await fireEvent(scroll, 'layout', { nativeEvent: { layout: { height: 320 } } });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 844, animated: true });
+      await androidUi.unmount();
+
+      Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+      const windowHeight = Dimensions.get('window').height;
+      const iosUi = await show(<ReportSheet target={LISTING} onClose={jest.fn()} />);
+      expect(kavProps.at(-1)?.behavior).toBe('padding');
+      await fireEvent(screen.getByTestId('sheet-safe-area'), 'layout', {
+        nativeEvent: { layout: { height: windowHeight - 64 } },
+      });
+      expect(kavProps.at(-1)?.keyboardVerticalOffset).toBe(64);
+      await iosUi.unmount();
+
+      focused.mockRestore();
+      scrollTo.mockRestore();
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
+      jest.restoreAllMocks();
+    }
   });
 });
