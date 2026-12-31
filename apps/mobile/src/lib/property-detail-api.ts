@@ -70,6 +70,9 @@ const detailSchema = z.object({
   distance_km: z.number().nullable().optional(),
   distance_is_approximate: z.boolean().nullable().optional(),
   distance_label: z.string().nullable().optional(),
+  // T-39. Secondary to the listing itself: an absent or unusable rating is left out, never an error.
+  rating_avg: z.number().min(1).max(5).nullish().catch(null),
+  rating_count: z.number().int().min(0).nullish().catch(null),
   // Native never requests a preview; a preview projection is never accepted here.
   is_preview: z.literal(false).optional(),
 });

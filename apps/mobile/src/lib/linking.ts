@@ -76,21 +76,26 @@ export function isAllowedRoute(
 export interface PropertyLinkTarget {
   slug: string;
   institutionId: string | null;
+  /** Opens the listing at its reviews (T-39). */
+  section?: 'reviews';
 }
 
 /** The app's internal property route (legacy `/properties/:slug` file route, T-25M callers). */
 export function propertyRoute(target: PropertyLinkTarget): string {
-  return target.institutionId
-    ? `/properties/${target.slug}?institution_id=${target.institutionId}`
-    : `/properties/${target.slug}`;
+  const query = [
+    target.institutionId ? `institution_id=${target.institutionId}` : '',
+    target.section ? `section=${target.section}` : '',
+  ].filter(Boolean);
+  return `/properties/${target.slug}${query.length ? `?${query.join('&')}` : ''}`;
 }
 
+const REVIEWS_QUERY = 'section=reviews';
 const PROPERTY_PATH_RE = /^\/propert(?:y|ies)\/([^/]+)$/;
 
 /**
  * A property path and query, or null when the path is not a property route. Canonical
  * `/property/:slug` and legacy `/properties/:slug` are accepted with a strictly valid slug and at
- * most one well-formed `institution_id`. Any other or repeated parameter (including `preview`)
+ * most one well-formed `institution_id`, then at most one `section=reviews`. Any other or repeated parameter (including `preview`)
  * makes the link invalid (`false`): links navigate and never carry authorization.
  */
 function hasMalformedPercent(rawQuery: string): boolean {
@@ -137,12 +142,17 @@ function parsePropertyLink(pathname: string, search: string): PropertyLinkTarget
     return pathname.startsWith('/property/') || pathname.startsWith('/properties/') ? false : null;
   const slug = match[1] ?? '';
   if (!isValidPropertySlug(slug)) return false;
-  const query = search.startsWith('?') ? search.slice(1) : search;
-  if (query === '') return { slug, institutionId: null };
+  let query = search.startsWith('?') ? search.slice(1) : search;
+  let section: Pick<PropertyLinkTarget, 'section'> = {};
+  if (query === REVIEWS_QUERY || (query.endsWith(`&${REVIEWS_QUERY}`) && !query.startsWith('&'))) {
+    query = query.slice(0, -REVIEWS_QUERY.length).replace(/&$/, '');
+    section = { section: 'reviews' };
+  }
+  if (query === '') return { slug, institutionId: null, ...section };
   const pair = /^institution_id=([^&=]+)$/.exec(query);
   const institutionId = pair ? normalizeInstitutionId(pair[1]) : null;
   if (!institutionId || pair?.[1] !== institutionId) return false;
-  return { slug, institutionId };
+  return { slug, institutionId, ...section };
 }
 
 /** The validated property target of an internal route or incoming link, else null. */

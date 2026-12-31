@@ -375,6 +375,71 @@ describe('T-32M Report this user', () => {
   });
 });
 
+describe('T-39 Review this stay', () => {
+  const now = Date.parse('2026-12-26T00:00:00Z');
+  const show = async (visit: Visit, role: 'tenant' | 'owner' = 'tenant') => {
+    const onReview = jest.fn();
+    const Wrapper = createWrapper();
+    await render(
+      <Wrapper>
+        <VisitCard
+          visit={visit}
+          role={role}
+          now={now}
+          canRequestAgain
+          onAction={jest.fn()}
+          onCheckStatus={jest.fn()}
+          onRequestAgain={jest.fn()}
+          onReview={onReview}
+        />
+      </Wrapper>,
+    );
+    return onReview;
+  };
+  const button = () => screen.queryByRole('button', { name: 'Review this stay: Sunrise PG' });
+
+  it('opens the reviews of a stay whose visit the student confirmed', async () => {
+    const onReview = await show(
+      makeVisit({ status: 'completed', tenant_confirmed_completed_at: '2026-12-25T08:00:00Z' }),
+    );
+    await fireEvent.press(button()!);
+    expect(onReview).toHaveBeenCalledWith('sunrise-pg');
+  });
+
+  it('explains a completed visit without the student’s confirmation', async () => {
+    await show(makeVisit({ status: 'completed' }));
+    expect(button()).toBeNull();
+    expect(screen.getByText(/You haven’t confirmed this visit/)).toBeTruthy();
+  });
+
+  it('asks to confirm a due visit first', async () => {
+    await show(makeVisit({ status: 'accepted' }));
+    expect(button()).toBeNull();
+    expect(screen.getByText(/Tap “I visited”, and you can then review/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'I visited' })).toBeTruthy();
+  });
+
+  it.each(VISIT_STATUSES.filter((status) => status !== 'completed'))(
+    'is not offered for a visit that is %s',
+    async (status) => {
+      await show(makeVisit({ status }));
+      expect(button()).toBeNull();
+    },
+  );
+
+  it('is not offered to owners, or for a listing that is hidden', async () => {
+    const completed = {
+      status: 'completed',
+      tenant_confirmed_completed_at: '2026-12-25T08:00:00Z',
+    };
+    await show(makeVisit(completed, 'owner'), 'owner');
+    expect(screen.queryByRole('button', { name: /^Review this stay/ })).toBeNull();
+    await screen.unmount();
+    await show(makeVisit({ ...completed, property_name: null, property_slug: null }));
+    expect(screen.queryByRole('button', { name: /^Review this stay/ })).toBeNull();
+  });
+});
+
 describe('T-30M RequestVisitSheet', () => {
   it('shows verification explanation and resend option for unverified tenants', async () => {
     mockAuth.user!.email_verified = false;

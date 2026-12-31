@@ -1,7 +1,7 @@
 // T-27M native property detail sections. Every value comes from the public API projection;
-// missing information is stated honestly and nothing is invented (no ratings, offers, dates,
+// missing information is stated honestly and nothing is invented (no offers, dates,
 // payments or bookings). Wording follows the accepted T-27 Web page.
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useState, type ReactNode, type Ref } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   BedDouble,
@@ -13,6 +13,7 @@ import {
   Navigation,
   Shield,
   Sparkles,
+  Star,
   Utensils,
   Wifi,
   Zap,
@@ -65,15 +66,21 @@ class MapBoundary extends Component<{ onError: () => void; children: ReactNode }
 
 const NOT_SPECIFIED = 'Not specified by the owner';
 
-function SectionHeading({ children }: { children: string }) {
+export function SectionHeading({
+  children,
+  ref,
+}: {
+  children: string;
+  ref?: Ref<Text> | undefined;
+}) {
   return (
-    <Text accessibilityRole="header" style={styles.sectionHeading}>
+    <Text ref={ref} accessibilityRole="header" style={styles.sectionHeading}>
       {children}
     </Text>
   );
 }
 
-function Section({ children, testID }: { children: ReactNode; testID?: string }) {
+export function Section({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
     <View style={styles.section} testID={testID}>
       {children}
@@ -92,6 +99,13 @@ export function PropertySummaryBlock({
   const gender = formatGenderLabel(detail.gender_policy);
   const locality = localityText(detail);
   const rent = rentText(summary);
+  const rating =
+    detail.rating_avg && detail.rating_count
+      ? {
+          average: detail.rating_avg.toFixed(1),
+          count: `${detail.rating_count} ${detail.rating_count === 1 ? 'review' : 'reviews'}`,
+        }
+      : null;
   return (
     <View style={styles.summary} testID="property-summary">
       <View style={styles.badgeRow}>
@@ -110,6 +124,18 @@ export function PropertySummaryBlock({
       <Text accessibilityRole="header" style={styles.title}>
         {detail.name}
       </Text>
+      {rating ? (
+        <View
+          style={styles.metaRow}
+          accessible
+          accessibilityLabel={`Rated ${rating.average} out of 5 from ${rating.count}`}
+          testID="title-rating"
+        >
+          <Star size={16} color={t.colors.amber} fill={t.colors.amber} accessible={false} />
+          <Text style={styles.label}>{rating.average}</Text>
+          <Text style={styles.meta}>({rating.count})</Text>
+        </View>
+      ) : null}
       {locality ? (
         <View style={styles.metaRow}>
           <MapPin size={16} color={t.colors.coral} accessible={false} />

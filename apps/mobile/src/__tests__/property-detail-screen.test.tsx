@@ -37,6 +37,7 @@ jest.mock('expo-router', () => {
       setParams: mockSetParams,
     }),
     useLocalSearchParams: () => useSyncExternalStore(subscribe, () => mockParams),
+    useNavigation: () => ({ setParams: mockSetParams }),
     Stack: { Screen: () => null },
   };
 });
@@ -191,7 +192,29 @@ const similar = (n: number) => ({
 type Handler = (path: string) => unknown;
 let detailHandler: Handler = () => detail();
 const detailCalls = () =>
-  mockApiClient.mock.calls.map(([p]) => p as string).filter((p) => p.startsWith('/properties/'));
+  mockApiClient.mock.calls
+    .map(([p]) => p as string)
+    .filter((p) => p.startsWith('/properties/') && !p.includes('/reviews'));
+/** Reviews have their own suite (t39m-reviews); here they are only not there yet. */
+const noReviews = {
+  summary: {
+    review_count: 0,
+    rating_avg: null,
+    distribution: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 },
+    sub_rating_avgs: { cleanliness: null, food: null, wifi_power: null, safety: null },
+  },
+  items: [],
+  total: 0,
+  limit: 5,
+  offset: 0,
+  viewer_state: {
+    can_review: false,
+    ineligible_reason: null,
+    my_reviews: [],
+    eligible_visits: [],
+    is_owner: false,
+  },
+};
 
 /**
  * Waits inside act() until the screen is still: first for replies already on their way, then for the
@@ -236,6 +259,7 @@ beforeEach(() => {
   mockAuth = { status: 'guest', user: null, sessionGeneration: 0 };
   detailHandler = () => detail();
   mockApiClient.mockImplementation(async (path: string) => {
+    if (path.includes('/reviews?')) return noReviews;
     if (path.startsWith('/properties/')) return detailHandler(path);
     if (path.startsWith('/properties?')) {
       return {
@@ -275,6 +299,29 @@ describe('native property details', () => {
     const bar = screen.getByTestId('sticky-action-bar');
     expect(within(bar).getByText('From')).toBeTruthy();
     expect(within(bar).getByRole('button', { name: 'Request a visit' })).toBeTruthy();
+  });
+
+  it.each([
+    [{ rating_avg: 4.26, rating_count: 12 }, 'Rated 4.3 out of 5 from 12 reviews'],
+    [{ rating_avg: null, rating_count: 0 }, null],
+    [{ rating_avg: 0, rating_count: 0 }, null],
+    [{ rating_avg: 'high', rating_count: -1 }, null],
+    [{}, null],
+  ])('shows the listing with the rating %j', async (rating, label) => {
+    detailHandler = () => detail(rating);
+    await renderScreen();
+    expect(await screen.findByRole('header', { name: 'Hilltop Residency' })).toBeTruthy();
+    if (label) expect(screen.getByLabelText(label)).toBeTruthy();
+    else expect(screen.queryByTestId('title-rating')).toBeNull();
+  });
+
+  it('puts the reviews after the location and before nearby stays', async () => {
+    await renderScreen();
+    await screen.findByText('More stays in Tadong');
+    const headings = screen.getAllByRole('header').map((node) => node.props.children as string);
+    const at = headings.indexOf('Reviews');
+    expect(headings[at - 1]).toBe('Location');
+    expect(headings[at + 1]).toBe('More stays in Tadong');
   });
 
   it('lists similar stays nearby, never the current listing', async () => {

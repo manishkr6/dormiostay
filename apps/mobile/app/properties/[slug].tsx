@@ -4,15 +4,19 @@
 // authorize: visibility is always decided by the API for the current viewer.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  findNodeHandle,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
 } from 'react-native';
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Heart, Share2 } from 'lucide-react-native';
 import {
@@ -47,6 +51,9 @@ import { useVisitsSession } from '../../src/lib/visits-session';
 import { useSaveAttempt } from '../../src/hooks/use-save-attempt';
 import { propertyRoute } from '../../src/lib/linking';
 import { resolveNativeMapConfiguration } from '../../src/lib/map-config';
+import { OwnerReplySheet, type ReplyTarget } from '../../src/components/reviews/OwnerReplySheet';
+import { ReviewSheet, type ReviewTarget } from '../../src/components/reviews/ReviewSheet';
+import { ReviewsSection, type SavedNotice } from '../../src/components/reviews/ReviewsSection';
 import { usePublicMasterData } from '../../src/lib/master-data-api';
 import {
   propertyDetailErrorKind,
@@ -66,26 +73,79 @@ const first = (value: Param) => (Array.isArray(value) ? value[0] : value);
 
 const INVALID_CAMPUS_NOTICE = 'That campus is no longer listed, so no distance is shown.';
 
-type Gate = 'visit' | 'report' | null;
+type Gate = 'visit' | 'report' | 'review' | 'report-review' | null;
+const GATE_TITLES = {
+  visit: 'Sign in to request a visit',
+  report: 'Sign in to report this listing',
+  review: 'Sign in to write a review',
+  'report-review': 'Sign in to report this review',
+} as const;
 
-/** Holds the report sheet above the details, so a report being written outlives a refetch. */
+/** How long content may still move after the reviews arrive. */
+const SEEK_SETTLE_MS = 600;
+const SEEK_STEP_MS = 150;
+
+/** Holds the sheets above the details, so what is being written outlives a refetch. */
 export default function PropertyDetailScreen() {
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const closeReport = useCallback(() => setReportTarget(null), []);
+  const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
+  const closeReview = useCallback(() => setReviewTarget(null), []);
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const closeReply = useCallback(() => setReplyTarget(null), []);
+  const userId = useAuth().user?.id ?? null;
+  const [saved, setSaved] = useState<(SavedNotice & { userId: string | null }) | null>(null);
+  const replyTo = replyTarget?.review.id ?? null;
+  const onDone = useCallback(
+    (message: string) => {
+      setReviewTarget(null);
+      setReplyTarget(null);
+      // Inside the section: the floating feedback box would cover the button that was just used.
+      setSaved({ message, replyTo, userId });
+      // Android reads the live region itself; iOS has none.
+      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+    },
+    [replyTo, userId],
+  );
   return (
     <>
-      <PropertyDetails onReportListing={setReportTarget} />
+      <PropertyDetails
+        onReport={setReportTarget}
+        saved={saved?.userId === userId ? saved : null}
+        onWriteReview={(target) => {
+          setSaved(null);
+          setReviewTarget(target);
+        }}
+        onReply={(target) => {
+          setSaved(null);
+          setReplyTarget(target);
+        }}
+      />
       <ReportSheet target={reportTarget} onClose={closeReport} />
+      <ReviewSheet target={reviewTarget} onClose={closeReview} onDone={onDone} />
+      <OwnerReplySheet target={replyTarget} onClose={closeReply} onDone={onDone} />
     </>
   );
 }
 
-function PropertyDetails({ onReportListing }: { onReportListing: (target: ReportTarget) => void }) {
+function PropertyDetails({
+  onReport: openReport,
+  saved,
+  onWriteReview,
+  onReply,
+}: {
+  onReport: (target: ReportTarget) => void;
+  saved: SavedNotice | null;
+  onWriteReview: (target: ReviewTarget) => void;
+  onReply: (target: ReplyTarget) => void;
+}) {
   const router = useRouter();
+  const navigation = useNavigation<{ setParams: (params: { section: undefined }) => void }>();
   const params = useLocalSearchParams<{
     slug?: string | string[];
     institution_id?: string | string[];
     map_fixture?: string | string[];
+    section?: string | string[];
   }>();
   const slug = first(params.slug) ?? '';
   const validSlug = isValidPropertySlug(slug);
@@ -117,7 +177,15 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
   // Once the gallery scrolls away, a solid header sits behind Back and Share so they never cover
   // section text.
   const [solidHeader, setSolidHeader] = useState(false);
+  // Details that load again, as after signing in, start at the top.
+  if (!detail && solidHeader) setSolidHeader(false);
   const [gate, setGate] = useState<Gate>(null);
+  const reviews = useSeekReviews(first(params.section) === 'reviews', {
+    /** Clears the bar that Back and Share sit in. */
+    top: insets.top + t.target + t.spacing.md,
+    // On this screen's own route: another screen, such as sign-in, may be in front by then.
+    onEnd: () => navigation.setParams({ section: undefined }),
+  });
   const [visitSheetOpen, setVisitSheetOpen] = useState(false);
   const now = useNow();
   const [visitsSession, visitsSnapshot] = useVisitsSession(
@@ -208,13 +276,12 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
     else setVisitSheetOpen(true);
   };
   const visitAction = auth.user?.role === 'owner' ? null : onRequestVisit;
-  const onReport = () => {
-    if (isGuest) setGate('report');
+  const reportAs = (guestGate: Gate, target: ReportTarget) => {
+    if (isGuest) setGate(guestGate);
     else if (auth.user?.role === 'admin')
       showFeedback({ message: 'Admins don’t send reports.', tone: 'info' });
     // The public details never say who owns the listing, so the API refuses an owner's own one.
-    else if (detail)
-      onReportListing({ kind: 'listing', propertyId: detail.id, label: detail.name });
+    else openReport(target);
   };
 
   // Denied, missing or malformed: one safe answer that reveals nothing about the listing.
@@ -300,6 +367,7 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
           const solid = event.nativeEvent.contentOffset.y > galleryHeight - t.target - t.spacing.lg;
           if (solid !== solidHeader) setSolidHeader(solid);
         }}
+        {...reviews.scrollProps}
         contentContainerStyle={{
           paddingBottom: (largeText ? insets.bottom : barHeight) + t.spacing.lg,
         }}
@@ -319,6 +387,20 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
         <AmenitiesSection amenities={detail.amenities} />
         <HouseRulesSection detail={detail} />
         <LocationSection detail={detail} mapConfig={mapConfig} campus={campus} />
+        <View onLayout={reviews.onSectionLayout}>
+          <ReviewsSection
+            slug={detail.slug}
+            propertyName={detail.name}
+            viewerKey={viewerKey ?? 'unsettled'}
+            headingRef={reviews.heading}
+            onSettled={reviews.onSettled}
+            saved={saved}
+            onWrite={onWriteReview}
+            onReply={onReply}
+            onReport={(target) => reportAs('report-review', target)}
+            onSignIn={() => setGate('review')}
+          />
+        </View>
         {locationId ? (
           <SimilarStaysSection
             title={locationName ? `More stays in ${locationName}` : 'More stays nearby'}
@@ -333,7 +415,11 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
             showSave={canSave}
           />
         ) : null}
-        <ReportRow onPress={onReport} />
+        <ReportRow
+          onPress={() =>
+            reportAs('report', { kind: 'listing', propertyId: detail.id, label: detail.name })
+          }
+        />
       </ScrollView>
 
       {solidHeader ? (
@@ -404,10 +490,14 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
       <AuthGateModal
         visible={gate !== null}
         property={null}
-        title={gate === 'report' ? 'Sign in to report this listing' : 'Sign in to request a visit'}
+        title={GATE_TITLES[gate ?? 'visit']}
         subtitle="Sign in or create an account, then you’ll come back to this stay."
         featureContext={gate === 'visit' ? 'visits' : 'action'}
-        intendedAction={propertyRoute({ slug: detail.slug, institutionId })}
+        intendedAction={propertyRoute({
+          slug: detail.slug,
+          institutionId,
+          ...(gate === 'review' || gate === 'report-review' ? { section: 'reviews' } : {}),
+        })}
         onClose={() => setGate(null)}
       />
       <RequestVisitSheet
@@ -430,6 +520,83 @@ function PropertyDetails({ onReportListing }: { onReportListing: (target: Report
       {saveGate}
     </View>
   );
+}
+
+/**
+ * Brings the reviews into view when the route asks for them (`section=reviews`), whether the
+ * details are cached or still have to load. The position is corrected while content above settles:
+ * on layout events, and on a timer because a busy phone can miss the position on those alone. It is
+ * given up as soon as the person scrolls.
+ */
+function useSeekReviews(requested: boolean, { top, onEnd }: { top: number; onEnd: () => void }) {
+  const scroll = useRef<ScrollView>(null);
+  const heading = useRef<Text>(null);
+  const seeking = useRef(false);
+  const settled = useRef(false);
+  const y = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopTimer = () => {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+  };
+  const seek = () => {
+    if (seeking.current && y.current !== null)
+      scroll.current?.scrollTo({ y: Math.max(0, y.current - top), animated: false });
+  };
+  const end = () => {
+    stopTimer();
+    if (!seeking.current) return;
+    seeking.current = false;
+    // Only now is the request used up, so that the same link works again. Clearing it as the
+    // screen first mounts has no effect on a cold launch.
+    onEnd();
+  };
+  const latestEnd = useRef(end);
+  const finishSoon = () => {
+    if (!seeking.current || !settled.current) return;
+    stopTimer();
+    let left = SEEK_SETTLE_MS / SEEK_STEP_MS;
+    timer.current = setInterval(() => {
+      seek();
+      left -= 1;
+      if (left > 0) return;
+      latestEnd.current();
+      const handle = findNodeHandle(heading.current);
+      if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+    }, SEEK_STEP_MS);
+  };
+  const begin = useRef(() => {});
+  useEffect(() => {
+    latestEnd.current = end;
+    begin.current = () => {
+      seeking.current = true;
+      seek();
+      finishSoon();
+    };
+  });
+  useEffect(() => {
+    if (requested) begin.current();
+  }, [requested]);
+  useEffect(() => stopTimer, []);
+
+  return {
+    heading,
+    scrollProps: {
+      ref: scroll,
+      onContentSizeChange: seek,
+      onScrollBeginDrag: end,
+    },
+    onSectionLayout: (event: LayoutChangeEvent) => {
+      y.current = event.nativeEvent.layout.y;
+      seek();
+    },
+    onSettled: (value: boolean) => {
+      settled.current = value;
+      if (!value) stopTimer();
+      finishSoon();
+    },
+  };
 }
 
 function RoundButton({

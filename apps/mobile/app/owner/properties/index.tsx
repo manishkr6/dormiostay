@@ -7,6 +7,7 @@ import { Screen } from '../../../src/components/screen';
 import { Badge, Body, Button, Card, EmptyState, Skeleton } from '../../../src/components/ui';
 import { useOwnerAccess } from '../../../src/hooks/use-owner-access';
 import { useScreenFocus } from '../../../src/hooks/use-screen-focus';
+import { propertyRoute } from '../../../src/lib/linking';
 import { readOwnerData } from '../../../src/lib/owner-access';
 import {
   formatRupees,
@@ -174,6 +175,16 @@ export default function OwnerPropertiesScreen() {
                 variant={editable ? 'primary' : 'secondary'}
                 onPress={() => router.push(`/owner/properties/${item.id}/edit` as Href)}
               />
+              {item.status === 'approved' ? (
+                <Button
+                  label="View public page"
+                  accessibilityLabel={`View the public page of ${item.name}`}
+                  variant="secondary"
+                  onPress={() =>
+                    router.push(propertyRoute({ slug: item.slug, institutionId: null }) as Href)
+                  }
+                />
+              ) : null}
               {isAvailabilityEditable(item.status) && activeRooms.length > 0 ? (
                 <Button
                   label="Update beds"

@@ -344,6 +344,11 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
                     onAction={handleActionPress}
                     onCheckStatus={(id) => void handleCheckStatus(id)}
                     onReport={onReport}
+                    onReview={(slug) =>
+                      router.push(
+                        propertyRoute({ slug, institutionId: null, section: 'reviews' }) as Href,
+                      )
+                    }
                     onRequestAgain={(slug) =>
                       router.push(propertyRoute({ slug, institutionId: null }) as Href)
                     }

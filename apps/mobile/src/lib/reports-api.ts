@@ -68,7 +68,9 @@ export const REPORTS_MAX_OFFSET = 10_000;
 
 /** A user is only ever named through a shared visit; the server works out who that is. */
 export type ReportCreatePayload = { reason: ReportReason; details: string } & (
-  { target_type: 'listing'; property_id: string } | { target_type: 'user'; visit_id: string }
+  | { target_type: 'listing'; property_id: string }
+  | { target_type: 'user'; visit_id: string }
+  | { target_type: 'review'; review_id: string }
 );
 
 // Parsing keeps only these fields, so nothing else a response might hold reaches a screen.
@@ -165,7 +167,10 @@ export function describeListFailure(error: unknown): string {
 }
 
 /** What a failed submission means. Only a definite refusal may say that nothing was sent. */
-export function describeSubmitFailure(error: unknown): string {
+export function describeSubmitFailure(
+  error: unknown,
+  target: ReportTargetType = 'listing',
+): string {
   const denial = reportAccessDenial(error);
   if (denial) return denial;
   if (error instanceof ApiError) {
@@ -178,9 +183,12 @@ export function describeSubmitFailure(error: unknown): string {
         : 'Try again later.';
       return `You’ve reached today’s report limit. ${wait} Your text is kept here until you close this window.`;
     }
-    if (code === 'SELF_REPORT_FORBIDDEN') return 'You can’t report your own listing.';
+    if (code === 'SELF_REPORT_FORBIDDEN')
+      return `You can’t report your own ${target === 'review' ? 'review' : 'listing'}.`;
     if (code === 'PROPERTY_NOT_FOUND')
       return 'This listing isn’t available any more, so it can’t be reported.';
+    if (code === 'REVIEW_NOT_FOUND')
+      return 'This review isn’t available any more, so it can’t be reported.';
     if (code === 'VISIT_NOT_FOUND')
       return 'This visit isn’t available any more, so the report can’t be sent.';
     if (status === 422) return 'Your report wasn’t sent. Check the reason and details.';
