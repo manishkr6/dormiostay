@@ -434,6 +434,7 @@ def test_every_action_the_code_writes_can_be_filtered() -> None:
         *(f"property.{name}" for name in get_args(AdminPropertyModerationAction)),
         *(f"property.verification_{name}" for name in get_args(AdminPropertyVerificationAction)),
         *(f"host_application.{name}" for name in get_args(AdminReviewAction)),
+        *(f"review.{name}" for name in ("hide", "restore")),
         *report_service._AUDIT_ACTION.values(),
     }
     targets: set[str] = set()
@@ -820,3 +821,15 @@ def test_t33_junit_enforcement(tmp_path: Path) -> None:
     for invalid in (suite(cases[:-1]), suite([*cases, cases[0]]), skipped, "<bad"):
         assert run(invalid, env) == 1
     assert run(valid, {**env, "T06_POSTGRES_TEST": ""}) == 1
+
+
+@pytest.mark.parametrize(
+    ("action", "before", "after"),
+    [("review.hide", "published", "hidden"), ("review.restore", "hidden", "published")],
+)
+def test_review_audit_redaction(action: str, before: str, after: str) -> None:
+    assert action in get_args(AuditAction)
+    for value in (before, after):
+        assert admin_overview_service.redact_snapshot(
+            "review", {"status": value, "comment": "private", "internal_note": "private"}
+        ) == {"status": value}

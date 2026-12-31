@@ -186,6 +186,43 @@ describe('AdminReportsPage', () => {
     ]);
   });
 
+  it.each([
+    [
+      'published',
+      'Hide review and resolve',
+      /reporter receives the outcome in the app.*author sees the reason privately/i,
+    ],
+    ['hidden', 'Restore review', /clears the reason shown to the author/i],
+  ] as const)('explains delivery for a %s review', async (status, label, outcome) => {
+    await openReport(
+      makeReport({
+        target_type: 'review',
+        target_id: 'review-1',
+        reason: 'harassment',
+        listing: null,
+        review: {
+          review_id: 'review-1',
+          property_id: 'prop-1',
+          property_name: 'Hill View PG',
+          property_slug: 'hill-view',
+          rating: 3,
+          comment: 'Example review',
+          status,
+          author_email: 'author@example.test',
+        },
+      }),
+    );
+    await tab('Review action');
+    write('Internal note (required)', NOTE);
+    write('Reason for the affected user (required)', REASON);
+    await choose(label);
+    const dialog = screen.getByRole('dialog', { name: label + '?' });
+    expect(dialog).toHaveTextContent(outcome);
+    expect(dialog).toHaveTextContent('No email is sent to the author');
+    expect(dialog).not.toHaveTextContent(/email .*attempted/i);
+    if (status === 'hidden') expect(dialog).not.toHaveTextContent('affected user can see');
+  });
+
   it('hides a listing with both versions after warning about the reporter’s identity', async () => {
     await openReport(makeReport());
     await tab('Listing action');

@@ -42,6 +42,7 @@ _RUNTIME_FUNCTIONS = frozenset(
         "dormiostay_public_listing_owner_ids()",
         "dormiostay_visit_counterparty(uuid)",
         "dormiostay_visit_participants(uuid)",
+        "dormiostay_review_author_names(uuid[])",
     }
 )
 
@@ -428,6 +429,49 @@ GRANT_DELTAS: tuple[GrantDelta, ...] = (
             ObjectGrant("listing_daily_views", ("UPDATE",), ("view_count",)),
         ),
     ),
+    GrantDelta(
+        "property_reviews",
+        "0018_property_reviews",
+        "Visit-gated reviews",
+        (
+            *_tables(("SELECT",), "property_reviews"),
+            ObjectGrant(
+                "property_reviews",
+                ("INSERT",),
+                (
+                    "id",
+                    "property_id",
+                    "tenant_id",
+                    "visit_request_id",
+                    "rating",
+                    "cleanliness_rating",
+                    "food_rating",
+                    "wifi_power_rating",
+                    "safety_rating",
+                    "comment",
+                ),
+            ),
+            ObjectGrant(
+                "property_reviews",
+                ("UPDATE",),
+                (
+                    "rating",
+                    "cleanliness_rating",
+                    "food_rating",
+                    "wifi_power_rating",
+                    "safety_rating",
+                    "comment",
+                    "owner_reply",
+                    "owner_replied_at",
+                    "status",
+                    "moderation_reason",
+                    "deleted_at",
+                    "updated_at",
+                ),
+            ),
+            *_execute("dormiostay_review_author_names(uuid[])"),
+        ),
+    ),
 )
 
 
@@ -462,6 +506,7 @@ BOUNDARY_GRANTS: dict[str, BoundaryGrants] = {
     "0015_reports_moderation": BoundaryGrants("0014_notifications"),
     "0016_policy_acceptances": BoundaryGrants("0015_reports_moderation"),
     "0017_listing_daily_views": BoundaryGrants("0016_policy_acceptances"),
+    "0018_property_reviews": BoundaryGrants("0017_listing_daily_views"),
 }
 
 

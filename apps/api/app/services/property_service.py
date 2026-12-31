@@ -662,6 +662,8 @@ def _to_public_detail_response(
         distance_km=dist_km,
         distance_is_approximate=dist_approx,
         distance_label=dist_label,
+        rating_avg=loaded.rating_avg,
+        rating_count=loaded.rating_count,
         is_preview=is_preview,
     )
 

@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     Text,
     UniqueConstraint,
     func,
@@ -571,18 +572,84 @@ class Notification(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PropertyReview(Base):
+    """Visit-gated tenant review for a stay, with optional sub-ratings and single owner reply."""
+
+    __tablename__ = "property_reviews"
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating"),
+        CheckConstraint(
+            "cleanliness_rating IS NULL OR cleanliness_rating BETWEEN 1 AND 5",
+            name="cleanliness_rating",
+        ),
+        CheckConstraint(
+            "food_rating IS NULL OR food_rating BETWEEN 1 AND 5",
+            name="food_rating",
+        ),
+        CheckConstraint(
+            "wifi_power_rating IS NULL OR wifi_power_rating BETWEEN 1 AND 5",
+            name="wifi_power_rating",
+        ),
+        CheckConstraint(
+            "safety_rating IS NULL OR safety_rating BETWEEN 1 AND 5",
+            name="safety_rating",
+        ),
+        CheckConstraint(
+            "comment IS NULL OR char_length(comment) <= 500",
+            name="comment_length",
+        ),
+        CheckConstraint(
+            "owner_reply IS NULL OR char_length(owner_reply) <= 500",
+            name="owner_reply_length",
+        ),
+        CheckConstraint(
+            "(owner_reply IS NULL) = (owner_replied_at IS NULL)",
+            name="owner_reply_pair",
+        ),
+        CheckConstraint("status IN ('published', 'hidden')", name="status"),
+        Index(
+            "uq_property_reviews_live_visit",
+            "visit_request_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index(
+            "ix_property_reviews_property_status_created_at",
+            "property_id",
+            "status",
+            text("created_at DESC"),
+        ),
+    )
+    property_id: Mapped[UUID] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    visit_request_id: Mapped[UUID] = mapped_column(ForeignKey("visits.id", ondelete="CASCADE"))
+    rating: Mapped[int] = mapped_column(SmallInteger)
+    cleanliness_rating: Mapped[int | None] = mapped_column(SmallInteger)
+    food_rating: Mapped[int | None] = mapped_column(SmallInteger)
+    wifi_power_rating: Mapped[int | None] = mapped_column(SmallInteger)
+    safety_rating: Mapped[int | None] = mapped_column(SmallInteger)
+    comment: Mapped[str | None] = mapped_column(Text)
+    owner_reply: Mapped[str | None] = mapped_column(Text)
+    owner_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(Text, server_default="published")
+    moderation_reason: Mapped[str | None] = mapped_column(Text)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Report(Base):
     """T-32 complaint. Handler, notes and sanctions live only in `moderation_actions`."""
 
     __tablename__ = "reports"
     __table_args__ = (
-        CheckConstraint("target_type IN ('listing', 'user')", name="target"),
+        CheckConstraint("target_type IN ('listing', 'user', 'review')", name="target"),
         CheckConstraint("(target_type = 'user') = (visit_id IS NOT NULL)", name="visit"),
         CheckConstraint(
             "(target_type = 'listing' AND reason IN ('inaccurate_details', 'fake_or_scam', "
             "'wrong_price_or_availability', 'unsafe', 'inappropriate_content', 'other')) "
             "OR (target_type = 'user' AND reason IN ('harassment', 'fraud', "
-            "'no_show_or_misconduct', 'other'))",
+            "'no_show_or_misconduct', 'other')) "
+            "OR (target_type = 'review' AND reason IN ('inappropriate_content', 'fake_or_scam', "
+            "'harassment', 'unsafe', 'other'))",
             name="reason",
         ),
         CheckConstraint(
@@ -626,15 +693,17 @@ class ModerationAction(Base):
     __table_args__ = (
         CheckConstraint(
             "action IN ('investigate', 'require_action', 'resolve', 'dismiss', 'hide_listing', "
-            "'suspend_user', 'restore_listing', 'reactivate_user')",
+            "'suspend_user', 'restore_listing', 'reactivate_user', 'hide_review', "
+            "'restore_review')",
             name="action",
         ),
-        CheckConstraint("target_type IN ('listing', 'user')", name="target"),
+        CheckConstraint("target_type IN ('listing', 'user', 'review')", name="target"),
         CheckConstraint(
             "(report_id IS NULL OR internal_note IS NOT NULL) "
             "AND coalesce(btrim(internal_note), btrim(user_facing_reason), '') <> '' "
             "AND (action NOT IN ('hide_listing', 'suspend_user', 'restore_listing', "
-            "'reactivate_user') OR user_facing_reason IS NOT NULL)",
+            "'reactivate_user', 'hide_review', 'restore_review') "
+            "OR user_facing_reason IS NOT NULL)",
             name="recorded_reason",
         ),
         CheckConstraint(

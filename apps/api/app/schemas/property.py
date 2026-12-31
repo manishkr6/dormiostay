@@ -395,6 +395,8 @@ class PublicPropertyDetailResponse(BaseModel):
     distance_km: float | None = None
     distance_is_approximate: bool | None = None
     distance_label: str | None = None
+    rating_avg: float | None = None
+    rating_count: int = 0
     is_preview: bool = False
 
 

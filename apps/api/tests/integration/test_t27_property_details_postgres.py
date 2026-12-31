@@ -59,11 +59,15 @@ from app.services import property_view_service
 from app.services.geo_service import haversine_distance_km
 
 # CI runs this suite before 0017_listing_daily_views.
-pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("stub_daily_view_write")]
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.usefixtures("stub_daily_view_write", "stub_pre_reviews"),
+]
 
 # Authorized loopback endpoints for the local and CI T-27 gates (the T-24 disposable targets).
 _T27_TARGETS = {
     "dormiostay_t03_test_t24": 5433,
+    "dormiostay_t03_test_reviews": 55439,
     "dormiostay_t03_test_ci": 5432,
 }
 _ORIGIN = "http://localhost:5173"
@@ -1742,3 +1746,12 @@ async def test_t27_06_native_failures_expiry_and_commit_outcome() -> None:
         finally:
             await redis.aclose()
             await close_redis_client()
+
+
+@pytest.fixture
+def stub_pre_reviews(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.db.repositories import property_repo
+
+    monkeypatch.setattr(property_repo, "get_detail_rating", AsyncMock(return_value=(None, 0)))

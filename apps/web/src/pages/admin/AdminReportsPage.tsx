@@ -22,6 +22,7 @@ import {
   updateAdminUserStatus,
   type AdminReportDetail,
 } from '../../lib/reports-api';
+import { moderateAdminReviewStatus } from '../../lib/reviews-api';
 import { cn } from '../../lib/utils';
 import { GradientDot, LoadingRows, Problem } from './console-parts';
 import { PageFilter, QueueEmptyState, QueuePager, QueueTabs } from './queue-parts';
@@ -61,6 +62,12 @@ async function apply({ action, report, note, reason }: Pending): Promise<void> {
       internal_note: note,
       expected_review_version: report.listing!.review_version,
     });
+  } else if (action === 'restore_review') {
+    await moderateAdminReviewStatus(report.review!.review_id, {
+      action: 'restore',
+      internal_note: note,
+      user_facing_reason: reason,
+    });
   } else if (action === 'reactivate_user' || action === 'suspend_only') {
     await updateAdminUserStatus(report.user!.user_id, {
       action: action === 'suspend_only' ? 'suspend' : 'reactivate',
@@ -93,7 +100,8 @@ function Reports({ adminId }: { adminId: string | undefined }) {
   const { status, page, setPage } = useStatusFilter(STATUS_KEYS, 'pending');
   const [params, setParams] = useSearchParams();
   const asked = params.get('target');
-  const target: TargetFilter = asked === 'listing' || asked === 'user' ? asked : '';
+  const target: TargetFilter =
+    asked === 'listing' || asked === 'user' || asked === 'review' ? asked : '';
 
   const view = `${status}:${target}:${page}`;
   const [search, setSearch] = useState({ view, text: '' });
@@ -237,6 +245,14 @@ function Reports({ adminId }: { adminId: string | undefined }) {
     let result: ReviewNotice | null;
     try {
       await apply(pending);
+      const slug = pending.report.review?.property_slug;
+      if (slug && (pending.action === 'hide_review' || pending.action === 'restore_review')) {
+        await Promise.all(
+          ['property-reviews', 'property-detail'].map((key) =>
+            client.invalidateQueries({ queryKey: ['public', key, slug] }),
+          ),
+        );
+      }
       result = { id, tone: 'success', text: ACTIONS[pending.action].done };
       setDrafts((all) => ({ ...all, [id]: NO_DRAFT }));
       await reload(id);
@@ -343,6 +359,7 @@ function Reports({ adminId }: { adminId: string | undefined }) {
                 <option value="">All targets</option>
                 <option value="listing">Listings</option>
                 <option value="user">Users</option>
+                <option value="review">Reviews</option>
               </select>
               {/* The API has one order, so there is nothing to choose. */}
               <span className="inline-flex h-10 items-center gap-1.5 px-1 text-xs leading-4 font-medium text-console-muted">
@@ -504,11 +521,23 @@ function Reports({ adminId }: { adminId: string | undefined }) {
             <p>{ACTIONS[pending.action].effect}</p>
             {ACTIONS[pending.action].sanction && (
               <>
-                <p>An email with the reason is attempted separately and may not be delivered.</p>
+                {pending.action === 'hide_review' ? (
+                  <p>
+                    The reporter receives the outcome in the app. The author sees the reason
+                    privately on their review. No email is sent to the author.
+                  </p>
+                ) : pending.action === 'restore_review' ? (
+                  <p>
+                    Restoring clears the reason shown to the author. No email is sent to the author.
+                  </p>
+                ) : (
+                  <p>An email with the reason is attempted separately and may not be delivered.</p>
+                )}
                 <div className="rounded-xl border border-amber-300 bg-amber-100 p-3 text-amber-900">
                   <p className="font-semibold">
-                    The affected user can see this text. Check that it doesn’t reveal who reported
-                    them:
+                    {pending.action === 'restore_review'
+                      ? 'Restoration reason for the moderation record'
+                      : 'The affected user can see this text. Check that it doesn’t reveal who reported them:'}
                   </p>
                   <p className="mt-1 max-h-40 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
                     {pending.reason}

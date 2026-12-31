@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import ColumnElement, func, insert, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ModerationAction, Property, Report, User, UserProfile
+from app.db.models import ModerationAction, Property, PropertyReview, Report, User, UserProfile
 
 OPEN_STATUSES = ("pending", "under_investigation", "action_required")
 
@@ -19,6 +19,34 @@ async def get_reportable_listing_owner(session: AsyncSession, property_id: UUID)
         UUID | None,
         await session.scalar(select(Property.owner_id).where(Property.id == property_id)),
     )
+
+
+async def get_reportable_review_author(session: AsyncSession, review_id: UUID) -> UUID | None:
+    """Return the author tenant_id of a published, non-deleted review visible to the caller."""
+    return cast(
+        UUID | None,
+        await session.scalar(
+            select(PropertyReview.tenant_id).where(
+                PropertyReview.id == review_id,
+                PropertyReview.status == "published",
+                PropertyReview.deleted_at.is_(None),
+            )
+        ),
+    )
+
+
+async def get_review_with_property_and_author(
+    session: AsyncSession, review_id: UUID
+) -> tuple[PropertyReview, Property, User, str | None] | None:
+    stmt = (
+        select(PropertyReview, Property, User, UserProfile.full_name)
+        .join(Property, Property.id == PropertyReview.property_id)
+        .join(User, User.id == PropertyReview.tenant_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(PropertyReview.id == review_id)
+    )
+    row = (await session.execute(stmt)).first()
+    return None if row is None else (row[0], row[1], row[2], row[3])
 
 
 async def get_visit_counterparty(session: AsyncSession, visit_id: UUID) -> UUID | None:
@@ -131,6 +159,7 @@ async def list_admin_reports(
 
     reporter, target = User.__table__.alias("reporter"), User.__table__.alias("target")
     reporter_profile = UserProfile.__table__.alias("reporter_profile")
+    review_prop = Property.__table__.alias("review_prop")
     stmt = (
         select(
             Report,
@@ -138,12 +167,18 @@ async def list_admin_reports(
             reporter.c.role.label("reporter_role"),
             reporter_profile.c.full_name.label("reporter_name"),
             Property.name.label("listing_name"),
+            review_prop.c.name.label("review_property_name"),
             UserProfile.full_name.label("target_name"),
             target.c.email.label("target_email"),
         )
         .join(reporter, reporter.c.id == Report.reporter_id)
         .outerjoin(reporter_profile, reporter_profile.c.user_id == reporter.c.id)
         .outerjoin(Property, (Report.target_type == "listing") & (Property.id == Report.target_id))
+        .outerjoin(
+            PropertyReview,
+            (Report.target_type == "review") & (PropertyReview.id == Report.target_id),
+        )
+        .outerjoin(review_prop, review_prop.c.id == PropertyReview.property_id)
         .outerjoin(target, (Report.target_type == "user") & (target.c.id == Report.target_id))
         .outerjoin(UserProfile, UserProfile.user_id == target.c.id)
         .where(*where)

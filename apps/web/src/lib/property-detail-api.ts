@@ -68,6 +68,8 @@ export interface PublicPropertyDetail {
   distance_km?: number | null;
   distance_is_approximate?: boolean | null;
   distance_label?: string | null;
+  rating_avg?: number | null;
+  rating_count?: number;
   is_preview?: boolean;
 }
 

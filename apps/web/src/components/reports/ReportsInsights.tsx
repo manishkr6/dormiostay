@@ -104,7 +104,7 @@ export function ReportsInsights({
     : null;
   const activePoint = hoveredIdx !== null ? (points[hoveredIdx] ?? null) : null;
 
-  const catTotal = Math.max(1, categories.user + categories.listing);
+  const catTotal = Math.max(1, categories.user + categories.listing + categories.review);
 
   return (
     <section
@@ -434,6 +434,20 @@ export function ReportsInsights({
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#5B3FF6] to-[#8B5CF6]"
                   style={{ width: `${(categories.listing / catTotal) * 100}%` }}
+                />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-center justify-between text-[#475569]">
+                <span className="font-medium">Review</span>
+                <span className="font-semibold tabular-nums text-[#231E5C]">
+                  {categories.review}
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#ECEAF5]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#5B3FF6] to-[#8B5CF6]"
+                  style={{ width: `${(categories.review / catTotal) * 100}%` }}
                 />
               </div>
             </div>

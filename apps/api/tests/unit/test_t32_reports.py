@@ -113,23 +113,32 @@ def _about_user(**changes: Any) -> dict[str, Any]:
 # ------------------------------------------------------------------------- request validation
 
 
+def _about_review(**changes: Any) -> dict[str, Any]:
+    return {
+        "target_type": "review",
+        "review_id": str(uuid4()),
+        "reason": "inappropriate_content",
+        "details": _DETAILS,
+        **changes,
+    }
+
+
 @pytest.mark.parametrize(
     ("target_type", "reason"),
     [(kind, reason) for kind, reasons in REASONS_BY_TARGET.items() for reason in sorted(reasons)],
 )
 def test_each_reason_is_accepted_only_for_its_target(target_type: str, reason: str) -> None:
-    build = {"listing": _listing, "user": _about_user}
+    build = {"listing": _listing, "user": _about_user, "review": _about_review}
     assert ReportCreateRequest.model_validate(build[target_type](reason=reason)).reason == reason
-    other = "user" if target_type == "listing" else "listing"
-    if reason not in REASONS_BY_TARGET[other]:
-        with pytest.raises(ValidationError, match="does not apply"):
-            ReportCreateRequest.model_validate(build[other](reason=reason))
+    for other, builder in build.items():
+        if other != target_type and reason not in REASONS_BY_TARGET[other]:
+            with pytest.raises(ValidationError, match="does not apply"):
+                ReportCreateRequest.model_validate(builder(reason=reason))
 
 
 @pytest.mark.parametrize(
     "body",
     [
-        _listing(target_type="review"),
         _listing(target_type="message"),
         _listing(property_id=None),
         _listing(visit_id=str(uuid4())),

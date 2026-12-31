@@ -385,5 +385,20 @@
       "policy:listing_daily_views:listing_daily_views_update:w:permissive:PUBLIC",
       "relation:listing_daily_views:r:rls_forced:"
     ]
+  },
+  "0018_property_reviews": {
+    "removed": [],
+    "added": [
+      "columns:property_reviews:id,property_id,tenant_id,visit_request_id,rating,cleanliness_rating,food_rating,wifi_power_rating,safety_rating,comment,owner_reply,owner_replied_at,status,moderation_reason,deleted_at,created_at,updated_at",
+      "constraints:property_reviews:ck_property_reviews_cleanliness_rating,ck_property_reviews_comment_length,ck_property_reviews_food_rating,ck_property_reviews_owner_reply_length,ck_property_reviews_owner_reply_pair,ck_property_reviews_rating,ck_property_reviews_safety_rating,ck_property_reviews_status,ck_property_reviews_wifi_power_rating,fk_property_reviews_property_id_properties,fk_property_reviews_tenant_id_users,fk_property_reviews_visit_request_id_visits,pk_property_reviews",
+      "function:dormiostay_protect_property_review_columns():invoker:search_path=pg_catalog:ef808d1e918d69d8497b07774bca2ac7",
+      "function:dormiostay_review_author_names(uuid[]):definer:search_path=pg_catalog:07b4ab18fee55418e4a6460d326d89b8",
+      "indexes:property_reviews:ix_property_reviews_property_status_created_at,pk_property_reviews,uq_property_reviews_live_visit",
+      "policy:property_reviews:property_reviews_insert:a:permissive:PUBLIC",
+      "policy:property_reviews:property_reviews_select:r:permissive:PUBLIC",
+      "policy:property_reviews:property_reviews_update:w:permissive:PUBLIC",
+      "relation:property_reviews:r:rls_forced:",
+      "trigger:property_reviews:protect_property_review_columns:dormiostay_protect_property_review_columns:O"
+    ]
   }
 }

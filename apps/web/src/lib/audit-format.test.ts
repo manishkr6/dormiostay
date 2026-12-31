@@ -31,7 +31,11 @@ it('gives every known action the intended category', () => {
     'property.approve',
     'property.verification_award',
   ]);
-  expect(inCategory('reinstated')).toEqual(['owner.reactivated', 'tenant.reactivated']);
+  expect(inCategory('reinstated')).toEqual([
+    'owner.reactivated',
+    'review.restore',
+    'tenant.reactivated',
+  ]);
   // An upload and a catalogue switch approve nothing.
   expect(inCategory('update')).toEqual(
     expect.arrayContaining([
@@ -59,6 +63,7 @@ it('gives every known action the intended category', () => {
     'property.suspend',
     'property.verification_remove',
     'property_category.deactivate',
+    'review.hide',
     'tenant.suspended',
   ]);
   expect(auditCategory({ actor: null, action: 'property.approve' })).toBe('system');
@@ -107,7 +112,9 @@ it('writes action titles as sentences', () => {
     'something.new_here': 'Something new here',
   };
   expect(Object.keys(titles).map(auditTitle)).toEqual(Object.values(titles));
-  for (const action of AUDIT_ACTIONS)
+  expect(auditTitle('review.hide')).toBe('Review hidden');
+  expect(auditTitle('review.restore')).toBe('Review restored');
+  for (const action of AUDIT_ACTIONS.filter((a) => a !== 'review.hide' && a !== 'review.restore'))
     expect(auditTitle(action)).toMatch(/^[A-Z][A-Za-z, ]+(d|investigation|to admin|with MFA)$/);
 });
 
@@ -148,6 +155,7 @@ it('names the sanction of a report decision, and no decision that the title alre
       after: { status: 'resolved', review_version: 2, decision },
     }).map(({ field, to }) => `${field}: ${to}`);
   const plain = ['status: Resolved', 'review_version: v2'];
+  expect(shown('hide_review')).toEqual([...plain, 'decision: Hide review']);
   expect(shown('hide_listing')).toEqual([...plain, 'decision: Hide listing']);
   expect(shown('suspend_user')).toEqual([...plain, 'decision: Suspend user']);
   expect(shown('resolve')).toEqual(plain);
@@ -207,6 +215,7 @@ it('gives every known target its subject, and marks refusals', () => {
     ['property', 'listing'],
     ['property_category', 'category'],
     ['report', 'report'],
+    ['review', 'report'],
     ['room_configuration', 'listing'],
     ['user', 'account'],
     ['verification_document', 'host'],

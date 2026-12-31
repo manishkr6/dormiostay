@@ -606,7 +606,7 @@ def test_every_listed_grant_is_object_specific() -> None:
     assert len({delta.delta_id for delta in GRANT_DELTAS}) == len(GRANT_DELTAS)
     for statement in _statements():
         assert re.fullmatch(
-            r"GRANT [A-Z, a-z_()]+ ON (TABLE|FUNCTION) public\.[a-z_]+(\([a-z]*\))? "
+            r"GRANT [A-Z, a-z_()]+ ON (TABLE|FUNCTION) public\.[a-z_]+(\([a-z\[\]]*\))? "
             r"TO dormiostay_app",
             statement,
         )

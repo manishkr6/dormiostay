@@ -47,6 +47,8 @@ const TITLES: Record<string, string> = {
   'property.verification_remove': 'Property verification removed',
   'report.action_required': 'Report marked action required',
   'report.investigating': 'Report under investigation',
+  'review.hide': 'Review hidden',
+  'review.restore': 'Review restored',
   'verification_document.confirmed': 'Verification document uploaded',
 };
 
@@ -75,6 +77,8 @@ export const entryTitle = (entry: AuditEntry) =>
 
 export function auditCategory({ actor, action }: Pick<AuditEntry, 'actor' | 'action'>) {
   const is = (pattern: RegExp) => pattern.test(action);
+  if (actor && action === 'review.hide') return 'restriction' as const;
+  if (actor && action === 'review.restore') return 'reinstated' as const;
   const category: AuditCategory =
     !actor || is(/\.seed$/)
       ? 'system'
@@ -107,6 +111,7 @@ const SUBJECTS: Record<string, AuditSubject> = {
   host_application: 'host',
   verification_document: 'host',
   report: 'report',
+  review: 'report',
 };
 
 /** The target decides, except for recovery codes and for a refused or suspended account or listing. */
@@ -283,7 +288,7 @@ export const isTransition = ({ from, to }: AuditChange) =>
   from !== null && to !== null && from !== to;
 
 /** Report decisions that also acted on a listing or an account, which the title does not say. */
-const SANCTIONS = new Set(['hide_listing', 'suspend_user']);
+const SANCTIONS = new Set(['hide_listing', 'suspend_user', 'hide_review']);
 const CATALOG = new Set(['amenity', 'institution', 'location', 'property_category']);
 
 /** `Sichey · Neighbourhood · Active` for a catalogue entry that was just added, else null. */

@@ -7,6 +7,7 @@ import {
   Hourglass,
   House,
   ImageOff,
+  MessageSquareQuote,
   OctagonAlert,
   SearchCheck,
   ShieldAlert,
@@ -38,6 +39,7 @@ export const REPORT: Record<ReportStatus, StateStyle> = {
 export const TARGET: Record<ReportTargetType, StateStyle> = {
   listing: { label: 'Listing', hue: 'blue', icon: House },
   user: { label: 'User', hue: 'violet', icon: UserRound },
+  review: { label: 'Review', hue: 'amber', icon: MessageSquareQuote },
 };
 /** Rose is for a danger to people or their money. */
 export const REASON: Record<ReportReason, { hue: Hue; icon: LucideIcon }> = {
@@ -73,6 +75,8 @@ export const HISTORY: Record<ModerationHistoryItem['action'], string> = {
   suspend_user: 'Suspended the account',
   restore_listing: 'Restored the listing to changes requested',
   reactivate_user: 'Reactivated the account',
+  hide_review: 'Hid the review',
+  restore_review: 'Restored the review',
 };
 
 export type ReportAction =
@@ -84,7 +88,9 @@ export type ReportAction =
   | 'suspend_user'
   | 'suspend_only'
   | 'reactivate_user'
-  | 'restore_listing';
+  | 'restore_listing'
+  | 'hide_review'
+  | 'restore_review';
 // Delivery copy follows the API: listing notices in the app never contain the reason, account
 // notices do, and the email is queued separately and may not be delivered.
 export const ACTIONS: Record<
@@ -164,6 +170,22 @@ export const ACTIONS: Record<
     sanction: true,
     look: 'main',
   },
+  hide_review: {
+    label: 'Hide review and resolve',
+    effect:
+      'The review is hidden from public view and excluded from rating averages, and this report is resolved.',
+    done: 'Review hidden and report resolved.',
+    sanction: true,
+    look: 'danger',
+  },
+  restore_review: {
+    label: 'Restore review',
+    effect:
+      'The review becomes publicly visible again and counts toward rating averages. This report does not change.',
+    done: 'Review restored.',
+    sanction: true,
+    look: 'main',
+  },
 };
 
 /** What the API accepts for this report now. */
@@ -176,6 +198,10 @@ export function availableActions(report: AdminReportDetail): ReportAction[] {
   if (open) actions.push('resolve', 'dismiss');
   if (open && report.listing?.status === 'approved') actions.push('hide_listing');
   if (report.listing?.status === 'suspended') actions.push('restore_listing');
+  if (open && report.review?.status === 'published' && !report.review.deleted_at)
+    actions.push('hide_review');
+  if (report.review?.status === 'hidden' && !report.review.deleted_at)
+    actions.push('restore_review');
   if (report.user?.account_status === 'active')
     actions.push(open ? 'suspend_user' : 'suspend_only');
   if (report.user?.account_status === 'suspended') actions.push('reactivate_user');
