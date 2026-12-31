@@ -1007,7 +1007,7 @@ export function SearchResultsPage({
         </div>
       </div>
 
-      {!isDesktop && !mobileMapMode && view.kind === 'ready' && (
+      {!isDesktop && !mobileMapMode && view.kind === 'ready' && (items.length > 0 || emptyArea) && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center">
           <button
             ref={mapToggleRef}
