@@ -27,6 +27,7 @@ import {
   type Snapshot,
 } from '../../lib/visits-session';
 import { useAuth } from '../../providers/auth-context';
+import { useRevealFocusedField } from '../../hooks/use-reveal-focused-field';
 import { tokens as t } from '../../theme';
 import { Body, Button, Heading, Textarea } from '../ui';
 import { IstDateTimePicker } from './IstDateTimePicker';
@@ -73,6 +74,7 @@ export function RequestVisitSheet({
   const sheetTop =
     Platform.OS === 'ios' && sheetHeight !== null ? Math.max(0, windowHeight - sheetHeight) : 0;
   const scroll = useRef<ScrollView>(null);
+  const { scrollProps, contentProps } = useRevealFocusedField(scroll);
   const messageFocused = useRef(false);
   const showMessage = () => {
     if (messageFocused.current) scroll.current?.scrollToEnd({ animated: true });
@@ -199,13 +201,16 @@ export function RequestVisitSheet({
       accessibilityViewIsModal
     >
       <SafeAreaView
+        testID="sheet-safe-area"
         style={styles.safe}
         edges={['top', 'bottom']}
         onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
       >
         <KeyboardAvoidingView
+          testID="sheet-keyboard-avoiding"
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // Android too: an edge-to-edge window does not shrink for the keyboard.
+          behavior="padding"
           keyboardVerticalOffset={sheetTop}
         >
           <View style={styles.header}>
@@ -224,178 +229,190 @@ export function RequestVisitSheet({
           </View>
 
           <ScrollView
+            {...scrollProps}
             ref={scroll}
+            testID="sheet-scroll"
             style={styles.flex}
             // The keyboard shortens this area; the message is the last field, so show the end.
-            onLayout={showMessage}
-            contentContainerStyle={styles.content}
+            onLayout={(event) => {
+              scrollProps.onLayout(event);
+              showMessage();
+            }}
             keyboardShouldPersistTaps="handled"
           >
-            {user.role !== 'tenant' ? (
-              <InlineNotice
-                tone="info"
-                message="Only student accounts can request property visits. Switch to a student account to schedule a visit."
-              />
-            ) : !user.email_verified ? (
-              <View style={styles.verifyBox}>
-                <View style={styles.verifyHeader}>
-                  <Mail size={22} color={t.colors.violet} accessible={false} />
-                  <Text style={styles.verifyTitle}>
-                    Verify your email before requesting a visit
-                  </Text>
-                </View>
-                <Body muted>
-                  Owners only receive visit requests from student accounts with a verified email
-                  address. Check your inbox for the verification link sent to {user.email}.
-                </Body>
-                {resendMessage ? <InlineNotice tone="success" message={resendMessage} /> : null}
-                {resendError ? <InlineNotice tone="error" message={resendError} /> : null}
-                <View style={styles.verifyActions}>
-                  <Button
-                    label={resending ? 'Sending…' : 'Resend verification email'}
-                    loading={resending}
-                    disabled={resending}
-                    onPress={() => void handleResendVerification()}
-                  />
-                  <Button
-                    label={refreshingVerification ? 'Checking…' : 'I’ve verified my email'}
-                    variant="secondary"
-                    loading={refreshingVerification}
-                    disabled={refreshingVerification}
-                    onPress={() => void handleRefreshVerification()}
-                  />
-                </View>
-              </View>
-            ) : confirmedVisit ? (
-              <View style={styles.confirmedBox}>
-                <View style={styles.verifyHeader}>
-                  <CheckCircle2 size={24} color={t.colors.successText} accessible={false} />
-                  <Text style={styles.confirmedTitle}>
-                    {wasJustSent ? 'Visit request sent' : 'You already have an active visit'}
-                  </Text>
-                </View>
-                <Body>
-                  Scheduled for {formatVisitTime(confirmedVisit.effective_scheduled_datetime, now)}.
-                </Body>
-                <Body muted>
-                  {wasJustSent
-                    ? 'The owner can accept, suggest another time, or reply to your request.'
-                    : 'Track or manage this visit from your Visits tab.'}
-                </Body>
-                <View style={styles.verifyActions}>
-                  <Button
-                    label="View my visits"
-                    onPress={() => {
-                      onClose();
-                      onViewMyVisits();
-                    }}
-                  />
-                  <Button label="Done" variant="secondary" onPress={onClose} />
-                </View>
-              </View>
-            ) : (
-              <>
-                <IstDateTimePicker
-                  date={date}
-                  time={time}
-                  disabled={isBusy || isLocked}
-                  onChangeDate={(nextDate) =>
-                    session.setRequestDraft(propertyId, { date: nextDate })
-                  }
-                  onChangeTime={(nextTime) =>
-                    session.setRequestDraft(propertyId, { time: nextTime })
-                  }
+            <View {...contentProps} style={styles.content}>
+              {user.role !== 'tenant' ? (
+                <InlineNotice
+                  tone="info"
+                  message="Only student accounts can request property visits. Switch to a student account to schedule a visit."
                 />
+              ) : !user.email_verified ? (
+                <View style={styles.verifyBox}>
+                  <View style={styles.verifyHeader}>
+                    <Mail size={22} color={t.colors.violet} accessible={false} />
+                    <Text style={styles.verifyTitle}>
+                      Verify your email before requesting a visit
+                    </Text>
+                  </View>
+                  <Body muted>
+                    Owners only receive visit requests from student accounts with a verified email
+                    address. Check your inbox for the verification link sent to {user.email}.
+                  </Body>
+                  {resendMessage ? <InlineNotice tone="success" message={resendMessage} /> : null}
+                  {resendError ? <InlineNotice tone="error" message={resendError} /> : null}
+                  <View style={styles.verifyActions}>
+                    <Button
+                      label={resending ? 'Sending…' : 'Resend verification email'}
+                      loading={resending}
+                      disabled={resending}
+                      onPress={() => void handleResendVerification()}
+                    />
+                    <Button
+                      label={refreshingVerification ? 'Checking…' : 'I’ve verified my email'}
+                      variant="secondary"
+                      loading={refreshingVerification}
+                      disabled={refreshingVerification}
+                      onPress={() => void handleRefreshVerification()}
+                    />
+                  </View>
+                </View>
+              ) : confirmedVisit ? (
+                <View style={styles.confirmedBox}>
+                  <View style={styles.verifyHeader}>
+                    <CheckCircle2 size={24} color={t.colors.successText} accessible={false} />
+                    <Text style={styles.confirmedTitle}>
+                      {wasJustSent ? 'Visit request sent' : 'You already have an active visit'}
+                    </Text>
+                  </View>
+                  <Body>
+                    Scheduled for{' '}
+                    {formatVisitTime(confirmedVisit.effective_scheduled_datetime, now)}.
+                  </Body>
+                  <Body muted>
+                    {wasJustSent
+                      ? 'The owner can accept, suggest another time, or reply to your request.'
+                      : 'Track or manage this visit from your Visits tab.'}
+                  </Body>
+                  <View style={styles.verifyActions}>
+                    <Button
+                      label="View my visits"
+                      onPress={() => {
+                        onClose();
+                        onViewMyVisits();
+                      }}
+                    />
+                    <Button label="Done" variant="secondary" onPress={onClose} />
+                  </View>
+                </View>
+              ) : (
+                <>
+                  <IstDateTimePicker
+                    date={date}
+                    time={time}
+                    disabled={isBusy || isLocked}
+                    onChangeDate={(nextDate) =>
+                      session.setRequestDraft(propertyId, { date: nextDate })
+                    }
+                    onChangeTime={(nextTime) =>
+                      session.setRequestDraft(propertyId, { time: nextTime })
+                    }
+                  />
 
-                {activeRooms.length > 0 ? (
-                  <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>Room preference (optional)</Text>
-                    <View style={styles.roomChips}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Any room"
-                        accessibilityState={{
-                          selected: selectedRoomId === null,
-                          disabled: isBusy || isLocked,
-                        }}
-                        disabled={isBusy || isLocked}
-                        onPress={() => session.setRequestDraft(propertyId, { roomId: '' })}
-                        style={[
-                          styles.roomChip,
-                          selectedRoomId === null && styles.roomChipSelected,
-                        ]}
-                      >
-                        <Text
+                  {activeRooms.length > 0 ? (
+                    <View style={styles.section}>
+                      <Text style={styles.sectionLabel}>Room preference (optional)</Text>
+                      <View style={styles.roomChips}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Any room"
+                          accessibilityState={{
+                            selected: selectedRoomId === null,
+                            disabled: isBusy || isLocked,
+                          }}
+                          disabled={isBusy || isLocked}
+                          onPress={() => session.setRequestDraft(propertyId, { roomId: '' })}
                           style={[
-                            styles.roomChipText,
-                            selectedRoomId === null && styles.roomChipTextSelected,
+                            styles.roomChip,
+                            selectedRoomId === null && styles.roomChipSelected,
                           ]}
                         >
-                          Any room
-                        </Text>
-                      </Pressable>
-                      {activeRooms.map((room) => {
-                        const selected = selectedRoomId === room.id;
-                        const label = VISIT_SHARING_LABELS[room.sharing_type];
-                        return (
-                          <Pressable
-                            key={room.id}
-                            accessibilityRole="button"
-                            accessibilityLabel={label}
-                            accessibilityState={{ selected, disabled: isBusy || isLocked }}
-                            disabled={isBusy || isLocked}
-                            onPress={() => session.setRequestDraft(propertyId, { roomId: room.id })}
-                            style={[styles.roomChip, selected && styles.roomChipSelected]}
+                          <Text
+                            style={[
+                              styles.roomChipText,
+                              selectedRoomId === null && styles.roomChipTextSelected,
+                            ]}
                           >
-                            <Text
-                              style={[styles.roomChipText, selected && styles.roomChipTextSelected]}
+                            Any room
+                          </Text>
+                        </Pressable>
+                        {activeRooms.map((room) => {
+                          const selected = selectedRoomId === room.id;
+                          const label = VISIT_SHARING_LABELS[room.sharing_type];
+                          return (
+                            <Pressable
+                              key={room.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={label}
+                              accessibilityState={{ selected, disabled: isBusy || isLocked }}
+                              disabled={isBusy || isLocked}
+                              onPress={() =>
+                                session.setRequestDraft(propertyId, { roomId: room.id })
+                              }
+                              style={[styles.roomChip, selected && styles.roomChipSelected]}
                             >
-                              {label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
+                              <Text
+                                style={[
+                                  styles.roomChipText,
+                                  selected && styles.roomChipTextSelected,
+                                ]}
+                              >
+                                {label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
                     </View>
-                  </View>
-                ) : null}
+                  ) : null}
 
-                <Textarea
-                  label="Message for the owner (optional)"
-                  value={message}
-                  maxLength={500}
-                  editable={!isBusy && !isLocked}
-                  placeholder="Share preferred move-in timing or questions about the room"
-                  onChangeText={(text) => session.setRequestDraft(propertyId, { message: text })}
-                  onFocus={() => {
-                    messageFocused.current = true;
-                    showMessage();
-                  }}
-                  onBlur={() => {
-                    messageFocused.current = false;
-                  }}
-                />
+                  <Textarea
+                    label="Message for the owner (optional)"
+                    value={message}
+                    maxLength={500}
+                    editable={!isBusy && !isLocked}
+                    placeholder="Share preferred move-in timing or questions about the room"
+                    onChangeText={(text) => session.setRequestDraft(propertyId, { message: text })}
+                    onFocus={() => {
+                      messageFocused.current = true;
+                      showMessage();
+                    }}
+                    onBlur={() => {
+                      messageFocused.current = false;
+                    }}
+                  />
 
-                {localError ? <InlineNotice tone="error" message={localError} /> : null}
+                  {localError ? <InlineNotice tone="error" message={localError} /> : null}
 
-                {requestWrite?.problem ? (
-                  <View style={styles.problemBox}>
-                    <InlineNotice
-                      tone={requestWrite.problem.locked ? 'warning' : 'error'}
-                      message={requestWrite.problem.message}
-                    />
-                    {requestWrite.problem.locked ? (
-                      <Button
-                        label={isChecking ? 'Checking…' : 'Check whether it was sent'}
-                        variant="secondary"
-                        loading={isChecking}
-                        disabled={isChecking}
-                        onPress={() => void handleCheckStatus()}
+                  {requestWrite?.problem ? (
+                    <View style={styles.problemBox}>
+                      <InlineNotice
+                        tone={requestWrite.problem.locked ? 'warning' : 'error'}
+                        message={requestWrite.problem.message}
                       />
-                    ) : null}
-                  </View>
-                ) : null}
-              </>
-            )}
+                      {requestWrite.problem.locked ? (
+                        <Button
+                          label={isChecking ? 'Checking…' : 'Check whether it was sent'}
+                          variant="secondary"
+                          loading={isChecking}
+                          disabled={isChecking}
+                          onPress={() => void handleCheckStatus()}
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
+              )}
+            </View>
           </ScrollView>
 
           {user.role === 'tenant' && user.email_verified && !confirmedVisit ? (

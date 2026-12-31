@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type TextInput,
 } from 'react-native';
@@ -31,6 +32,7 @@ import {
   type ReportReason,
 } from '../../lib/reports-api';
 import { useAuth, useOptionalAuth } from '../../providers/auth-context';
+import { useRevealFocusedField } from '../../hooks/use-reveal-focused-field';
 import { tokens as t } from '../../theme';
 import { Body, Button, Heading, Input } from '../ui';
 import { InlineNotice } from '../visits/VisitStatusBadge';
@@ -128,6 +130,14 @@ function ReportForm({
   const [failure, setFailure] = useState<string | null>(null);
   const [serverFields, setServerFields] = useState<ServerFields>({});
   const detailsInput = useRef<TextInput>(null);
+  // The iOS sheet starts below the top of the screen, but KeyboardAvoidingView measures inside the
+  // sheet. Without this gap it lifts the footer too little and the keyboard covers it.
+  const { height: windowHeight } = useWindowDimensions();
+  const [sheetHeight, setSheetHeight] = useState<number | null>(null);
+  const sheetTop =
+    Platform.OS === 'ios' && sheetHeight !== null ? Math.max(0, windowHeight - sheetHeight) : 0;
+  const scroll = useRef<ScrollView>(null);
+  const { scrollProps, contentProps } = useRevealFocusedField(scroll);
   // Set synchronously: a second tap can arrive before the disabled button is drawn.
   const sending = useRef(false);
   const mounted = useRef(false);
@@ -218,10 +228,18 @@ function ReportForm({
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SafeAreaView
+        testID="sheet-safe-area"
+        style={styles.safe}
+        edges={['top', 'bottom']}
+        onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
+      >
         <KeyboardAvoidingView
+          testID="sheet-keyboard-avoiding"
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // Android too: an edge-to-edge window does not shrink for the keyboard.
+          behavior="padding"
+          keyboardVerticalOffset={sheetTop}
         >
           <View style={styles.header}>
             <View style={styles.headerText}>
@@ -239,77 +257,81 @@ function ReportForm({
           </View>
 
           <ScrollView
+            {...scrollProps}
+            ref={scroll}
+            testID="sheet-scroll"
             style={styles.flex}
-            contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
           >
-            {failure ? <InlineNotice tone="error" message={failure} /> : null}
-            {finished ? (
-              <View style={styles.section} accessibilityLiveRegion="polite">
-                <CheckCircle2 size={24} color={t.colors.successText} accessible={false} />
-                <Text accessibilityRole="header" style={styles.label}>
-                  {phase === 'sent'
-                    ? 'Your report was sent'
-                    : 'You already have an open report about this'}
-                </Text>
-                <Body>
-                  {phase === 'sent'
-                    ? 'Our team will review it and let you know in your notifications when it is closed. We don’t tell the other person who reported them.'
-                    : 'Our team will review it. You can send a new one after it is closed.'}
-                </Body>
-              </View>
-            ) : phase === 'denied' ? null : (
-              <>
-                <View style={styles.section}>
-                  <Text style={styles.label}>What’s wrong?</Text>
-                  <View accessibilityRole="radiogroup" accessibilityLabel="What’s wrong?">
-                    {REPORT_REASONS[target.kind].map((value) => (
-                      <Pressable
-                        key={value}
-                        accessibilityRole="radio"
-                        accessibilityLabel={REPORT_REASON_LABELS[value]}
-                        accessibilityState={{ checked: reason === value, disabled: busy }}
-                        disabled={busy}
-                        onPress={() => {
-                          setReason(value);
-                          setServerFields((fields) => ({ ...fields, reason: undefined }));
-                        }}
-                        style={styles.reason}
-                      >
-                        <View style={[styles.radio, reason === value && styles.radioChecked]}>
-                          {reason === value ? <View style={styles.radioDot} /> : null}
-                        </View>
-                        <Text style={styles.reasonText}>{REPORT_REASON_LABELS[value]}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  {reasonError ? <InlineNotice tone="error" message={reasonError} /> : null}
-                </View>
-
-                <View style={styles.section}>
-                  <Input
-                    ref={detailsInput}
-                    label="What happened?"
-                    value={details}
-                    editable={!busy}
-                    multiline
-                    textAlignVertical="top"
-                    style={styles.details}
-                    onChangeText={(text) => {
-                      setDetails(text);
-                      setServerFields((fields) => ({ ...fields, details: undefined }));
-                    }}
-                    helper="Only the DormioStay team reads this. Don’t include passwords or ID numbers."
-                    error={detailsError}
-                  />
-                  <Text style={styles.small}>
-                    {length} / {REPORT_DETAILS_MAX} characters (at least {REPORT_DETAILS_MIN}).
-                    Spaces at the start and end aren’t counted or sent.
+            <View {...contentProps} style={styles.content}>
+              {failure ? <InlineNotice tone="error" message={failure} /> : null}
+              {finished ? (
+                <View style={styles.section} accessibilityLiveRegion="polite">
+                  <CheckCircle2 size={24} color={t.colors.successText} accessible={false} />
+                  <Text accessibilityRole="header" style={styles.label}>
+                    {phase === 'sent'
+                      ? 'Your report was sent'
+                      : 'You already have an open report about this'}
                   </Text>
+                  <Body>
+                    {phase === 'sent'
+                      ? 'Our team will review it and let you know in your notifications when it is closed. We don’t tell the other person who reported them.'
+                      : 'Our team will review it. You can send a new one after it is closed.'}
+                  </Body>
                 </View>
-                <Body muted>In an emergency, call 112. You can send up to 10 reports a day.</Body>
-              </>
-            )}
+              ) : phase === 'denied' ? null : (
+                <>
+                  <View style={styles.section}>
+                    <Text style={styles.label}>What’s wrong?</Text>
+                    <View accessibilityRole="radiogroup" accessibilityLabel="What’s wrong?">
+                      {REPORT_REASONS[target.kind].map((value) => (
+                        <Pressable
+                          key={value}
+                          accessibilityRole="radio"
+                          accessibilityLabel={REPORT_REASON_LABELS[value]}
+                          accessibilityState={{ checked: reason === value, disabled: busy }}
+                          disabled={busy}
+                          onPress={() => {
+                            setReason(value);
+                            setServerFields((fields) => ({ ...fields, reason: undefined }));
+                          }}
+                          style={styles.reason}
+                        >
+                          <View style={[styles.radio, reason === value && styles.radioChecked]}>
+                            {reason === value ? <View style={styles.radioDot} /> : null}
+                          </View>
+                          <Text style={styles.reasonText}>{REPORT_REASON_LABELS[value]}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {reasonError ? <InlineNotice tone="error" message={reasonError} /> : null}
+                  </View>
+
+                  <View style={styles.section}>
+                    <Input
+                      ref={detailsInput}
+                      label="What happened?"
+                      value={details}
+                      editable={!busy}
+                      multiline
+                      textAlignVertical="top"
+                      style={styles.details}
+                      onChangeText={(text) => {
+                        setDetails(text);
+                        setServerFields((fields) => ({ ...fields, details: undefined }));
+                      }}
+                      helper="Only the DormioStay team reads this. Don’t include passwords or ID numbers."
+                      error={detailsError}
+                    />
+                    <Text style={styles.small}>
+                      {length} / {REPORT_DETAILS_MAX} characters (at least {REPORT_DETAILS_MIN}).
+                      Spaces at the start and end aren’t counted or sent.
+                    </Text>
+                  </View>
+                  <Body muted>In an emergency, call 112. You can send up to 10 reports a day.</Body>
+                </>
+              )}
+            </View>
           </ScrollView>
 
           <View style={styles.footer}>

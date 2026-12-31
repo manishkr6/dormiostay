@@ -1,5 +1,13 @@
 import React from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import {
+  Dimensions,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+} from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import '../test-support/query-notifications';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
@@ -81,6 +89,7 @@ jest.mock('../components/bottom-tab-bar', () => ({
 
 import { IstDateTimePicker } from '../components/visits/IstDateTimePicker';
 import { RequestVisitSheet } from '../components/visits/RequestVisitSheet';
+import { VisitActionDialog } from '../components/visits/VisitActionDialog';
 import { VisitCard } from '../components/visits/VisitCard';
 import TenantLayout from '../../app/tenant/_layout';
 import TenantVisitsScreen from '../../app/tenant/visits';
@@ -2309,6 +2318,115 @@ describe('T-30M OwnerVisitsScreen', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Past' }));
     await waitFor(() => expect(screen.getByText('Saved. Status: Completed.')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('Completed')).toBeTruthy());
+  });
+});
+
+function ActionDialogHarness() {
+  const viewer = mockAuth.user
+    ? {
+        role: mockAuth.user.role === 'owner' ? ('owner' as const) : ('tenant' as const),
+        userId: mockAuth.user.id,
+      }
+    : null;
+  const [session, snapshot] = useVisitsSession(viewer, mockAuth.sessionGeneration);
+  return (
+    <VisitActionDialog
+      visible
+      visit={makeVisit()}
+      action="reject"
+      role="owner"
+      session={session}
+      snapshot={snapshot}
+      now={new Date('2026-12-21T04:00:00Z').getTime()}
+      onClose={jest.fn()}
+      onSubmit={jest.fn(async () => undefined)}
+      onCheckStatus={jest.fn(async () => undefined)}
+    />
+  );
+}
+
+describe('visit sheet keyboard avoidance and focused-field reveal', () => {
+  const originalOS = Platform.OS;
+
+  afterEach(() => {
+    Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ['RequestVisitSheet', () => <RequestSheetHarness />, 'tenant' as const],
+    ['VisitActionDialog', () => <ActionDialogHarness />, 'owner' as const],
+  ])('%s uses padding on Android and reveals focused fields', async (_name, renderSheet, role) => {
+    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+    mockAuth.user!.role = role;
+    const kavProps: Array<{
+      behavior?: string | undefined;
+      keyboardVerticalOffset?: number | undefined;
+    }> = [];
+    const origRender = KeyboardAvoidingView.prototype.render;
+    jest.spyOn(KeyboardAvoidingView.prototype, 'render').mockImplementation(function (
+      this: KeyboardAvoidingView,
+    ) {
+      kavProps.push({
+        behavior: this.props.behavior,
+        keyboardVerticalOffset: this.props.keyboardVerticalOffset,
+      });
+      return origRender.call(this);
+    });
+    const scrollTo = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, 'scrollTo')
+      .mockImplementation(() => undefined);
+    const focused = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({
+      measureLayout: (_view: unknown, done: (...box: number[]) => void) => done(0, 900, 0, 68),
+    } as never);
+
+    const Wrapper = createWrapper();
+    const ui = await render(<Wrapper>{renderSheet()}</Wrapper>);
+
+    const latest = kavProps.at(-1);
+    expect(latest?.behavior).toBe('padding');
+    expect(latest?.keyboardVerticalOffset).toBe(0);
+
+    const scroll = screen.getByTestId('sheet-scroll');
+    await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 380 } } });
+    await fireEvent(scroll, 'layout', { nativeEvent: { layout: { height: 320 } } });
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 844, animated: true });
+
+    focused.mockRestore();
+    await ui.unmount();
+  });
+
+  it('VisitActionDialog measures iOS sheetTop as keyboardVerticalOffset', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    mockAuth.user!.role = 'owner';
+    const kavProps: Array<{
+      behavior?: string | undefined;
+      keyboardVerticalOffset?: number | undefined;
+    }> = [];
+    const origRender = KeyboardAvoidingView.prototype.render;
+    jest.spyOn(KeyboardAvoidingView.prototype, 'render').mockImplementation(function (
+      this: KeyboardAvoidingView,
+    ) {
+      kavProps.push({
+        behavior: this.props.behavior,
+        keyboardVerticalOffset: this.props.keyboardVerticalOffset,
+      });
+      return origRender.call(this);
+    });
+    const windowHeight = Dimensions.get('window').height;
+    const Wrapper = createWrapper();
+    const ui = await render(
+      <Wrapper>
+        <ActionDialogHarness />
+      </Wrapper>,
+    );
+
+    expect(kavProps.at(-1)?.behavior).toBe('padding');
+    await fireEvent(screen.getByTestId('sheet-safe-area'), 'layout', {
+      nativeEvent: { layout: { height: windowHeight - 72 } },
+    });
+    expect(kavProps.at(-1)?.keyboardVerticalOffset).toBe(72);
+    await ui.unmount();
   });
 });
 
