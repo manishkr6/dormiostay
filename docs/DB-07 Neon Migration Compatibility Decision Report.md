@@ -1,6 +1,6 @@
 # DB-07 — Neon migration compatibility: decision report
 
-> **Superseded for current status (26 December 2026):** this report is a record from 20 December. Staging has since moved to `0016_policy_acceptances`; see section 8 of `docs/DB-07 Incremental Staging Migration Guard.md`.
+> **Superseded for current status (26 December 2026):** this report is a record from 20 December. Staging has since moved to `0018_property_reviews`; see sections 8 and 9 of `docs/DB-07 Incremental Staging Migration Guard.md`.
 
 **Status:** option E, the PostgreSQL 16 guard correction and the review findings R1 to R3 (A8) are implemented and tested locally, 20 December 2026. R1 to R3 await independent re-verification. Nothing is committed, GitHub CI has not run on this work, and no hosted migration or grant has been executed.
 

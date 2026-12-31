@@ -176,9 +176,9 @@ To prevent accidental data loss or target misconfiguration, `app.db.migration_gu
 4. **Current Infrastructure & Review Status:**
    - Local disposable test database migrations: **PERMITTED** under existing safeguards.
    - Remote Alembic migrations: staging only, through the DB-07 guard. Production: **DISABLED**.
-   - Neon staging database provisioning: **VERIFIED** (`br-weathered-dust-bim5fibs` / `ep-cold-smoke-bir1s74t`, now at `0016_policy_acceptances`).
+   - Neon staging database provisioning: **VERIFIED** (`br-weathered-dust-bim5fibs` / `ep-cold-smoke-bir1s74t`, now at `0018_property_reviews`).
    - Independent Neon identity verification: **VERIFIED** (Gate 4 read-only audit passed; production `br-holy-lake-bi0hc1lu` untouched).
-   - Staging migrations and grants: `0002` to `0016` were applied one at a time on 26 December 2026, followed the same day by all 19 reviewed grants. `dormiostay_app` holds exactly the 138 privileges in the allowlist. Runtime checks beyond catalog reads are **PENDING** (`docs/DB-07 Incremental Staging Migration Guard.md`, section 8).
+   - Staging migrations and grants: `0002` to `0016` were applied one at a time on 26 December 2026, followed the same day by all 19 reviewed grants. `0017` and `0018` and their grants were verified on 31 December 2026. `dormiostay_app` holds exactly the 167 privileges in the allowlist. Runtime checks beyond catalog reads and an empty listing search are **PENDING** (`docs/DB-07 Incremental Staging Migration Guard.md`, sections 8 and 9).
    - Production migrations and grants: **PENDING**. None has been applied, and the guard rejects production.
    - Render API destination and live `/api/v1/*` proxy routing: **VERIFIED** (direct & proxied `/healthz`, `/readyz`, 404 JSON, CORS, security headers, and live cold-start `WakingBanner` flow verified).
    - Both staging services deployed from `main` (`dormiostay-web` at `17594a74495a979a34ac973b13dd7f16fa11729f` / auto-deploying on doc merge; `dormiostay-api` at `5c1add50ce1349df7bea673b1a065afb6fcd6fd0`).
