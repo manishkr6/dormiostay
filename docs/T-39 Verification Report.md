@@ -1,6 +1,6 @@
 # T-39 verified-visit reviews
 
-Reviewed on 2026-12-30 against `55f401a` on `feat/visit-gated-reviews`. Local changes only. The Web suite remains red on a reproduced baseline failure. The delta re-review identified N1–N4. Independent verification of those corrections, hosted CI, staging, publication and activation remain pending. This branch delivers the shared backend, Web reviews and native report-list compatibility for `target_type = 'review'`. The full native T-39 Reviews UI remains a separate follow-up.
+Reviewed on 2026-12-30 against `55f401a` on `feat/visit-gated-reviews`. Local changes only. The Web suite remains red on a reproduced baseline failure. The delta re-review identified N1–N4. Independent verification of those corrections, hosted CI, staging, publication and activation remain pending. This branch delivers the shared backend, Web reviews and native report-list compatibility for `target_type = 'review'`. The full native T-39 Reviews UI is on `feat/t39m-native-reviews`; see "Native Mobile Reviews UI (T-39M)" below.
 
 ## Product and API decisions
 
@@ -72,6 +72,39 @@ Checked the workflow and integration callers of the public detail route, propert
 - Fresh PostgreSQL 16 and Redis containers on loopback passed T-27 at 0009 (6/6) and the review lifecycle at 0018 (1/1). Both JUnit checks passed. The first race attempt timed out observing a statistics snapshot. The corrected test interrogates the waiting backend PID directly. Disposable containers were stopped after verification.
 - Web typecheck and lint passed. The full suite passed 1,480 of 1,481 tests across 88 files. The sole failure is L1. A separate exported HEAD copy reproduced it with 65 passing and one failing tenant visit test. Mobile T-32M reports passed 75/75.
 - Headless Chromium used the actual property detail and Admin Reports pages with synthetic API responses, two eligible visits and 500-character unbroken text. At 1280, 768 and 375 CSS pixels, document and checked container horizontal overflow were 0px in empty and populated states, the modal, and both admin action states. Six section links rendered and Escape dismissed the modal. This was a local browser check, not a hosted end-to-end test.
+
+## Native Mobile Reviews UI (T-39M)
+
+**Status, 2026-12-31: implementation complete and verified locally.** On `feat/t39m-native-reviews`, from `main` `d7a2038`. No backend, Web, migration, grant, configuration, secret or dependency change. No known defect is open. PR CI, independent review, merge and the manual checks below are pending. Mobile paths below start at `apps/mobile/`.
+
+| Behaviour | Source | Evidence so far |
+| --- | --- | --- |
+| Listing section after Location: summary, five reviews, "Show more", own review, guest and ended-session states | `src/components/reviews/ReviewsSection.tsx`, `src/hooks/use-property-reviews.ts` | Automated tests, API smoke check, iOS, Android emulator |
+| Write, edit, delete; phone-number and 500-character checks; no repeat of an uncertain write before a re-read | `src/components/reviews/ReviewSheet.tsx`, `src/lib/reviews-api.ts` | Automated tests, API smoke check, iOS, Android including a physical phone |
+| Owner reply | `src/components/reviews/OwnerReplySheet.tsx` | Automated tests, API smoke check, iOS, Android emulator |
+| "Review this stay", `section=reviews` links, return after sign-in | `app/tenant/visits.tsx`, `src/components/visits/VisitCard.tsx`, `src/lib/linking.ts`, `app/properties/[slug].tsx` | Automated tests, iOS, Android emulator (Visits entry on an earlier build) |
+| "View public page" on approved listings; title rating; reporting a review | `app/owner/properties/index.tsx`, `src/components/property-detail/property-detail-sections.tsx`, `src/components/reports/ReportSheet.tsx` | Automated tests. Device check of the first and last pending |
+
+**Fixes after the first device runs**
+
+- **Saved message.** On iOS the floating "Your review was posted" message covered "Edit or delete" for at least five seconds and took the tap, so the edit sheet did not reopen. The message now appears in the Reviews section below the review, or inside the review's card for an owner reply. The shared floating message is unchanged.
+- **Large text.** At the largest iOS text sizes the fixed title and buttons left almost no room to type. Above 2x text scale they now scroll with the form.
+
+**Evidence on the final code**
+
+- **Automated (passed).** `lint:mobile`, `typecheck:mobile`, the whole-repository `format:check`, `config:mobile`, and the Android and iOS bundle export. `test:mobile` passed 1,705 of 1,705 tests in 63 suites (`main` baseline: 1,602 in 62). The mobile-only format script ran out of memory and gave no result; the whole-repository check covers the same source.
+- **API smoke check (passed, 35 of 35; run before the two fixes above, which changed no API code).** The app's own client against the local API as `dormiostay_app`, on a temporary clone since dropped. It covered reading, eligibility, posting, duplicates, editing, deleting, replies, reports, hidden reviews and ended sessions. The client and server phone-number checks agreed on 40,000 random texts.
+- **iOS, iPhone 18 Pro simulator, final build (passed).** Four edits in a row; edit, delete and "Show more"; Visits to "Review this stay"; large text including typing and posting; owner reply; return after sign-in; posting with the keyboard open.
+- **Android, Pixel 8 Pro emulator, final build (passed).** Owner reply and return after sign-in. `font_scale` was reset to `1.0`. An earlier build also passed four edits in a row, delete, paging, Visits entry and font scale 2.0.
+- **Android, physical arm64 phone, Android 16, final build (passed, manual, by the Owner).** Saving, editing and deleting a review. The phone used Wireless Debugging and `adb reverse` on port `8443` against the local API and the temporary clone `dormiostay_t39m_phone_tmp`, since dropped. The local request log shows one post (201), one edit (200) and one delete (204).
+
+**Pending and follow-up**
+
+- **Manual checks (PENDING).** Four edits in a row on Android on the final build, TalkBack, VoiceOver, and offline or airplane mode on a device.
+- **Device check (PENDING).** "View public page" and reporting a review have automated tests only.
+- **Out of scope.** The existing visit and report sheets share the older Android keyboard setup, so the keyboard may hide their buttons. This needs a separate change.
+- **Local APK.** The git-ignored `app-release.apk` trusts the local test certificate for `localhost` and must not be distributed. The temporary certificate files were removed from `android/app/src/release` and are not in this change.
+- **Hosted CI, independent review, merge and release: PENDING.**
 
 ## Database rollout and development refresh
 

@@ -277,6 +277,41 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
     expect(ui.getByLabelText('Fix requested changes')).toBeTruthy();
   });
 
+  it('links only an approved listing to its public page (T-39)', async () => {
+    const statuses = [
+      'draft',
+      'pending_review',
+      'changes_requested',
+      'approved',
+      'rejected',
+      'suspended',
+      'archived',
+    ] as const;
+    jest.mocked(apiClient).mockImplementation(async (path) => {
+      if (path === '/users/me/profile')
+        return {
+          account: { id: 'owner-1', owner_application_status: 'approved' },
+          profile: { full_name: 'Owner One' },
+        };
+      if (path === '/owner/properties')
+        return statuses.map((status, i) =>
+          makeBackendProperty({
+            id: `00000000-0000-4000-8000-00000000001${i}`,
+            name: `The ${status} one`,
+            slug: `the-${status.replace('_', '-')}-one`,
+            status,
+          }),
+        );
+      throw new Error(`Unexpected path ${path}`);
+    });
+    const ui = await renderWithQuery(<OwnerPropertiesScreen />);
+    await waitFor(() => expect(ui.getByText('The approved one')).toBeTruthy());
+    const links = ui.getAllByLabelText(/^View the public page of/);
+    expect(links).toHaveLength(1);
+    await fireEvent.press(ui.getByLabelText('View the public page of The approved one'));
+    expect(mockPush).toHaveBeenCalledWith('/properties/the-approved-one');
+  });
+
   it('deterministically resolves server-draft resume steps matching Web & T-22', () => {
     expect(resolveDeterministicResumeStep(makeBackendProperty())).toBe(1);
     const withLocation = makeBackendProperty({

@@ -515,7 +515,7 @@ T-31 must derive each listing decision from its committed append-only audit ID a
 - **Render Events and logs (VERIFIED by the Owner in the browser, 2026-12-31).** The deploy above succeeded. The logs from 11:13:44 to 11:52:00 IST had no warnings, errors, tracebacks, `500`, `42P01`, `42501` or review-object entries. They have a 65-second gap and carry no HTTP status codes (guard document, section 9).
 - **Live review path (PENDING).** Listing detail and review operations need a published listing on staging.
 - **Web `/search` at 360 x 800 (OPEN).** The floating `Show map` button overlaps the empty-state text.
-- **Native Mobile Reviews UI (DEFERRED).** Separate follow-up.
+- **Native Mobile Reviews UI (VERIFIED LOCALLY, not merged).** On `feat/t39m-native-reviews`; no new migration, grant, configuration, secret or dependency. Automated checks, the iOS simulator flows, Android emulator owner reply and sign-in return, and manual save, edit and delete on a physical Android phone passed. PENDING: PR CI, independent review, merge, four edits in a row on Android on the final build, TalkBack, VoiceOver, and offline behaviour on a device. The local `app-release.apk` trusts a test certificate and must not be distributed. Evidence: `docs/T-39 Verification Report.md`, "Native Mobile Reviews UI (T-39M)".
 
 ## Dependency audit
 

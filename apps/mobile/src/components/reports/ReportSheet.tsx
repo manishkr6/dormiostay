@@ -35,10 +35,29 @@ import { tokens as t } from '../../theme';
 import { Body, Button, Heading, Input } from '../ui';
 import { InlineNotice } from '../visits/VisitStatusBadge';
 
-/** A listing by its id, or the other person in one of the caller's visits. */
+/** A listing or a review by its id, or the other person in one of the caller's visits. */
 export type ReportTarget = { label: string } & (
-  { kind: 'listing'; propertyId: string } | { kind: 'user'; visitId: string }
+  | { kind: 'listing'; propertyId: string }
+  | { kind: 'user'; visitId: string }
+  | { kind: 'review'; reviewId: string }
 );
+
+const HEADINGS = {
+  listing: 'Report this listing',
+  user: 'Report this user',
+  review: 'Report this review',
+} as const;
+
+function reportedItem(target: ReportTarget) {
+  switch (target.kind) {
+    case 'listing':
+      return { target_type: 'listing', property_id: target.propertyId } as const;
+    case 'user':
+      return { target_type: 'user', visit_id: target.visitId } as const;
+    case 'review':
+      return { target_type: 'review', review_id: target.reviewId } as const;
+  }
+}
 
 type SheetProps = { target: ReportTarget | null; onClose: () => void };
 
@@ -61,9 +80,7 @@ export function ReportSheet({ target, onClose }: SheetProps) {
   const role: ReporterRole | null =
     user?.role === 'tenant' || user?.role === 'owner' ? user.role : null;
   const scope = user && role ? `${user.id}:${role}:${auth?.sessionGeneration}` : null;
-  const targetKey = target
-    ? `${target.kind}:${target.kind === 'listing' ? target.propertyId : target.visitId}`
-    : null;
+  const targetKey = target ? JSON.stringify(reportedItem(target)) : null;
 
   const [opened, setOpened] = useState({ targetKey, scope });
   if (opened.targetKey !== targetKey) setOpened({ targetKey, scope });
@@ -160,9 +177,7 @@ function ReportForm({
       await createReportApi(bearer, {
         reason,
         details: details.trim(),
-        ...(target.kind === 'listing'
-          ? { target_type: 'listing', property_id: target.propertyId }
-          : { target_type: 'user', visit_id: target.visitId }),
+        ...reportedItem(target),
       });
       if (!mounted.current) return;
       setPhase('sent');
@@ -174,7 +189,7 @@ function ReportForm({
         announce('You already have an open report about this');
         return;
       }
-      fail(describeSubmitFailure(error));
+      fail(describeSubmitFailure(error, target.kind));
       if (reportAccessDenial(error)) {
         setReason(null);
         setDetails('');
@@ -210,9 +225,7 @@ function ReportForm({
         >
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Heading>
-                {target.kind === 'listing' ? 'Report this listing' : 'Report this user'}
-              </Heading>
+              <Heading>{HEADINGS[target.kind]}</Heading>
               <Body muted>{target.label}</Body>
             </View>
             <Pressable

@@ -208,6 +208,29 @@ class Server {
     if (path === '/properties') return [200, { items: [card], total: 1, page: 1, page_size: 12 }];
     if (path === '/properties/hill-view')
       return [200, { ...listing, rooms: [room(this.beds, this.version)], is_preview: false }];
+    if (path === '/properties/hill-view/reviews')
+      return [
+        200,
+        {
+          summary: {
+            review_count: 0,
+            rating_avg: null,
+            distribution: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 },
+            sub_rating_avgs: { cleanliness: null, food: null, wifi_power: null, safety: null },
+          },
+          items: [],
+          total: 0,
+          limit: 5,
+          offset: 0,
+          viewer_state: {
+            can_review: false,
+            ineligible_reason: call.headers.get('Authorization') ? 'no_completed_visit' : null,
+            my_reviews: [],
+            eligible_visits: [],
+            is_owner: false,
+          },
+        },
+      ];
     if (path.endsWith('/views')) return [204];
     if (path === '/property-categories') return [200, { items: [{ id: CATEGORY, name: 'PG' }] }];
     if (/^\/(locations|institutions|amenities)$/.test(path)) return [200, { items: [] }];
@@ -534,7 +557,12 @@ function expectNothingLeaked() {
     expect(call.headers.has('X-CSRF-Token')).toBe(false);
     expect(`${call.path}?${call.query.toString()}`).not.toContain('synthetic');
     const authorization = call.headers.get('Authorization');
-    if (call.method === 'GET' && PUBLIC_READ.test(call.path)) expect(authorization).toBeNull();
+    // A signed-in person's own reviews and options come with the reviews of a listing (T-39).
+    if (call.method === 'GET' && /^\/properties\/[^/]+\/reviews$/.test(call.path)) {
+      if (authorization !== null)
+        expect(server.issuedTokens).toContain(authorization.replace(/^Bearer /, ''));
+    } else if (call.method === 'GET' && PUBLIC_READ.test(call.path))
+      expect(authorization).toBeNull();
     // A signed-in listing view carries the session, so that an Owner's own views are not counted.
     if (call.method === 'POST' && call.path.endsWith('/views') && authorization !== null)
       expect(server.issuedTokens).toContain(authorization.replace(/^Bearer /, ''));

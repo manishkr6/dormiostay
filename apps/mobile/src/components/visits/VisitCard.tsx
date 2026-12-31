@@ -32,6 +32,8 @@ export interface VisitCardProps {
   onAction: (visit: Visit, action: VisitAction) => void;
   onCheckStatus: (visitId: string) => void;
   onRequestAgain?: (slug: string) => void;
+  /** Opens the reviews of the visited listing (T-39). */
+  onReview?: (slug: string) => void;
   /** Reports the other person in this visit, whatever its status (T-32M D4). */
   onReport?: (target: ReportTarget) => void;
 }
@@ -57,6 +59,7 @@ export function VisitCard({
   onAction,
   onCheckStatus,
   onRequestAgain,
+  onReview,
   onReport,
 }: VisitCardProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -170,6 +173,13 @@ export function VisitCard({
           <Body muted>You can confirm that you visited once the visit time has passed.</Body>
         ) : null}
 
+        {role === 'tenant' &&
+        onReview &&
+        availableActions.includes('tenant-confirm-completed') &&
+        due ? (
+          <Body muted>Been there? Tap “I visited”, and you can then review this stay.</Body>
+        ) : null}
+
         {role === 'owner' && visit.status === 'pending' && due && !write ? (
           <Badge label="The requested time has already passed." tone="warning" />
         ) : null}
@@ -216,6 +226,27 @@ export function VisitCard({
               );
             })}
           </View>
+        ) : null}
+
+        {role === 'tenant' &&
+        displayedStatus === 'completed' &&
+        !write &&
+        visit.property_slug &&
+        onReview ? (
+          visit.tenant_confirmed_completed_at ? (
+            <Button
+              label="Review this stay"
+              accessibilityLabel={`Review this stay: ${title}`}
+              onPress={() => onReview(visit.property_slug!)}
+            />
+          ) : (
+            // The API only completes a visit when the student confirms it; without that it would
+            // answer VISIT_REQUIRED.
+            <Body muted>
+              You haven’t confirmed this visit, so you can’t review the stay. Pull down to refresh,
+              or contact support if you did visit.
+            </Body>
+          )
         ) : null}
 
         {role === 'tenant' &&
