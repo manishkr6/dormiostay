@@ -75,6 +75,10 @@ Checked the workflow and integration callers of the public detail route, propert
 
 ## Database rollout and development refresh
 
+**Update, 2026-12-31.** PR #105 merged as `38b8170`. The Owner applied `0018` and its grant to staging, and both were verified (`docs/DB-07 Incremental Staging Migration Guard.md`, section 9). The listing detail query and review operations have not been exercised there, and production is pending. The text below is the pre-merge record.
+
+**Local reset, 2026-12-31.** `dormiostay-tenant-dev-pg` (`127.0.0.1:5434`), described below as left untouched, was reset after the merge from the draft `0018` to `0017_listing_daily_views` and then to the final `0018_property_reviews`: 273 of 273 objects, 167 of 167 privileges, the contents of all 32 tables unchanged, and the temporary backup deleted.
+
 DB-13 remains pending in the operational readiness checklist. Check the predecessor before applying 0018. The revision chain is in `apps/api/app/db/migration_inventory.py:43`, the catalog and both function hashes in `apps/api/app/db/migration_inventory.json:389-403`, and the grants in `apps/api/app/db/grant_allowlist.py:432-473,509` and `apps/api/scripts/staging_catalog.py:64-65`. The disposable inventory and exact effective privileges matched. The CI grant step is at `.github/workflows/ci.yml:480-500`.
 
 The existing `dormiostay-tenant-dev-pg` database was left untouched. If it already records the earlier draft of 0018, upgrading to head alone will skip the amended definition. First verify the effective database, role, revision, disposability and absence of real data. Only with explicit reset authorization and an empty disposable target, downgrade to `0017_listing_daily_views` or recreate the disposable database, upgrade through the amended `0018_property_reviews`, reapply the reviewed grants and compare the inventory and privileges. Downgrade drops the review table. If history exists or data must be retained, stop and use a separate disposable database or plan a forward migration. Never delete history to force a downgrade. No hosted grants, migration, activation or deployment are authorized by this evidence.

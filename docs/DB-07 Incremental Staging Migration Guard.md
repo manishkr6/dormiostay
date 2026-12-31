@@ -2,7 +2,7 @@
 
 **Status:** implemented and tested on local disposable databases; merged in PR #56 (`d9be14e`).
 
-**Staging is at `0016_policy_acceptances`**, with the 19 grants reviewed up to that revision and the catalog seed, all applied on 26 December 2026 (section 8). The reviewed chain now ends at `0017_listing_daily_views`, which with its grant is **not applied yet** (`DB-12`). Production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the runtime checks.
+**Staging is at `0018_property_reviews`**, the end of the reviewed chain, verified on 31 December 2026 with all 21 grants (section 9). `0002` to `0016`, their 19 grants and the catalog seed were applied on 26 December 2026 (section 8). Production has never been used. DB-02, DB-06 and DB-07 stay pending for production and the runtime checks.
 
 ## 1. Why a second mode
 
@@ -134,6 +134,7 @@ If the connection drops during the run, read the revision before doing anything 
 | `reports_moderation` | `0015` | SELECT on `reports`, `moderation_actions`; INSERT on `reports` (`id`, `reporter_id`, `target_type`, `target_id`, `visit_id`, `reason`, `details`); UPDATE on `reports` (`status`, `review_version`, `updated_at`); INSERT on `moderation_actions` (`id`, `report_id`, `admin_id`, `action`, `target_type`, `target_id`, `internal_note`, `user_facing_reason`); EXECUTE on `dormiostay_visit_counterparty(uuid)` | T-32, DB-10 |
 | `policy_acceptances` | `0016` | INSERT on `policy_acceptances` (`user_id`, `document`, `version`) | T-44 |
 | `listing_daily_views` | `0017` | SELECT; INSERT on `property_id`, `view_date`, `view_count`; UPDATE on `view_count` | Daily listing views, DB-12 |
+| `property_reviews` | `0018` | SELECT; INSERT on `id`, `property_id`, `tenant_id`, `visit_request_id`, the five ratings and `comment`; UPDATE on the five ratings, `comment`, `owner_reply`, `owner_replied_at`, `status`, `moderation_reason`, `deleted_at`, `updated_at`; EXECUTE on `dormiostay_review_author_names(uuid[])` | T-39, DB-13 |
 
 `0012_owner_availability` (T23-D6) and `0013_lookup_function_context` need no grant.
 
@@ -177,7 +178,7 @@ The snapshot includes roles and memberships, which are shared by the whole serve
 
 ### Grant and seed command
 
-`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the 19 deltas above, one per run, and the catalog seed, on staging only. There is no option for several deltas or for all of them.
+`scripts/staging_catalog.py` is the only command that calls `apply_grant_delta`. It offers the 21 deltas above, one per run, and the catalog seed, on staging only. There is no option for several deltas or for all of them.
 
 | Command, from `apps/api` | `MIGRATION_CONFIRMATION` |
 | --- | --- |
@@ -344,6 +345,43 @@ The Owner approved and ran each step separately: the snapshots and the restore i
 - **Comparison (not repeated from `0004` on).** At `0001`, `0002` and `0003`, hashes of the rows and of the tables, columns, constraints, indexes, policies, triggers, functions and table and column privileges were equal on staging and on a local PostgreSQL 18 database built from the same migrations.
 - **API.** Before the grant the catalog endpoints returned HTTP 500. After it all four returned 200 with empty lists, and after the seed with the seeded rows. `/healthz` and `/readyz` returned 200.
 - **Authentication stayed off.** `/api/v1/auth/csrf` returned 404, and the live OpenAPI document listed no auth route. Both were checked again after `0016`, when `/healthz`, `/readyz` and all four catalog endpoints returned 200. After the `audit` grant and after the last grant of Batch E, `/api/v1/auth/csrf` still returned 404 and the same endpoints 200.
-- **Snapshots.** Only `snap-spring-grass-bidm7569` (`pre-batch-e-staging-0016`) is kept. It was taken at 14:25:26, before Batch E, and holds staging at `0016` with the seed and every grant except `notifications` and `reports_moderation`. Each earlier snapshot was deleted when the next one was taken.
+- **Snapshots (as of 26 December; section 9 has the current one).** Only `snap-spring-grass-bidm7569` (`pre-batch-e-staging-0016`) is kept. It was taken at 14:25:26, before Batch E, and holds staging at `0016` with the seed and every grant except `notifications` and `reports_moderation`. Each earlier snapshot was deleted when the next one was taken.
 - **Possible defect in `0014`, not tested.** Deleting a listing or a queued email should set the link on its notifications to NULL. `dormiostay_protect_notification_columns()` appears to reject that update, so the deletion would fail. No code in `app/` or `scripts/` deletes listings or queued emails today. Test this before any permanent-deletion or data-erasure work, and correct it in a new migration if confirmed.
 - **Limit of the restore.** The only row was the migration version, so it proved structure and privileges, not the recovery of data. The timed restore for launch (T-46) remains open.
+
+## 9. Staging record, 31 December 2026
+
+`0017_listing_daily_views` and `0018_property_reviews`, on Neon project `small-dew-81510029`, branch `staging` (`br-weathered-dust-bim5fibs`), database `neondb`. Reported by the Owner from their own runs. Times are IST (GMT+5:30), unlike section 8. The code was `main` at `38b8170`, `Live` on Render `dormiostay-api` (`srv-dc7enprm8hqs73809tlg`).
+
+| Step | Result |
+| --- | --- |
+| `0016` to `0017_listing_daily_views` | Applied. The run time and the grant output were not recorded here. The final check below shows no missing grant, so its delta is held |
+| `0017` to `0018_property_reviews` | `alembic upgrade 0018_property_reviews` exited `0` |
+| `property_reviews` grant | `Committed. Added: 24 of 24 privileges`: SELECT, INSERT on 10 columns, UPDATE on 12 columns, and EXECUTE on `public.dormiostay_review_author_names(uuid[])`. No DELETE or TRUNCATE |
+| Final read-only check | Revision `0018_property_reviews`; `property_reviews` exists; inventory match, 273 of 273; 0 foreign-owned objects; no missing grant; 167 of 167 allowlisted privileges held; no unexpected privilege; author-name EXECUTE held |
+| Neon Console, Tables | `property_reviews` exists with RLS enabled and 0 rows, as expected without listings or visits |
+| Snapshot | `post-t39-staging-0018`, manual, 11:32, 35.36 MB, never expires. It replaced `post-batch-e-staging-0017` and is the only one. The Neon Console does not show its ID |
+
+The final check was a temporary script that is not in the repository. It used `read_inventory`, `expected_inventory` and the allowlist in a read-only transaction.
+
+**Smoke checks**
+
+| Time | Request | Result |
+| --- | --- | --- |
+| 11:14, 11:25 | API `/healthz` | `{"status":"ok"}` |
+| 11:13, 11:25 | API `/readyz` | `{"status":"ready"}` |
+| 11:17, 11:25 | API `/api/v1/properties` | 200, empty list: `total` 0, `page` 1, `page_size` 12 |
+| 11:19 | Web `/search` at 360 x 800 | `healthz`, `locations`, `institutions`, `amenities` and `properties?sort...` returned 200, and `me` 401 (signed out). The first requests on mount showed `(canceled)` before succeeding. The page showed `0 stays` and `No stays live yet` |
+| 11:26 | API `/api/v1/properties/search` | `PROPERTY_NOT_FOUND` (`021ea176-48a1-4df0-bca6-6c76ab2ef8eb`). It matched the `{slug}` route, and no such listing exists |
+| 11:29 | API `/api/v1/properties/search` | Generic `NOT_FOUND` (`ab138b77-b132-4782-baf7-6ec8173e421f`), from the new instance |
+| 11:30 | API `/api/v1/properties` | Generic `NOT_FOUND` (`c442f700-abc4-4bbe-bf95-74bcc20bf50b`): the route was no longer mounted |
+| 11:31 | Render Environment tab | `AUTH_ENDPOINTS_ENABLED=false`, as in `render.yaml` |
+
+- **Authentication routes were on until the 11:27 deploy.** `app/main.py` mounts the property, account and review routes only when `AUTH_ENDPOINTS_ENABLED` is `true`. The 200 for `/api/v1/properties` from 11:17 to 11:25, the 401 for `me` at 11:19 and the `{slug}` match at 11:26 therefore show that the running API had it on. This is inferred from the code and responses, and the deploy below fits it. When and why it was first switched on is not recorded, and `AUTH-02` was not approved here.
+- **It is now `false`.** `public_properties_router` and `reviews_router` are then not mounted by design, so `/search` gets 404 for the property calls.
+- **Render deploy (confirmed by the Owner in the browser).** `dep-dcqutldg1s2s739j0170` for `38b8170`, `Deploy succeeded | Live`, 1m 10s, shown as 11:27:41. Its trigger was `Environment updated by you`, which accounts for `AUTH_ENDPOINTS_ENABLED=false` taking effect. The previous instance answered at 11:26:01 and the new one by 11:29.
+- **Runtime logs (pasted by the Owner from the browser, 11:13:44 to 11:52:00).** They show `EMAIL_WORKER_STARTED` at 11:13:45, `==> Deploying...` after 11:28:07, a clean stop with `EMAIL_WORKER_STOPPED` at 11:28:50, and `Your service is live` before 11:29:55. There were no `WARNING`, `ERROR` or `CRITICAL` lines, no Python tracebacks, and no entry with `500`, `42P01`, `42501`, `property_reviews` or `dormiostay_review_author_names`.
+- **Limits of the log check.** The paste has a gap of about 65 seconds, from 11:28:50 to 11:29:55; the deploy screenshot shows only `INFO` and `APP_EVENT` lines from 11:29:20 to 11:29:50. The application logs generic `APP_EVENT` JSON without HTTP status codes, so a missing `500` in the logs does not prove that no request failed. The Render CLI was not used, because its token had expired.
+- **Not exercised on staging.** There are no published listings, so no request reached the listing detail page or its `property_reviews` query. The review endpoints were not tested either.
+- **Way back.** Hosted downgrades are rejected. Once real review rows exist, use a snapshot restore, which loses later writes, or a forward migration.
+- **Follow-ups.** On `/search` at 360 x 800, the floating `Show map` button overlaps the empty-state text. The full native Mobile T-39 Reviews UI is separate work.
