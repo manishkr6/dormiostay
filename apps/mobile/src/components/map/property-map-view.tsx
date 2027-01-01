@@ -21,8 +21,16 @@ import {
   type StyleSpecification,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { List, Minus, Plus, Search, X } from 'lucide-react-native';
-import { formatDistance, type PublicPropertySearchItem } from '../../../../discovery-search';
+import { Image } from 'expo-image';
+import { Home, List, MapPin, Minus, Plus, Search, X } from 'lucide-react-native';
+import {
+  describeAvailability,
+  formatDistance,
+  type PublicPropertySearchItem,
+} from '../../../../discovery-search';
+import { publicImageUri } from '../public-property-card';
+import { StayTags } from '../stay-tags';
+import { StyledPressable } from '../styled-pressable';
 import {
   boundsEqual,
   groupMarkers,
@@ -622,34 +630,76 @@ export default function PropertyMapView({
         ) : chooserPoints && chooserPoints.length > 0 ? (
           <View style={styles.preview} accessibilityLabel={chooser?.title} testID="map-chooser">
             <View style={styles.previewHeader}>
-              <Text style={styles.previewTitle}>{chooser?.title}</Text>
-              <Pressable
+              <View style={styles.chooserTitleWrap}>
+                <Text style={styles.chooserTitle}>{chooser?.title}</Text>
+                <View style={styles.chooserCountPill}>
+                  <Text style={styles.chooserCountText}>{chooserPoints.length}</Text>
+                </View>
+              </View>
+              <StyledPressable
                 accessibilityRole="button"
                 accessibilityLabel="Close"
                 onPress={() => setChooser(null)}
-                style={styles.close}
+                style={styles.closeTarget}
+                pressedStyle={styles.pressed}
               >
-                <X size={18} color={t.colors.slate} accessible={false} />
-              </Pressable>
+                <View style={styles.closeCircle}>
+                  <X size={16} color={t.colors.navy} accessible={false} />
+                </View>
+              </StyledPressable>
             </View>
-            <ScrollView style={styles.chooserList} nestedScrollEnabled>
-              {chooserPoints.map((p) => (
-                <Pressable
-                  key={p.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={markerAccessibleLabel(p)}
-                  onPress={() => {
-                    setChooser(null);
-                    onSelect(p.id);
-                  }}
-                  style={styles.chooserRow}
-                >
-                  <Text style={styles.chooserName} numberOfLines={1}>
-                    {p.name}
-                  </Text>
-                  <Text style={styles.chooserPrice}>{markerPriceLabel(p.startingMonthlyRent)}</Text>
-                </Pressable>
-              ))}
+            <ScrollView
+              style={styles.chooserList}
+              contentContainerStyle={styles.chooserListContent}
+              nestedScrollEnabled
+            >
+              {chooserPoints.map((p, idx) => {
+                const thumbUri = publicImageUri(p.item.cover_image?.url, 132);
+                const areaText =
+                  p.item.location?.public_address_text || p.item.location?.location_name;
+                return (
+                  <StyledPressable
+                    key={p.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={markerAccessibleLabel(p)}
+                    onPress={() => {
+                      setChooser(null);
+                      onSelect(p.id);
+                    }}
+                    style={[styles.chooserRow, idx > 0 && styles.chooserDivider]}
+                    pressedStyle={styles.chooserRowPressed}
+                  >
+                    <View style={styles.chooserThumb}>
+                      {thumbUri ? (
+                        <Image
+                          source={{ uri: thumbUri }}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                          accessible={false}
+                        />
+                      ) : (
+                        <Home size={17} color={t.colors.violet} accessible={false} />
+                      )}
+                    </View>
+                    <View style={styles.chooserText}>
+                      <Text style={styles.chooserName} numberOfLines={1} ellipsizeMode="tail">
+                        {p.name}
+                      </Text>
+                      {areaText ? (
+                        <Text style={styles.chooserMeta} numberOfLines={1} ellipsizeMode="tail">
+                          {areaText}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.chooserPricePill}>
+                      <Text style={styles.chooserPrice}>
+                        {markerPriceLabel(p.startingMonthlyRent)}
+                      </Text>
+                    </View>
+                  </StyledPressable>
+                );
+              })}
             </ScrollView>
           </View>
         ) : onViewAll ? (
@@ -694,39 +744,96 @@ function MapPreview({
   onClose: () => void;
   onOpen: () => void;
 }) {
+  const [failed, setFailed] = useState(false);
+  const thumbUri = publicImageUri(item.cover_image?.url, 264);
   const distance = formatDistance(item);
   const place = item.location?.public_address_text || item.location?.location_name;
+  const availability = describeAvailability(item, false);
   return (
     <View style={styles.preview} accessibilityLiveRegion="polite" testID="map-preview">
-      <View style={styles.previewHeader}>
-        <Text style={styles.previewTitle} numberOfLines={2}>
-          {item.name}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close preview"
-          onPress={onClose}
-          style={styles.close}
-        >
-          <X size={18} color={t.colors.slate} accessible={false} />
-        </Pressable>
+      <View style={styles.previewBody}>
+        <View style={styles.previewThumb}>
+          {thumbUri && !failed ? (
+            <Image
+              source={{ uri: thumbUri }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              accessible={false}
+              onError={() => setFailed(true)}
+            />
+          ) : (
+            <Home size={22} color={t.colors.violet} accessible={false} />
+          )}
+        </View>
+
+        <View style={styles.previewInfo}>
+          <View style={styles.previewHeader}>
+            <Text style={styles.previewTitle} numberOfLines={1} ellipsizeMode="tail">
+              {item.name}
+            </Text>
+            <StyledPressable
+              accessibilityRole="button"
+              accessibilityLabel="Close preview"
+              onPress={onClose}
+              style={styles.closeTarget}
+              pressedStyle={styles.pressed}
+            >
+              <View style={styles.closeCircle}>
+                <X size={16} color={t.colors.navy} accessible={false} />
+              </View>
+            </StyledPressable>
+          </View>
+
+          {place ? (
+            <View style={styles.previewLocRow}>
+              <MapPin size={12} color={t.colors.violet} accessible={false} />
+              <Text style={styles.previewMeta} numberOfLines={1} ellipsizeMode="tail">
+                {place}
+                {point.isExactLocation ? '' : ' · approximate location'}
+              </Text>
+            </View>
+          ) : null}
+
+          {distance ? <Text style={styles.previewDistance}>{distance}</Text> : null}
+
+          <View style={styles.previewTags}>
+            <StayTags item={item} />
+          </View>
+        </View>
       </View>
-      {place ? (
-        <Text style={styles.previewMeta} numberOfLines={1}>
-          {place}
-          {point.isExactLocation ? '' : ' · approximate location'}
-        </Text>
-      ) : null}
-      {distance ? <Text style={styles.previewMeta}>{distance}</Text> : null}
+
+      <View style={styles.previewDivider} />
+
       <View style={styles.previewFooter}>
-        <Text style={styles.previewPrice}>
-          {point.startingMonthlyRent === null
-            ? 'Rent on request'
-            : `From ${markerPriceLabel(point.startingMonthlyRent)} / month`}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={onOpen} style={styles.previewOpen}>
+        <View style={styles.previewPriceCol}>
+          <Text style={styles.previewPrice}>
+            {point.startingMonthlyRent === null
+              ? 'Rent on request'
+              : `From ${markerPriceLabel(point.startingMonthlyRent)} / month`}
+          </Text>
+          {availability ? (
+            <Text
+              style={[
+                styles.previewAvail,
+                {
+                  color:
+                    availability.tone === 'success' ? t.colors.successText : t.colors.warningText,
+                },
+              ]}
+            >
+              {availability.label}
+            </Text>
+          ) : null}
+        </View>
+        <StyledPressable
+          accessibilityRole="button"
+          onPress={onOpen}
+          style={styles.previewOpen}
+          pressedStyle={styles.previewOpenPressed}
+        >
           <Text style={styles.previewOpenText}>View details</Text>
-        </Pressable>
+        </StyledPressable>
       </View>
     </View>
   );
@@ -811,56 +918,212 @@ const styles = StyleSheet.create({
   zoomButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   zoomDivider: { height: 1, backgroundColor: t.colors.border },
   bottom: { position: 'absolute', left: 12, right: 12, gap: 8 },
+  pressed: { opacity: 0.72 },
   preview: {
-    gap: 6,
-    padding: t.spacing.lg,
-    borderRadius: t.radius.card,
+    gap: 10,
+    padding: 13,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e7e5f0',
     backgroundColor: t.colors.surface,
-    ...shadow,
+    shadowColor: t.colors.navy,
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
-  previewHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  previewBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  previewThumb: {
+    width: 82,
+    height: 82,
+    borderRadius: 14,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: t.colors.pastelPurple,
+    flexShrink: 0,
+  },
+  previewInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  previewHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   previewTitle: {
     flex: 1,
-    fontFamily: t.fonts.heading,
-    fontSize: 18,
-    color: t.colors.textHeading,
+    minWidth: 0,
+    fontFamily: t.fonts.bold,
+    fontSize: 16,
+    lineHeight: 21,
+    color: t.colors.navy,
   },
-  close: {
-    width: 40,
-    height: 40,
-    marginTop: -8,
-    marginRight: -8,
+  closeTarget: {
+    width: 34,
+    height: 34,
+    marginTop: -2,
+    marginRight: -2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewMeta: { fontFamily: t.fonts.body, fontSize: 13, color: t.colors.slate },
+  closeCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: t.colors.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewLocRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  previewMeta: {
+    flexShrink: 1,
+    fontFamily: t.fonts.body,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: t.colors.slate,
+  },
+  previewDistance: {
+    fontFamily: t.fonts.medium,
+    fontSize: 12,
+    color: t.colors.violetPressed,
+  },
+  previewTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 1,
+  },
+  previewDivider: {
+    height: 1,
+    backgroundColor: '#f0eef6',
+  },
   previewFooter: {
-    marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
-  previewPrice: { flexShrink: 1, fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
+  previewPriceCol: {
+    flexShrink: 1,
+    gap: 1,
+  },
+  previewPrice: {
+    flexShrink: 1,
+    fontFamily: t.fonts.bold,
+    fontSize: 15.5,
+    lineHeight: 20,
+    color: t.colors.navy,
+    fontVariant: ['tabular-nums'],
+  },
+  previewAvail: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 15,
+  },
   previewOpen: {
     minHeight: 40,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     justifyContent: 'center',
     borderRadius: t.radius.full,
     backgroundColor: t.colors.violet,
   },
+  previewOpenPressed: {
+    backgroundColor: t.colors.violetPressed,
+  },
   previewOpenText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.surface },
-  chooserRow: {
-    minHeight: t.target,
+  chooserTitleWrap: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    borderTopWidth: 1,
-    borderTopColor: t.colors.border,
+    gap: 8,
   },
-  // Three rows keep the title and close button inside the map frame; the rest scroll.
-  chooserList: { maxHeight: 3 * t.target },
+  chooserTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 16.5,
+    lineHeight: 21,
+    color: t.colors.navy,
+  },
+  chooserCountPill: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 7,
+    borderRadius: 12,
+    backgroundColor: t.colors.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chooserCountText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12,
+    color: t.colors.violetPressed,
+  },
+  // Three rows keep the title and close button inside the map frame; right padding keeps scrollbar off prices.
+  chooserList: { maxHeight: 3 * 64 },
+  chooserListContent: { paddingRight: 10 },
+  chooserRow: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+  },
+  chooserDivider: {
+    borderTopWidth: 1,
+    borderTopColor: '#f1f0f7',
+  },
+  chooserRowPressed: {
+    backgroundColor: '#f6f4fe',
+  },
+  chooserThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: t.colors.pastelPurple,
+    flexShrink: 0,
+  },
+  chooserText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  chooserName: {
+    fontFamily: t.fonts.bold,
+    fontSize: 14,
+    lineHeight: 19,
+    color: t.colors.navy,
+  },
+  chooserMeta: {
+    fontFamily: t.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: t.colors.slate,
+  },
+  chooserPricePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: t.radius.full,
+    backgroundColor: t.colors.pastelPurple,
+    flexShrink: 0,
+  },
+  chooserPrice: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: t.colors.violetPressed,
+    fontVariant: ['tabular-nums'],
+  },
   listStays: {
     alignSelf: 'flex-start',
     minHeight: t.target,
@@ -875,8 +1138,6 @@ const styles = StyleSheet.create({
     ...shadow,
   },
   listStaysText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.navy },
-  chooserName: { flex: 1, fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.charcoal },
-  chooserPrice: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.navy },
   credit: {
     alignSelf: 'flex-start',
     maxWidth: '100%',

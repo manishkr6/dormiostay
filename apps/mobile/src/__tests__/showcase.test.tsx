@@ -13,6 +13,7 @@ jest.mock('../providers/auth-context', () => {
 // Mock expo-router without loading untransformed ESM node_modules
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+  useFocusEffect: () => undefined,
   Redirect: ({ href }: { href: string }) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Text } = require('react-native');
@@ -96,13 +97,16 @@ describe('Navigation Entry Points Showcase Guarding', () => {
       expect(route.getByTestId('redirect-target')).toBeTruthy();
       await route.unmount();
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      for (const screen of [<TenantProfileScreen key="t" />, <OwnerAccountScreen key="o" />]) {
+      for (const [screen, marker] of [
+        [<TenantProfileScreen key="t" />, 'SUPPORT & LEGAL'],
+        [<OwnerAccountScreen key="o" />, 'Policies and help'],
+      ] as const) {
         const view = await render(
           <QueryClientProvider client={queryClient}>
             <SafeAreaProvider initialMetrics={safeAreaMetrics}>{screen}</SafeAreaProvider>
           </QueryClientProvider>,
         );
-        expect(view.getByText('Policies and help')).toBeTruthy();
+        expect(view.getByText(marker)).toBeTruthy();
         expect(view.queryByText('Component Showcase')).toBeNull();
         await view.unmount();
       }

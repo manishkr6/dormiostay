@@ -20,8 +20,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
   useEffect(() => {
     onlineManager.setEventListener((setOnline) => {
       let mounted = true;
-      const update = (state: Network.NetworkState) =>
-        setOnline(state.isConnected !== false && state.isInternetReachable !== false);
+      // Rely on connection state so Android Wi-Fi validation delays (isInternetReachable: false)
+      // do not show a false offline banner or block writes on working networks; real dead-network
+      // requests still fail with NETWORK_ERROR/TIMEOUT.
+      const update = (state: Network.NetworkState) => setOnline(state.isConnected !== false);
       void Network.getNetworkStateAsync()
         .then((state) => {
           if (mounted) update(state);

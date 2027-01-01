@@ -1,3 +1,5 @@
+// Wraps components as on a device, where NativeWind drops a style given as a function.
+import 'react-native-css-interop/dist/runtime/components';
 import React from 'react';
 import {
   Dimensions,
@@ -8,7 +10,8 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { setStatusBarStyle } from 'expo-status-bar';
 import '../test-support/query-notifications';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -20,6 +23,7 @@ import { FeedbackProvider } from '../providers/feedback';
 import { SessionProvider } from '../providers/session-context';
 import { tokens as t } from '../theme';
 
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockRedirect = jest.fn();
@@ -36,6 +40,10 @@ jest.mock('expo-router', () => {
       canGoBack: () => true,
     }),
     usePathname: () => '/tenant/visits',
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      const { useEffect } = jest.requireActual<typeof import('react')>('react');
+      useEffect(effect, [effect]);
+    },
     useNavigation: () => ({
       addListener: mockNavigationAddListener,
     }),
@@ -436,6 +444,28 @@ describe('T-39 Review this stay', () => {
     },
   );
 
+  it.each([
+    ['pending', 'Pending', t.colors.warningBg],
+    ['reschedule_requested', 'New time suggested', t.colors.lavender],
+    ['accepted', 'Accepted', t.colors.verifiedBg],
+    ['confirmed', 'Confirmed', t.colors.verifiedBg],
+    ['completed', 'Completed', t.colors.verifiedBg],
+    ['cancelled', 'Cancelled', t.colors.errorBg],
+    ['rejected', 'Rejected', t.colors.errorBg],
+    ['no_show', 'No-show', t.colors.errorBg],
+  ])('tones the Tenant pill of a %s visit', async (status, label, backgroundColor) => {
+    await show(makeVisit({ status }));
+    expect(screen.getByLabelText(label)).toHaveStyle({ backgroundColor });
+  });
+
+  it('keeps the shared badge and title colour on the Owner card', async () => {
+    await show(makeVisit({ status: 'completed' }, 'owner'), 'owner');
+    expect(screen.getByLabelText('Completed')).toHaveStyle({
+      backgroundColor: t.colors.successBg,
+    });
+    expect(screen.getByText('Sunrise PG')).toHaveStyle({ color: t.colors.charcoal });
+  });
+
   it('is not offered to owners, or for a listing that is hidden', async () => {
     const completed = {
       status: 'completed',
@@ -609,6 +639,385 @@ describe('T-30M TenantVisitsScreen', () => {
     await waitFor(() => {
       expect(screen.getByText('No upcoming visits')).toBeTruthy();
     });
+  });
+});
+
+describe('Tenant Visits redesign', () => {
+  const PROPOSED = '2099-01-03T05:30:00Z';
+  const PHONE = '+91 98000 00029';
+  const event = (over: Record<string, unknown>) => ({
+    id: EVT_2,
+    actor_id: OWNER_ID,
+    actor_role: 'owner',
+    from_status: 'pending',
+    note: null,
+    scheduled_datetime: PROPOSED,
+    created_at: '2026-12-21T05:00:00Z',
+    ...over,
+  });
+  const CREATED = makeVisit().events[0]!;
+  const PROPOSAL = event({
+    action: 'propose_new_time',
+    to_status: 'reschedule_requested',
+    note: 'Sunday is better',
+  });
+
+  const pending = makeVisit({
+    id: '66666666-6666-4666-8666-666666666621',
+    room_sharing_type: 'double',
+  });
+  const suggested = makeVisit({
+    id: '66666666-6666-4666-8666-666666666622',
+    property_name: 'Hill View PG',
+    property_slug: 'hill-view-pg',
+    status: 'reschedule_requested',
+    proposed_datetime: PROPOSED,
+    effective_scheduled_datetime: PROPOSED,
+    owner_response_note: 'Sunday is better',
+    events: [CREATED, PROPOSAL],
+  });
+  const confirmed = makeVisit({
+    id: '66666666-6666-4666-8666-666666666623',
+    property_name: 'Lake House',
+    property_slug: 'lake-house',
+    status: 'confirmed',
+    proposed_datetime: PROPOSED,
+    effective_scheduled_datetime: PROPOSED,
+    owner_phone: PHONE,
+    owner_response_note: 'Sunday is better',
+    events: [
+      CREATED,
+      PROPOSAL,
+      event({
+        id: EVT_3,
+        actor_id: TENANT_ID,
+        actor_role: 'tenant',
+        action: 'confirm_new_time',
+        from_status: 'reschedule_requested',
+        to_status: 'confirmed',
+        created_at: '2026-12-21T06:31:00Z',
+      }),
+    ],
+  });
+  const rejected = makeVisit({
+    id: '66666666-6666-4666-8666-666666666624',
+    property_name: 'Old Mill',
+    property_slug: 'old-mill',
+    status: 'rejected',
+  });
+
+  const serve = (items: Visit[]) =>
+    mockApiClient.mockImplementation(async (path: string) =>
+      path.startsWith('/visits?') ? { items, total: items.length } : {},
+    );
+  const reads = () => mockApiClient.mock.calls.filter(([path]) => path.startsWith('/visits?'));
+  const show = async () => {
+    const Wrapper = createWrapper();
+    return render(
+      <Wrapper>
+        <TenantVisitsScreen />
+      </Wrapper>,
+    );
+  };
+  const flat = (node: { props: { style?: unknown } }) =>
+    StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
+  const cardOf = (name: string) =>
+    screen.getAllByTestId('tenant-visit-card').find((card) => within(card).queryByText(name))!;
+  const hidden = { includeHiddenElements: true };
+
+  // React Native's Jest setup reports a font scale of 2.
+  const phone = (fontScale: number) =>
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 360, height: 800, scale: 3, fontScale });
+  beforeEach(() => {
+    phone(1);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('has a white header with the open count, and splits the tabs by status', async () => {
+    serve([pending, suggested, confirmed, rejected]);
+    await show();
+    expect(await screen.findByText('3 open')).toBeTruthy();
+    expect(setStatusBarStyle).toHaveBeenLastCalledWith('dark', true);
+    expect(screen.getByTestId('visits-header')).toHaveStyle({
+      backgroundColor: '#ffffff',
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      paddingTop: 55,
+    });
+    expect(screen.getByText('Visits')).toHaveStyle({ fontFamily: t.fonts.bold });
+    expect(screen.queryByText('Old Mill')).toBeNull();
+
+    const open = screen.getByRole('tab', { name: 'Upcoming and open' });
+    const past = screen.getByRole('tab', { name: 'Past' });
+    expect(open).toBeSelected();
+    expect(open).toHaveStyle({ backgroundColor: t.colors.navy });
+    expect(flat(open.parent!)).toMatchObject({
+      flexDirection: 'row',
+      padding: 4,
+      backgroundColor: '#ffffff',
+    });
+
+    await fireEvent.press(past);
+    expect(past).toBeSelected();
+    expect(past).toHaveStyle({ backgroundColor: t.colors.navy });
+    expect(flat(open).backgroundColor).toBeUndefined();
+    expect(screen.getByText('Old Mill')).toBeTruthy();
+    expect(screen.getAllByTestId('tenant-visit-card')).toHaveLength(1);
+    // The number of open visits does not depend on the tab.
+    expect(screen.getByText('3 open')).toBeTruthy();
+  });
+
+  it('leaves room for the floating tab bar under the last card', async () => {
+    serve([pending]);
+    await show();
+    await screen.findByText('Sunrise PG');
+    const { paddingBottom } = StyleSheet.flatten(
+      screen.getByTestId('visits-scroll').props.contentContainerStyle,
+    );
+    expect(paddingBottom).toBeGreaterThanOrEqual(48 + 34 + 16);
+  });
+
+  it('shows the date rail, joined by a line up to the last visit', async () => {
+    serve([pending, suggested]);
+    await show();
+    await screen.findByText('Sunrise PG');
+    const rails = screen.getAllByTestId('visit-date-rail', hidden);
+    expect(rails).toHaveLength(2);
+    expect(flat(rails[0]!).width).toBe(34);
+    for (const text of ['FRI', '25', 'DEC'])
+      expect(within(rails[0]!).getByText(text, hidden)).toBeTruthy();
+    for (const text of ['SAT', '3', 'JAN'])
+      expect(within(rails[1]!).getByText(text, hidden)).toBeTruthy();
+    const dots = screen.getAllByTestId('visit-rail-dot', hidden);
+    expect(dots.map((dot) => flat(dot).backgroundColor)).toEqual([t.colors.amber, t.colors.violet]);
+    expect(screen.getAllByTestId('visit-rail-line', hidden)).toHaveLength(1);
+  });
+
+  it('moves the date into the card at a font scale of 2', async () => {
+    phone(2);
+    serve([pending]);
+    await show();
+    await screen.findByText('Sunrise PG');
+    expect(screen.queryByTestId('visit-date-rail', hidden)).toBeNull();
+    expect(screen.getByText('FRI 25 DEC · 11:00 am IST')).toBeTruthy();
+  });
+
+  it('shows a pending visit with its room, slot, message and actions', async () => {
+    serve([pending]);
+    await show();
+    await screen.findByText('Sunrise PG');
+    for (const text of [
+      'Pending',
+      '11:00 am IST',
+      'Double sharing',
+      'Your message',
+      'Looking for single room',
+      'Waiting for the owner to reply.',
+    ])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(within(screen.getByTestId('visit-slot')).getByText(/^Fri, 25 Dec/)).toBeTruthy();
+    expect(screen.queryByText(/Originally requested/)).toBeNull();
+    expect(screen.queryByText('Owner’s note')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Call owner/ })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'View Sunrise PG' }));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockPush.mock.calls[0])).toContain('sunrise-pg');
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Report this user: The owner of: Sunrise PG' }),
+    );
+    expect(screen.getByLabelText('What happened?')).toBeTruthy();
+  });
+
+  it('shows a suggested time next to the original one, and opens the dialog to confirm it', async () => {
+    serve([suggested]);
+    await show();
+    await screen.findByText('Hill View PG');
+    expect(screen.getByText('New time suggested')).toBeTruthy();
+    expect(within(screen.getByTestId('visit-slot')).getByText(/^Sat, 3 Jan 2099/)).toBeTruthy();
+    expect(screen.getByText(/^Originally requested: Fri, 25 Dec/)).toBeTruthy();
+    const note = screen.getByTestId('visit-note-owner');
+    expect(within(note).getByText('Owner’s note')).toBeTruthy();
+    expect(within(note).getByText('Sunday is better')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel visit' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirm new time' }));
+    expect(screen.getByRole('button', { name: 'Close dialog' })).toBeTruthy();
+  });
+
+  it('puts the call above cancelling on a confirmed visit', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    serve([confirmed]);
+    await show();
+    await screen.findByText('Lake House');
+    expect(screen.getByText('Confirmed')).toBeTruthy();
+    expect(screen.getByText(/once the visit time has passed/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'I visited' })).toBeNull();
+    expect(screen.getByText(/^Originally requested: /)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: `Call owner ${PHONE}` }));
+    expect(openURL).toHaveBeenCalledWith('tel:+919800000029');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel visit' }));
+    expect(screen.getByText('Reason for cancelling (optional)')).toBeTruthy();
+  });
+
+  it('offers a closed visit again, without calling or cancelling', async () => {
+    serve([rejected]);
+    await show();
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Past' }));
+    expect(screen.getByText('Rejected')).toBeTruthy();
+    expect(screen.getByText('No beds left')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Request again' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel visit' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Call owner/ })).toBeNull();
+  });
+
+  it('keeps the status log closed until it is opened, and open across tabs', async () => {
+    serve([pending, confirmed]);
+    await show();
+    await screen.findByText('Lake House');
+    expect(screen.queryByTestId('visit-status-log')).toBeNull();
+    const toggle = () =>
+      within(cardOf('Lake House')).getByRole('button', { name: 'Status log (3)' });
+    expect(toggle()).toBeCollapsed();
+
+    await fireEvent.press(toggle());
+    expect(toggle()).toBeExpanded();
+    // Only this visit's log opened.
+    const log = within(screen.getByTestId('visit-status-log'));
+    expect(
+      log.getByText('Notes are attached when you or the owner update a visit status.'),
+    ).toBeTruthy();
+    expect(log.getAllByText(/ · (Tenant|Owner)$/).map((node) => node.props.children)).toEqual([
+      'Requested · Tenant',
+      'New time suggested · Owner',
+      'Confirmed · Tenant',
+    ]);
+    expect(log.getByText(/^Mon, 21 Dec.*, 12:01 pm IST$/)).toBeTruthy();
+    expect(log.getByText('Note: Sunday is better')).toBeTruthy();
+    expect(log.queryByText(/“/)).toBeNull();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Past' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Upcoming and open' }));
+    expect(toggle()).toBeExpanded();
+    await fireEvent.press(toggle());
+    expect(screen.queryByTestId('visit-status-log')).toBeNull();
+  });
+
+  it('has no status log, link or call for a stay whose details are hidden', async () => {
+    serve([
+      makeVisit({
+        property_name: null,
+        property_slug: null,
+        room_sharing_type: null,
+        events: [],
+      }),
+    ]);
+    await show();
+    expect(await screen.findByText('Stay not listed right now')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Status log/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^View / })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel visit' })).toBeTruthy();
+  });
+
+  it('gives every pill and button its own fill and direction', async () => {
+    serve([confirmed]);
+    await show();
+    await screen.findByText('Lake House');
+    const row = { flexDirection: 'row', alignItems: 'center' };
+    expect(flat(screen.getByLabelText('Confirmed'))).toMatchObject({
+      ...row,
+      backgroundColor: t.colors.verifiedBg,
+    });
+    expect(flat(screen.getByRole('link', { name: /Call owner/ }))).toMatchObject({
+      ...row,
+      backgroundColor: t.colors.violet,
+      minHeight: 48,
+    });
+    expect(flat(screen.getByRole('button', { name: 'Cancel visit' }))).toMatchObject({
+      ...row,
+      backgroundColor: '#fef2f2',
+      borderWidth: 1,
+      minHeight: 48,
+    });
+    expect(flat(screen.getByTestId('visit-log-pill'))).toMatchObject({
+      ...row,
+      backgroundColor: t.colors.pastelPurple,
+      borderWidth: 1,
+    });
+    expect(flat(screen.getByTestId('visit-report-pill'))).toMatchObject({
+      ...row,
+      backgroundColor: '#ffffff',
+      borderWidth: 1,
+    });
+    expect(flat(screen.getByRole('button', { name: /^Report this user/ })).minHeight).toBe(48);
+    expect(flat(screen.getByTestId('tenant-visit-card'))).toMatchObject({
+      backgroundColor: '#ffffff',
+      borderRadius: 18,
+      elevation: 2,
+    });
+    expect(flat(screen.getByTestId('visit-slot'))).toMatchObject(row);
+    expect(flat(screen.getByTestId('visit-icon-well')).backgroundColor).toBe(t.colors.successBg);
+  });
+
+  it('refreshes when pulled down', async () => {
+    serve([pending]);
+    await show();
+    await screen.findByText('Sunrise PG');
+    const before = reads().length;
+    serve([pending, suggested]);
+    await act(async () => {
+      screen.getByTestId('visits-scroll').props.refreshControl.props.onRefresh();
+    });
+    expect(await screen.findByText('Hill View PG')).toBeTruthy();
+    expect(reads()).toHaveLength(before + 1);
+  });
+
+  it('shows loading, then an error that can be retried', async () => {
+    let fail!: (error: Error) => void;
+    mockApiClient.mockImplementation(
+      () => new Promise((_, reject) => (fail = reject as (error: Error) => void)),
+    );
+    await show();
+    expect(screen.getByText('Loading your visits…')).toBeTruthy();
+    expect(screen.queryByTestId('visits-open-count')).toBeNull();
+    await act(async () => fail(new ApiError('SERVER_ERROR', 'Try later.', 500)));
+    expect(await screen.findByTestId('visits-error')).toBeTruthy();
+    serve([pending]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Sunrise PG')).toBeTruthy();
+  });
+
+  it('has an empty state for each tab that leads to Explore', async () => {
+    serve([]);
+    await show();
+    expect(await screen.findByText('No upcoming visits')).toHaveStyle({
+      fontFamily: t.fonts.bold,
+    });
+    expect(screen.getByText('0 open')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Past' }));
+    expect(screen.getByText('No past visits yet')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Explore stays' }));
+    expect(mockPush).toHaveBeenCalledWith('/search');
+  });
+
+  it('asks a guest to sign in, without reading any visits', async () => {
+    mockAuth = { ...mockAuth, status: 'guest', user: null };
+    jest
+      .spyOn(
+        jest.requireMock<typeof import('../providers/auth-context')>('../providers/auth-context'),
+        'useOptionalAuth',
+      )
+      .mockReturnValue(null);
+    await show();
+    expect(within(screen.getByTestId('visits-guest')).getByRole('header')).toHaveStyle({
+      fontFamily: t.fonts.bold,
+    });
+    expect(screen.getByRole('button', { name: 'Browse available stays' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in to your account' }));
+    expect(mockPush).toHaveBeenCalledWith('/auth/login');
+    expect(reads()).toHaveLength(0);
   });
 });
 
@@ -1811,7 +2220,7 @@ describe('T-30M OwnerVisitsScreen', () => {
     });
   });
 
-  it('B9: enforces >= 48dp / t.target touch targets on date/time chips, steppers, call owner, and history', async () => {
+  it('B9: enforces >= 48dp / t.target touch targets on date/time chips, steppers, call owner, and status log', async () => {
     const accepted = makeVisit({
       id: '66666666-6666-4666-8666-666666666600',
       status: 'accepted',
@@ -1851,8 +2260,8 @@ describe('T-30M OwnerVisitsScreen', () => {
     const callLink = screen.getByRole('link', { name: 'Call owner +91 98000 00029' });
     expect(StyleSheet.flatten(callLink.props.style).minHeight).toBeGreaterThanOrEqual(t.target);
 
-    const historyBtn = screen.getByRole('button', { name: /Visit history/ });
-    expect(StyleSheet.flatten(historyBtn.props.style).minHeight).toBeGreaterThanOrEqual(t.target);
+    const logBtn = screen.getByRole('button', { name: /Status log/ });
+    expect(StyleSheet.flatten(logBtn.props.style).minHeight).toBeGreaterThanOrEqual(t.target);
   });
 
   it('B2: suppresses owner phone while a cancellation is uncertain/locked', async () => {

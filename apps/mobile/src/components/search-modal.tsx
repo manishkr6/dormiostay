@@ -1,11 +1,12 @@
 import { MAX_LOCATION_QUERY_LENGTH } from '../../../discovery-search';
 import { useState } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Modal, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Search, X } from 'lucide-react-native';
 import { useReducedMotion } from '../hooks/use-reduced-motion';
 import { tokens as t } from '../theme';
 import { PlaceResults, toLocationQuery, type CatalogSelection } from './place-results';
+import { StyledPressable } from './styled-pressable';
 
 export interface SearchModalProps {
   visible: boolean;
@@ -24,14 +25,18 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+
   const close = () => {
     Keyboard.dismiss();
     setQuery('');
+    setFocused(false);
     onClose();
   };
   const choose = (selection: CatalogSelection) => {
     Keyboard.dismiss();
     setQuery('');
+    setFocused(false);
     onSelect(selection);
   };
 
@@ -42,17 +47,19 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
       onRequestClose={close}
       presentationStyle="fullScreen"
     >
-      <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) }]}>
-        <View style={styles.header}>
-          <Pressable
+      <View style={styles.container}>
+        <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
+          <StyledPressable
             accessibilityRole="button"
             accessibilityLabel="Close search"
             onPress={close}
-            style={[styles.iconButton]}
+            style={styles.backButton}
+            pressedStyle={styles.pressed}
           >
-            <ArrowLeft size={22} color={t.colors.charcoal} accessible={false} />
-          </Pressable>
-          <View style={styles.inputWrapper}>
+            <ArrowLeft size={20} color={t.colors.navy} accessible={false} />
+          </StyledPressable>
+
+          <View style={[styles.inputWrapper, focused && styles.inputWrapperFocused]}>
             <Search size={18} color={t.colors.violet} accessible={false} />
             <TextInput
               style={styles.input}
@@ -60,6 +67,8 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
               placeholderTextColor={t.colors.slate}
               value={query}
               onChangeText={setQuery}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
               autoFocus
               autoCorrect={false}
               returnKeyType="search"
@@ -71,19 +80,23 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
               }}
             />
             {query.length > 0 && (
-              <Pressable
+              <StyledPressable
                 accessibilityRole="button"
                 accessibilityLabel="Clear search text"
                 onPress={() => setQuery('')}
                 style={styles.clearButton}
+                pressedStyle={styles.pressed}
               >
-                <X size={16} color={t.colors.slate} accessible={false} />
-              </Pressable>
+                <View style={styles.clearCircle}>
+                  <X size={13} color={t.colors.navy} accessible={false} />
+                </View>
+              </StyledPressable>
             )}
           </View>
         </View>
 
         <PlaceResults
+          key={visible ? 'open' : 'closed'}
           query={query}
           enabled={visible}
           campusFirst={initialMode === 'campus'}
@@ -96,46 +109,68 @@ export function SearchModal({ visible, onClose, onSelect, initialMode = 'all' }:
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: t.colors.ivory },
+  container: { flex: 1, backgroundColor: '#f6f6fb' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
+    gap: 10,
+    paddingHorizontal: 14,
     paddingBottom: 12,
+    backgroundColor: t.colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: t.colors.border,
+    borderBottomColor: '#ebe8f5',
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  iconButton: {
-    width: t.target,
-    height: t.target,
+  backButton: {
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: t.target / 2,
+    borderRadius: 21,
+    backgroundColor: '#f4f2fb',
   },
   inputWrapper: {
     flex: 1,
-    minHeight: t.target,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
     paddingLeft: 14,
+    paddingRight: 4,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: t.colors.border,
+    borderWidth: 1.5,
+    borderColor: '#e6e3f2',
+    backgroundColor: '#f4f2fb',
+  },
+  inputWrapperFocused: {
+    borderColor: t.colors.violet,
     backgroundColor: t.colors.surface,
   },
   input: {
     flex: 1,
-    minHeight: t.target,
-    fontFamily: t.fonts.body,
+    minHeight: 42,
+    fontFamily: t.fonts.medium,
     fontSize: 15,
-    color: t.colors.charcoal,
+    color: t.colors.navy,
   },
   clearButton: {
-    width: t.target,
-    height: t.target,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 18,
   },
+  clearCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e5e2f2',
+  },
+  pressed: { opacity: 0.72 },
 });

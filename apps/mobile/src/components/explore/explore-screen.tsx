@@ -50,12 +50,23 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { InfiniteData } from '@tanstack/react-query';
-import { BadgeCheck, ChevronDown, List, Map as MapIcon, MapPin, X } from 'lucide-react-native';
+import {
+  BadgeCheck,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Map as MapIcon,
+  MapPin,
+  Mars,
+  Users,
+  Venus,
+  X,
+} from 'lucide-react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFloatingTabBarTop } from '../floating-tab-bar';
 import { TabBarBackdrop } from '../tab-bar-backdrop';
 import { chipRow, HomeChip } from '../home-chip';
-import { HomeStayCard } from '../home-stay-card';
+import { ExploreStayCard } from './explore-stay-card';
 import { PlaceResults, resolvePlace, type CatalogSelection } from '../place-results';
 import { SearchFilterSheet } from '../search-filter-sheet';
 import { SearchSortSheet } from '../search-sort-sheet';
@@ -189,7 +200,7 @@ function Skeletons({ width, label }: { width: number | null; label: string }) {
       {[0, 1].map((key) => (
         <View
           key={key}
-          style={[styles.skeleton, width === null ? styles.skeletonRow : { width, height: 250 }]}
+          style={[styles.skeleton, width === null ? styles.skeletonRow : { width, height: 320 }]}
         />
       ))}
     </View>
@@ -541,9 +552,9 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
     setView((current) => (current === 'list' ? 'map' : 'list'));
   };
   const content = Math.min(width, 720) - 32;
-  // Large text needs the full width.
-  const columns = fontScale >= 1.3 ? 1 : 2;
-  const cardWidth = columns === 1 ? content : Math.floor((content - GAP) / 2);
+  // Single full-width card per row for clear comparison and scannability.
+  const columns = 1;
+  const cardWidth = content;
 
   // A marker selection highlights its card in the results and brings it into the sheet's list;
   // the sheet collapses so the preview and the map stay in view.
@@ -647,24 +658,37 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
       <HomeChip
         label="All"
         accessibilityLabel="Filter: All"
+        icon={LayoutGrid}
+        accentColor={t.colors.violet}
         selected={filters.gender_policy === null && !filters.verified_only}
         onPress={() => commit({ ...filters, gender_policy: null, verified_only: false })}
       />
-      {STAY_TYPES.map(({ label, policy }) => (
-        <HomeChip
-          key={policy}
-          label={label}
-          accessibilityLabel={`Filter: ${label}`}
-          selected={filters.gender_policy === policy}
-          onPress={() =>
-            commit({ ...filters, gender_policy: filters.gender_policy === policy ? null : policy })
-          }
-        />
-      ))}
+      {STAY_TYPES.map(({ label, policy }) => {
+        const chipAccent =
+          policy === 'girls' ? '#e11d48' : policy === 'boys' ? '#2563eb' : t.colors.purple;
+        const chipIcon = policy === 'girls' ? Venus : policy === 'boys' ? Mars : Users;
+        return (
+          <HomeChip
+            key={policy}
+            label={label}
+            accessibilityLabel={`Filter: ${label}`}
+            icon={chipIcon}
+            accentColor={chipAccent}
+            selected={filters.gender_policy === policy}
+            onPress={() =>
+              commit({
+                ...filters,
+                gender_policy: filters.gender_policy === policy ? null : policy,
+              })
+            }
+          />
+        );
+      })}
       <HomeChip
         label="Verified"
         accessibilityLabel="Filter: Verified"
         icon={BadgeCheck}
+        accentColor={t.colors.verifiedGreen}
         selected={filters.verified_only}
         onPress={() => commit({ ...filters, verified_only: !filters.verified_only })}
       />
@@ -1104,9 +1128,8 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
               data={items}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
-                <HomeStayCard
+                <ExploreStayCard
                   item={item}
-                  variant="grid"
                   width={cardWidth}
                   onPress={(selected) => openProperty(selected.slug)}
                   onSaveAttempt={onSaveAttempt}
@@ -1116,7 +1139,7 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
                   showSave={canSave}
                 />
               )}
-              ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
+              ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
               ListHeaderComponent={header}
               ListEmptyComponent={empty}
               ListFooterComponent={footer}
@@ -1178,7 +1201,7 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
               bottomSpace={barTop + 24}
               onChoose={choosePlace}
             />
-            <TabBarBackdrop color={t.colors.surface} />
+            <TabBarBackdrop color="#f6f6fb" />
           </View>
         )}
       </View>
@@ -1213,7 +1236,7 @@ export function ExploreScreen({ onGoHome }: { onGoHome: () => void }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: PAGE_COLOR },
   top: { backgroundColor: t.colors.surface },
-  places: { backgroundColor: t.colors.surface },
+  places: { backgroundColor: '#f6f6fb' },
   quick: {
     flexGrow: 0,
     borderBottomWidth: 1,
@@ -1287,7 +1310,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   columns: { gap: GAP },
-  header: { gap: 8, marginBottom: 12 },
+  header: { gap: 4, marginBottom: 10 },
   utilityStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   utility: {
     flexDirection: 'row',
@@ -1297,7 +1320,7 @@ const styles = StyleSheet.create({
   },
   area: {
     flexShrink: 1,
-    minHeight: t.target,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

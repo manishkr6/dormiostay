@@ -1,5 +1,14 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  BadgeCheck,
+  IndianRupee,
+  LayoutGrid,
+  Mars,
+  Users,
+  Venus,
+  type LucideIcon,
+} from 'lucide-react-native';
 import type {
   PublicPropertySearchItem,
   PublicPropertySearchParams,
@@ -19,14 +28,50 @@ import { Button } from './ui';
 
 const SHOWN = 6;
 
-const FILTERS: readonly { key: string; label: string; params: PublicPropertySearchParams }[] = [
-  { key: 'all', label: 'All', params: {} },
-  { key: 'girls', label: 'Girls', params: { gender_policy: 'girls' } },
-  { key: 'boys', label: 'Boys', params: { gender_policy: 'boys' } },
-  { key: 'coed', label: 'Co-ed', params: { gender_policy: 'coed' } },
+const FILTERS: readonly {
+  key: string;
+  label: string;
+  params: PublicPropertySearchParams;
+  icon: LucideIcon;
+  accent: string;
+}[] = [
+  { key: 'all', label: 'All', params: {}, icon: LayoutGrid, accent: t.colors.violet },
+  {
+    key: 'girls',
+    label: 'Girls',
+    params: { gender_policy: 'girls' },
+    icon: Venus,
+    accent: '#e11d48',
+  },
+  {
+    key: 'boys',
+    label: 'Boys',
+    params: { gender_policy: 'boys' },
+    icon: Mars,
+    accent: '#2563eb',
+  },
+  {
+    key: 'coed',
+    label: 'Co-ed',
+    params: { gender_policy: 'coed' },
+    icon: Users,
+    accent: t.colors.purple,
+  },
   // The API limit is inclusive.
-  { key: 'budget', label: 'Under ₹6,000', params: { max_rent: 5999 } },
-  { key: 'verified', label: 'Verified', params: { verified_only: true } },
+  {
+    key: 'budget',
+    label: 'Under ₹6,000',
+    params: { max_rent: 5999 },
+    icon: IndianRupee,
+    accent: t.colors.verifiedGreen,
+  },
+  {
+    key: 'verified',
+    label: 'Verified',
+    params: { verified_only: true },
+    icon: BadgeCheck,
+    accent: t.colors.verifiedGreen,
+  },
 ];
 
 export interface ExploreStaysSectionProps {
@@ -72,11 +117,13 @@ export function ExploreStaysSection({
         contentContainerStyle={chipRow}
         style={styles.filters}
       >
-        {FILTERS.map(({ key, label }) => (
+        {FILTERS.map(({ key, label, icon, accent }) => (
           <HomeChip
             key={key}
             label={label}
             accessibilityLabel={`Filter: ${label}`}
+            icon={icon}
+            accentColor={accent}
             selected={key === filter.key}
             onPress={() => setFilterKey(key)}
           />

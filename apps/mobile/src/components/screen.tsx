@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -15,8 +15,11 @@ import { Badge, Heading, Body } from './ui';
 import { tokens as t } from '../theme';
 /** Why a screen may be waiting: no connection, or a server that is still starting. */
 export function ConnectionBadges() {
-  const [online, setOnline] = useState(onlineManager.isOnline());
-  useEffect(() => onlineManager.subscribe(setOnline), []);
+  const online = useSyncExternalStore(
+    (listener) => onlineManager.subscribe(listener),
+    () => onlineManager.isOnline(),
+    () => true,
+  );
   const requests = useSyncExternalStore(requestTracker.subscribe, requestTracker.getSnapshot);
   return (
     <>

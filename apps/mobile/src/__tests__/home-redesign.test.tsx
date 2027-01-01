@@ -16,6 +16,7 @@ const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, replace: jest.fn(), dismissTo: mockDismissTo }),
+  useFocusEffect: () => undefined,
 }));
 
 const mockApiClient = jest.fn();
@@ -186,8 +187,8 @@ describe('Home sections', () => {
       'Near Campus',
       'Featured Residences',
       'Explore Stays',
-      'How Visits Work',
       'Browse by Student Belt',
+      'How Visits Work',
       'Before You Visit Checklist',
       'Our Student Promise',
       'Have a PG or hostel?',
@@ -243,7 +244,10 @@ describe('Home sections', () => {
   it('states the visit, review, badge, lock and phone rules without overclaiming', async () => {
     await show(<ExploreHome />);
     for (const text of [
-      'Request visit → Owner reviews → Phone shared on accept',
+      'Request',
+      'Review',
+      'Call owner',
+      'Zero brokerage • 100% Free',
       'Host & stay\nreviewed',
       'Separate\nverification',
       'Locked after\nsubmit',
@@ -542,7 +546,7 @@ describe('Room under the Home content', () => {
     );
     await screen.findByText('No stays in Tadong yet');
     const solid = screen.getByTestId('tab-bar-backdrop-solid');
-    expect(solid).toHaveStyle({ height: barTop, backgroundColor: '#ffffff' });
+    expect(solid).toHaveStyle({ height: barTop, backgroundColor: '#f6f6fb' });
     expect(solid.props.onStartShouldSetResponder()).toBe(true);
     const frame = StyleSheet.flatten(screen.getByTestId('tab-bar-backdrop').props.style);
     expect(frame.bottom).toBe(0);

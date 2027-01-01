@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Flag } from 'lucide-react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { useScreenFocus } from '../../hooks/use-screen-focus';
 import {
@@ -21,6 +22,7 @@ import { canonicalId } from '../../lib/response-validation';
 import { useAuth } from '../../providers/auth-context';
 import { tokens as t } from '../../theme';
 import { Screen } from '../screen';
+import { StatusPill, tenantCard, TenantEmptyState, type PillTone } from '../tenant-ui';
 import { Badge, Body, Button, Card, EmptyState, ErrorState, Skeleton, type Tone } from '../ui';
 
 const STATUS_TONES: Record<ReportStatus, Tone> = {
@@ -30,6 +32,17 @@ const STATUS_TONES: Record<ReportStatus, Tone> = {
   resolved: 'success',
   dismissed: 'info',
 };
+
+const TENANT_TONES: Record<ReportStatus, PillTone> = {
+  pending: 'blue',
+  under_investigation: 'blue',
+  action_required: 'amber',
+  resolved: 'emerald',
+  dismissed: 'slate',
+};
+const EMPTY_TITLE = 'No reports yet';
+const EMPTY_MESSAGE =
+  'You can report a listing from its page, or a person from one of your visits.';
 
 /** `refresh` replaces the list with its first page; `more` adds the page after the last one read. */
 type Read = 'refresh' | 'more';
@@ -147,7 +160,15 @@ function useOwnReports(role: ReporterRole) {
 }
 
 /** The caller's own reports and their status (T-32M), shared by Tenants and Owners. */
-export function OwnReports({ role }: { role: ReporterRole }) {
+export function OwnReports({
+  role,
+  variant = 'default',
+}: {
+  role: ReporterRole;
+  /** Opt-in Tenant look. Owner screens keep the default. */
+  variant?: 'default' | 'tenant';
+}) {
+  const tenant = variant === 'tenant';
   const { state, hasMore, refresh, loadMore } = useOwnReports(role);
   const { items, failure, reading } = state;
   const loaded = state.nextOffset !== null;
@@ -161,6 +182,7 @@ export function OwnReports({ role }: { role: ReporterRole }) {
   const refreshFailure = failure?.read === 'refresh' ? failure.message : null;
   return (
     <Screen
+      backgroundColor={tenant ? t.colors.surface : t.colors.ivory}
       title="My reports"
       subtitle="We review every report. For privacy, we don’t share what action was taken."
       safeBottom={false}
@@ -185,10 +207,32 @@ export function OwnReports({ role }: { role: ReporterRole }) {
             </>
           ) : null}
           {items.length === 0 ? (
-            <EmptyState
-              title="No reports yet"
-              message="You can report a listing from its page, or a person from one of your visits."
-            />
+            tenant ? (
+              <TenantEmptyState
+                icon={<Flag size={26} color={t.colors.violet} accessible={false} />}
+                title={EMPTY_TITLE}
+                message={EMPTY_MESSAGE}
+              />
+            ) : (
+              <EmptyState title={EMPTY_TITLE} message={EMPTY_MESSAGE} />
+            )
+          ) : tenant ? (
+            items.map((report) => (
+              <View key={report.id} style={styles.tenantCard}>
+                <StatusPill
+                  label={REPORT_STATUS_LABELS[report.status]}
+                  tone={TENANT_TONES[report.status]}
+                />
+                <Text accessibilityRole="header" style={styles.tenantTarget}>
+                  {report.target_label}
+                </Text>
+                <Text style={styles.tenantReason}>{REPORT_REASON_LABELS[report.reason]}</Text>
+                <Text style={styles.tenantMeta}>
+                  Sent {formatReportTime(report.created_at)} · Updated{' '}
+                  {formatReportTime(report.updated_at)}
+                </Text>
+              </View>
+            ))
           ) : (
             items.map((report) => (
               <Card key={report.id}>
@@ -225,4 +269,13 @@ export function OwnReports({ role }: { role: ReporterRole }) {
 
 const styles = StyleSheet.create({
   target: { fontFamily: t.fonts.bold, fontSize: 18, lineHeight: 26, color: t.colors.indigo },
+  tenantCard: { ...tenantCard, padding: t.spacing.lg, gap: t.spacing.sm },
+  tenantTarget: { fontFamily: t.fonts.bold, fontSize: 17, lineHeight: 24, color: t.colors.navy },
+  tenantReason: {
+    fontFamily: t.fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: t.colors.charcoal,
+  },
+  tenantMeta: { fontFamily: t.fonts.body, fontSize: 13, lineHeight: 18, color: t.colors.slate },
 });

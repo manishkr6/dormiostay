@@ -319,9 +319,9 @@ describe('Room for the floating tab bar', () => {
     const list = screen.getByTestId('search-results-list');
     const padding = StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom;
     expect(padding).toBeGreaterThanOrEqual(BAR_TOP + 16 + (styleOf(pill).minHeight ?? 0));
-    // Two columns: 390 less the 16 dp margins and the 12 dp gap.
+    // Single full-width column: 390 less the 16 dp margins on each side.
     const card = screen.getByRole('button', { name: /^Stay 1\./ }).parent;
-    expect(styleOf(card).width).toBe(173);
+    expect(styleOf(card).width).toBe(358);
   });
 
   it('rests the map sheet above the bar, and switches back to the list', async () => {

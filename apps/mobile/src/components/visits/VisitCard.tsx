@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Calendar, ChevronDown, ChevronUp, Home, MessageSquare, Phone } from 'lucide-react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Calendar, ChevronDown, ChevronUp, Home, MessageSquare } from 'lucide-react-native';
 import {
   formatVisitTime,
-  isActiveVisitStatus,
   isVisitDue,
   VISIT_SHARING_LABELS,
   VISIT_STATUS_LABELS,
@@ -13,10 +12,11 @@ import {
   type VisitAction,
   type VisitRole,
 } from '../../../../visits';
-import { visibleOwnerPhone, type VisitWrite } from '../../lib/visits-session';
+import type { VisitWrite } from '../../lib/visits-session';
 import { tokens as t } from '../../theme';
 import type { ReportTarget } from '../reports/ReportSheet';
 import { Badge, Body, Button, Card } from '../ui';
+import { TenantVisitCard, VISIT_ACTION_LABELS } from './tenant-visit-card';
 import { VisitStatusBadge } from './VisitStatusBadge';
 import PLACEHOLDER_LOGO from '../../../assets/dormiostay-logo.png';
 
@@ -36,63 +36,46 @@ export interface VisitCardProps {
   onReview?: (slug: string) => void;
   /** Reports the other person in this visit, whatever its status (T-32M D4). */
   onReport?: (target: ReportTarget) => void;
+  /** Opens the visited listing. */
+  onOpenProperty?: (slug: string) => void;
+  /** Tenant only: ends the date rail's line. */
+  isLast?: boolean | undefined;
+  /** Tenant only: the date moves into the card, for large text. */
+  stackTimeline?: boolean | undefined;
+  /** Tenant only: with `onToggleLog`, the screen remembers which status logs are open. */
+  logOpen?: boolean | undefined;
+  onToggleLog?: (visitId: string) => void;
 }
 
-const ACTION_LABELS: Record<VisitAction, string> = {
-  accept: 'Accept',
-  reject: 'Reject',
-  'propose-new-time': 'Suggest another time',
-  cancel: 'Cancel visit',
-  'mark-no-show': 'Mark no-show',
-  'confirm-new-time': 'Confirm new time',
-  'tenant-confirm-completed': 'I visited',
-};
+/** Students get their own card; the one below is the Owner's. */
+export function VisitCard(props: VisitCardProps) {
+  return props.role === 'tenant' ? <TenantVisitCard {...props} /> : <OwnerVisitCard {...props} />;
+}
 
-export function VisitCard({
+function OwnerVisitCard({
   visit,
   role,
   now,
   write,
   notice,
   checking = false,
-  canRequestAgain = false,
   onAction,
   onCheckStatus,
-  onRequestAgain,
-  onReview,
   onReport,
 }: VisitCardProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const isBusy = write !== undefined && write.problem === null;
   const displayedStatus = isBusy ? write.target : visit.status;
-  const hidden = visit.property_name === null;
-  const title =
-    role === 'owner'
-      ? (visit.tenant_name ?? 'Prospective student')
-      : (visit.property_name ?? 'Stay not listed right now');
-  const subtitle =
-    role === 'owner'
-      ? (visit.property_name ?? 'Listing')
-      : visit.room_sharing_type
-        ? VISIT_SHARING_LABELS[visit.room_sharing_type]
-        : null;
-
-  const reportLabel = role === 'owner' ? title : `The owner of: ${title}`;
+  const title = visit.tenant_name ?? 'Prospective student';
+  const subtitle = visit.property_name ?? 'Listing';
 
   const effectiveIso =
     isBusy && write.proposedAt ? write.proposedAt : visit.effective_scheduled_datetime;
   const timeText = formatVisitTime(effectiveIso, now);
   const due = isVisitDue(visit, now);
-  const phone = role === 'tenant' ? visibleOwnerPhone(visit, write) : null;
   const isLocked = write?.problem?.locked === true;
   const availableActions = isLocked || isBusy ? [] : visitActions(role, visit.status);
-
-  const handleCallOwner = () => {
-    if (!phone) return;
-    const cleaned = phone.replace(/[^\d+]/g, '');
-    if (cleaned) void Linking.openURL(`tel:${cleaned}`);
-  };
 
   return (
     <Card>
@@ -108,8 +91,8 @@ export function VisitCard({
           </View>
           <View style={styles.headerText}>
             <Text style={styles.title}>{title}</Text>
-            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-            {role === 'owner' && visit.room_sharing_type ? (
+            <Text style={styles.subtitle}>{subtitle}</Text>
+            {visit.room_sharing_type ? (
               <Text style={styles.meta}>Room: {VISIT_SHARING_LABELS[visit.room_sharing_type]}</Text>
             ) : null}
           </View>
@@ -126,20 +109,10 @@ export function VisitCard({
           <Body muted>Originally requested: {formatVisitTime(visit.requested_datetime, now)}</Body>
         ) : null}
 
-        {hidden && role === 'tenant' ? (
-          <Body muted>
-            This stay isn’t listed right now, so its details are hidden. You can still manage your
-            visit.
-          </Body>
-        ) : null}
-
         {visit.message ? (
           <View style={styles.noteRow}>
             <MessageSquare size={14} color={t.colors.slate} accessible={false} />
-            <Text style={styles.noteText}>
-              {role === 'owner' ? 'Student’s message: ' : 'Your message: '}
-              {visit.message}
-            </Text>
+            <Text style={styles.noteText}>Student’s message: {visit.message}</Text>
           </View>
         ) : null}
 
@@ -150,37 +123,7 @@ export function VisitCard({
           </View>
         ) : null}
 
-        {phone ? (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={`Call owner ${phone}`}
-            onPress={handleCallOwner}
-            style={styles.phoneRow}
-          >
-            <Phone size={15} color={t.colors.violet} accessible={false} />
-            <Text style={styles.phoneLink}>Call owner: {phone}</Text>
-          </Pressable>
-        ) : null}
-
-        {role === 'tenant' && visit.status === 'pending' && !write ? (
-          <Body muted>Waiting for the owner to reply.</Body>
-        ) : null}
-
-        {role === 'tenant' &&
-        (visit.status === 'accepted' || visit.status === 'confirmed') &&
-        !due &&
-        !write ? (
-          <Body muted>You can confirm that you visited once the visit time has passed.</Body>
-        ) : null}
-
-        {role === 'tenant' &&
-        onReview &&
-        availableActions.includes('tenant-confirm-completed') &&
-        due ? (
-          <Body muted>Been there? Tap “I visited”, and you can then review this stay.</Body>
-        ) : null}
-
-        {role === 'owner' && visit.status === 'pending' && due && !write ? (
+        {visit.status === 'pending' && due && !write ? (
           <Badge label="The requested time has already passed." tone="warning" />
         ) : null}
 
@@ -219,47 +162,13 @@ export function VisitCard({
               return (
                 <Button
                   key={action}
-                  label={ACTION_LABELS[action]}
+                  label={VISIT_ACTION_LABELS[action]}
                   variant={isPrimary ? 'primary' : isGhost ? 'ghost' : 'secondary'}
                   onPress={() => onAction(visit, action)}
                 />
               );
             })}
           </View>
-        ) : null}
-
-        {role === 'tenant' &&
-        displayedStatus === 'completed' &&
-        !write &&
-        visit.property_slug &&
-        onReview ? (
-          visit.tenant_confirmed_completed_at ? (
-            <Button
-              label="Review this stay"
-              accessibilityLabel={`Review this stay: ${title}`}
-              onPress={() => onReview(visit.property_slug!)}
-            />
-          ) : (
-            // The API only completes a visit when the student confirms it; without that it would
-            // answer VISIT_REQUIRED.
-            <Body muted>
-              You haven’t confirmed this visit, so you can’t review the stay. Pull down to refresh,
-              or contact support if you did visit.
-            </Body>
-          )
-        ) : null}
-
-        {role === 'tenant' &&
-        !isActiveVisitStatus(visit.status) &&
-        !hidden &&
-        visit.property_slug &&
-        canRequestAgain &&
-        onRequestAgain ? (
-          <Button
-            label="Request again"
-            variant="secondary"
-            onPress={() => onRequestAgain(visit.property_slug!)}
-          />
         ) : null}
 
         {visit.events.length > 0 ? (
@@ -297,9 +206,9 @@ export function VisitCard({
         {onReport ? (
           <Button
             label="Report this user"
-            accessibilityLabel={`Report this user: ${reportLabel}`}
+            accessibilityLabel={`Report this user: ${title}`}
             variant="ghost"
-            onPress={() => onReport({ kind: 'user', visitId: visit.id, label: reportLabel })}
+            onPress={() => onReport({ kind: 'user', visitId: visit.id, label: title })}
           />
         ) : null}
       </View>
@@ -331,19 +240,6 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.charcoal },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   noteText: { flex: 1, fontFamily: t.fonts.body, fontSize: 14, color: t.colors.charcoal },
-  phoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: t.target,
-    paddingVertical: 6,
-  },
-  phoneLink: {
-    fontFamily: t.fonts.bold,
-    fontSize: 15,
-    color: t.colors.violet,
-    textDecorationLine: 'underline',
-  },
   problemBox: { gap: t.spacing.xs },
   actionsWrap: { gap: t.spacing.xs, marginTop: 2 },
   historyToggle: {

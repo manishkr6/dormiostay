@@ -41,6 +41,15 @@ const itemSchema = z.object({
   matching_available_beds: z.number().int().nonnegative().nullable().catch(null),
   total_available_beds: z.number().int().nonnegative().nullable().catch(null),
   sharing_types: z.array(z.enum(['single', 'double', 'triple', 'four'])),
+  sharing_prices: z
+    .array(
+      z.object({
+        sharing_type: z.enum(['single', 'double', 'triple', 'four']),
+        monthly_rent: z.number().int().nonnegative(),
+      }),
+    )
+    .optional()
+    .catch(undefined),
   location: z
     .object({
       location_id: z.string(),
@@ -53,6 +62,10 @@ const itemSchema = z.object({
     })
     .nullable(),
   cover_image: z.object({ url: z.string(), alt_text: z.string() }).nullable(),
+  images: z
+    .array(z.object({ url: z.string(), alt_text: z.string() }))
+    .optional()
+    .catch(undefined),
   amenities: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() })),
   distance_km: z.number().nullable(),
   distance_is_approximate: z.boolean().nullable(),

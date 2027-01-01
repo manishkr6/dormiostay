@@ -14,6 +14,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { safeIncomingPath } from '../lib/linking';
 import { AppProviders } from '../providers/app-providers';
+import { ConnectionBadges } from '../components/screen';
 import {
   formatSavedErrorMessage,
   normalizeSavedListPayload,
@@ -63,6 +64,10 @@ jest.mock('expo-router', () => ({
     back: jest.fn(),
     canGoBack: () => true,
   }),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(effect, [effect]);
+  },
   usePathname: () => mockPathname,
   useLocalSearchParams: () => ({}),
   Redirect: ({ href }: { href: unknown }) => {
@@ -783,6 +788,38 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
     view.unmount();
   });
 
+  it('keeps the stay and says so when removing it from the Saved screen fails', async () => {
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse(200, { user: makeUser(), profile: null });
+      }
+      if (init?.method === 'DELETE') {
+        return jsonResponse(500, { error: { code: 'SERVER_ERROR', message: 'Oops' } });
+      }
+      const entry = {
+        property_id: PROP_A.id,
+        saved_at: '2026-12-12T00:00:00Z',
+        available: true,
+        property: PROP_A,
+      };
+      return jsonResponse(200, { items: [entry], total: 1, limit: 200 });
+    }) as unknown as typeof fetch;
+
+    const view = await renderWithRealProviders(<TenantSavedScreen />);
+    const label = `Remove ${PROP_A.name} from saved`;
+    await waitFor(() => expect(view.getByLabelText(label)).toBeTruthy());
+    await act(async () => {
+      await fireEvent.press(view.getByLabelText(label));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    await waitFor(() =>
+      expect(view.getByText(/couldn’t remove Kanchenjunga Residency/)).toBeTruthy(),
+    );
+    expect(view.getByLabelText(label)).toBeSelected();
+    expect(view.getByText(PROP_A.name)).toBeTruthy();
+    view.unmount();
+  });
+
   it('renders retryable error state when saved list fails to load', async () => {
     let fail = true;
     global.fetch = jest.fn(async (url: string) => {
@@ -1032,6 +1069,40 @@ describe('T-28M UI, accessibility, and unverified-tenant navigation', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     gcSpy.mockRestore();
+  });
+
+  it('shows offline banner only when disconnected, not on Android reachability false-negatives', async () => {
+    global.fetch = jest.fn(async () => jsonResponse(401, {})) as unknown as typeof fetch;
+    const view = await render(
+      <AppProviders>
+        <ConnectionBadges />
+      </AppProviders>,
+    );
+    try {
+      await act(async () => {
+        networkListener?.({ isConnected: true, isInternetReachable: false });
+      });
+      expect(view.queryByText('You’re offline. Previews still work.')).toBeNull();
+      expect(onlineManager.isOnline()).toBe(true);
+
+      await act(async () => {
+        networkListener?.({ isConnected: false, isInternetReachable: false });
+      });
+      expect(view.getByText('You’re offline. Previews still work.')).toBeTruthy();
+      expect(onlineManager.isOnline()).toBe(false);
+
+      await act(async () => {
+        networkListener?.({ isConnected: true, isInternetReachable: false });
+      });
+      expect(view.queryByText('You’re offline. Previews still work.')).toBeNull();
+      expect(onlineManager.isOnline()).toBe(true);
+    } finally {
+      onlineManager.setOnline(true);
+      await act(async () => {
+        view.unmount();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
   });
 
   it('preserves cached items on refresh failure, clears banner on retry-to-empty, and hides on 401 (Correction C)', async () => {
