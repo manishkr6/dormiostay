@@ -71,9 +71,9 @@ async def test_property_reviews_rls_grants_and_lifecycle() -> None:
         await _verify(owner_engine, name, "neondb_owner")
         await _verify(app_engine, name, "dormiostay_app")
         async with owner_engine.connect() as conn:
-            assert await read_inventory(conn) == expected_inventory("0018_property_reviews")
+            assert await read_inventory(conn) == expected_inventory("0019_home_hero_themes")
             assert await read_runtime_privileges(conn) == allowed_privileges(
-                "0018_property_reviews"
+                "0019_home_hero_themes"
             ) | {f"PUBLIC:function:{fn}" for fn in PUBLIC_FUNCTIONS}
         await _exercise(owner_engine, app_engine)
     finally:
