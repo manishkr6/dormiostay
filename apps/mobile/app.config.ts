@@ -133,6 +133,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       // T-26M native maps (MapLibre React Native, MIT). Adds the iOS Podfile post-install hook.
       '@maplibre/maplibre-react-native',
+      // Dynamic seasonal Home hero looping muted video (foreground only, no PiP).
+      ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
       './plugins/with-ios-scene-delegate.cjs',
       './plugins/with-network-inspector-disabled.cjs',
       './plugins/with-android-font-scale.cjs',

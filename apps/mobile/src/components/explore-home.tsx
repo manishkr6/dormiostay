@@ -11,6 +11,7 @@ import {
 } from '../../../discovery-search';
 import { useExploreRoute } from '../hooks/use-explore-route';
 import { useSaveAttempt } from '../hooks/use-save-attempt';
+import { usePublicHomeHero } from '../lib/home-hero-api';
 import { usePublicMasterData } from '../lib/master-data-api';
 import { useDiscoveryQueryClient } from '../lib/public-discovery-api';
 import { ExploreStaysSection } from './explore-stays-section';
@@ -67,10 +68,16 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [heroEnd, setHeroEnd] = useState(Infinity);
   const [scrolledPast, setScrolledPast] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
+  const { theme: heroTheme } = usePublicHomeHero();
   useFocusEffect(
     useCallback(() => {
+      setIsFocused(true);
       setStatusBarStyle(scrolledPast ? 'dark' : 'light', true);
-      return () => setStatusBarStyle('dark', true);
+      return () => {
+        setIsFocused(false);
+        setStatusBarStyle('dark', true);
+      };
     }, [scrolledPast]),
   );
   const filterTriggerRef = useRef<View>(null);
@@ -175,6 +182,8 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
           <HomeHero
             topInset={insets.top}
             areaLabel={areaLabel}
+            theme={heroTheme}
+            isFocused={isFocused}
             onOpenArea={() => setSelector('area')}
             onOpenSearch={openSearch}
             onOpenFilters={openFilters}

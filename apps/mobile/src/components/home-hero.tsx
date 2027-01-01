@@ -1,7 +1,5 @@
 import { type RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   BedSingle,
   MapPin,
@@ -11,9 +9,10 @@ import {
   Utensils,
   type LucideIcon,
 } from 'lucide-react-native';
-import heroBackdrop from '../../assets/sikkim-auth-bg.webp';
+import type { PublicHomeHeroTheme } from '../lib/home-hero-api';
 import { useOptionalAuth } from '../providers/auth-context';
 import { tokens as t } from '../theme';
+import { DynamicHomeHeroMedia } from './dynamic-home-hero-media';
 import { HomeTopBar } from './home-top-bar';
 import { StyledPressable } from './styled-pressable';
 
@@ -94,11 +93,16 @@ export interface HomeHeroProps {
   areaLabel?: string;
   /** Status bar inset so the hero image bleeds cleanly behind the notch / Dynamic Island. */
   topInset?: number;
+  /** Optional seasonal hero theme from `/api/v1/public/home-hero?platform=mobile`. */
+  theme?: PublicHomeHeroTheme | null;
+  /** True while Home is focused (controls video playback lifecycle). */
+  isFocused?: boolean;
 }
 
 /**
- * Option B Home hero: sunrise Sikkim photo fading into a curved deep-navy seam,
- * floating white search pill straddling the edge, and 4 aligned shortcut tiles.
+ * Option B Home hero: sunrise Sikkim photo (or seasonal dynamic photo/video theme) fading
+ * into a curved deep-navy seam, floating white search pill straddling the edge, and 4 aligned
+ * shortcut tiles.
  */
 export function HomeHero({
   onOpenSearch,
@@ -108,51 +112,32 @@ export function HomeHero({
   filterButtonRef,
   areaLabel = 'All of Sikkim',
   topInset = 0,
+  theme = null,
+  isFocused = true,
 }: HomeHeroProps) {
   const firstName = useOptionalAuth()?.profile?.full_name.trim().split(/\s+/)[0];
+  const greetingPrefix = theme?.greeting_prefix?.trim() || null;
+  const badgeText = theme?.badge_text?.trim() || null;
+  const headingText = greetingPrefix ?? (firstName ? `Hello ${firstName}` : 'Hello there');
 
   return (
     <View>
-      {/* Half-background sunrise mountain hero with curved navy bottom edge */}
+      {/* Edge-to-edge auto-sizing hero backdrop straddling the top half of the search pill */}
       <View style={[styles.hero, { paddingTop: topInset + 6 }]}>
-        <Image
-          source={heroBackdrop as number}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          contentPosition={{ top: '26%', left: '50%' }}
-          accessible={false}
-        />
-        <Svg
-          style={StyleSheet.absoluteFill}
-          width="100%"
-          height="100%"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          pointerEvents="none"
-        >
-          <Defs>
-            <LinearGradient
-              id="heroScrim"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="100"
-              gradientUnits="userSpaceOnUse"
-            >
-              <Stop offset="0" stopColor="#1e1b4b" stopOpacity={0.62} />
-              <Stop offset="0.38" stopColor="#1e1b4b" stopOpacity={0.34} />
-              <Stop offset="0.68" stopColor="#1e1b4b" stopOpacity={0.68} />
-              <Stop offset="1" stopColor="#1e1b4b" stopOpacity={0.96} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill="url(#heroScrim)" />
-        </Svg>
+        <DynamicHomeHeroMedia theme={theme} isFocused={isFocused} />
 
         <HomeTopBar variant="dark" areaLabel={areaLabel} onOpenArea={onOpenArea ?? onOpenSearch} />
 
         <View style={styles.greeting}>
+          {badgeText ? (
+            <View testID="home-hero-badge" style={styles.badgePill}>
+              <Text style={styles.badgeText} numberOfLines={1}>
+                {badgeText}
+              </Text>
+            </View>
+          ) : null}
           <Text accessibilityRole="header" style={styles.hello}>
-            {firstName ? `Hello ${firstName}` : 'Hello there'}
+            {headingText}
           </Text>
           <Text style={styles.subline}>Find a student stay near your campus</Text>
         </View>
@@ -200,13 +185,34 @@ export function HomeHero({
 
 const styles = StyleSheet.create({
   hero: {
+    width: '100%',
+    minHeight: 224,
     overflow: 'hidden',
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
     backgroundColor: t.colors.navy,
     paddingBottom: 44,
   },
-  greeting: { paddingHorizontal: 18, paddingTop: 46, gap: 3 },
+  greeting: { paddingHorizontal: 18, paddingTop: 42, gap: 4 },
+  badgePill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    marginBottom: 2,
+    borderRadius: t.radius.full,
+    borderWidth: 1,
+    borderColor: 'rgba(196,181,253,0.48)',
+    backgroundColor: 'rgba(30,27,75,0.68)',
+  },
+  badgeText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    letterSpacing: 0.4,
+    color: t.colors.surface,
+  },
   hello: {
     fontFamily: t.fonts.bold,
     fontSize: 27,

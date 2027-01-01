@@ -16,3 +16,27 @@ jest.mock('expo-network', () => ({
   ),
   addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+jest.mock('expo-video', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react') as typeof import('react');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native') as typeof import('react-native');
+  return {
+    useVideoPlayer: jest.fn(
+      (source: unknown, setup?: (player: Record<string, unknown>) => void) => {
+        const player = {
+          source,
+          loop: false,
+          muted: false,
+          play: jest.fn(),
+          pause: jest.fn(),
+          addListener: jest.fn(() => ({ remove: jest.fn() })),
+        };
+        setup?.(player);
+        return player;
+      },
+    ),
+    VideoView: (props: Record<string, unknown>) => React.createElement(View, props),
+  };
+});

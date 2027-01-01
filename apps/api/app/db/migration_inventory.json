@@ -400,5 +400,17 @@
       "relation:property_reviews:r:rls_forced:",
       "trigger:property_reviews:protect_property_review_columns:dormiostay_protect_property_review_columns:O"
     ]
+  },
+  "0019_home_hero_themes": {
+    "removed": [],
+    "added": [
+      "columns:home_hero_themes:id,title,media_type,media_url,poster_url,mobile_media_url,mobile_poster_url,greeting_prefix,badge_text,overlay_opacity,target_platform,starts_at,ends_at,priority,is_active,created_by,updated_by,deleted_at,created_at,updated_at",
+      "constraints:home_hero_themes:ck_home_hero_themes_badge_text_length,ck_home_hero_themes_greeting_prefix_length,ck_home_hero_themes_media_type,ck_home_hero_themes_media_url_https,ck_home_hero_themes_mobile_media_url_https,ck_home_hero_themes_mobile_poster_url_https,ck_home_hero_themes_overlay_opacity,ck_home_hero_themes_poster_url_https,ck_home_hero_themes_target_platform,ck_home_hero_themes_title_length,ck_home_hero_themes_video_poster,ck_home_hero_themes_window,fk_home_hero_themes_created_by_users,fk_home_hero_themes_updated_by_users,pk_home_hero_themes",
+      "indexes:home_hero_themes:ix_home_hero_themes_active_lookup,pk_home_hero_themes",
+      "policy:home_hero_themes:home_hero_themes_insert:a:permissive:PUBLIC",
+      "policy:home_hero_themes:home_hero_themes_select:r:permissive:PUBLIC",
+      "policy:home_hero_themes:home_hero_themes_update:w:permissive:PUBLIC",
+      "relation:home_hero_themes:r:rls_forced:"
+    ]
   }
 }

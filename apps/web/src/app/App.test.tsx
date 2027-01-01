@@ -263,6 +263,7 @@ it('renders the Admin console with its own routes and no developer previews', as
     ['Listings', '/admin/properties'],
     ['Reports', '/admin/reports'],
     ['Locations', '/admin/locations'],
+    ['Home Hero', '/admin/home-hero'],
     ['Email status', '/admin/email-status'],
     ['Audit log', '/admin/audit'],
   ];

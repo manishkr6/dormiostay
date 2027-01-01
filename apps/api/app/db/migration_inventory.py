@@ -41,6 +41,7 @@ REVISION_CHAIN: tuple[str, ...] = (
     "0016_policy_acceptances",
     "0017_listing_daily_views",
     "0018_property_reviews",  # Includes the live-visit partial unique index.
+    "0019_home_hero_themes",
 )
 
 # Catalog rows that belong to an extension (for example pg_trgm) are not application objects.

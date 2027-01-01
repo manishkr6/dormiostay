@@ -56,6 +56,9 @@ const AdminEmailStatusPage = lazy(() =>
 const AdminReportsPage = lazy(() =>
   import('../pages/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage })),
 );
+const AdminHomeHeroPage = lazy(() =>
+  import('../pages/admin/AdminHomeHeroPage').then((m) => ({ default: m.AdminHomeHeroPage })),
+);
 const ReportsPage = lazy(() =>
   import('../pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
 );
@@ -312,6 +315,7 @@ export function AppRoutes() {
                 <Route path="properties" element={<AdminPropertiesPage />} />
                 <Route path="listings" element={<AdminListingsRedirect />} />
                 <Route path="locations" element={<AdminMasterDataPage />} />
+                <Route path="home-hero" element={<AdminHomeHeroPage />} />
                 <Route path="reports" element={<AdminReportsPage />} />
                 <Route path="email-status" element={<AdminEmailStatusPage />} />
               </Route>

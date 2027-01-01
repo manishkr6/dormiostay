@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
   BedDouble,
@@ -11,6 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Button } from '../ui/button';
+import { clampOverlayOpacity, usePublicHomeHero } from '../../lib/home-hero-api';
 import { usePublicMasterData } from '../../lib/master-data-api';
 import { usePublicPropertySearch } from '../../lib/public-discovery-api';
 import type { GenderPolicy, SharingType } from '../../lib/properties-api';
@@ -108,6 +109,57 @@ export function DiscoveryHero({ heroTitle, heroSubtitle, bottomSlot }: Discovery
   const [selectedTarget, setSelectedTarget] = useState('');
   const [roomType, setRoomType] = useState('');
   const [maxRent, setMaxRent] = useState('');
+
+  // Dynamic seasonal hero theme (non-blocking; default background always stays ready underneath).
+  const { data: heroTheme } = usePublicHomeHero('web');
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const [failedThemeId, setFailedThemeId] = useState<string | null>(null);
+  const [videoReadyId, setVideoReadyId] = useState<string | null>(null);
+  const [videoFailedId, setVideoFailedId] = useState<string | null>(null);
+  const [posterFailedId, setPosterFailedId] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const activeTheme = heroTheme && failedThemeId !== heroTheme.id ? heroTheme : null;
+  const activeOpacity = activeTheme ? clampOverlayOpacity(activeTheme.overlay_opacity) : null;
+  const greetingPrefix = activeTheme?.greeting_prefix?.trim() || null;
+  const badgeText = activeTheme?.badge_text?.trim() || null;
+  const shouldMountVideo =
+    activeTheme?.media_type === 'video' && !reducedMotion && videoFailedId !== activeTheme.id;
+  const showVideo = shouldMountVideo && videoReadyId === activeTheme.id;
+  const posterUrl =
+    activeTheme && posterFailedId !== activeTheme.id ? activeTheme.effective_poster_url : null;
+
+  useEffect(() => {
+    if (!activeTheme || !shouldMountVideo) return;
+    const themeId = activeTheme.id;
+    const ensurePlay = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      // Set DOM properties directly so Chromium autoplay never stalls on React's muted prop.
+      video.defaultMuted = true;
+      video.muted = true;
+      if (video.readyState >= 2) {
+        setVideoReadyId(themeId);
+      }
+      const result = video.play();
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {});
+      }
+    };
+    ensurePlay();
+
+    const handleVisibility = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (document.hidden) {
+        video.pause();
+      } else {
+        ensurePlay();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [activeTheme, shouldMountVideo]);
 
   const verifiedCount =
     !verifiedQuery.isError &&
@@ -236,39 +288,126 @@ export function DiscoveryHero({ heroTitle, heroSubtitle, bottomSlot }: Discovery
           loading="eager"
           decoding="async"
           fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="absolute inset-0 z-0 h-full w-full object-cover object-center"
         />
       </picture>
 
-      {/* Neutral dark left-to-right gradient scrim for text contrast; keeps right window/mountains warm & clear */}
+      {activeTheme && activeTheme.media_type === 'image' ? (
+        <img
+          key={activeTheme.id}
+          src={activeTheme.effective_media_url}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          onError={() => setFailedThemeId(activeTheme.id)}
+          className="absolute inset-0 z-[1] h-full w-full object-cover object-center"
+        />
+      ) : null}
+
+      {activeTheme && activeTheme.media_type === 'video' ? (
+        <>
+          {posterUrl ? (
+            <img
+              key={`poster-${activeTheme.id}`}
+              src={posterUrl}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              onError={() => setPosterFailedId(activeTheme.id)}
+              className="absolute inset-0 z-[1] h-full w-full object-cover object-center"
+            />
+          ) : null}
+          {shouldMountVideo ? (
+            <video
+              key={`video-${activeTheme.id}`}
+              ref={videoRef}
+              src={activeTheme.effective_media_url}
+              poster={posterUrl ?? undefined}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              aria-hidden="true"
+              onLoadedData={() => setVideoReadyId(activeTheme.id)}
+              onCanPlay={() => setVideoReadyId(activeTheme.id)}
+              onPlaying={() => setVideoReadyId(activeTheme.id)}
+              onError={() => {
+                console.warn('Home hero video failed to load.', { themeId: activeTheme.id });
+                setVideoFailedId(activeTheme.id);
+                if (!posterUrl) setFailedThemeId(activeTheme.id);
+              }}
+              className={cn(
+                'absolute inset-0 z-[2] h-full w-full object-cover object-center transition-opacity duration-500',
+                showVideo ? 'opacity-100' : 'opacity-0',
+              )}
+            />
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Neutral dark navy/indigo gradient scrim driven by overlay_opacity when a seasonal theme is active */}
+      {activeOpacity !== null ? (
+        <div
+          aria-hidden="true"
+          data-testid="hero-theme-scrim"
+          className="pointer-events-none absolute inset-0 z-[3]"
+          style={{
+            background: `linear-gradient(180deg, rgba(16,14,42,${activeOpacity.toFixed(2)}) 0%, rgba(16,14,42,${Math.min(0.82, activeOpacity + 0.08).toFixed(2)}) 58%, rgba(16,14,42,${Math.min(0.88, activeOpacity + 0.16).toFixed(2)}) 100%)`,
+          }}
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[3] bg-[linear-gradient(90deg,rgba(12,12,14,0.74)_0%,rgba(12,12,14,0.52)_42%,rgba(12,12,14,0.16)_68%,transparent_100%)] max-sm:bg-[linear-gradient(180deg,rgba(12,12,14,0.58)_0%,rgba(12,12,14,0.45)_55%,rgba(12,12,14,0.25)_100%)]"
+        />
+      )}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(12,12,14,0.74)_0%,rgba(12,12,14,0.52)_42%,rgba(12,12,14,0.16)_68%,transparent_100%)] max-sm:bg-[linear-gradient(180deg,rgba(12,12,14,0.58)_0%,rgba(12,12,14,0.45)_55%,rgba(12,12,14,0.25)_100%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-28 bg-gradient-to-b from-black/35 via-transparent to-transparent"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/35 via-transparent to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/45 via-transparent to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-32 bg-gradient-to-t from-black/45 via-transparent to-transparent"
       />
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-center px-4 pt-[calc(var(--page-inset)+0.75rem)] pb-2 sm:px-6 sm:pt-[calc(var(--page-inset)+1.25rem)] lg:px-8">
         {/* Top Row: Left Headline & Trust Pills + Right Floating Glass Card */}
         <div className="flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-2xl">
-            <div className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase leading-5 tracking-[0.12em] text-white/95 backdrop-blur-md sm:gap-2 sm:px-3.5 sm:text-xs sm:tracking-[0.14em]">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C4B5FD]" aria-hidden="true" />
-              <span className="sm:hidden">STUDENT STAYS ACROSS SIKKIM</span>
-              <span className="hidden sm:inline">
-                SIKKIM&apos;S PREMIER STUDENT ACCOMMODATION FINDER
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase leading-5 tracking-[0.12em] text-white/95 backdrop-blur-md sm:gap-2 sm:px-3.5 sm:text-xs sm:tracking-[0.14em]">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C4B5FD]" aria-hidden="true" />
+                <span className="sm:hidden">STUDENT STAYS ACROSS SIKKIM</span>
+                <span className="hidden sm:inline">
+                  SIKKIM&apos;S PREMIER STUDENT ACCOMMODATION FINDER
+                </span>
+              </div>
+              {badgeText ? (
+                <span
+                  data-testid="hero-theme-badge"
+                  className="inline-flex items-center whitespace-nowrap rounded-full border border-[#C4B5FD]/40 bg-[#6D4AFF]/30 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-white backdrop-blur-md"
+                >
+                  {badgeText}
+                </span>
+              ) : null}
             </div>
+
+            {greetingPrefix ? (
+              <p
+                data-testid="hero-theme-greeting"
+                className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-[#E9D5FF] drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]"
+              >
+                {greetingPrefix}
+              </p>
+            ) : null}
 
             <h1
               id="hero-heading"
-              className="mt-3.5 font-heading text-[32px] font-semibold leading-[1.12] tracking-tight text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.38)] sm:mt-3 sm:text-5xl sm:leading-[1.05] lg:text-[3.45rem] xl:text-[4.15rem]"
+              className={cn(
+                'font-heading text-[32px] font-semibold leading-[1.12] tracking-tight text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.38)] sm:text-5xl sm:leading-[1.05] lg:text-[3.45rem] xl:text-[4.15rem]',
+                greetingPrefix ? 'mt-1.5' : 'mt-3.5 sm:mt-3',
+              )}
             >
               {heroTitle && heroTitle !== 'Find a place that feels like home.' ? (
                 heroTitle
