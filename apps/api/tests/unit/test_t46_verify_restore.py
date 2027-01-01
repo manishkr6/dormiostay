@@ -36,8 +36,8 @@ def _without(prefix: str) -> frozenset[str]:
 
 
 def test_healthy_copy_passes() -> None:
-    assert HEAD == "0018_property_reviews"
-    assert len(verify_restore.expected_tables()) == 31
+    assert HEAD == "0019_home_hero_themes"
+    assert len(verify_restore.expected_tables()) == 32
     assert find_failures(_HEALTHY, {"users": 2}) == []
 
 

@@ -63,6 +63,8 @@ GRANTS = (
     "reports_moderation",
     # 0018 depends on both visits and the reports/moderation batch.
     "property_reviews",
+    # 0019 dynamic seasonal Home hero themes.
+    "home_hero_themes",
 )
 SEED_CONFIRMATION = "staging:seed:catalog"
 _SEED_FROM = "0003_row_level_security"

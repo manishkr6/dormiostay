@@ -31,6 +31,7 @@ def test_all_foundation_models_have_identity_and_timestamps() -> None:
         "visit_events",
         "notifications",
         "property_reviews",
+        "home_hero_themes",
         "reports",
         "moderation_actions",
         admin_mfa.AdminMfa.__tablename__,
