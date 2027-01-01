@@ -2,11 +2,15 @@ import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Bell, CheckCircle2, ArrowRight } from 'lucide-react-native';
 import { Screen } from '../../src/components/screen';
+import { tenantCard } from '../../src/components/tenant-ui';
 import { Button, Card } from '../../src/components/ui';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
 import { NotificationInbox } from '../../src/components/notifications/NotificationInbox';
 import { useOptionalAuth } from '../../src/providers/auth-context';
 import { useSession } from '../../src/providers/session-context';
+import { tokens as t } from '../../src/theme';
+
+const CANVAS_BG = '#f5f4fa';
 
 export default function TenantNotificationsScreen() {
   const router = useRouter();
@@ -25,16 +29,18 @@ export default function TenantNotificationsScreen() {
 
   if (isGuest || !auth || auth.status !== 'authenticated' || auth.user?.role !== 'tenant') {
     return (
-      <View style={styles.screenWrapper}>
-        <Screen
-          title="Notifications"
-          subtitle="Visit updates and account alerts"
-          safeBottom={false}
-        >
+      <View style={[styles.screenWrapper, { backgroundColor: CANVAS_BG }]}>
+        <Screen backgroundColor={CANVAS_BG} safeBottom={false} noPadding>
           <View style={styles.guestContainer}>
+            <View style={styles.guestHeader}>
+              <Text accessibilityRole="header" style={styles.guestPageTitle}>
+                Alerts
+              </Text>
+              <Text style={styles.guestPageSubtitle}>Visit updates and account alerts</Text>
+            </View>
             <Card style={styles.guestHeroCard}>
               <View style={styles.guestIconBadge}>
-                <Bell size={28} color="#7C3AED" accessible={false} />
+                <Bell size={28} color={t.colors.violet} accessible={false} />
               </View>
 
               <Text style={styles.guestTitle}>Stay Updated on Sikkim Stays</Text>
@@ -45,13 +51,13 @@ export default function TenantNotificationsScreen() {
 
               <View style={styles.benefitList}>
                 <View style={styles.benefitRow}>
-                  <CheckCircle2 size={18} color="#16A34A" accessible={false} />
+                  <CheckCircle2 size={18} color={t.colors.success} accessible={false} />
                   <Text style={styles.benefitText}>
                     In-app inbox updates for every visit request decision
                   </Text>
                 </View>
                 <View style={styles.benefitRow}>
-                  <CheckCircle2 size={18} color="#16A34A" accessible={false} />
+                  <CheckCircle2 size={18} color={t.colors.success} accessible={false} />
                   <Text style={styles.benefitText}>
                     Clear unread tracking across your stays and visits
                   </Text>
@@ -70,7 +76,7 @@ export default function TenantNotificationsScreen() {
                 style={styles.exploreLink}
               >
                 <Text style={styles.exploreLinkText}>Continue Exploring Stays</Text>
-                <ArrowRight size={16} color="#7C3AED" accessible={false} />
+                <ArrowRight size={16} color={t.colors.violet} accessible={false} />
               </Pressable>
             </Card>
           </View>
@@ -84,7 +90,8 @@ export default function TenantNotificationsScreen() {
   return (
     <NotificationInbox
       role="tenant"
-      title="Notifications"
+      variant="tenant"
+      title="Alerts"
       subtitle="Visit updates and account alerts"
     />
   );
@@ -93,35 +100,58 @@ export default function TenantNotificationsScreen() {
 const styles = StyleSheet.create({
   screenWrapper: {
     flex: 1,
-    backgroundColor: '#FAF9F6',
+    backgroundColor: t.colors.surface,
   },
   guestContainer: {
-    paddingTop: 12,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 20,
+    gap: 14,
+  },
+  guestHeader: {
+    gap: 2,
+    paddingHorizontal: 2,
+  },
+  guestPageTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 26,
+    lineHeight: 32,
+    color: t.colors.navy,
+    letterSpacing: -0.3,
+  },
+  guestPageSubtitle: {
+    fontFamily: t.fonts.body,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: t.colors.slate,
   },
   guestHeroCard: {
-    padding: 24,
+    ...tenantCard,
+    padding: t.spacing.xxl,
     alignItems: 'center',
   },
   guestIconBadge: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#F3E8FF',
+    backgroundColor: t.colors.lavender,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   guestTitle: {
+    fontFamily: t.fonts.heading,
     fontSize: 20,
-    fontWeight: '700',
-    color: '#1E1B4B',
+    lineHeight: 28,
+    color: t.colors.navy,
     textAlign: 'center',
     marginBottom: 8,
   },
   guestDescription: {
+    fontFamily: t.fonts.body,
     fontSize: 15,
     lineHeight: 22,
-    color: '#64748B',
+    color: t.colors.slate,
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -137,8 +167,9 @@ const styles = StyleSheet.create({
   },
   benefitText: {
     flex: 1,
+    fontFamily: t.fonts.medium,
     fontSize: 14,
-    color: '#334155',
+    color: t.colors.charcoal,
     lineHeight: 20,
   },
   actionButtons: {
@@ -150,11 +181,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minHeight: t.target,
     paddingVertical: 8,
   },
   exploreLinkText: {
+    flexShrink: 1,
+    fontFamily: t.fonts.bold,
     fontSize: 15,
-    fontWeight: '600',
-    color: '#7C3AED',
+    color: t.colors.violet,
   },
 });

@@ -55,6 +55,8 @@ export interface SpringSheetProps {
   /** Gets accessibility focus back when the sheet has closed. */
   returnFocus?: RefObject<View | null>;
   backdropTestID?: string;
+  /** Optional scroll canvas colour (defaults to white so existing sheets stay unchanged). */
+  canvasColor?: string;
   children: ReactNode;
 }
 
@@ -87,6 +89,7 @@ function Sheet({
   headerExtra,
   footer,
   backdropTestID,
+  canvasColor,
   children,
 }: Omit<SpringSheetProps, 'returnFocus'> & { onClosed: () => void }) {
   const insets = useSafeAreaInsets();
@@ -212,7 +215,7 @@ function Sheet({
             {headerExtra}
           </View>
           <ScrollView
-            style={styles.scroll}
+            style={[styles.scroll, canvasColor ? { backgroundColor: canvasColor } : null]}
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
           >

@@ -48,8 +48,10 @@ export interface PublicPropertySearchItem {
   matching_available_beds: number | null;
   total_available_beds: number | null;
   sharing_types: SharingType[];
+  sharing_prices?: { sharing_type: SharingType; monthly_rent: number }[] | undefined;
   location: PublicPropertySearchLocation | null;
   cover_image: { url: string; alt_text: string } | null;
+  images?: { url: string; alt_text: string }[] | undefined;
   amenities: { id: string; name: string; icon: string | null }[];
   distance_km: number | null;
   distance_is_approximate: boolean | null;

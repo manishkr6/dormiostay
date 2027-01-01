@@ -163,9 +163,26 @@ export const PropertyGallery = forwardRef<View, PropertyGalleryProps>(function P
           onPressOut={() => setPillPressed(false)}
           style={[styles.pill, pillPressed && styles.pressed]}
         >
-          <Images size={16} color={t.colors.indigo} accessible={false} />
+          <Images size={15} color={t.colors.navy} accessible={false} />
           <Text style={styles.pillText}>View photos</Text>
         </Pressable>
+
+        {count > 1 ? (
+          <View
+            style={styles.dotsPill}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          >
+            {Array.from({ length: Math.min(count, 7) }, (_, idx) => {
+              const active =
+                count > 7
+                  ? Math.round((index / Math.max(1, count - 1)) * 6) === idx
+                  : idx === index;
+              return <View key={idx} style={[styles.dot, active && styles.dotActive]} />;
+            })}
+          </View>
+        ) : null}
+
         <View style={styles.counter} accessible={false} importantForAccessibility="no">
           <Text style={styles.counterText}>{`${index + 1} / ${count}`}</Text>
         </View>
@@ -260,14 +277,14 @@ export function PhotoViewer({
           label="Previous photo"
           variant="secondary"
           disabled={index === 0}
-          icon={<ChevronLeft size={20} color={t.colors.indigo} accessible={false} />}
+          icon={<ChevronLeft size={20} color={t.colors.navy} accessible={false} />}
           onPress={() => goTo(index - 1)}
         />
         <Button
           label="Next photo"
           variant="secondary"
           disabled={index >= count - 1}
-          icon={<ChevronRight size={20} color={t.colors.indigo} accessible={false} />}
+          icon={<ChevronRight size={20} color={t.colors.navy} accessible={false} />}
           onPress={() => goTo(index + 1)}
         />
       </View>
@@ -280,24 +297,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: t.spacing.sm,
-    backgroundColor: t.colors.lavender,
+    backgroundColor: t.colors.pastelPurple,
   },
-  emptyText: { fontFamily: t.fonts.bold, fontSize: 16, color: t.colors.indigo },
+  emptyText: { fontFamily: t.fonts.bold, fontSize: 16, color: t.colors.navy },
   missing: {
     alignItems: 'center',
     justifyContent: 'center',
     gap: t.spacing.sm,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.cardBorder,
   },
   missingDark: { backgroundColor: 'rgba(255,255,255,0.06)' },
-  missingText: { fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.slate },
+  missingText: { fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.navy },
   overlayRow: {
     position: 'absolute',
-    left: t.spacing.lg,
-    right: t.spacing.lg,
-    bottom: t.spacing.section + t.spacing.sm,
+    left: t.spacing.md,
+    right: t.spacing.md,
+    bottom: 38,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: t.spacing.sm,
@@ -306,20 +322,40 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: t.spacing.sm,
-    minHeight: t.target - 4,
-    paddingHorizontal: t.spacing.lg,
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: t.radius.full,
     backgroundColor: 'rgba(255,255,255,0.94)',
   },
-  pillText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.indigo, flexShrink: 1 },
+  pillText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.navy, flexShrink: 1 },
+  dotsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: t.radius.full,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.5)',
+  },
+  dotActive: {
+    width: 15,
+    backgroundColor: t.colors.surface,
+  },
   counter: {
-    paddingHorizontal: t.spacing.md,
-    paddingVertical: t.spacing.xs + 2,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: t.radius.full,
     backgroundColor: 'rgba(23,25,35,0.72)',
   },
-  counterText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.surface },
+  counterText: { fontFamily: t.fonts.bold, fontSize: 12.5, color: t.colors.surface },
   caption: {
     fontFamily: t.fonts.body,
     fontSize: 15,

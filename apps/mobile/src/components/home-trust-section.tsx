@@ -35,7 +35,14 @@ export function HomeTrustSection({ onOpenVerification }: { onOpenVerification: (
             accessibilityLabel={`${title}: ${text.replace('\n', ' ')}`}
             style={[styles.point, { width: twoRows ? '50%' : '25%' }]}
           >
-            <Icon size={25} color={t.colors.navy} strokeWidth={1.7} accessible={false} />
+            <View style={styles.pointIconWell}>
+              <Icon
+                size={20}
+                color={t.colors.brandWordmarkStayDark}
+                strokeWidth={1.8}
+                accessible={false}
+              />
+            </View>
             <Text style={styles.pointTitle}>{twoRows ? title : title.replace(' ', '\n')}</Text>
             <Text style={styles.pointText}>{text}</Text>
           </View>
@@ -47,7 +54,7 @@ export function HomeTrustSection({ onOpenVerification }: { onOpenVerification: (
         onPress={onOpenVerification}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        style={[styles.note, pressed ? { opacity: 0.6 } : null]}
+        style={[styles.note, pressed ? { opacity: 0.68 } : null]}
       >
         <Text style={styles.noteText}>
           The Verified badge is not an in-person inspection.{' '}
@@ -60,38 +67,52 @@ export function HomeTrustSection({ onOpenVerification }: { onOpenVerification: (
 
 const styles = StyleSheet.create({
   card: {
-    marginHorizontal: 20,
-    marginTop: 24,
+    marginHorizontal: 16,
+    marginTop: 18,
     paddingTop: 16,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
+    paddingBottom: 4,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#dfd8f7',
-    backgroundColor: '#f2effb',
+    backgroundColor: t.colors.navy,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 4,
   },
   title: {
-    paddingHorizontal: 8,
-    marginBottom: 12,
+    paddingHorizontal: 6,
+    marginBottom: 14,
     fontFamily: t.fonts.bold,
     fontSize: 16,
     lineHeight: 22,
-    color: t.colors.navy,
+    color: t.colors.surface,
   },
   points: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
-  point: { alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  point: { alignItems: 'center', gap: 5, paddingHorizontal: 4 },
+  pointIconWell: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: 'rgba(196,181,253,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(196,181,253,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pointTitle: {
     fontFamily: t.fonts.bold,
     fontSize: 12,
     lineHeight: 16,
     textAlign: 'center',
-    color: t.colors.navy,
+    color: t.colors.surface,
   },
   pointText: {
     fontFamily: t.fonts.body,
     fontSize: 11,
     lineHeight: 15,
     textAlign: 'center',
-    color: '#475569',
+    color: 'rgba(237,233,254,0.8)',
   },
   note: { minHeight: t.target, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 8 },
   noteText: {
@@ -99,7 +120,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     textAlign: 'center',
-    color: '#475569',
+    color: 'rgba(237,233,254,0.78)',
   },
-  noteLink: { fontFamily: t.fonts.bold, color: '#5538d6' },
+  noteLink: { fontFamily: t.fonts.bold, color: t.colors.brandWordmarkStayDark },
 });

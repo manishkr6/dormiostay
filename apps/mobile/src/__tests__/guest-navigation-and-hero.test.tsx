@@ -89,6 +89,10 @@ jest.mock('expo-router', () => ({
     back: (...args: unknown[]) => mockBack(...args),
     navigate: (...args: unknown[]) => mockNavigate(...args),
   }),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(effect, [effect]);
+  },
   useLocalSearchParams: () => ({}),
   Redirect: ({ href }: { href: string }) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -270,9 +274,10 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
         const press = async (name: string | RegExp) => {
           await fireEvent.press(await page.findByRole('button', { name }));
         };
-        // A town in the catalog is searched by its id.
-        await press('Area: Majitar');
-        expect(page.getByRole('button', { name: 'Area: Majitar', selected: true })).toBeTruthy();
+        // A town in the catalog is chosen from the top-bar area picker and searched by its id.
+        await fireEvent.press(page.getByA11yHint('Choose another area'));
+        await press('Stays in Majitar');
+        expect(page.getByRole('button', { name: 'Area: Majitar' })).toBeTruthy();
         await press('View all stays');
         expect(lastPush()).toEqual({ pathname: '/search', params: { location_id: LOC } });
         await press('Filter: Under ₹6,000');
@@ -286,11 +291,11 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
           pathname: '/search',
           params: { location_id: LOC, sharing_type: 'single' },
         });
-        // Pressing the active area again removes it.
-        await fireEvent.press(page.getByRole('button', { name: 'Area: Majitar', selected: true }));
-        expect(page.getByRole('button', { name: 'Area: All of Sikkim' })).toBeTruthy();
         await press('Verified');
-        expect(lastPush()).toEqual({ pathname: '/search', params: { verified_only: 'true' } });
+        expect(lastPush()).toEqual({
+          pathname: '/search',
+          params: { location_id: LOC, verified_only: 'true' },
+        });
         await press('Filter: Verified');
         await press(/^Stay 1\./);
         expect(lastPush()).toEqual({ pathname: '/properties/[slug]', params: { slug: 'stay-1' } });
@@ -384,7 +389,7 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(getByText('Save your favourite stays')).toBeTruthy();
       expect(
         getByText(
-          'Sign in to keep track of student PGs near your campus, compare room sharing options, and receive live availability alerts.',
+          'Sign in to shortlist student PGs near your campus, compare your saved stays, and request visits.',
         ),
       ).toBeTruthy();
 

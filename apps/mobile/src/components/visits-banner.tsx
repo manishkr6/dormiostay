@@ -1,86 +1,136 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import hillside from '../../assets/sikkim-auth-bg.webp';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { tokens as t } from '../theme';
+import { StyledPressable } from './styled-pressable';
 
-/** Explains the visit steps. The photo fades into the card so the text stays on plain navy. */
+const STEPS = [
+  { num: '1', label: 'Request' },
+  { num: '2', label: 'Review' },
+  { num: '3', label: 'Call owner' },
+] as const;
+
+/** Option B compact 3-step How Visits Work card. */
 export function VisitsBanner({ onLearnMore }: { onLearnMore: () => void }) {
-  const [pressed, setPressed] = useState(false);
-  const [height, setHeight] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const stack = fontScale >= 1.4;
+
   return (
     <View style={styles.card}>
-      <View
-        style={styles.photo}
-        pointerEvents="none"
-        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-      >
-        <Image
-          source={hillside as number}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          contentPosition={{ right: 0, top: '66%' }}
-          accessible={false}
-        />
-        {/* The key redraws the fade when larger text or rotation changes the card height. */}
-        <Svg key={height} style={StyleSheet.absoluteFill} width="100%" height="100%">
-          <Defs>
-            <LinearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor={t.colors.navy} stopOpacity={1} />
-              <Stop offset="0.7" stopColor={t.colors.navy} stopOpacity={0.1} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#fade)" />
-        </Svg>
-      </View>
-      <View style={styles.copy}>
+      <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>
           How Visits Work
         </Text>
-        <Text style={styles.steps}>Request visit → Owner reviews → Phone shared on accept</Text>
-        <Pressable
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel="Learn more about visits"
-          hitSlop={8}
+          hitSlop={6}
           onPress={onLearnMore}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
-          style={[styles.button, pressed ? { opacity: 0.75 } : null]}
+          style={styles.button}
+          pressedStyle={styles.buttonPressed}
         >
           <Text style={styles.buttonText}>Learn More →</Text>
-        </Pressable>
-        <Text style={styles.caption}>Zero brokerage • 100% Free</Text>
+        </StyledPressable>
       </View>
+
+      <View style={[styles.stepsRow, stack && styles.stepsStacked]}>
+        {STEPS.map((step) => (
+          <View key={step.num} style={styles.stepPill}>
+            <View style={styles.stepNum}>
+              <Text style={styles.stepNumText}>{step.num}</Text>
+            </View>
+            <Text style={styles.stepLabel}>{step.label}</Text>
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.caption}>Zero brokerage • 100% Free</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    marginHorizontal: 20,
-    marginTop: 20,
-    overflow: 'hidden',
+    marginHorizontal: 16,
+    marginTop: 18,
+    padding: 12,
+    gap: 11,
     borderRadius: 20,
-    backgroundColor: t.colors.navy,
+    borderWidth: 1,
+    borderColor: '#dfd8f7',
+    backgroundColor: '#f2effb',
   },
-  photo: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '48%' },
-  copy: { width: '66%', padding: 16, gap: 7, alignItems: 'flex-start' },
-  title: { fontFamily: t.fonts.bold, fontSize: 17, lineHeight: 23, color: t.colors.surface },
-  steps: {
-    fontFamily: t.fonts.body,
-    fontSize: 13,
-    lineHeight: 19,
-    color: 'rgba(255,255,255,0.88)',
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  title: {
+    flex: 1,
+    fontFamily: t.fonts.bold,
+    fontSize: 16.5,
+    lineHeight: 22,
+    color: t.colors.navy,
   },
   button: {
     minHeight: 34,
-    marginVertical: 3,
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     borderRadius: 999,
-    backgroundColor: t.colors.surface,
+    backgroundColor: t.colors.violet,
   },
-  buttonText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.navy },
-  caption: { fontFamily: t.fonts.medium, fontSize: 11, color: t.colors.brandWordmarkStayDark },
+  buttonPressed: {
+    backgroundColor: t.colors.violetPressed,
+  },
+  buttonText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12.5,
+    color: t.colors.surface,
+  },
+  stepsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  stepsStacked: {
+    flexDirection: 'column',
+  },
+  stepPill: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 13,
+    backgroundColor: t.colors.surface,
+    borderWidth: 1,
+    borderColor: '#e6e1f8',
+  },
+  stepNum: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: t.colors.violet,
+  },
+  stepNumText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11,
+    color: t.colors.surface,
+  },
+  stepLabel: {
+    flexShrink: 0,
+    fontFamily: t.fonts.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: t.colors.navy,
+  },
+  caption: {
+    fontFamily: t.fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: t.colors.violetPressed,
+  },
 });

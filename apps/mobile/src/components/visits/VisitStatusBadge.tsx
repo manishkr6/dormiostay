@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { VISIT_STATUS_LABELS, type VisitStatus } from '../../../../visits';
 import { tokens as t } from '../../theme';
+import { StatusPill, type PillTone } from '../tenant-ui';
 import { Badge } from '../ui';
 
 export type BadgeTone = 'info' | 'success' | 'warning' | 'error';
@@ -17,7 +18,28 @@ const TONES: Record<VisitStatus, BadgeTone> = {
   no_show: 'error',
 };
 
-export function VisitStatusBadge({ status }: { status: VisitStatus }) {
+/** Amber waits on the owner, violet on the student, emerald is agreed or done, rose is off. */
+const TENANT_TONES: Record<VisitStatus, PillTone> = {
+  pending: 'amber',
+  reschedule_requested: 'violet',
+  accepted: 'emerald',
+  confirmed: 'emerald',
+  completed: 'emerald',
+  rejected: 'rose',
+  cancelled: 'rose',
+  no_show: 'rose',
+};
+
+export function VisitStatusBadge({
+  status,
+  variant = 'default',
+}: {
+  status: VisitStatus;
+  variant?: 'default' | 'tenant';
+}) {
+  if (variant === 'tenant') {
+    return <StatusPill label={VISIT_STATUS_LABELS[status]} tone={TENANT_TONES[status]} />;
+  }
   return <Badge label={VISIT_STATUS_LABELS[status]} tone={TONES[status]} />;
 }
 

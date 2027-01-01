@@ -124,7 +124,7 @@ export function HomeStayCard({
   );
 
   return (
-    <View style={[styles.card, shelf ? styles.shelfCard : null, { width }]}>
+    <View style={[styles.card, { width }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={summary}
@@ -132,15 +132,9 @@ export function HomeStayCard({
         onPress={() => onPress?.(item)}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        style={[styles.body, shelf ? styles.shelfBody : null, pressed ? { opacity: 0.85 } : null]}
+        style={[styles.body, pressed ? { opacity: 0.85 } : null]}
       >
-        <View
-          style={[
-            styles.photo,
-            { aspectRatio: PHOTO_RATIO[variant] },
-            shelf ? { backgroundColor: PORCELAIN } : null,
-          ]}
-        >
+        <View style={[styles.photo, { aspectRatio: PHOTO_RATIO[variant] }]}>
           {uri && !failed ? (
             <Image
               source={{ uri }}
@@ -246,10 +240,13 @@ export function HomeStayCardSkeleton({ width }: { width: number }) {
     </View>
   );
   return (
-    <View style={[styles.card, styles.shelfCard, { width }]} testID="stay-skeleton">
-      <View style={[styles.body, styles.shelfBody]}>
+    <View style={[styles.card, { width }]} testID="stay-skeleton">
+      <View style={styles.body}>
         <View
-          style={[styles.photo, { aspectRatio: PHOTO_RATIO.shelf, backgroundColor: PORCELAIN }]}
+          style={[
+            styles.photo,
+            { aspectRatio: PHOTO_RATIO.shelf, backgroundColor: t.colors.pastelPurple },
+          ]}
         />
         <View style={[styles.text, styles.shelfText]}>
           {line([styles.name, styles.shelfName], 70)}
@@ -264,12 +261,9 @@ export function HomeStayCardSkeleton({ width }: { width: number }) {
   );
 }
 
-const PHOTO_RATIO = { wide: 2.1, grid: 1, shelf: 1.45 } as const;
-const PORCELAIN = '#f3f1fa';
+const PHOTO_RATIO = { wide: 2.1, grid: 4 / 3, shelf: 1.45 } as const;
 
 const styles = StyleSheet.create({
-  shelfCard: { borderRadius: 20, borderColor: '#e8e5f3', shadowOpacity: 0.05, shadowRadius: 10 },
-  shelfBody: { borderRadius: 19 },
   shelfNoPhoto: { justifyContent: 'center', paddingTop: 30, paddingBottom: 0 },
   // Clear of the save button, which takes the top-right 48 dp.
   shelfTags: { left: 10, right: 54 },
@@ -280,23 +274,23 @@ const styles = StyleSheet.create({
     position: 'absolute',
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#ebe8f5',
+    backgroundColor: t.colors.cardOutline,
   },
   card: {
-    borderRadius: 18,
+    borderRadius: t.radius.card,
     borderWidth: 1,
     borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
-    shadowColor: '#1e1b4b',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
-  body: { flexGrow: 1, overflow: 'hidden', borderRadius: 17 },
-  photo: { width: '100%', backgroundColor: '#f1eff7' },
-  noPhoto: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingBottom: 18 },
-  noPhotoText: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.slate },
+  body: { flexGrow: 1, overflow: 'hidden', borderRadius: t.radius.card - 1 },
+  photo: { width: '100%', backgroundColor: t.colors.pastelPurple },
+  noPhoto: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, paddingBottom: 12 },
+  noPhotoText: { fontFamily: t.fonts.medium, fontSize: 12, color: t.colors.navy },
   tags: {
     position: 'absolute',
     top: 10,

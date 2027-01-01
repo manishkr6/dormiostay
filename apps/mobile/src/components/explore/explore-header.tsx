@@ -40,7 +40,7 @@ export function ExploreHeader({
   return (
     <View style={styles.row}>
       <View style={styles.field}>
-        <Search size={19} color={t.colors.slate} accessible={false} />
+        <Search size={19} color={t.colors.violet} accessible={false} />
         <TextInput
           ref={inputRef}
           accessibilityLabel="Search areas and campuses"
@@ -112,10 +112,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e8e5f3',
+    paddingTop: 10,
+    paddingBottom: 10,
     backgroundColor: t.colors.surface,
   },
   field: {
@@ -124,12 +122,12 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingLeft: 14,
-    borderRadius: 14,
+    gap: 9,
+    paddingLeft: 16,
+    borderRadius: t.radius.full,
     borderWidth: 1,
-    borderColor: '#e8e5f3',
-    backgroundColor: '#f8f7fc',
+    borderColor: '#e4e1f2',
+    backgroundColor: '#f4f2fb',
   },
   input: {
     flex: 1,
@@ -137,24 +135,29 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingVertical: 0,
     paddingRight: 8,
-    fontFamily: t.fonts.body,
+    fontFamily: t.fonts.medium,
     fontSize: 15,
     color: t.colors.navy,
   },
-  clear: { width: 44, height: 46, alignItems: 'center', justifyContent: 'center' },
+  clear: { width: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
   filter: {
     width: 48,
     height: 48,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 24,
     backgroundColor: t.colors.violet,
+    shadowColor: t.colors.violet,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    elevation: 4,
   },
   badge: {
     position: 'absolute',
-    top: -6,
-    right: -6,
+    top: -4,
+    right: -4,
     minWidth: 21,
     height: 21,
     alignItems: 'center',
@@ -167,6 +170,6 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontFamily: t.fonts.bold, fontSize: 11, lineHeight: 14, color: t.colors.surface },
   cancel: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
-  cancelText: { fontFamily: t.fonts.bold, fontSize: 15, color: '#5538d6' },
-  pressed: { opacity: 0.6 },
+  cancelText: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.violetPressed },
+  pressed: { opacity: 0.72 },
 });

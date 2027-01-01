@@ -37,6 +37,7 @@ jest.mock('expo-router', () => {
   };
   return {
     useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn() }),
+    useFocusEffect: jest.fn(),
     usePathname: () => mockPathname,
     useNavigation: () => mockNavigation,
     Redirect: ({ href }: { href: unknown }) => {
@@ -77,6 +78,7 @@ import TenantLayout from '../../app/tenant/_layout';
 import TenantProfileScreen from '../../app/tenant/profile';
 import TenantReportsScreen from '../../app/tenant/reports';
 import { ReportSheet, type ReportTarget } from '../components/reports/ReportSheet';
+import { tokens as t } from '../theme';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const LISTING: ReportTarget = {
@@ -540,6 +542,35 @@ describe('own reports', () => {
       '/reports?limit=20&offset=0',
       expect.objectContaining({ bearer: 'bearer-tenant-a' }),
     );
+  });
+
+  it.each(['tenant', 'owner'] as const)('tones report statuses for the %s', async (role) => {
+    signIn(role);
+    mockApiClient.mockResolvedValueOnce(
+      page([
+        report(1),
+        report(2, { status: 'action_required' }),
+        report(3, { status: 'resolved' }),
+        report(4, { status: 'dismissed' }),
+      ]),
+    );
+    await show(role === 'tenant' ? <TenantReportsScreen /> : <OwnerReportsScreen />);
+    const tenant = role === 'tenant';
+    expect(await screen.findByLabelText('Received')).toHaveStyle({
+      backgroundColor: t.colors.infoBg,
+    });
+    expect(screen.getByLabelText('Action required')).toHaveStyle({
+      backgroundColor: t.colors.warningBg,
+    });
+    expect(screen.getByLabelText('Resolved')).toHaveStyle({
+      backgroundColor: tenant ? t.colors.verifiedBg : t.colors.successBg,
+    });
+    expect(screen.getByLabelText('Closed')).toHaveStyle({
+      backgroundColor: tenant ? t.colors.cardBorder : t.colors.infoBg,
+    });
+    expect(screen.getByText('Stay 1')).toHaveStyle({
+      color: tenant ? t.colors.navy : t.colors.indigo,
+    });
   });
 
   it('says there are no reports only after a successful read', async () => {

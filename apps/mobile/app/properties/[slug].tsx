@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Heart, Share2 } from 'lucide-react-native';
+import { ArrowLeft, Flag, Heart, Share2 } from 'lucide-react-native';
 import {
   isValidPropertySlug,
   normalizeInstitutionId,
@@ -32,11 +32,11 @@ import {
   HouseRulesSection,
   LocationSection,
   PropertySummaryBlock,
-  ReportRow,
   RoomsSection,
   SimilarStaysSection,
   StickyActionBar,
   type CampusState,
+  type DetailSectionTab,
 } from '../../src/components/property-detail/property-detail-sections';
 import {
   PhotoViewer,
@@ -177,6 +177,8 @@ function PropertyDetails({
   // Once the gallery scrolls away, a solid header sits behind Back and Share so they never cover
   // section text.
   const [solidHeader, setSolidHeader] = useState(false);
+  const [activeTab, setActiveTab] = useState<DetailSectionTab>('overview');
+  const sectionOffsets = useRef<Partial<Record<DetailSectionTab, number>>>({});
   // Details that load again, as after signing in, start at the top.
   if (!detail && solidHeader) setSolidHeader(false);
   const [gate, setGate] = useState<Gate>(null);
@@ -186,6 +188,21 @@ function PropertyDetails({
     // On this screen's own route: another screen, such as sign-in, may be in front by then.
     onEnd: () => navigation.setParams({ section: undefined }),
   });
+  const headerClearance = insets.top + t.target + t.spacing.md;
+  const handleJumpTab = (tab: DetailSectionTab) => {
+    setActiveTab(tab);
+    if (tab === 'overview') {
+      reviews.scrollProps.ref.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    const targetY = sectionOffsets.current[tab];
+    if (targetY !== undefined) {
+      reviews.scrollProps.ref.current?.scrollTo({
+        y: Math.max(0, targetY - headerClearance),
+        animated: true,
+      });
+    }
+  };
   const [visitSheetOpen, setVisitSheetOpen] = useState(false);
   const now = useNow();
   const [visitsSession, visitsSnapshot] = useVisitsSession(
@@ -378,16 +395,44 @@ function PropertyDetails({
           height={galleryHeight + insets.top}
           onOpen={setViewerIndex}
         />
-        <PropertySummaryBlock detail={detail} summary={summary} />
+        <PropertySummaryBlock
+          detail={detail}
+          summary={summary}
+          activeTab={activeTab}
+          onJumpTab={handleJumpTab}
+        />
         {largeText ? (
           <StickyActionBar inline summary={summary} bottomInset={0} onRequestVisit={visitAction} />
         ) : null}
         <AboutSection description={detail.description} />
-        <RoomsSection rooms={detail.rooms} />
+        <View
+          onLayout={(event) => {
+            sectionOffsets.current.rooms = event.nativeEvent.layout.y;
+          }}
+        >
+          <RoomsSection rooms={detail.rooms} />
+        </View>
         <AmenitiesSection amenities={detail.amenities} />
-        <HouseRulesSection detail={detail} />
-        <LocationSection detail={detail} mapConfig={mapConfig} campus={campus} />
-        <View onLayout={reviews.onSectionLayout}>
+        <View
+          onLayout={(event) => {
+            sectionOffsets.current.rules = event.nativeEvent.layout.y;
+          }}
+        >
+          <HouseRulesSection detail={detail} />
+        </View>
+        <View
+          onLayout={(event) => {
+            sectionOffsets.current.location = event.nativeEvent.layout.y;
+          }}
+        >
+          <LocationSection detail={detail} mapConfig={mapConfig} campus={campus} />
+        </View>
+        <View
+          onLayout={(event) => {
+            sectionOffsets.current.reviews = event.nativeEvent.layout.y;
+            reviews.onSectionLayout(event);
+          }}
+        >
           <ReviewsSection
             slug={detail.slug}
             propertyName={detail.name}
@@ -415,11 +460,6 @@ function PropertyDetails({
             showSave={canSave}
           />
         ) : null}
-        <ReportRow
-          onPress={() =>
-            reportAs('report', { kind: 'listing', propertyId: detail.id, label: detail.name })
-          }
-        />
       </ScrollView>
 
       {solidHeader ? (
@@ -466,7 +506,15 @@ function PropertyDetails({
             </RoundButton>
           ) : null}
           <RoundButton label={`Share ${detail.name}`} onPress={() => void onShare()}>
-            <Share2 size={20} color={t.colors.charcoal} accessible={false} />
+            <Share2 size={19} color={t.colors.navy} accessible={false} />
+          </RoundButton>
+          <RoundButton
+            label="Report this listing"
+            onPress={() =>
+              reportAs('report', { kind: 'listing', propertyId: detail.id, label: detail.name })
+            }
+          >
+            <Flag size={18} color={t.colors.error} accessible={false} />
           </RoundButton>
         </View>
       </View>
@@ -675,7 +723,7 @@ function StatusScreen({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: t.colors.ivory },
+  fill: { flex: 1, backgroundColor: '#f6f6fb' },
   header: {
     position: 'absolute',
     top: 0,
@@ -684,15 +732,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingBottom: t.spacing.md,
     paddingHorizontal: t.target + t.spacing.xl,
-    backgroundColor: t.colors.ivory,
+    backgroundColor: t.colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: t.colors.border,
+    borderBottomColor: t.colors.cardOutline,
   },
   headerTitle: {
     fontFamily: t.fonts.bold,
     fontSize: 17,
     lineHeight: 24,
-    color: t.colors.indigo,
+    color: t.colors.navy,
     textAlign: 'center',
   },
   floating: {
@@ -706,14 +754,14 @@ const styles = StyleSheet.create({
     width: t.target,
     height: t.target,
     borderRadius: t.radius.full,
-    backgroundColor: t.colors.surface,
+    backgroundColor: 'rgba(255,255,255,0.94)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: t.colors.charcoal,
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
+    shadowColor: t.colors.navy,
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    elevation: 4,
   },
   roundPressed: { backgroundColor: t.colors.lavender },
   topBar: { paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm },
@@ -721,7 +769,7 @@ const styles = StyleSheet.create({
   skeleton: {
     width: '100%',
     borderRadius: t.radius.control,
-    backgroundColor: t.colors.surfaceMuted,
+    backgroundColor: t.colors.cardBorder,
   },
   status: {
     gap: t.spacing.md,
@@ -729,14 +777,14 @@ const styles = StyleSheet.create({
     padding: t.spacing.lg,
     borderRadius: t.radius.card,
     borderWidth: 1,
-    borderColor: t.colors.border,
+    borderColor: t.colors.cardOutline,
     backgroundColor: t.colors.surface,
   },
   statusTitle: {
     fontFamily: t.fonts.heading,
     fontSize: 24,
     lineHeight: 32,
-    color: t.colors.indigo,
+    color: t.colors.navy,
   },
   statusText: { fontFamily: t.fonts.body, fontSize: 16, lineHeight: 24, color: t.colors.charcoal },
 });

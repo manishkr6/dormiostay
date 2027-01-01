@@ -1,5 +1,25 @@
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import {
+  ArrowUpDown,
+  BadgeCheck,
+  BedDouble,
+  BedSingle,
+  Check,
+  Clock,
+  GraduationCap,
+  IndianRupee,
+  LayoutGrid,
+  MapPin,
+  Mars,
+  Navigation,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+  Users,
+  Venus,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { locationLabels } from '../../../catalog-filters';
 import {
   distanceSortSupport,
@@ -13,10 +33,13 @@ import {
   SHARING_TYPES,
   SORT_LABELS,
   type NormalizedSearchParams,
+  type PropertySearchSort,
 } from '../../../discovery-search';
 import { usePublicMasterData } from '../lib/master-data-api';
 import { tokens as t } from '../theme';
+import { exploreAmenityVisual } from './explore/explore-stay-card';
 import { SHEET_TEXT_MAX_SCALE, SpringSheet } from './spring-sheet';
+import { StyledPressable } from './styled-pressable';
 import { Button, Switch } from './ui';
 
 export interface SearchFilterSheetProps {
@@ -46,59 +69,106 @@ const BUDGETS: readonly { min: number | null; max: number | null; label: string 
   { min: 10001, max: null, label: 'Above ₹10,000' },
 ];
 
+const SORT_ICONS: Record<PropertySearchSort, LucideIcon> = {
+  relevance: Sparkles,
+  price_asc: TrendingDown,
+  price_desc: TrendingUp,
+  recent: Clock,
+  distance: Navigation,
+};
+
 function Chip({
   label,
   selected,
   role = 'radio',
   disabled = false,
+  icon: Icon,
+  accentColor = t.colors.violet,
+  tintBg,
+  tintIconColor,
   onPress,
 }: {
   label: string;
   selected: boolean;
   role?: 'radio' | 'checkbox';
   disabled?: boolean;
+  icon?: LucideIcon;
+  accentColor?: string;
+  tintBg?: string;
+  tintIconColor?: string;
   onPress: () => void;
 }) {
-  const [pressed, setPressed] = useState(false);
   return (
-    <Pressable
+    <StyledPressable
       accessibilityRole={role}
       accessibilityLabel={label}
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       hitSlop={{ top: 3, bottom: 3 }}
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
       style={[
         styles.chip,
-        selected ? styles.chipSelected : null,
+        !selected && tintBg ? { backgroundColor: tintBg, borderColor: 'transparent' } : null,
+        selected ? { borderColor: accentColor, backgroundColor: accentColor } : null,
         disabled ? styles.chipDisabled : null,
-        pressed ? { opacity: 0.7 } : null,
       ]}
+      pressedStyle={styles.chipPressed}
     >
-      <Text style={[styles.chipText, selected ? styles.chipTextSelected : null]}>{label}</Text>
-    </Pressable>
+      {Icon ? (
+        <Icon
+          size={14}
+          color={selected ? t.colors.surface : (tintIconColor ?? accentColor)}
+          accessible={false}
+        />
+      ) : null}
+      <Text
+        style={[
+          styles.chipText,
+          selected ? styles.chipTextSelected : null,
+          !selected && tintIconColor ? { color: t.colors.navy } : null,
+        ]}
+      >
+        {label}
+      </Text>
+    </StyledPressable>
   );
 }
 
-function Section({
+function FilterCard({
   title,
+  icon: Icon,
+  iconBg,
+  iconColor,
+  badge,
   radio = true,
   children,
 }: {
   title: string;
+  icon: LucideIcon;
+  iconBg: string;
+  iconColor: string;
+  badge?: string;
   radio?: boolean;
   children: ReactNode;
 }) {
   return (
     <View
-      style={styles.section}
+      style={styles.card}
       {...(radio ? { accessibilityRole: 'radiogroup', accessibilityLabel: title } : {})}
     >
-      <Text accessibilityRole="header" style={styles.sectionTitle}>
-        {title}
-      </Text>
+      <View style={styles.cardHeader}>
+        <View style={[styles.sectionIconWell, { backgroundColor: iconBg }]}>
+          <Icon size={15} color={iconColor} accessible={false} />
+        </View>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {title}
+        </Text>
+        {badge ? (
+          <View style={styles.sectionBadge}>
+            <Text style={styles.sectionBadgeText}>{badge}</Text>
+          </View>
+        ) : null}
+      </View>
       <View style={styles.chipRow}>{children}</View>
     </View>
   );
@@ -115,27 +185,21 @@ function FooterButton({
   primary?: boolean;
   onPress: () => void;
 }) {
-  const [pressed, setPressed] = useState(false);
   return (
-    <Pressable
+    <StyledPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      style={[
-        styles.footerButton,
-        primary ? styles.footerPrimary : null,
-        pressed ? { opacity: 0.8 } : null,
-      ]}
+      style={[styles.footerButton, primary ? styles.footerPrimary : styles.footerSecondary]}
+      pressedStyle={primary ? styles.footerPrimaryPressed : styles.footerSecondaryPressed}
     >
       <Text
         maxFontSizeMultiplier={SHEET_TEXT_MAX_SCALE}
-        style={[styles.footerText, primary ? { color: t.colors.surface } : null]}
+        style={[styles.footerText, primary ? styles.footerTextPrimary : null]}
       >
         {label}
       </Text>
-    </Pressable>
+    </StyledPressable>
   );
 }
 
@@ -152,7 +216,6 @@ export function SearchFilterSheet({
 }: SearchFilterSheetProps) {
   const [draft, setDraft] = useState(filters);
   const [wasVisible, setWasVisible] = useState(visible);
-  const [resetPressed, setResetPressed] = useState(false);
   // Every opening starts from the committed filters.
   if (visible !== wasVisible) {
     setWasVisible(visible);
@@ -192,29 +255,38 @@ export function SearchFilterSheet({
         },
       ];
   const distance = distanceSortSupport(draft.institution_id, institutions.data);
+  const activeDraftCount =
+    [
+      draft.gender_policy,
+      draft.sharing_type,
+      draft.verified_only,
+      draft.available_only,
+      draft.min_rent !== null || draft.max_rent !== null,
+    ].filter(Boolean).length + draft.amenities.length;
 
   return (
     <SpringSheet
       visible={visible}
       title="Filters"
+      subtitle="Refine stays by area, budget, room type & amenities"
       closeLabel="Close filters"
       onClose={onClose}
+      canvasColor="#f6f6fb"
       backdropTestID="filters-backdrop"
       {...(returnFocus ? { returnFocus } : {})}
       headerAction={
-        <Pressable
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel="Reset all filters"
           hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
           onPress={() => setDraft(EMPTY)}
-          onPressIn={() => setResetPressed(true)}
-          onPressOut={() => setResetPressed(false)}
-          style={[styles.reset, resetPressed ? { opacity: 0.5 } : null]}
+          style={styles.reset}
+          pressedStyle={styles.resetPressed}
         >
           <Text maxFontSizeMultiplier={SHEET_TEXT_MAX_SCALE} style={styles.resetText}>
             Reset all
           </Text>
-        </Pressable>
+        </StyledPressable>
       }
       footer={
         <View style={styles.footer}>
@@ -236,7 +308,7 @@ export function SearchFilterSheet({
               }
             />
             <FooterButton
-              label="Apply Filters"
+              label={activeDraftCount > 0 ? `Apply Filters (${activeDraftCount})` : 'Apply Filters'}
               accessibilityLabel="Apply Filters"
               primary
               onPress={() =>
@@ -264,9 +336,148 @@ export function SearchFilterSheet({
         </View>
       )}
 
-      <Section title="Area or student belt">
+      <FilterCard title="Stay type" icon={Users} iconBg={t.colors.pastelPink} iconColor="#be123c">
+        <Chip
+          label="Anyone"
+          icon={LayoutGrid}
+          accentColor={t.colors.violet}
+          selected={draft.gender_policy === null}
+          onPress={() => update({ gender_policy: null })}
+        />
+        {GENDER_POLICIES.map((policy) => {
+          const icon = policy === 'girls' ? Venus : policy === 'boys' ? Mars : Users;
+          const accent =
+            policy === 'girls' ? '#e11d48' : policy === 'boys' ? '#2563eb' : t.colors.purple;
+          return (
+            <Chip
+              key={policy}
+              label={formatGenderLabel(policy) ?? policy}
+              icon={icon}
+              accentColor={accent}
+              selected={draft.gender_policy === policy}
+              onPress={() => update({ gender_policy: policy })}
+            />
+          );
+        })}
+      </FilterCard>
+
+      <FilterCard
+        title="Room sharing"
+        icon={BedDouble}
+        iconBg={t.colors.lavender}
+        iconColor={t.colors.violetPressed}
+      >
+        <Chip
+          label="Any sharing"
+          icon={LayoutGrid}
+          accentColor={t.colors.violet}
+          selected={draft.sharing_type === null}
+          onPress={() => update({ sharing_type: null })}
+        />
+        {SHARING_TYPES.map((sharing) => (
+          <Chip
+            key={sharing}
+            label={formatSharingLabel(sharing)}
+            icon={sharing === 'single' ? BedSingle : BedDouble}
+            accentColor={t.colors.violet}
+            selected={draft.sharing_type === sharing}
+            onPress={() => update({ sharing_type: sharing })}
+          />
+        ))}
+      </FilterCard>
+
+      <FilterCard
+        title="Monthly budget"
+        icon={IndianRupee}
+        iconBg={t.colors.verifiedBg}
+        iconColor={t.colors.successText}
+      >
+        {budgets.map(({ min, max, label }) => (
+          <Chip
+            key={label}
+            label={label}
+            accentColor={t.colors.verifiedGreen}
+            selected={draft.min_rent === min && draft.max_rent === max}
+            onPress={() => update({ min_rent: min, max_rent: max })}
+          />
+        ))}
+      </FilterCard>
+
+      {/* Quick toggles grouped in a crisp white inset card */}
+      <View style={styles.toggleCard}>
+        <View style={styles.toggleRow}>
+          <View style={[styles.sectionIconWell, { backgroundColor: t.colors.verifiedBg }]}>
+            <BadgeCheck size={16} color={t.colors.successText} accessible={false} />
+          </View>
+          <View style={styles.toggleControl}>
+            <Switch
+              label="Verified stays only"
+              value={draft.verified_only}
+              onChange={(value) => update({ verified_only: value })}
+            />
+          </View>
+        </View>
+        <View style={styles.toggleDivider} />
+        <View style={styles.toggleRow}>
+          <View style={[styles.sectionIconWell, { backgroundColor: t.colors.infoBg }]}>
+            <BedDouble size={16} color={t.colors.infoText} accessible={false} />
+          </View>
+          <View style={styles.toggleControl}>
+            <Switch
+              label="Only stays with available beds"
+              value={draft.available_only}
+              onChange={(value) => update({ available_only: value })}
+            />
+          </View>
+        </View>
+      </View>
+
+      <FilterCard
+        title="Amenities (must have all)"
+        icon={Sparkles}
+        iconBg={t.colors.warningBg}
+        iconColor={t.colors.warningText}
+        badge={`${draft.amenities.length} / ${MAX_SEARCH_AMENITIES}`}
+        radio={false}
+      >
+        {amenityRows.length === 0 && !amenities.isError ? (
+          <Text style={styles.muted}>No amenities to choose from yet.</Text>
+        ) : (
+          amenityRows.map((row) => {
+            const visual = exploreAmenityVisual(row.name, row.icon);
+            return (
+              <Chip
+                key={row.id}
+                role="checkbox"
+                label={row.name}
+                icon={visual.icon}
+                accentColor={t.colors.violet}
+                tintBg={visual.bg}
+                tintIconColor={visual.iconColor}
+                selected={draft.amenities.includes(row.id)}
+                disabled={amenityLimitReached && !draft.amenities.includes(row.id)}
+                onPress={() => toggleAmenity(row.id)}
+              />
+            );
+          })
+        )}
+        {amenityLimitReached && (
+          <Text accessibilityLiveRegion="polite" style={styles.limitReached}>
+            {MAX_SEARCH_AMENITIES} amenities is the limit. Remove one to choose another.
+          </Text>
+        )}
+      </FilterCard>
+
+      <FilterCard
+        title="Area or student belt"
+        icon={MapPin}
+        iconBg={t.colors.pastelPurple}
+        iconColor={t.colors.violet}
+      >
         <Chip
           label="All Sikkim"
+          icon={MapPin}
+          accentColor={t.colors.violet}
           selected={draft.location_id === null && draft.location_query === null}
           onPress={() => update({ location_id: null, location_query: null })}
         />
@@ -285,11 +496,18 @@ export function SearchFilterSheet({
             onPress={() => update({ location_id: row.id, location_query: null })}
           />
         ))}
-      </Section>
+      </FilterCard>
 
-      <Section title="Campus">
+      <FilterCard
+        title="Campus"
+        icon={GraduationCap}
+        iconBg={t.colors.infoBg}
+        iconColor={t.colors.infoText}
+      >
         <Chip
           label="Any campus"
+          icon={GraduationCap}
+          accentColor={t.colors.info}
           selected={draft.institution_id === null}
           onPress={() => update({ institution_id: null })}
         />
@@ -297,137 +515,208 @@ export function SearchFilterSheet({
           <Chip
             key={row.id}
             label={row.name}
+            accentColor={t.colors.info}
             selected={draft.institution_id === row.id}
             onPress={() => update({ institution_id: row.id })}
           />
         ))}
-      </Section>
+      </FilterCard>
 
-      <Section title="Stay type">
-        <Chip
-          label="Anyone"
-          selected={draft.gender_policy === null}
-          onPress={() => update({ gender_policy: null })}
-        />
-        {GENDER_POLICIES.map((policy) => (
-          <Chip
-            key={policy}
-            label={formatGenderLabel(policy) ?? policy}
-            selected={draft.gender_policy === policy}
-            onPress={() => update({ gender_policy: policy })}
-          />
-        ))}
-      </Section>
-
-      <Section title="Room sharing">
-        <Chip
-          label="Any sharing"
-          selected={draft.sharing_type === null}
-          onPress={() => update({ sharing_type: null })}
-        />
-        {SHARING_TYPES.map((sharing) => (
-          <Chip
-            key={sharing}
-            label={formatSharingLabel(sharing)}
-            selected={draft.sharing_type === sharing}
-            onPress={() => update({ sharing_type: sharing })}
-          />
-        ))}
-      </Section>
-
-      <Section title="Monthly budget">
-        {budgets.map(({ min, max, label }) => (
-          <Chip
-            key={label}
-            label={label}
-            selected={draft.min_rent === min && draft.max_rent === max}
-            onPress={() => update({ min_rent: min, max_rent: max })}
-          />
-        ))}
-      </Section>
-
-      <View style={styles.section}>
-        <Switch
-          label="Verified stays only"
-          value={draft.verified_only}
-          onChange={(value) => update({ verified_only: value })}
-        />
-        <Switch
-          label="Only stays with available beds"
-          value={draft.available_only}
-          onChange={(value) => update({ available_only: value })}
-        />
-      </View>
-
-      <Section title="Amenities (must have all)" radio={false}>
-        {amenityRows.length === 0 && !amenities.isError ? (
-          <Text style={styles.muted}>No amenities to choose from yet.</Text>
-        ) : (
-          amenityRows.map((row) => (
-            <Chip
-              key={row.id}
-              role="checkbox"
-              label={row.name}
-              selected={draft.amenities.includes(row.id)}
-              disabled={amenityLimitReached && !draft.amenities.includes(row.id)}
-              onPress={() => toggleAmenity(row.id)}
-            />
-          ))
-        )}
-        {amenityLimitReached && (
-          <Text accessibilityLiveRegion="polite" style={styles.limitReached}>
-            {MAX_SEARCH_AMENITIES} amenities is the limit. Remove one to choose another.
+      <View style={styles.card} accessibilityRole="radiogroup" accessibilityLabel="Sort by">
+        <View style={styles.cardHeader}>
+          <View style={[styles.sectionIconWell, { backgroundColor: t.colors.pastelPurple }]}>
+            <ArrowUpDown size={15} color={t.colors.violetPressed} accessible={false} />
+          </View>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Sort by
           </Text>
-        )}
-      </Section>
-
-      <Section title="Sort by">
-        {SEARCH_SORTS.map((sort) => (
-          <Chip
-            key={sort}
-            label={
-              sort === 'distance' && distance === 'unsupported'
-                ? draft.institution_id
-                  ? 'Distance (Campus Location Unavailable)'
-                  : 'Distance (Select Campus First)'
-                : SORT_LABELS[sort]
-            }
-            selected={draft.sort === sort && !(sort === 'distance' && distance === 'unsupported')}
-            disabled={sort === 'distance' && distance === 'unsupported'}
-            onPress={() => update({ sort })}
-          />
-        ))}
-      </Section>
+        </View>
+        <View style={styles.sortList}>
+          {SEARCH_SORTS.map((sort, idx) => {
+            const unsupported = sort === 'distance' && distance === 'unsupported';
+            const selected = draft.sort === sort && !unsupported;
+            const SortIcon = SORT_ICONS[sort];
+            const label = unsupported
+              ? draft.institution_id
+                ? 'Distance (Campus Location Unavailable)'
+                : 'Distance (Select Campus First)'
+              : SORT_LABELS[sort];
+            return (
+              <StyledPressable
+                key={sort}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityState={{ checked: selected, disabled: unsupported }}
+                disabled={unsupported}
+                onPress={() => update({ sort })}
+                style={[
+                  styles.sortRow,
+                  idx > 0 && styles.sortDivider,
+                  selected && styles.sortRowSelected,
+                  unsupported && styles.chipDisabled,
+                ]}
+                pressedStyle={styles.sortRowPressed}
+              >
+                <SortIcon
+                  size={16}
+                  color={selected ? t.colors.violetPressed : t.colors.slate}
+                  accessible={false}
+                />
+                <Text style={[styles.sortLabel, selected && styles.sortLabelSelected]}>
+                  {label}
+                </Text>
+                <View style={[styles.radioCircle, selected && styles.radioCircleSelected]}>
+                  {selected ? (
+                    <Check size={12} color={t.colors.surface} accessible={false} />
+                  ) : null}
+                </View>
+              </StyledPressable>
+            );
+          })}
+        </View>
+      </View>
     </SpringSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 10, paddingTop: 6, paddingBottom: 8 },
-  sectionTitle: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
+  card: {
+    gap: 11,
+    padding: 13,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e9e7f2',
+    backgroundColor: t.colors.surface,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  sectionIconWell: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTitle: {
+    flex: 1,
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: t.colors.navy,
+  },
+  sectionBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: t.radius.full,
+    backgroundColor: t.colors.pastelPurple,
+  },
+  sectionBadgeText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: t.colors.violetPressed,
+  },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    minHeight: 42,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: t.colors.cardOutline,
+    borderColor: '#e4e2ef',
+    backgroundColor: '#f8f8fc',
+  },
+  chipPressed: { opacity: 0.78 },
+  chipDisabled: { opacity: 0.48 },
+  chipText: { fontFamily: t.fonts.bold, fontSize: 13, lineHeight: 17, color: t.colors.navy },
+  chipTextSelected: { color: t.colors.surface },
+  toggleCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e9e7f2',
+    backgroundColor: t.colors.surface,
+    paddingHorizontal: 13,
+    paddingVertical: 4,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 4,
+  },
+  toggleControl: { flex: 1 },
+  toggleDivider: { height: 1, backgroundColor: '#f1f0f7', marginLeft: 40 },
+  sortList: {
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#edeaf6',
+    overflow: 'hidden',
+  },
+  sortRow: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: t.colors.surface,
   },
-  chipSelected: { borderColor: t.colors.navy, backgroundColor: t.colors.navy },
-  chipDisabled: { opacity: 0.5 },
-  chipText: { fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.navy },
-  chipTextSelected: { color: t.colors.surface },
-  reset: { minHeight: 38, justifyContent: 'center' },
-  resetText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.violet },
+  sortDivider: { borderTopWidth: 1, borderTopColor: '#f1f0f7' },
+  sortRowSelected: { backgroundColor: '#f5f2ff' },
+  sortRowPressed: { backgroundColor: '#f8f7fc' },
+  sortLabel: {
+    flex: 1,
+    fontFamily: t.fonts.medium,
+    fontSize: 14,
+    lineHeight: 19,
+    color: t.colors.navy,
+  },
+  sortLabelSelected: { fontFamily: t.fonts.bold, color: t.colors.violetPressed },
+  radioCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioCircleSelected: {
+    borderColor: t.colors.violet,
+    backgroundColor: t.colors.violet,
+  },
+  reset: {
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: t.colors.lavender,
+  },
+  resetPressed: { backgroundColor: '#ddd6fe' },
+  resetText: { fontFamily: t.fonts.bold, fontSize: 13, color: t.colors.violetPressed },
   footer: {
-    gap: 10,
+    gap: 9,
     paddingHorizontal: 20,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: '#e8e5f3',
+    backgroundColor: t.colors.surface,
   },
   caption: {
     fontFamily: t.fonts.body,
@@ -439,17 +728,33 @@ const styles = StyleSheet.create({
   footerRow: { flexDirection: 'row', gap: 10 },
   footerButton: {
     flexGrow: 1,
-    minHeight: 50,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    borderRadius: 25,
-    borderWidth: 1,
-    borderColor: t.colors.navy,
+    borderRadius: 24,
   },
-  footerPrimary: { flexGrow: 2, borderColor: t.colors.violet, backgroundColor: t.colors.violet },
+  footerSecondary: {
+    backgroundColor: '#f1f0f7',
+  },
+  footerSecondaryPressed: {
+    backgroundColor: '#e5e3f0',
+  },
+  footerPrimary: {
+    flexGrow: 2,
+    backgroundColor: t.colors.violet,
+    shadowColor: t.colors.violet,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  footerPrimaryPressed: {
+    backgroundColor: t.colors.violetPressed,
+  },
   footerText: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
-  catalogError: { gap: 8, padding: 12, borderRadius: 12, backgroundColor: t.colors.warningBg },
+  footerTextPrimary: { color: t.colors.surface },
+  catalogError: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: t.colors.warningBg },
   catalogErrorText: { fontFamily: t.fonts.medium, color: t.colors.warningText },
   muted: { fontFamily: t.fonts.body, color: t.colors.slate },
   limitReached: { width: '100%', fontFamily: t.fonts.medium, color: t.colors.warningText },

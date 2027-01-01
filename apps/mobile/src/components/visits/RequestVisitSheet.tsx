@@ -1,17 +1,26 @@
 import React, { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CheckCircle2, Mail, X } from 'lucide-react-native';
+import {
+  BedDouble,
+  BedSingle,
+  CalendarPlus,
+  CheckCircle2,
+  LayoutGrid,
+  Mail,
+  X,
+} from 'lucide-react-native';
 import {
   formatVisitTime,
   isActiveVisitStatus,
@@ -29,7 +38,8 @@ import {
 import { useAuth } from '../../providers/auth-context';
 import { useRevealFocusedField } from '../../hooks/use-reveal-focused-field';
 import { tokens as t } from '../../theme';
-import { Body, Button, Heading, Textarea } from '../ui';
+import { StyledPressable } from '../styled-pressable';
+import { Button } from '../ui';
 import { IstDateTimePicker } from './IstDateTimePicker';
 import { InlineNotice } from './VisitStatusBadge';
 
@@ -76,6 +86,7 @@ export function RequestVisitSheet({
   const scroll = useRef<ScrollView>(null);
   const { scrollProps, contentProps } = useRevealFocusedField(scroll);
   const messageFocused = useRef(false);
+  const [messageInputFocused, setMessageInputFocused] = useState(false);
   const showMessage = () => {
     if (messageFocused.current) scroll.current?.scrollToEnd({ animated: true });
   };
@@ -213,32 +224,46 @@ export function RequestVisitSheet({
           behavior="padding"
           keyboardVerticalOffset={sheetTop}
         >
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Heading>Request a visit</Heading>
-              <Body muted>{propertyName}</Body>
+          <View style={styles.headerShell}>
+            <View style={styles.grabber} accessible={false} />
+            <View style={styles.header}>
+              <View style={styles.headerIconWell}>
+                <CalendarPlus size={20} color={t.colors.violetPressed} accessible={false} />
+              </View>
+              <View style={styles.headerText}>
+                <Text accessibilityRole="header" style={styles.headerTitle}>
+                  Request a visit
+                </Text>
+                <Text style={styles.headerSubtitle} numberOfLines={1}>
+                  {propertyName}
+                </Text>
+              </View>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityLabel="Close visit request sheet"
+                onPress={onClose}
+                style={styles.closeTarget}
+                pressedStyle={styles.pressed}
+              >
+                <View style={styles.closeCircle}>
+                  <X size={18} color={t.colors.navy} accessible={false} />
+                </View>
+              </StyledPressable>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close visit request sheet"
-              onPress={onClose}
-              style={styles.closeBtn}
-            >
-              <X size={22} color={t.colors.charcoal} accessible={false} />
-            </Pressable>
           </View>
 
           <ScrollView
             {...scrollProps}
             ref={scroll}
             testID="sheet-scroll"
-            style={styles.flex}
+            style={styles.canvas}
             // The keyboard shortens this area; the message is the last field, so show the end.
             onLayout={(event) => {
               scrollProps.onLayout(event);
               showMessage();
             }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
             <View {...contentProps} style={styles.content}>
               {user.role !== 'tenant' ? (
@@ -247,20 +272,18 @@ export function RequestVisitSheet({
                   message="Only student accounts can request property visits. Switch to a student account to schedule a visit."
                 />
               ) : !user.email_verified ? (
-                <View style={styles.verifyBox}>
-                  <View style={styles.verifyHeader}>
-                    <Mail size={22} color={t.colors.violet} accessible={false} />
-                    <Text style={styles.verifyTitle}>
-                      Verify your email before requesting a visit
-                    </Text>
+                <View style={styles.stateCard}>
+                  <View style={styles.stateIconWell}>
+                    <Mail size={22} color={t.colors.violetPressed} accessible={false} />
                   </View>
-                  <Body muted>
+                  <Text style={styles.stateTitle}>Verify your email before requesting a visit</Text>
+                  <Text style={styles.stateBody}>
                     Owners only receive visit requests from student accounts with a verified email
                     address. Check your inbox for the verification link sent to {user.email}.
-                  </Body>
+                  </Text>
                   {resendMessage ? <InlineNotice tone="success" message={resendMessage} /> : null}
                   {resendError ? <InlineNotice tone="error" message={resendError} /> : null}
-                  <View style={styles.verifyActions}>
+                  <View style={styles.stateActions}>
                     <Button
                       label={resending ? 'Sending…' : 'Resend verification email'}
                       loading={resending}
@@ -277,52 +300,67 @@ export function RequestVisitSheet({
                   </View>
                 </View>
               ) : confirmedVisit ? (
-                <View style={styles.confirmedBox}>
-                  <View style={styles.verifyHeader}>
+                <View style={styles.stateCard}>
+                  <View style={[styles.stateIconWell, styles.confirmedIconWell]}>
                     <CheckCircle2 size={24} color={t.colors.successText} accessible={false} />
-                    <Text style={styles.confirmedTitle}>
-                      {wasJustSent ? 'Visit request sent' : 'You already have an active visit'}
-                    </Text>
                   </View>
-                  <Body>
+                  <Text style={styles.stateTitle}>
+                    {wasJustSent ? 'Visit request sent' : 'You already have an active visit'}
+                  </Text>
+                  <Text style={styles.stateTime}>
                     Scheduled for{' '}
                     {formatVisitTime(confirmedVisit.effective_scheduled_datetime, now)}.
-                  </Body>
-                  <Body muted>
+                  </Text>
+                  <Text style={styles.stateBody}>
                     {wasJustSent
                       ? 'The owner can accept, suggest another time, or reply to your request.'
                       : 'Track or manage this visit from your Visits tab.'}
-                  </Body>
-                  <View style={styles.verifyActions}>
-                    <Button
-                      label="View my visits"
+                  </Text>
+                  <View style={styles.stateActions}>
+                    <StyledPressable
+                      accessibilityRole="button"
+                      accessibilityLabel="View my visits"
                       onPress={() => {
                         onClose();
                         onViewMyVisits();
                       }}
-                    />
-                    <Button label="Done" variant="secondary" onPress={onClose} />
+                      style={styles.submitPill}
+                      pressedStyle={styles.submitPillPressed}
+                    >
+                      <Text style={styles.submitPillText}>View my visits</Text>
+                    </StyledPressable>
+                    <StyledPressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Done"
+                      onPress={onClose}
+                      style={styles.cancelPill}
+                      pressedStyle={styles.cancelPillPressed}
+                    >
+                      <Text style={styles.cancelPillText}>Done</Text>
+                    </StyledPressable>
                   </View>
                 </View>
               ) : (
                 <>
-                  <IstDateTimePicker
-                    date={date}
-                    time={time}
-                    disabled={isBusy || isLocked}
-                    onChangeDate={(nextDate) =>
-                      session.setRequestDraft(propertyId, { date: nextDate })
-                    }
-                    onChangeTime={(nextTime) =>
-                      session.setRequestDraft(propertyId, { time: nextTime })
-                    }
-                  />
+                  <View style={styles.card}>
+                    <IstDateTimePicker
+                      date={date}
+                      time={time}
+                      disabled={isBusy || isLocked}
+                      onChangeDate={(nextDate) =>
+                        session.setRequestDraft(propertyId, { date: nextDate })
+                      }
+                      onChangeTime={(nextTime) =>
+                        session.setRequestDraft(propertyId, { time: nextTime })
+                      }
+                    />
+                  </View>
 
                   {activeRooms.length > 0 ? (
-                    <View style={styles.section}>
-                      <Text style={styles.sectionLabel}>Room preference (optional)</Text>
+                    <View style={styles.card}>
+                      <Text style={styles.cardTitle}>Room preference (optional)</Text>
                       <View style={styles.roomChips}>
-                        <Pressable
+                        <StyledPressable
                           accessibilityRole="button"
                           accessibilityLabel="Any room"
                           accessibilityState={{
@@ -335,7 +373,15 @@ export function RequestVisitSheet({
                             styles.roomChip,
                             selectedRoomId === null && styles.roomChipSelected,
                           ]}
+                          pressedStyle={styles.pressed}
                         >
+                          <LayoutGrid
+                            size={14}
+                            color={
+                              selectedRoomId === null ? t.colors.surface : t.colors.violetPressed
+                            }
+                            accessible={false}
+                          />
                           <Text
                             style={[
                               styles.roomChipText,
@@ -344,12 +390,13 @@ export function RequestVisitSheet({
                           >
                             Any room
                           </Text>
-                        </Pressable>
+                        </StyledPressable>
                         {activeRooms.map((room) => {
                           const selected = selectedRoomId === room.id;
                           const label = VISIT_SHARING_LABELS[room.sharing_type];
+                          const BedIcon = room.sharing_type === 'single' ? BedSingle : BedDouble;
                           return (
-                            <Pressable
+                            <StyledPressable
                               key={room.id}
                               accessibilityRole="button"
                               accessibilityLabel={label}
@@ -359,7 +406,13 @@ export function RequestVisitSheet({
                                 session.setRequestDraft(propertyId, { roomId: room.id })
                               }
                               style={[styles.roomChip, selected && styles.roomChipSelected]}
+                              pressedStyle={styles.pressed}
                             >
+                              <BedIcon
+                                size={14}
+                                color={selected ? t.colors.surface : t.colors.violetPressed}
+                                accessible={false}
+                              />
                               <Text
                                 style={[
                                   styles.roomChipText,
@@ -368,28 +421,47 @@ export function RequestVisitSheet({
                               >
                                 {label}
                               </Text>
-                            </Pressable>
+                            </StyledPressable>
                           );
                         })}
                       </View>
                     </View>
                   ) : null}
 
-                  <Textarea
-                    label="Message for the owner (optional)"
-                    value={message}
-                    maxLength={500}
-                    editable={!isBusy && !isLocked}
-                    placeholder="Share preferred move-in timing or questions about the room"
-                    onChangeText={(text) => session.setRequestDraft(propertyId, { message: text })}
-                    onFocus={() => {
-                      messageFocused.current = true;
-                      showMessage();
-                    }}
-                    onBlur={() => {
-                      messageFocused.current = false;
-                    }}
-                  />
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>Message for the owner (optional)</Text>
+                    <TextInput
+                      accessibilityLabel="Message for the owner (optional)"
+                      value={message}
+                      maxLength={500}
+                      multiline
+                      editable={!isBusy && !isLocked}
+                      textAlignVertical="top"
+                      placeholder="Share preferred move-in timing or questions about the room"
+                      placeholderTextColor="#94a3b8"
+                      onChangeText={(text) =>
+                        session.setRequestDraft(propertyId, { message: text })
+                      }
+                      onFocus={() => {
+                        messageFocused.current = true;
+                        setMessageInputFocused(true);
+                        showMessage();
+                      }}
+                      onBlur={() => {
+                        messageFocused.current = false;
+                        setMessageInputFocused(false);
+                      }}
+                      style={[
+                        styles.textarea,
+                        messageInputFocused && styles.textareaFocused,
+                        (isBusy || isLocked) && styles.disabled,
+                      ]}
+                    />
+                    <View style={styles.counterRow}>
+                      <Text style={styles.counterText}>Optional</Text>
+                      <Text style={styles.counterText}>{`${message.length} / 500`}</Text>
+                    </View>
+                  </View>
 
                   {localError ? <InlineNotice tone="error" message={localError} /> : null}
 
@@ -417,17 +489,33 @@ export function RequestVisitSheet({
 
           {user.role === 'tenant' && user.email_verified && !confirmedVisit ? (
             <View style={styles.footer}>
-              <View style={styles.footerBtn}>
-                <Button label="Cancel" variant="secondary" disabled={isBusy} onPress={onClose} />
-              </View>
-              <View style={styles.footerBtn}>
-                <Button
-                  label="Send visit request"
-                  loading={isBusy}
-                  disabled={isBusy || isLocked}
-                  onPress={() => void handleSubmit()}
-                />
-              </View>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel"
+                accessibilityState={{ disabled: isBusy }}
+                disabled={isBusy}
+                onPress={onClose}
+                style={[styles.footerBtn, styles.cancelPill, isBusy && styles.disabled]}
+                pressedStyle={styles.cancelPillPressed}
+              >
+                <Text style={styles.cancelPillText}>Cancel</Text>
+              </StyledPressable>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityLabel="Send visit request"
+                accessibilityState={{ disabled: isBusy || isLocked, busy: isBusy }}
+                disabled={isBusy || isLocked}
+                onPress={() => void handleSubmit()}
+                style={[
+                  styles.footerBtn,
+                  styles.submitPill,
+                  (isBusy || isLocked) && styles.disabled,
+                ]}
+                pressedStyle={styles.submitPillPressed}
+              >
+                {isBusy ? <ActivityIndicator size="small" color={t.colors.surface} /> : null}
+                <Text style={styles.submitPillText}>Send visit request</Text>
+              </StyledPressable>
             </View>
           ) : null}
         </KeyboardAvoidingView>
@@ -437,123 +525,236 @@ export function RequestVisitSheet({
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
+  safe: { flex: 1, backgroundColor: t.colors.surface },
+  flex: { flex: 1 },
+  pressed: { opacity: 0.72 },
+  disabled: { opacity: 0.5 },
+  headerShell: {
     backgroundColor: t.colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: t.colors.cardOutline,
+    paddingTop: 8,
   },
-  flex: {
-    flex: 1,
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#d8d6e4',
+    alignSelf: 'center',
+    marginBottom: 8,
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: t.spacing.md,
-    paddingHorizontal: t.spacing.xl,
-    paddingTop: t.spacing.lg,
-    paddingBottom: t.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: t.colors.border,
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
   },
-  headerText: {
-    flex: 1,
-    gap: t.spacing.xs,
-  },
-  closeBtn: {
-    minWidth: t.target,
-    minHeight: t.target,
+  headerIconWell: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: t.colors.lavender,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: t.radius.full,
   },
-  content: {
-    padding: t.spacing.xl,
-    gap: t.spacing.lg,
+  headerText: { flex: 1, minWidth: 0, gap: 1 },
+  headerTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 19,
+    lineHeight: 24,
+    color: t.colors.navy,
+    letterSpacing: -0.2,
   },
-  section: {
-    gap: t.spacing.sm,
-  },
-  sectionLabel: {
+  headerSubtitle: {
+    fontFamily: t.fonts.body,
     fontSize: 13,
-    fontWeight: '600',
-    color: t.colors.charcoal,
+    lineHeight: 18,
+    color: t.colors.slate,
+  },
+  closeTarget: {
+    minWidth: t.target,
+    minHeight: t.target,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  closeCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: t.colors.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  canvas: { flex: 1, backgroundColor: '#f6f6fb' },
+  content: { padding: 14, gap: 12 },
+  card: {
+    backgroundColor: t.colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: t.colors.cardOutline,
+    padding: 14,
+    gap: 10,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  cardTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: t.colors.navy,
   },
   roomChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: t.spacing.sm,
+    gap: 8,
   },
   roomChip: {
-    minHeight: t.target,
-    paddingHorizontal: t.spacing.md,
-    justifyContent: 'center',
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: t.radius.full,
     borderWidth: 1,
-    borderColor: t.colors.borderStrong,
-    backgroundColor: t.colors.surface,
+    borderColor: '#e2e0ed',
+    backgroundColor: '#f8f8fc',
   },
   roomChipSelected: {
     borderColor: t.colors.violet,
-    backgroundColor: t.colors.lavender,
+    backgroundColor: t.colors.violet,
   },
   roomChipText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: t.colors.charcoal,
+    fontFamily: t.fonts.bold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: t.colors.navy,
   },
   roomChipTextSelected: {
-    color: t.colors.indigo,
+    color: t.colors.surface,
   },
-  verifyBox: {
-    padding: t.spacing.lg,
-    borderRadius: t.radius.card,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    backgroundColor: t.colors.ivory,
-    gap: t.spacing.md,
+  textarea: {
+    minHeight: 104,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#e2e0ed',
+    backgroundColor: '#fafafe',
+    fontFamily: t.fonts.body,
+    fontSize: 15,
+    lineHeight: 21,
+    color: t.colors.navy,
   },
-  verifyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: t.spacing.sm,
-  },
-  verifyTitle: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '700',
-    color: t.colors.charcoal,
-  },
-  verifyActions: {
-    gap: t.spacing.sm,
-    marginTop: t.spacing.sm,
-  },
-  confirmedBox: {
-    padding: t.spacing.lg,
-    borderRadius: t.radius.card,
-    borderWidth: 1,
-    borderColor: t.colors.successBg,
-    backgroundColor: t.colors.ivory,
-    gap: t.spacing.md,
-  },
-  confirmedTitle: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '700',
-    color: t.colors.charcoal,
-  },
-  problemBox: {
-    gap: t.spacing.sm,
-  },
-  footer: {
-    flexDirection: 'row',
-    gap: t.spacing.md,
-    paddingHorizontal: t.spacing.xl,
-    paddingVertical: t.spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: t.colors.border,
+  textareaFocused: {
+    borderColor: t.colors.violet,
     backgroundColor: t.colors.surface,
   },
-  footerBtn: {
-    flex: 1,
+  counterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  counterText: {
+    fontFamily: t.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: t.colors.slate,
+  },
+  stateCard: {
+    padding: 20,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: t.colors.cardOutline,
+    backgroundColor: t.colors.surface,
+    alignItems: 'center',
+    gap: 10,
+  },
+  stateIconWell: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: t.colors.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmedIconWell: {
+    backgroundColor: t.colors.verifiedBg,
+  },
+  stateTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 18,
+    lineHeight: 24,
+    color: t.colors.navy,
+    textAlign: 'center',
+  },
+  stateTime: {
+    fontFamily: t.fonts.bold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: t.colors.violetPressed,
+    textAlign: 'center',
+  },
+  stateBody: {
+    fontFamily: t.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: t.colors.slate,
+    textAlign: 'center',
+  },
+  stateActions: {
+    width: '100%',
+    gap: 10,
+    marginTop: 4,
+  },
+  problemBox: { gap: t.spacing.sm },
+  footer: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: t.colors.cardOutline,
+    backgroundColor: t.colors.surface,
+  },
+  footerBtn: { flex: 1 },
+  cancelPill: {
+    minHeight: t.target,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: t.radius.full,
+    backgroundColor: '#f1f5f9',
+  },
+  cancelPillPressed: { backgroundColor: '#e2e8f0' },
+  cancelPillText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: t.colors.navy,
+  },
+  submitPill: {
+    minHeight: t.target,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: t.radius.full,
+    backgroundColor: t.colors.violet,
+  },
+  submitPillPressed: { backgroundColor: t.colors.violetPressed },
+  submitPillText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: t.colors.surface,
+    textAlign: 'center',
   },
 });

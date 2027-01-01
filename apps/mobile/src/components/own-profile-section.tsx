@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { AlertCircle } from 'lucide-react-native';
 import { ApiError } from '../lib/api-client';
 import {
   formatProfileError,
@@ -12,10 +13,33 @@ import {
   type UpdateProfilePayload,
 } from '../lib/profile-api';
 import { useAuth } from '../providers/auth-context';
-import { AccountSummaryCard, ProfileFormCard } from './profile-editor';
-import { Card, ErrorState, Heading, LoadingState } from './ui';
+import { tokens as t } from '../theme';
+import {
+  AccountSummaryCard,
+  ProfileFormCard,
+  type ProfileVariant,
+  type TenantEditorControls,
+} from './profile-editor';
+import { tenantCard } from './tenant-ui';
+import { Button, Card, ErrorState, Heading, LoadingState } from './ui';
 
-export function OwnProfileSection({ expectedRole }: { expectedRole: 'tenant' | 'owner' }) {
+export function OwnProfileSection({
+  expectedRole,
+  variant = 'default',
+  hideAccountSummary = false,
+  editor,
+  onProfileLoaded,
+}: {
+  expectedRole: 'tenant' | 'owner';
+  /** Opt-in Tenant look. Owner Account keeps the default. */
+  variant?: ProfileVariant;
+  /** Used by Tenant Profile where the hero and account menu are rendered directly by the screen. */
+  hideAccountSummary?: boolean;
+  /** Opens and closes the Tenant editor. Until then only the load states show here. */
+  editor?: TenantEditorControls;
+  /** Receives the profile while it can be shown and edited, for the Tenant hero and menu. */
+  onProfileLoaded?: (data: OwnProfileResponse | null) => void;
+}) {
   const { status, user, sessionGeneration } = useAuth();
   if ((status !== 'authenticated' && status !== 'loading') || user?.role !== expectedRole) {
     return null;
@@ -25,6 +49,10 @@ export function OwnProfileSection({ expectedRole }: { expectedRole: 'tenant' | '
       key={JSON.stringify([user.id, sessionGeneration])}
       expectedRole={expectedRole}
       userId={user.id}
+      variant={variant}
+      hideAccountSummary={hideAccountSummary}
+      editor={editor}
+      onProfileLoaded={onProfileLoaded}
     />
   );
 }
@@ -32,9 +60,17 @@ export function OwnProfileSection({ expectedRole }: { expectedRole: 'tenant' | '
 function AccountProfile({
   expectedRole,
   userId,
+  variant,
+  hideAccountSummary,
+  editor,
+  onProfileLoaded,
 }: {
   expectedRole: 'tenant' | 'owner';
   userId: string;
+  variant: ProfileVariant;
+  hideAccountSummary: boolean;
+  editor: TenantEditorControls | undefined;
+  onProfileLoaded: ((data: OwnProfileResponse | null) => void) | undefined;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -79,6 +115,17 @@ function AccountProfile({
       void refreshSession();
     }
   }, [profileQuery.error, queryClient, refreshSession]);
+
+  const readError = profileQuery.error;
+  const transientFailure =
+    readError instanceof ApiError &&
+    (readError.code === 'NETWORK_ERROR' ||
+      readError.code === 'TIMEOUT' ||
+      (readError.status ?? 0) >= 500);
+  const profile = readError && !transientFailure ? undefined : profileQuery.data;
+  useEffect(() => {
+    onProfileLoaded?.(profile ?? null);
+  }, [onProfileLoaded, profile]);
 
   const currentQuery = () => queryClient.getQueryCache().find({ queryKey, exact: true });
   function validatedCredential() {
@@ -129,6 +176,19 @@ function AccountProfile({
   };
 
   if (profileQuery.isLoading) {
+    if (variant === 'tenant') {
+      return (
+        <View style={styles.tenantStateCard} accessibilityLiveRegion="polite">
+          <ActivityIndicator size="small" color={t.colors.violet} />
+          <View style={styles.tenantStateText}>
+            <Text style={styles.tenantStateTitle}>Loading your profile…</Text>
+            <Text style={styles.tenantStateBody}>
+              Fetching your contact details and preferences.
+            </Text>
+          </View>
+        </View>
+      );
+    }
     return (
       <Card>
         <Heading>Loading your profile…</Heading>
@@ -137,34 +197,52 @@ function AccountProfile({
     );
   }
 
-  const readError = profileQuery.error;
-  const errorCard = readError && (
-    <Card>
-      <ErrorState
-        message={formatProfileError(readError)}
-        onRetry={() => void profileQuery.refetch()}
-      />
-    </Card>
-  );
-  const transientFailure =
-    readError instanceof ApiError &&
-    (readError.code === 'NETWORK_ERROR' ||
-      readError.code === 'TIMEOUT' ||
-      (readError.status ?? 0) >= 500);
-  if (!profileQuery.data || (readError && !transientFailure)) return errorCard;
+  const errorCard =
+    readError &&
+    (variant === 'tenant' ? (
+      <View
+        style={styles.tenantErrorCard}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+      >
+        <View style={styles.tenantErrorIcon}>
+          <AlertCircle size={18} color={t.colors.errorText} accessible={false} />
+        </View>
+        <View style={styles.tenantStateText}>
+          <Text style={styles.tenantErrorTitle}>Could not load profile</Text>
+          <Text style={styles.tenantErrorBody}>{formatProfileError(readError)}</Text>
+        </View>
+        <Button label="Retry" variant="secondary" onPress={() => void profileQuery.refetch()} />
+      </View>
+    ) : (
+      <Card>
+        <ErrorState
+          message={formatProfileError(readError)}
+          onRetry={() => void profileQuery.refetch()}
+        />
+      </Card>
+    ));
+  if (!profile) return errorCard;
 
   return (
     <View style={{ gap: 16 }}>
       {errorCard}
-      <AccountSummaryCard
-        account={profileQuery.data.account}
-        onResetPassword={() => router.push('/auth/forgot-password')}
-        onOpenHelp={() => router.push('/help')}
-        onSignOut={() => void handleSignOut()}
-        signingOut={signingOut}
-      />
+      {hideAccountSummary ? null : (
+        <AccountSummaryCard
+          account={profile.account}
+          fullName={profile.profile.full_name}
+          profile={profile.profile}
+          variant={variant}
+          onResetPassword={() => router.push('/auth/forgot-password')}
+          onOpenHelp={() => router.push('/help')}
+          onSignOut={() => void handleSignOut()}
+          signingOut={signingOut}
+        />
+      )}
       <ProfileFormCard
-        data={profileQuery.data}
+        data={profile}
+        variant={variant}
+        editor={editor}
         isSaving={mutation.isPending}
         onSave={async (payload) => {
           const originalQuery = currentQuery();
@@ -182,3 +260,58 @@ function AccountProfile({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // Their own top margin: the Tenant screen gives this section no gap while neither shows.
+  tenantStateCard: {
+    ...tenantCard,
+    marginTop: 16,
+    borderRadius: 18,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  tenantStateText: { flex: 1, gap: 2 },
+  tenantStateTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: t.colors.navy,
+  },
+  tenantStateBody: {
+    fontFamily: t.fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: t.colors.slate,
+  },
+  tenantErrorCard: {
+    marginTop: 16,
+    backgroundColor: t.colors.errorBg,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    padding: 16,
+    gap: 12,
+  },
+  tenantErrorIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: '#fee2e2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tenantErrorTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: t.colors.errorText,
+  },
+  tenantErrorBody: {
+    fontFamily: t.fonts.body,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: t.colors.charcoal,
+  },
+});

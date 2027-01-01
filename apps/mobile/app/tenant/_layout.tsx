@@ -17,6 +17,9 @@ const TABS: Record<string, { key: BottomTabKey; label: string } | undefined> = {
   notifications: { key: 'notifications', label: 'Alerts' },
 };
 
+/** Screens that leave room at their end and scroll under the bar. */
+const OVERLAID = new Set(['index', 'explore', 'saved', 'visits']);
+
 export default function TenantLayout() {
   const pathname = usePathname();
   const { status, user } = useAuth();
@@ -78,7 +81,7 @@ export default function TenantLayout() {
             if (current === 'profile') return null;
             return (
               <FloatingTabBar
-                overlay={current === 'index' || current === 'explore'} // these leave room for it
+                overlay={OVERLAID.has(current ?? '')}
                 tabs={state.routes.flatMap((route, index) => {
                   const tab = TABS[route.name];
                   const options = descriptors[route.key]?.options;
@@ -136,6 +139,7 @@ export default function TenantLayout() {
             name="saved"
             options={{
               title: 'Saved',
+              headerShown: false,
               tabBarAccessibilityLabel: 'Tenant Saved Tab',
             }}
           />
@@ -143,6 +147,7 @@ export default function TenantLayout() {
             name="visits"
             options={{
               title: 'Visits',
+              headerShown: false,
               tabBarAccessibilityLabel: 'Tenant Visits Tab',
             }}
           />
@@ -150,6 +155,7 @@ export default function TenantLayout() {
             name="notifications"
             options={{
               title: 'Notifications',
+              headerShown: false,
               ...(showBadge
                 ? {
                     tabBarBadge: unreadCount > 99 ? '99+' : unreadCount,

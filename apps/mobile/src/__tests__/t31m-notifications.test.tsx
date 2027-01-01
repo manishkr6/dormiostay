@@ -161,8 +161,10 @@ jest.mock('../hooks/use-owner-access', () => ({
 import TenantLayout from '../../app/tenant/_layout';
 import TenantNotificationsScreen from '../../app/tenant/notifications';
 import OwnerAccountScreen from '../../app/owner/account';
+import OwnerNotificationsScreen from '../../app/owner/notifications';
 import OwnerOverviewScreen from '../../app/owner/index';
 import OwnerLayout from '../../app/owner/_layout';
+import { tokens as t } from '../theme';
 
 const UUID_1 = '11111111-1111-4111-8111-111111111111';
 const UUID_2 = '22222222-2222-4222-8222-222222222222';
@@ -766,8 +768,10 @@ describe('T-31M Native notification inbox', () => {
     expect(view.getByText('Showing latest 50 of 60 notifications')).toBeTruthy();
     expect(view.getByText('Your visit request was updated.')).toBeTruthy();
     expect(view.getByText('Visible Stay')).toBeTruthy();
-    // /tenant/visits and /tenant/saved map to Open; /unknown/not-allowed does not
-    expect(view.getAllByText('Open')).toHaveLength(2);
+    // /tenant/visits and /tenant/saved map to destination-specific labels; /unknown/not-allowed does not
+    expect(view.getByText('View visit')).toBeTruthy();
+    expect(view.getByText('View saved')).toBeTruthy();
+    expect(view.queryByText('Open')).toBeNull();
 
     // Filter to Unread
     await fireEvent.press(view.getByRole('tab', { name: 'Unread' }));
@@ -784,6 +788,34 @@ describe('T-31M Native notification inbox', () => {
     expect(latest().total).toBe(0);
     await view.unmount();
   });
+
+  it.each(['tenant', 'owner'] as const)(
+    'accents only unread notifications, and only for tenants (%s)',
+    async (role) => {
+      asTenant();
+      mockAuthState.user = { ...mockAuthState.user!, role };
+      mockApiClient.mockResolvedValue({
+        items: [
+          makeNotification(),
+          makeNotification({ id: UUID_2, title: 'Older', read_at: '2026-12-22T07:00:00Z' }),
+        ],
+        total: 2,
+        unread_count: 1,
+      });
+      const view = await renderWithProviders(
+        role === 'tenant' ? <TenantNotificationsScreen /> : <OwnerNotificationsScreen />,
+      );
+      expect(await view.findByText('Older')).toBeTruthy();
+      const tenant = role === 'tenant';
+      expect(view.queryAllByTestId('unread-accent')).toHaveLength(tenant ? 1 : 0);
+      expect(view.getByText('Older')).toHaveStyle({
+        color: tenant ? t.colors.navy : t.colors.indigo,
+      });
+      expect(view.getByRole('tab', { name: 'All' })).toBeSelected();
+      expect(view.queryByText('✓ All') === null).toBe(tenant);
+      await view.unmount();
+    },
+  );
 
   it('prevents double-decrement on duplicate markRead calls and blocks stale pre-mutation GETs for markRead and markAllRead', async () => {
     mockAuthState = {

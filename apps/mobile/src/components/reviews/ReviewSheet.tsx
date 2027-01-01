@@ -147,10 +147,14 @@ function ReviewForm({
       {verified ? (
         <>
           {!review && visits.length > 1 ? (
-            <View>
+            <View style={styles.card}>
               <Text style={styles.label}>Which visit is this about?</Text>
-              <View accessibilityRole="radiogroup" accessibilityLabel="Which visit is this about?">
-                {visits.map((visit) => {
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Which visit is this about?"
+                style={styles.visitList}
+              >
+                {visits.map((visit, idx) => {
                   const checked = visit.visit_request_id === visitId;
                   const label = `Visit confirmed ${formatVisitDate(visit.confirmed_at)}`;
                   return (
@@ -161,27 +165,35 @@ function ReviewForm({
                       accessibilityState={{ checked, disabled }}
                       disabled={disabled}
                       onPress={() => setVisitId(visit.visit_request_id)}
-                      style={styles.visit}
+                      style={[
+                        styles.visit,
+                        idx > 0 && styles.visitDivider,
+                        checked && styles.visitChecked,
+                      ]}
                     >
                       <View style={[styles.radio, checked && styles.radioChecked]}>
                         {checked ? <View style={styles.radioDot} /> : null}
                       </View>
-                      <Text style={styles.visitText}>{label}</Text>
+                      <Text style={[styles.visitText, checked && styles.visitTextChecked]}>
+                        {label}
+                      </Text>
                     </Pressable>
                   );
                 })}
               </View>
             </View>
           ) : null}
-          <StarInput
-            label="Overall rating"
-            value={rating}
-            disabled={disabled}
-            onChange={(value) => {
-              setRating(value);
-              if (write.failure === RATING_ERROR) write.setFailure(null);
-            }}
-          />
+          <View style={styles.card}>
+            <StarInput
+              label="Overall rating"
+              value={rating}
+              disabled={disabled}
+              onChange={(value) => {
+                setRating(value);
+                if (write.failure === RATING_ERROR) write.setFailure(null);
+              }}
+            />
+          </View>
           <ReviewTextField
             label="Your experience (optional)"
             value={comment}
@@ -189,18 +201,20 @@ function ReviewForm({
             editable={!disabled}
             error={textError}
           />
-          <View style={styles.optional}>
+          <View style={styles.card}>
             <Text style={styles.small}>Rate these too, if you like.</Text>
-            {SUB_RATINGS.map(({ field, label }) => (
-              <StarInput
-                key={field}
-                label={label}
-                value={subRatings[field]}
-                disabled={disabled}
-                optional
-                onChange={(value) => setSubRatings((all) => ({ ...all, [field]: value }))}
-              />
-            ))}
+            <View style={styles.optional}>
+              {SUB_RATINGS.map(({ field, label }) => (
+                <StarInput
+                  key={field}
+                  label={label}
+                  value={subRatings[field]}
+                  disabled={disabled}
+                  optional
+                  onChange={(value) => setSubRatings((all) => ({ ...all, [field]: value }))}
+                />
+              ))}
+            </View>
           </View>
         </>
       ) : (
@@ -223,37 +237,61 @@ function ReviewForm({
 }
 
 const styles = StyleSheet.create({
-  label: { fontFamily: t.fonts.bold, fontSize: 16, lineHeight: 24, color: t.colors.indigo },
-  small: { fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20, color: t.colors.slate },
+  card: {
+    backgroundColor: t.colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: t.colors.cardOutline,
+    padding: 14,
+    gap: 10,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  label: { fontFamily: t.fonts.bold, fontSize: 15.5, lineHeight: 21, color: t.colors.navy },
+  small: { fontFamily: t.fonts.body, fontSize: 13, lineHeight: 18, color: t.colors.slate },
   optional: { gap: t.spacing.md },
+  visitList: {
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#eae8f3',
+    overflow: 'hidden',
+  },
   visit: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: t.spacing.md,
+    gap: 10,
     minHeight: t.target,
-    paddingVertical: t.spacing.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: t.colors.surface,
   },
+  visitDivider: { borderTopWidth: 1, borderTopColor: '#f1f0f7' },
+  visitChecked: { backgroundColor: '#f5f2ff' },
   visitText: {
     flex: 1,
-    fontFamily: t.fonts.body,
-    fontSize: 16,
-    lineHeight: 24,
-    color: t.colors.charcoal,
+    fontFamily: t.fonts.medium,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: t.colors.navy,
   },
+  visitTextChecked: { fontFamily: t.fonts.bold, color: t.colors.violetPressed },
   radio: {
-    width: 24,
-    height: 24,
-    borderRadius: t.radius.full,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 2,
-    borderColor: t.colors.borderStrong,
+    borderColor: '#cbd5e1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioChecked: { borderColor: t.colors.violet },
   radioDot: {
-    width: 12,
-    height: 12,
-    borderRadius: t.radius.full,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
     backgroundColor: t.colors.violet,
   },
 });

@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
   amount: {
     fontSize: 18,
     fontFamily: t.fonts.bold,
-    color: t.colors.indigo,
+    color: t.colors.navy,
     fontVariant: ['tabular-nums'],
   },
   amountSmall: {

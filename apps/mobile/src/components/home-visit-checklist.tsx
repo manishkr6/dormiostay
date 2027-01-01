@@ -191,43 +191,69 @@ function ChecklistSheet({ open, checked, trigger, onToggle, onReset, onClose }: 
   );
 }
 
-/** Home card that opens the checklist. Ticks last until the app closes or they are reset. */
-export function VisitChecklistCard() {
+/** Home essentials card: checklist + optional verification guide row. Ticks last until reset. */
+export function VisitChecklistCard({ onOpenVerification }: { onOpenVerification?: () => void }) {
   const trigger = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const [verifyPressed, setVerifyPressed] = useState(false);
   const [checked, setChecked] = useState<readonly string[]>([]);
   const onClose = useCallback(() => setOpen(false), []);
   const progress = `${checked.length} of ${CHECKS.length} checked`;
 
   return (
     <>
-      <Pressable
-        ref={trigger}
-        accessibilityRole="button"
-        accessibilityLabel="Before You Visit Checklist"
-        accessibilityHint="Opens what to check when you visit a stay"
-        {...(checked.length > 0 ? { accessibilityValue: { text: progress } } : {})}
-        onPress={() => setOpen(true)}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
-        style={[styles.card, pressed ? { opacity: 0.75 } : null]}
-      >
-        <View style={styles.cardIcon}>
-          <ClipboardCheck size={22} color={GREEN} accessible={false} />
-        </View>
-        <View style={styles.grow}>
-          <Text style={styles.rowTitle}>Before You Visit Checklist</Text>
-          {checked.length > 0 ? (
-            <Text style={[styles.cardSubtitle, styles.cardProgress]}>{progress}</Text>
-          ) : (
-            <Text style={styles.cardSubtitle}>
-              Hot water, power backup, Wi-Fi, mess timings, curfew & uphill walk
-            </Text>
-          )}
-        </View>
-        <ChevronRight size={18} color={t.colors.slate} accessible={false} />
-      </Pressable>
+      <View style={styles.cardGroup}>
+        <Pressable
+          ref={trigger}
+          accessibilityRole="button"
+          accessibilityLabel="Before You Visit Checklist"
+          accessibilityHint="Opens what to check when you visit a stay"
+          {...(checked.length > 0 ? { accessibilityValue: { text: progress } } : {})}
+          onPress={() => setOpen(true)}
+          onPressIn={() => setPressed(true)}
+          onPressOut={() => setPressed(false)}
+          style={[styles.cardInner, pressed ? { opacity: 0.75 } : null]}
+        >
+          <View style={styles.cardIcon}>
+            <ClipboardCheck size={20} color={GREEN} accessible={false} />
+          </View>
+          <View style={styles.grow}>
+            <Text style={styles.rowTitle}>Before You Visit Checklist</Text>
+            {checked.length > 0 ? (
+              <Text style={[styles.cardSubtitle, styles.cardProgress]}>{progress}</Text>
+            ) : (
+              <Text style={styles.cardSubtitle}>
+                Hot water, power backup, Wi-Fi, mess timings, curfew & uphill walk
+              </Text>
+            )}
+          </View>
+          <ChevronRight size={18} color={t.colors.slate} accessible={false} />
+        </Pressable>
+
+        {onOpenVerification ? (
+          <>
+            <View style={styles.cardDivider} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Verification guide"
+              onPress={onOpenVerification}
+              onPressIn={() => setVerifyPressed(true)}
+              onPressOut={() => setVerifyPressed(false)}
+              style={[styles.cardInner, verifyPressed ? { opacity: 0.75 } : null]}
+            >
+              <View style={styles.verifyIcon}>
+                <ShieldCheck size={20} color={t.colors.infoText} accessible={false} />
+              </View>
+              <View style={styles.grow}>
+                <Text style={styles.rowTitle}>Verification Guide</Text>
+                <Text style={styles.cardSubtitle}>What the Verified badge covers</Text>
+              </View>
+              <ChevronRight size={18} color={t.colors.slate} accessible={false} />
+            </Pressable>
+          </>
+        ) : null}
+      </View>
       <ChecklistSheet
         open={open}
         checked={checked}
@@ -246,26 +272,48 @@ export function VisitChecklistCard() {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0, gap: 2 },
-  card: {
-    marginHorizontal: 20,
-    marginTop: 20,
-    padding: 14,
+  cardGroup: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e9e7f2',
+    backgroundColor: t.colors.surface,
+    overflow: 'hidden',
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  cardInner: {
+    padding: 13,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: t.colors.cardOutline,
-    backgroundColor: t.colors.surface,
+  },
+  cardDivider: {
+    height: 1,
+    marginLeft: 65,
+    backgroundColor: '#f1f0f7',
   },
   cardIcon: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
     backgroundColor: MINT,
+  },
+  verifyIcon: {
+    width: 40,
+    height: 40,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: t.colors.infoBg,
   },
   cardSubtitle: { fontFamily: t.fonts.body, fontSize: 12, lineHeight: 17, color: '#475569' },
   cardProgress: { fontFamily: t.fonts.bold, color: GREEN },

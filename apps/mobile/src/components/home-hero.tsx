@@ -1,18 +1,21 @@
-import { useState, type RefObject } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type RefObject } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   BedSingle,
-  Building2,
+  MapPin,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Utensils,
   type LucideIcon,
 } from 'lucide-react-native';
+import heroBackdrop from '../../assets/sikkim-auth-bg.webp';
 import { useOptionalAuth } from '../providers/auth-context';
 import { tokens as t } from '../theme';
-import { HomeChip, chipRow } from './home-chip';
 import { HomeTopBar } from './home-top-bar';
+import { StyledPressable } from './styled-pressable';
 
 /** Towns offered as one-tap areas, in this order. */
 export const HOME_AREAS = ['Tadong', 'Majitar', 'Sichey', 'Deorali', 'Ranipool'] as const;
@@ -29,24 +32,30 @@ const SHORTCUTS: readonly {
   {
     key: 'campus',
     label: 'Near Campus',
-    icon: Building2,
-    tint: '#047857',
-    background: '#d1fae5',
+    icon: MapPin,
+    tint: t.colors.violet,
+    background: t.colors.lavender,
   },
   {
     key: 'single',
     label: 'Single Room',
     icon: BedSingle,
-    tint: '#1d4ed8',
-    background: '#dbeafe',
+    tint: '#d97706',
+    background: t.colors.warningBg,
   },
-  { key: 'meals', label: 'Meals Incl.', icon: Utensils, tint: '#b45309', background: '#fef3c7' },
+  {
+    key: 'meals',
+    label: 'Meals Incl.',
+    icon: Utensils,
+    tint: '#e11d48',
+    background: t.colors.pastelPink,
+  },
   {
     key: 'verified',
     label: 'Verified',
     icon: ShieldCheck,
-    tint: '#6d28d9',
-    background: '#ede9fe',
+    tint: t.colors.verifiedGreen,
+    background: t.colors.verifiedBg,
   },
 ];
 
@@ -57,23 +66,21 @@ function Shortcut({
   shortcut: (typeof SHORTCUTS)[number];
   onPress: () => void;
 }) {
-  const [pressed, setPressed] = useState(false);
   return (
-    <Pressable
+    <StyledPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      style={[styles.shortcut, pressed ? styles.pressed : null]}
+      style={styles.shortcutCard}
+      pressedStyle={styles.pressed}
     >
       <View style={[styles.shortcutIcon, { backgroundColor: background }]}>
-        <Icon size={25} color={tint} strokeWidth={1.8} accessible={false} />
+        <Icon size={19} color={tint} strokeWidth={2} accessible={false} />
       </View>
-      <Text maxFontSizeMultiplier={1.5} style={styles.shortcutLabel}>
+      <Text maxFontSizeMultiplier={1.4} style={styles.shortcutLabel} numberOfLines={2}>
         {label}
       </Text>
-    </Pressable>
+    </StyledPressable>
   );
 }
 
@@ -85,12 +92,14 @@ export interface HomeHeroProps {
   /** Ref for the filter trigger so the filter sheet can return focus to it on close. */
   filterButtonRef?: RefObject<View | null>;
   areaLabel?: string;
-  /** Name of the active area pill, or null while another area (or none) is chosen. */
-  activeArea?: string | null;
-  onToggleArea?: (name: string) => void;
+  /** Status bar inset so the hero image bleeds cleanly behind the notch / Dynamic Island. */
+  topInset?: number;
 }
 
-/** Everything above the banner: account, greeting, search, area pills and shortcuts. */
+/**
+ * Option B Home hero: sunrise Sikkim photo fading into a curved deep-navy seam,
+ * floating white search pill straddling the edge, and 4 aligned shortcut tiles.
+ */
 export function HomeHero({
   onOpenSearch,
   onOpenFilters,
@@ -98,68 +107,83 @@ export function HomeHero({
   onShortcut,
   filterButtonRef,
   areaLabel = 'All of Sikkim',
-  activeArea = null,
-  onToggleArea,
+  topInset = 0,
 }: HomeHeroProps) {
-  const [searchPressed, setSearchPressed] = useState(false);
-  const [filterPressed, setFilterPressed] = useState(false);
   const firstName = useOptionalAuth()?.profile?.full_name.trim().split(/\s+/)[0];
 
   return (
     <View>
-      <HomeTopBar areaLabel={areaLabel} onOpenArea={onOpenArea ?? onOpenSearch} />
+      {/* Half-background sunrise mountain hero with curved navy bottom edge */}
+      <View style={[styles.hero, { paddingTop: topInset + 6 }]}>
+        <Image
+          source={heroBackdrop as number}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          contentPosition={{ top: '26%', left: '50%' }}
+          accessible={false}
+        />
+        <Svg
+          style={StyleSheet.absoluteFill}
+          width="100%"
+          height="100%"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          pointerEvents="none"
+        >
+          <Defs>
+            <LinearGradient
+              id="heroScrim"
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="100"
+              gradientUnits="userSpaceOnUse"
+            >
+              <Stop offset="0" stopColor="#1e1b4b" stopOpacity={0.62} />
+              <Stop offset="0.38" stopColor="#1e1b4b" stopOpacity={0.34} />
+              <Stop offset="0.68" stopColor="#1e1b4b" stopOpacity={0.68} />
+              <Stop offset="1" stopColor="#1e1b4b" stopOpacity={0.96} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100" height="100" fill="url(#heroScrim)" />
+        </Svg>
 
-      <View style={styles.greeting}>
-        <Text accessibilityRole="header" style={styles.hello}>
-          {firstName ? `Hello ${firstName}` : 'Hello there'}
-        </Text>
-        <Text style={styles.subline}>Find a student stay near your campus</Text>
+        <HomeTopBar variant="dark" areaLabel={areaLabel} onOpenArea={onOpenArea ?? onOpenSearch} />
+
+        <View style={styles.greeting}>
+          <Text accessibilityRole="header" style={styles.hello}>
+            {firstName ? `Hello ${firstName}` : 'Hello there'}
+          </Text>
+          <Text style={styles.subline}>Find a student stay near your campus</Text>
+        </View>
       </View>
 
-      <View style={styles.searchRow}>
-        <Pressable
+      {/* Floating search pill + violet filter button straddling the hero seam */}
+      <View style={styles.searchOverlap}>
+        <StyledPressable
           accessibilityRole="button"
           accessibilityLabel="Search campus or area"
           onPress={onOpenSearch}
-          onPressIn={() => setSearchPressed(true)}
-          onPressOut={() => setSearchPressed(false)}
-          style={[styles.search, searchPressed ? styles.pressed : null]}
+          style={styles.search}
+          pressedStyle={styles.pressed}
         >
-          <Search size={20} color={t.colors.slate} accessible={false} />
-          {/* The API searches areas and campuses, not property names. */}
+          <Search size={19} color={t.colors.violet} accessible={false} />
           <Text style={styles.searchHint} numberOfLines={1}>
-            Search campus or area
+            Search campus or area...
           </Text>
-        </Pressable>
-        <Pressable
-          ref={filterButtonRef}
-          accessibilityRole="button"
-          accessibilityLabel="Filter stays"
-          onPress={() => onOpenFilters?.()}
-          onPressIn={() => setFilterPressed(true)}
-          onPressOut={() => setFilterPressed(false)}
-          style={[styles.filter, filterPressed ? styles.pressed : null]}
-        >
-          <SlidersHorizontal size={20} color={t.colors.surface} accessible={false} />
-        </Pressable>
+        </StyledPressable>
+        <View ref={filterButtonRef} collapsable={false}>
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel="Filter stays"
+            onPress={() => onOpenFilters?.()}
+            style={styles.filter}
+            pressedStyle={styles.filterPressed}
+          >
+            <SlidersHorizontal size={19} color={t.colors.surface} accessible={false} />
+          </StyledPressable>
+        </View>
       </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={chipRow}
-        style={styles.areas}
-      >
-        {HOME_AREAS.map((name) => (
-          <HomeChip
-            key={name}
-            label={name}
-            accessibilityLabel={`Area: ${name}`}
-            selected={name === activeArea}
-            onPress={() => onToggleArea?.(name)}
-          />
-        ))}
-      </ScrollView>
 
       <View style={styles.shortcuts}>
         {SHORTCUTS.map((shortcut) => (
@@ -175,53 +199,105 @@ export function HomeHero({
 }
 
 const styles = StyleSheet.create({
-  greeting: { paddingHorizontal: 20, paddingTop: 18, gap: 2 },
-  hello: { fontFamily: t.fonts.bold, fontSize: 25, lineHeight: 32, color: t.colors.navy },
-  subline: { fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20, color: '#475569' },
-  searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 14 },
-  search: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 50,
+  hero: {
+    overflow: 'hidden',
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    backgroundColor: t.colors.navy,
+    paddingBottom: 44,
+  },
+  greeting: { paddingHorizontal: 18, paddingTop: 46, gap: 3 },
+  hello: {
+    fontFamily: t.fonts.bold,
+    fontSize: 27,
+    lineHeight: 33,
+    color: t.colors.surface,
+    letterSpacing: -0.4,
+  },
+  subline: {
+    fontFamily: t.fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(237,233,254,0.92)',
+  },
+  searchOverlap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    borderRadius: 25,
-    borderWidth: 1,
-    borderColor: t.colors.cardOutline,
+    marginTop: -26,
+    marginHorizontal: 16,
+    padding: 5,
+    borderRadius: t.radius.full,
     backgroundColor: t.colors.surface,
-    shadowColor: '#1e1b4b',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#e7e5f0',
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 6,
   },
-  searchHint: { flex: 1, fontFamily: t.fonts.body, fontSize: 14, color: t.colors.slate },
+  search: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingLeft: 13,
+    paddingRight: 8,
+    borderRadius: t.radius.full,
+  },
+  searchHint: { flex: 1, fontFamily: t.fonts.medium, fontSize: 14.5, color: t.colors.slate },
   filter: {
-    width: 50,
-    height: 50,
+    width: 44,
+    height: 44,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 22,
     backgroundColor: t.colors.violet,
   },
-  pressed: { opacity: 0.7 },
-  areas: { marginTop: 9 },
-  shortcuts: { flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingTop: 13 },
-  shortcut: { flex: 1, minWidth: 0, alignItems: 'center', gap: 7 },
+  filterPressed: { backgroundColor: t.colors.violetPressed },
+  pressed: { opacity: 0.78 },
+  shortcuts: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+  },
+  shortcutCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 88,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 7,
+    paddingTop: 12,
+    paddingBottom: 10,
+    paddingHorizontal: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e9e7f2',
+    backgroundColor: t.colors.surface,
+    shadowColor: t.colors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+  },
   shortcutIcon: {
-    width: 56,
-    height: 56,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 28,
+    borderRadius: 19,
   },
   shortcutLabel: {
-    fontFamily: t.fonts.medium,
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: t.fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 15,
     textAlign: 'center',
     color: t.colors.navy,
   },

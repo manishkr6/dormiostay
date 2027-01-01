@@ -200,11 +200,11 @@ describe('Explore and the tab bar', () => {
 
     await press('Tenant Home Tab', 'tab');
     await press('Your profile');
-    expect(screen.getByText('Student Profile')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Profile' })).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
     await press('Back to Home');
     expect(tab(/Home/)).toBeSelected();
-    expect(screen.queryByText('Student Profile')).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Profile' })).toBeNull();
   });
 
   it('opens a search link for a signed-in student without stacking copies of the tabs', async () => {

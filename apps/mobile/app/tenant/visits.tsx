@@ -1,13 +1,26 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter, type Href } from 'expo-router';
-import { Calendar, Mail } from 'lucide-react-native';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { AlertCircle, Calendar, Mail } from 'lucide-react-native';
 import { isActiveVisitStatus, type Visit, type VisitAction } from '../../../visits';
 import { BottomTabBar } from '../../src/components/bottom-tab-bar';
 import { ReportSheet, type ReportTarget } from '../../src/components/reports/ReportSheet';
-import { Screen } from '../../src/components/screen';
-import { Button, EmptyState, Tabs } from '../../src/components/ui';
+import { useFloatingTabBarSpace } from '../../src/components/floating-tab-bar';
+import { SavedStateCard } from '../../src/components/saved/saved-screen-parts';
+import { ConnectionBadges } from '../../src/components/screen';
+import { SegmentedTabs, tenantCard } from '../../src/components/tenant-ui';
+import { Button } from '../../src/components/ui';
 import { VisitActionDialog } from '../../src/components/visits/VisitActionDialog';
 import { VisitCard } from '../../src/components/visits/VisitCard';
 import { InlineNotice } from '../../src/components/visits/VisitStatusBadge';
@@ -25,7 +38,71 @@ import { useOptionalAuth } from '../../src/providers/auth-context';
 import { useSession } from '../../src/providers/session-context';
 import { tokens as t } from '../../src/theme';
 
-type TabKey = 'Upcoming and open' | 'Past';
+const CANVAS_BG = '#f6f6fb';
+const TABS = ['Upcoming and open', 'Past'] as const;
+type TabKey = (typeof TABS)[number];
+
+/** The white header stays in place while everything under it scrolls. */
+function VisitsPage({
+  openCount,
+  bottomSpace,
+  refreshing = false,
+  onRefresh,
+  children,
+}: {
+  /** Null until the visits are loaded. */
+  openCount: number | null;
+  bottomSpace: number;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      <View testID="visits-header" style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.headerText}>
+          <Text accessibilityRole="header" style={styles.pageTitle}>
+            Visits
+          </Text>
+          <Text style={styles.pageSubtitle}>Track room tours and owner replies</Text>
+        </View>
+        {openCount !== null ? (
+          <View testID="visits-open-count" style={styles.countPill}>
+            <Text style={styles.countPillText}>{`${openCount} open`}</Text>
+          </View>
+        ) : null}
+      </View>
+      <ScrollView
+        testID="visits-scroll"
+        style={styles.canvas}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={t.colors.violet}
+              colors={[t.colors.violet]}
+            />
+          ) : undefined
+        }
+      >
+        <ConnectionBadges />
+        {children}
+      </ScrollView>
+    </>
+  );
+}
+
+function LoadingCard({ message }: { message: string }) {
+  return (
+    <View testID="visits-loading" style={styles.loadingCard}>
+      <ActivityIndicator size="small" color={t.colors.violet} />
+      <Text style={styles.loadingText}>{message}</Text>
+    </View>
+  );
+}
 
 /**
  * Holds the report sheet above the signed-in view, which is unmounted while the session is
@@ -34,6 +111,12 @@ type TabKey = 'Upcoming and open' | 'Past';
 export default function TenantVisitsScreen() {
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const closeReport = useCallback(() => setReportTarget(null), []);
+  // Dark status bar icons on the white header; other screens may have left them light.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle('dark', true);
+    }, []),
+  );
   return (
     <>
       <TenantVisits onReport={setReportTarget} />
@@ -60,31 +143,22 @@ function TenantVisits({ onReport }: { onReport: (target: ReportTarget) => void }
   if (isGuest || !auth) {
     return (
       <View style={styles.screenWrapper}>
-        <Screen
-          title="Scheduled Visits"
-          subtitle="Manage upcoming room visits and physical property tours"
-          safeBottom={false}
-        >
-          <View style={styles.guestCard}>
-            <View style={styles.iconCircle}>
-              <Calendar size={28} color={t.colors.violet} accessible={false} />
-            </View>
-            <Text style={styles.guestTitle}>Schedule & manage campus visits</Text>
-            <Text style={styles.guestDescription}>
-              Sign in to book in-person room inspections, verify accommodation amenities, and track
-              confirmation status directly with property owners.
-            </Text>
-            <View style={styles.guestButtons}>
-              <Button label="Sign in to your account" onPress={handleSignIn} />
-              <Button label="Create student account" variant="secondary" onPress={handleSignUp} />
-              <Button
-                label="Browse available stays"
-                variant="ghost"
-                onPress={() => router.push('/search' as Href)}
-              />
-            </View>
-          </View>
-        </Screen>
+        <VisitsPage openCount={null} bottomSpace={t.spacing.lg}>
+          <SavedStateCard
+            testID="visits-guest"
+            icon={<Calendar size={24} color={t.colors.violet} accessible={false} />}
+            title="Schedule & manage campus visits"
+            message="Sign in to book in-person room inspections, verify accommodation amenities, and track confirmation status directly with property owners."
+          >
+            <Button label="Sign in to your account" onPress={handleSignIn} />
+            <Button label="Create student account" variant="secondary" onPress={handleSignUp} />
+            <Button
+              label="Browse available stays"
+              variant="ghost"
+              onPress={() => router.push('/search' as Href)}
+            />
+          </SavedStateCard>
+        </VisitsPage>
         <BottomTabBar activeTab="visits" />
       </View>
     );
@@ -108,13 +182,18 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
   );
   const [session, snapshot] = useVisitsSession(viewer, sessionGeneration);
   const queryClient = useVisitsQueryClient();
+  const { fontScale } = useWindowDimensions();
+  const stackTimeline = fontScale >= 1.6;
   const now = useNow();
+  const tabBarSpace = useFloatingTabBarSpace();
 
   const [activeTab, setActiveTab] = useState<TabKey>('Upcoming and open');
   const [dialogTarget, setDialogTarget] = useState<{
     visitId: string;
     action: VisitAction;
   } | null>(null);
+  // By visit, so a status log stays open when its card moves to the other tab.
+  const [openLogs, setOpenLogs] = useState<ReadonlySet<string>>(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
@@ -184,6 +263,16 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
     }
   };
 
+  const toggleLog = (visitId: string) =>
+    setOpenLogs((current) => {
+      const next = new Set(current);
+      if (!next.delete(visitId)) next.add(visitId);
+      return next;
+    });
+
+  const openProperty = (slug: string) =>
+    router.push(propertyRoute({ slug, institutionId: null }) as Href);
+
   const handleActionPress = (visit: Visit, action: VisitAction) => {
     session?.setDraft(visit.id, { dialog: action });
     setDialogTarget({ visitId: visit.id, action });
@@ -243,10 +332,9 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
 
   return (
     <View style={styles.screenWrapper}>
-      <Screen
-        title="Scheduled Visits"
-        subtitle="Manage upcoming room visits and physical property tours"
-        safeBottom={false}
+      <VisitsPage
+        openCount={loaded ? upcomingVisits.length : null}
+        bottomSpace={tabBarSpace}
         onRefresh={() => void handleRefresh()}
         refreshing={refreshing}
       >
@@ -256,13 +344,13 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
               <Mail size={22} color={t.colors.violet} accessible={false} />
               <Text style={styles.verifyTitle}>Verify your email to view and book visits</Text>
             </View>
-            <Text style={styles.guestDescription}>
+            <Text style={styles.verifyText}>
               Your account ({user.email}) must be verified before you can schedule or manage
               property visits.
             </Text>
             {resendMessage ? <InlineNotice tone="success" message={resendMessage} /> : null}
             {resendError ? <InlineNotice tone="error" message={resendError} /> : null}
-            <View style={styles.guestButtons}>
+            <View style={styles.verifyActions}>
               <Button
                 label={resending ? 'Sending…' : 'Resend verification email'}
                 loading={resending}
@@ -279,26 +367,23 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
             </View>
           </View>
         ) : authStatus === 'loading' && !loaded ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={t.colors.violet} />
-            <Text style={styles.loadingText}>Checking your session…</Text>
-          </View>
+          <LoadingCard message="Checking your session…" />
         ) : isLoadingInitial ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={t.colors.violet} />
-            <Text style={styles.loadingText}>Loading your visits…</Text>
-          </View>
+          <LoadingCard message="Loading your visits…" />
         ) : loadError && !loaded ? (
-          <View style={styles.errorBox}>
-            <InlineNotice tone="error" message={loadError} />
+          <SavedStateCard
+            testID="visits-error"
+            icon={<AlertCircle size={24} color={t.colors.errorText} accessible={false} />}
+            title="Couldn’t load your visits"
+            message={loadError}
+          >
             <Button
-              label="Try again"
-              variant="secondary"
+              label="Retry"
               onPress={() => void visitsQuery.refetch({ cancelRefetch: false })}
             />
-          </View>
+          </SavedStateCard>
         ) : (
-          <View style={styles.content}>
+          <>
             {loadError ? <InlineNotice tone="error" message={loadError} /> : null}
             {incomplete ? (
               <InlineNotice
@@ -307,31 +392,26 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
               />
             ) : null}
 
-            <Tabs
-              options={['Upcoming and open', 'Past']}
-              value={activeTab}
-              onChange={(value) => setActiveTab(value as TabKey)}
-            />
+            <SegmentedTabs options={TABS} value={activeTab} tone="navy" onChange={setActiveTab} />
 
             {displayedVisits.length === 0 ? (
-              <View style={styles.list}>
-                <EmptyState
-                  title={
-                    activeTab === 'Upcoming and open' ? 'No upcoming visits' : 'No past visits yet'
-                  }
-                  message={
-                    activeTab === 'Upcoming and open'
-                      ? 'Explore verified stays and tap Request a visit on any listing you want to see in person.'
-                      : 'Completed, cancelled, or declined visits will appear here.'
-                  }
-                />
-                {activeTab === 'Upcoming and open' ? (
-                  <Button label="Explore stays" onPress={() => router.push('/search' as Href)} />
-                ) : null}
-              </View>
+              <SavedStateCard
+                testID="visits-empty"
+                icon={<Calendar size={24} color={t.colors.violet} accessible={false} />}
+                title={
+                  activeTab === 'Upcoming and open' ? 'No upcoming visits' : 'No past visits yet'
+                }
+                message={
+                  activeTab === 'Upcoming and open'
+                    ? 'Explore verified stays and tap Request a visit on any listing you want to see in person.'
+                    : 'Completed, cancelled, or declined visits will appear here.'
+                }
+              >
+                <Button label="Explore stays" onPress={() => router.push('/search' as Href)} />
+              </SavedStateCard>
             ) : (
-              <View style={styles.list}>
-                {displayedVisits.map((visit) => (
+              <View style={stackTimeline ? styles.stackedList : styles.timelineList}>
+                {displayedVisits.map((visit, idx) => (
                   <VisitCard
                     key={visit.id}
                     visit={visit}
@@ -341,7 +421,12 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
                     notice={snapshot.notices[visit.id]}
                     checking={snapshot.checking === visit.id}
                     canRequestAgain={!hasActiveVisitForProperty(snapshot.known, visit.property_id)}
+                    isLast={idx === displayedVisits.length - 1}
+                    stackTimeline={stackTimeline}
+                    logOpen={openLogs.has(visit.id)}
+                    onToggleLog={toggleLog}
                     onAction={handleActionPress}
+                    onOpenProperty={openProperty}
                     onCheckStatus={(id) => void handleCheckStatus(id)}
                     onReport={onReport}
                     onReview={(slug) =>
@@ -349,16 +434,14 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
                         propertyRoute({ slug, institutionId: null, section: 'reviews' }) as Href,
                       )
                     }
-                    onRequestAgain={(slug) =>
-                      router.push(propertyRoute({ slug, institutionId: null }) as Href)
-                    }
+                    onRequestAgain={openProperty}
                   />
                 ))}
               </View>
             )}
-          </View>
+          </>
         )}
-      </Screen>
+      </VisitsPage>
 
       <VisitActionDialog
         visible={dialogTarget !== null && dialogVisit !== null}
@@ -378,79 +461,72 @@ function AuthenticatedTenantVisits({ onReport }: { onReport: (target: ReportTarg
 }
 
 const styles = StyleSheet.create({
-  screenWrapper: {
-    flex: 1,
-    backgroundColor: t.colors.ivory,
-  },
-  content: {
-    gap: t.spacing.lg,
-  },
-  list: {
-    gap: t.spacing.lg,
-  },
-  centered: {
-    paddingVertical: t.spacing.section,
+  screenWrapper: { flex: 1, backgroundColor: CANVAS_BG },
+  header: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: t.spacing.md,
-  },
-  loadingText: {
-    fontSize: 15,
-    color: t.colors.slate,
-  },
-  errorBox: {
-    gap: t.spacing.md,
-  },
-  guestCard: {
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ecebf2',
     backgroundColor: t.colors.surface,
-    borderRadius: t.radius.card,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    padding: t.spacing.xxl,
-    alignItems: 'center',
-    gap: t.spacing.md,
   },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: t.radius.full,
-    backgroundColor: t.colors.lavender,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  guestTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: t.colors.charcoal,
-    textAlign: 'center',
-  },
-  guestDescription: {
-    fontSize: 15,
-    color: t.colors.slate,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  guestButtons: {
-    width: '100%',
-    gap: t.spacing.sm,
-    marginTop: t.spacing.sm,
-  },
-  verifyCard: {
-    backgroundColor: t.colors.surface,
-    borderRadius: t.radius.card,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    padding: t.spacing.xl,
-    gap: t.spacing.md,
-  },
-  verifyHeader: {
+  headerText: { flexShrink: 1 },
+  pageTitle: { fontFamily: t.fonts.bold, fontSize: 24, lineHeight: 32, color: t.colors.navy },
+  pageSubtitle: { fontFamily: t.fonts.body, fontSize: 13, lineHeight: 18, color: t.colors.slate },
+  countPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: t.spacing.sm,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: t.radius.full,
+    backgroundColor: t.colors.lavender,
   },
+  countPillText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: t.colors.violetPressed,
+  },
+  canvas: { flex: 1, backgroundColor: CANVAS_BG },
+  content: {
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    gap: 14,
+  },
+  stackedList: { gap: 14 },
+  // The rail sits 2pt nearer the edge; its line needs the cards to bring their own gap.
+  timelineList: { marginLeft: -2 },
+  loadingCard: {
+    ...tenantCard,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 18,
+  },
+  loadingText: {
+    flex: 1,
+    fontFamily: t.fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    color: t.colors.navy,
+  },
+  verifyCard: { ...tenantCard, gap: 12, padding: 18 },
+  verifyHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   verifyTitle: {
     flex: 1,
+    fontFamily: t.fonts.bold,
     fontSize: 16,
-    fontWeight: '700',
-    color: t.colors.charcoal,
+    lineHeight: 22,
+    color: t.colors.navy,
   },
+  verifyText: { fontFamily: t.fonts.body, fontSize: 14, lineHeight: 20, color: t.colors.slate },
+  verifyActions: { gap: 10 },
 });

@@ -9,10 +9,10 @@ import { tokens as t } from '../theme';
 import { BrandWordmark } from './brand-wordmark';
 import { publicImageUri } from './public-property-card';
 
-const AVATAR = 44;
+const AVATAR = 42;
 
 /** Photo, or initials from the profile name. An email address is never shown as a name. */
-function AccountButton() {
+function AccountButton({ dark = false }: { dark?: boolean }) {
   const router = useRouter();
   const auth = useOptionalAuth();
   const [pressed, setPressed] = useState(false);
@@ -41,10 +41,15 @@ function AccountButton() {
       }
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      style={[signedIn ? styles.avatar : styles.signIn, pressed ? styles.pressed : null]}
+      style={[
+        signedIn
+          ? [styles.avatar, dark && styles.avatarDark]
+          : [styles.signIn, dark && styles.signInDark],
+        pressed ? styles.pressed : null,
+      ]}
     >
       {!signedIn ? (
-        <Text style={styles.signInText}>Sign in</Text>
+        <Text style={[styles.signInText, dark && styles.signInTextDark]}>Sign in</Text>
       ) : photo && !failed ? (
         <Image
           source={{ uri: photo }}
@@ -54,7 +59,7 @@ function AccountButton() {
           onError={() => setFailed(true)}
         />
       ) : (
-        <Text maxFontSizeMultiplier={1.3} style={styles.initials}>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.initials, dark && styles.initialsDark]}>
           {initials || 'Me'}
         </Text>
       )}
@@ -65,20 +70,25 @@ function AccountButton() {
 export interface HomeTopBarProps {
   areaLabel: string;
   onOpenArea: () => void;
+  /** Dark photo-hero treatment uses the light-on-dark two-colour wordmark. */
+  variant?: 'light' | 'dark';
 }
 
-export function HomeTopBar({ areaLabel, onOpenArea }: HomeTopBarProps) {
+export function HomeTopBar({ areaLabel, onOpenArea, variant = 'light' }: HomeTopBarProps) {
   const [pressed, setPressed] = useState(false);
+  const dark = variant === 'dark';
   return (
     <View style={styles.bar}>
-      <LocalImage
-        source={dormioStayLogo}
-        style={styles.logo}
-        resizeMode="contain"
-        accessibilityLabel="DormioStay logo"
-      />
+      <View style={[styles.logoWrap, dark && styles.logoWrapDark]}>
+        <LocalImage
+          source={dormioStayLogo}
+          style={styles.logo}
+          resizeMode="contain"
+          accessibilityLabel="DormioStay logo"
+        />
+      </View>
       <View style={styles.brand}>
-        <BrandWordmark variant="light" size="md" />
+        <BrandWordmark variant={dark ? 'dark' : 'light'} size="md" />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Area: ${areaLabel}`}
@@ -87,17 +97,25 @@ export function HomeTopBar({ areaLabel, onOpenArea }: HomeTopBarProps) {
           onPress={onOpenArea}
           onPressIn={() => setPressed(true)}
           onPressOut={() => setPressed(false)}
-          style={[styles.area, pressed ? styles.pressed : null]}
+          style={[styles.area, dark && styles.areaDark, pressed ? styles.pressed : null]}
         >
-          <MapPin size={13} color={t.colors.violet} accessible={false} />
-          <Text style={styles.areaText} numberOfLines={1}>
+          <MapPin
+            size={12.5}
+            color={dark ? t.colors.brandWordmarkStayDark : t.colors.violet}
+            accessible={false}
+          />
+          <Text style={[styles.areaText, dark && styles.areaTextDark]} numberOfLines={1}>
             {areaLabel}
           </Text>
-          <ChevronDown size={14} color={t.colors.slate} accessible={false} />
+          <ChevronDown
+            size={13.5}
+            color={dark ? 'rgba(255,255,255,0.85)' : t.colors.slate}
+            accessible={false}
+          />
         </Pressable>
       </View>
       <View style={styles.action}>
-        <AccountButton />
+        <AccountButton dark={dark} />
       </View>
     </View>
   );
@@ -115,21 +133,23 @@ export function HomeCompactBar({
 }) {
   const [pressed, setPressed] = useState(false);
   return (
-    <View style={[styles.compact, { top }]} testID="home-compact-bar">
-      <BrandWordmark variant="light" size="sm" />
-      <Text style={styles.compactArea} numberOfLines={1}>
-        • {areaLabel}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Search"
-        onPress={onOpenSearch}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
-        style={[styles.compactSearch, pressed ? styles.pressed : null]}
-      >
-        <Search size={20} color={t.colors.navy} accessible={false} />
-      </Pressable>
+    <View style={[styles.compact, { top: 0, paddingTop: top }]} testID="home-compact-bar">
+      <View style={styles.compactInner}>
+        <BrandWordmark variant="light" size="sm" />
+        <Text style={styles.compactArea} numberOfLines={1}>
+          • {areaLabel}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          onPress={onOpenSearch}
+          onPressIn={() => setPressed(true)}
+          onPressOut={() => setPressed(false)}
+          style={[styles.compactSearch, pressed ? styles.pressed : null]}
+        >
+          <Search size={20} color={t.colors.navy} accessible={false} />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -139,14 +159,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: 18,
+    paddingTop: 6,
   },
-  logo: { width: 42, height: 42 },
-  brand: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
-  area: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24 },
-  areaText: { flexShrink: 1, fontFamily: t.fonts.medium, fontSize: 13, color: '#475569' },
-  action: { flexShrink: 0 }, // large text wraps the brand instead of pushing the button away
+  logoWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoWrapDark: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: 'rgba(30,27,75,0.5)',
+  },
+  logo: { width: 40, height: 40 },
+  brand: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 2 },
+  area: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 24,
+  },
+  areaDark: {
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(30,27,75,0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  areaText: { flexShrink: 1, fontFamily: t.fonts.medium, fontSize: 12.5, color: '#475569' },
+  areaTextDark: { color: t.colors.surface },
+  action: { flexShrink: 0 },
   avatar: {
     width: AVATAR,
     height: AVATAR,
@@ -158,27 +206,32 @@ const styles = StyleSheet.create({
     borderColor: '#ddd6fe',
     backgroundColor: t.colors.lavender,
   },
-  initials: { fontFamily: t.fonts.bold, fontSize: 15, color: t.colors.navy },
+  avatarDark: {
+    borderColor: 'rgba(255,255,255,0.42)',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  initials: { fontFamily: t.fonts.bold, fontSize: 14.5, color: t.colors.navy },
+  initialsDark: { color: t.colors.surface },
   signIn: {
-    minHeight: 40,
+    minHeight: 38,
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 15,
     borderRadius: 999,
     backgroundColor: t.colors.navy,
   },
-  signInText: { fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.surface },
-  pressed: { opacity: 0.7 },
+  signInDark: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.38)',
+  },
+  signInText: { fontFamily: t.fonts.bold, fontSize: 13.5, color: t.colors.surface },
+  signInTextDark: { color: t.colors.surface },
+  pressed: { opacity: 0.72 },
   compact: {
     position: 'absolute',
     left: 0,
     right: 0,
     zIndex: 10,
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 20,
-    paddingRight: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#e8e5f3',
     shadowColor: '#1e1b4b',
@@ -187,6 +240,14 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 3,
     backgroundColor: t.colors.surface,
+  },
+  compactInner: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 20,
+    paddingRight: 10,
   },
   compactArea: { flex: 1, fontFamily: t.fonts.medium, fontSize: 14, color: t.colors.navy },
   compactSearch: {

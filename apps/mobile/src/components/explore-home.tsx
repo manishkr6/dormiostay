@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   normalizeSearchParams,
@@ -12,7 +13,6 @@ import { useExploreRoute } from '../hooks/use-explore-route';
 import { useSaveAttempt } from '../hooks/use-save-attempt';
 import { usePublicMasterData } from '../lib/master-data-api';
 import { useDiscoveryQueryClient } from '../lib/public-discovery-api';
-import { tokens as t } from '../theme';
 import { ExploreStaysSection } from './explore-stays-section';
 import { FeaturedResidencesCarousel } from './featured-residences-carousel';
 import { useFloatingTabBarSpace } from './floating-tab-bar';
@@ -65,8 +65,14 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   const [selector, setSelector] = useState<'area' | 'campus' | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [bannerEnd, setBannerEnd] = useState(Infinity);
+  const [heroEnd, setHeroEnd] = useState(Infinity);
   const [scrolledPast, setScrolledPast] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(scrolledPast ? 'dark' : 'light', true);
+      return () => setStatusBarStyle('dark', true);
+    }, [scrolledPast]),
+  );
   const filterTriggerRef = useRef<View>(null);
   // Cancel/Back returns focus to the filter button; Apply navigates away, so focus is not restored.
   const [restoreFilterFocus, setRestoreFilterFocus] = useState(true);
@@ -147,13 +153,13 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   });
 
   return (
-    <View style={[styles.wrapper, { paddingTop: insets.top }]}>
+    <View style={styles.wrapper}>
       <Screen
         bleedTop
         safeBottom={false}
         noPadding
-        backgroundColor={t.colors.surface}
-        onScroll={({ nativeEvent }) => setScrolledPast(nativeEvent.contentOffset.y > bannerEnd)}
+        backgroundColor={CANVAS_BG}
+        onScroll={({ nativeEvent }) => setScrolledPast(nativeEvent.contentOffset.y > heroEnd)}
         refreshing={refreshing}
         onRefresh={() => {
           setRefreshing(true);
@@ -162,22 +168,19 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
             .finally(() => setRefreshing(false));
         }}
       >
-        <HomeHero
-          areaLabel={areaLabel}
-          activeArea={chosen?.name ?? null}
-          onToggleArea={(name) => setChosen(name === chosen?.name ? null : { name })}
-          onOpenArea={() => setSelector('area')}
-          onOpenSearch={openSearch}
-          onOpenFilters={openFilters}
-          filterButtonRef={filterTriggerRef}
-          onShortcut={onShortcut}
-        />
-
         <View
-          testID="home-banner"
-          onLayout={({ nativeEvent: { layout } }) => setBannerEnd(layout.y + layout.height)}
+          testID="home-hero"
+          onLayout={({ nativeEvent: { layout } }) => setHeroEnd(layout.y + layout.height)}
         >
-          <VisitsBanner onLearnMore={() => router.push(legalRoute('faq'))} />
+          <HomeHero
+            topInset={insets.top}
+            areaLabel={areaLabel}
+            onOpenArea={() => setSelector('area')}
+            onOpenSearch={openSearch}
+            onOpenFilters={openFilters}
+            filterButtonRef={filterTriggerRef}
+            onShortcut={onShortcut}
+          />
         </View>
 
         <FeaturedResidencesCarousel items={featured} cardActions={cardActions} />
@@ -191,7 +194,8 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
         />
 
         <HomeStudentBelts onOpenArea={(name) => openResults(areaParams(name))} />
-        <VisitChecklistCard />
+        <VisitsBanner onLearnMore={() => router.push(legalRoute('faq'))} />
+        <VisitChecklistCard onOpenVerification={() => router.push(legalRoute('verification'))} />
 
         <HomeTrustSection onOpenVerification={() => router.push(legalRoute('verification'))} />
 
@@ -201,7 +205,7 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
 
         <View style={{ height: tabBarSpace }} testID="home-end" />
       </Screen>
-      <TabBarBackdrop color={t.colors.surface} />
+      <TabBarBackdrop color={CANVAS_BG} />
 
       {scrolledPast && (
         <HomeCompactBar top={insets.top} areaLabel={areaLabel} onOpenSearch={openSearch} />
@@ -229,6 +233,8 @@ export function ExploreHome({ featured = NO_FEATURED }: ExploreHomeProps) {
   );
 }
 
+const CANVAS_BG = '#f6f6fb';
+
 const styles = StyleSheet.create({
-  wrapper: { flex: 1, backgroundColor: t.colors.surface },
+  wrapper: { flex: 1, backgroundColor: CANVAS_BG },
 });

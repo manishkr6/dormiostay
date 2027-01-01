@@ -16,6 +16,7 @@ const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, replace: jest.fn(), dismissTo: mockDismissTo }),
+  useFocusEffect: () => undefined,
 }));
 
 const mockApiClient = jest.fn();
@@ -144,13 +145,13 @@ describe('Home header', () => {
     expect(screen.queryByText(/private@example/)).toBeNull();
   });
 
-  it('swaps in the compact bar only after the banner has scrolled away', async () => {
+  it('swaps in the compact bar only after the search has scrolled away', async () => {
     await show(<ExploreHome />);
     await screen.findByText('No stays in Tadong yet');
-    await fireEvent(screen.getByTestId('home-banner'), 'layout', {
+    await fireEvent(screen.getByTestId('home-hero'), 'layout', {
       nativeEvent: { layout: { x: 0, y: 400, width: 320, height: 160 } },
     });
-    let page = screen.getByTestId('home-banner').parent;
+    let page = screen.getByTestId('home-hero').parent;
     while (page && page.type !== 'RCTScrollView') page = page.parent;
     const scrollTo = (y: number) =>
       fireEvent.scroll(page!, { nativeEvent: { contentOffset: { x: 0, y } } });
@@ -170,7 +171,7 @@ interface Node {
 }
 
 describe('Home sections', () => {
-  it('orders search, shortcuts, banner, featured, stays, promise and the host card', async () => {
+  it('orders search, shortcuts, featured, stays, banner, promise and the host card', async () => {
     respond([live]);
     await show(<ExploreHome featured={[{ ...live, id: 'f1', name: 'Placement' }]} />);
     await screen.findByText('Live Stay');
@@ -184,10 +185,10 @@ describe('Home sections', () => {
     const order = [
       'Search campus or area',
       'Near Campus',
-      'How Visits Work',
       'Featured Residences',
       'Explore Stays',
       'Browse by Student Belt',
+      'How Visits Work',
       'Before You Visit Checklist',
       'Our Student Promise',
       'Have a PG or hostel?',
@@ -243,7 +244,10 @@ describe('Home sections', () => {
   it('states the visit, review, badge, lock and phone rules without overclaiming', async () => {
     await show(<ExploreHome />);
     for (const text of [
-      'Request visit → Owner reviews → Phone shared on accept',
+      'Request',
+      'Review',
+      'Call owner',
+      'Zero brokerage • 100% Free',
       'Host & stay\nreviewed',
       'Separate\nverification',
       'Locked after\nsubmit',
@@ -516,7 +520,7 @@ describe('Explore Stays row', () => {
     expect(await screen.findByLabelText('Loading stays')).toBeTruthy();
     const skeletons = screen.getAllByTestId('stay-skeleton');
     expect(skeletons).toHaveLength(3);
-    expect(skeletons[0]).toHaveStyle({ borderRadius: 20 });
+    expect(skeletons[0]).toHaveStyle({ borderRadius: 16 });
   });
 });
 
@@ -542,7 +546,7 @@ describe('Room under the Home content', () => {
     );
     await screen.findByText('No stays in Tadong yet');
     const solid = screen.getByTestId('tab-bar-backdrop-solid');
-    expect(solid).toHaveStyle({ height: barTop, backgroundColor: '#ffffff' });
+    expect(solid).toHaveStyle({ height: barTop, backgroundColor: '#f6f6fb' });
     expect(solid.props.onStartShouldSetResponder()).toBe(true);
     const frame = StyleSheet.flatten(screen.getByTestId('tab-bar-backdrop').props.style);
     expect(frame.bottom).toBe(0);
@@ -564,6 +568,33 @@ describe('Home stay card', () => {
     expect(screen.getByText('Boys')).toBeTruthy();
     expect(screen.queryByText('Verified')).toBeNull();
     expect(screen.queryByText(/km|★|full/)).toBeNull();
+  });
+
+  it('gives each stay type and Verified its own readable colours', async () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((at) => {
+        const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const backgrounds = new Set<string>();
+    for (const [policy, label] of [
+      ['girls', 'Girls'],
+      ['boys', 'Boys'],
+      ['coed', 'Co-ed'],
+    ] as const) {
+      const view = await card({ gender_policy: policy, verification_status: 'verified' });
+      for (const text of [label, 'Verified']) {
+        const tag = screen.getByText(text);
+        const background = StyleSheet.flatten(tag.parent!.props.style).backgroundColor as string;
+        const dark = luminance(StyleSheet.flatten(tag.props.style).color as string);
+        expect((luminance(background) + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);
+        backgrounds.add(background);
+      }
+      await view.unmount();
+    }
+    expect(backgrounds.size).toBe(4);
   });
 
   it('tells apart a starting rent, an unknown rent and a full stay', async () => {
