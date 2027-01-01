@@ -67,6 +67,7 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         "GET /locations",
         "GET /property-categories",
         "GET /homepage",
+        "GET /public/home-hero",
         "GET /properties",
         "GET /properties/{slug}",
         "GET /properties/{property_id_or_slug}/reviews",
@@ -153,6 +154,11 @@ _TABLE: Final[dict[Access, tuple[str, ...]]] = {
         *(f"PATCH /admin/{name}/{{{key}}}" for name, key in _ADMIN_CATALOGUE.items()),
         "GET /admin/audit",
         "GET /admin/audit/summary",
+        "GET /admin/home-hero-themes",
+        "POST /admin/home-hero-themes",
+        "POST /admin/home-hero-themes/upload-params",
+        "PATCH /admin/home-hero-themes/{theme_id}",
+        "DELETE /admin/home-hero-themes/{theme_id}",
         "GET /admin/overview",
         "GET /admin/email-status",
         "GET /admin/documents/{document_id}/link",
@@ -285,6 +291,8 @@ class _Matrix:
             params = {"text": "tadong"}
         elif path.endswith("/geo/reverse"):
             params = {"lat": 27.3, "lon": 88.6}
+        elif path.endswith("/public/home-hero"):
+            params = {"platform": "web"}
         self.client.cookies.clear()
         response: httpx.Response = self.client.request(
             method, path, json=body, headers=headers, params={**params, **(query or {})}
@@ -521,6 +529,7 @@ _UNPAGED: Final = {
     "/admin/institutions": "Admin-managed catalogue",
     "/admin/locations": "Admin-managed catalogue",
     "/admin/property-categories": "Admin-managed catalogue",
+    "/admin/home-hero-themes": "Admin-managed seasonal themes",
     "/admin/overview": "Newest 10 entries",
     "/saved": "SAVED_PROPERTY_LIMIT per Tenant",
     "/geo/autocomplete": "Provider limit",

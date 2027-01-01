@@ -99,7 +99,14 @@ _PRIVATE: Final = {
     "audit_logs": "actor_id",
     "policy_acceptances": "user_id",
 }
-_TABLES = {*_CATALOGUE, *_PRIVATE, "email_outbox", "platform_settings", "property_reviews"}
+_TABLES = {
+    *_CATALOGUE,
+    *_PRIVATE,
+    "email_outbox",
+    "platform_settings",
+    "property_reviews",
+    "home_hero_themes",
+}
 _DELETABLE = {"property_amenities", "saved_properties"}
 
 
@@ -298,7 +305,7 @@ async def test_t45_01_all_30_tables_force_rls_and_refuse_removal(
             "WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') "
             "AND relname <> 'alembic_version'"
         )
-        assert {row["relname"] for row in catalog} == _TABLES and len(_TABLES) == 31
+        assert {row["relname"] for row in catalog} == _TABLES and len(_TABLES) == 32
         assert [row["relname"] for row in catalog if not row["forced"]] == []
         assert await h.read("SELECT version_num FROM alembic_version") == [
             {"version_num": REVISION_CHAIN[-1]}
@@ -620,7 +627,7 @@ async def test_t45_03_dead_sessions_and_disabled_accounts_reach_no_route(
         "FROM public.user_sessions WHERE token_hash = :h"
     )
     async with _suite(monkeypatch) as h:
-        assert len(_PROTECTED) == 78
+        assert len(_PROTECTED) == 83
         for role in ("tenant", "owner", "admin"):
             routes = [
                 key

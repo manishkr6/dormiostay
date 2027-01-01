@@ -445,3 +445,175 @@ async def destroy_cloudinary_asset(
     result = payload.get("result") if isinstance(payload, dict) else None
     if result not in ("ok", "not found"):
         raise AppError("CLOUDINARY_DESTROY_FAILED", err_msg, status.HTTP_502_BAD_GATEWAY)
+
+
+# =============================================================================
+# Dynamic seasonal Home hero upload & URL validation
+# =============================================================================
+
+HERO_UPLOAD_FOLDER = "dormiostay/home-hero"
+ALLOWED_HERO_IMAGE_FORMATS = ("jpg", "png", "webp")
+_HERO_IMAGE_EXTS = frozenset({"jpg", "jpeg", "png", "webp"})
+ALLOWED_HERO_VIDEO_FORMATS = ("mp4", "webm")
+_HERO_VIDEO_EXTS = frozenset({"mp4", "webm"})
+MAX_HERO_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_HERO_VIDEO_BYTES = 15 * 1024 * 1024  # 15 MB
+HERO_IMAGE_DELIVERY_TRANSFORM = "f_auto,q_auto"
+# Use explicit f_mp4 (not f_auto): Cloudinary negotiates WebM for Chromium User-Agents,
+# which conflicts with vc_h264 ("Unsupported codec h264 for format webm", HTTP 400).
+HERO_VIDEO_DELIVERY_TRANSFORM = "f_mp4,q_auto,vc_h264,ac_none"
+
+
+@dataclass(frozen=True)
+class SignedHeroUploadAuthorization:
+    cloud_name: str
+    api_key: str
+    timestamp: int
+    signature: str
+    upload_url: str
+    folder: str
+    public_id: str
+    expected_public_id: str
+    resource_type: str
+    allowed_formats: tuple[str, ...]
+    max_file_size: int
+    delivery_transform: str
+    expires_in: int
+
+
+def create_hero_upload_authorization(
+    *,
+    media_type: str,
+    settings: Settings,
+) -> SignedHeroUploadAuthorization:
+    """Create a Cloudinary SHA-256 signed upload payload for an Admin seasonal hero asset."""
+    cloud_name, api_key, api_secret = require_cloudinary_config(settings)
+    allowed_formats: tuple[str, ...]
+    if media_type == "video":
+        resource_type = "video"
+        allowed_formats = ALLOWED_HERO_VIDEO_FORMATS
+        max_file_size = MAX_HERO_VIDEO_BYTES
+        delivery_transform = HERO_VIDEO_DELIVERY_TRANSFORM
+    elif media_type == "image":
+        resource_type = "image"
+        allowed_formats = ALLOWED_HERO_IMAGE_FORMATS
+        max_file_size = MAX_HERO_IMAGE_BYTES
+        delivery_transform = HERO_IMAGE_DELIVERY_TRANSFORM
+    else:
+        raise AppError(
+            code="INVALID_MEDIA_TYPE",
+            message="Media type must be 'image' or 'video'.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+    now_ts = int(time.time())
+    ttl = settings.cloudinary_sign_ttl_seconds
+    leaf_public_id = uuid4().hex
+    expected_public_id = f"{HERO_UPLOAD_FOLDER}/{leaf_public_id}"
+    sign_params: dict[str, str | int] = {
+        "allowed_formats": ",".join(allowed_formats),
+        "folder": HERO_UPLOAD_FOLDER,
+        "overwrite": "false",
+        "public_id": leaf_public_id,
+        "timestamp": now_ts,
+        "unique_filename": "false",
+        "use_filename": "false",
+    }
+    signature = generate_cloudinary_signature(sign_params, api_secret)
+    return SignedHeroUploadAuthorization(
+        cloud_name=cloud_name,
+        api_key=api_key,
+        timestamp=now_ts,
+        signature=signature,
+        upload_url=f"https://api.cloudinary.com/v1_1/{cloud_name}/{resource_type}/upload",
+        folder=HERO_UPLOAD_FOLDER,
+        public_id=leaf_public_id,
+        expected_public_id=expected_public_id,
+        resource_type=resource_type,
+        allowed_formats=allowed_formats,
+        max_file_size=max_file_size,
+        delivery_transform=delivery_transform,
+        expires_in=ttl,
+    )
+
+
+def validate_hero_media_url(
+    url: str,
+    *,
+    settings: Settings,
+    expected_resource_type: str,
+    field_name: str,
+) -> str:
+    """Validate that a hero media URL is an HTTPS Cloudinary asset in the hero folder."""
+    cloud_name = (settings.cloudinary_cloud_name or "").strip()
+    if not cloud_name or not _CLOUD_NAME_RE.fullmatch(cloud_name):
+        raise AppError(
+            code="CLOUDINARY_UNAVAILABLE",
+            message="Hero media storage is not configured.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    if expected_resource_type not in {"image", "video"}:
+        raise AppError(
+            code="INVALID_MEDIA_TYPE",
+            message="Media type must be 'image' or 'video'.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    cleaned = url.strip()
+    if ".." in cleaned:
+        raise AppError(
+            code="INVALID_HERO_MEDIA_URL",
+            message="Media URL must not contain path traversal segments.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            fields={field_name: "Must not contain '..'."},
+        )
+    exts = _HERO_VIDEO_EXTS if expected_resource_type == "video" else _HERO_IMAGE_EXTS
+    ext_pattern = "|".join(sorted(exts))
+    prefix = f"https://res.cloudinary.com/{cloud_name}/{expected_resource_type}/upload/"
+    # Allow an optional single delivery transformation segment and optional version segment,
+    # strictly confined to the dormiostay/home-hero/ folder with no traversal or query/fragment.
+    pattern = (
+        re.escape(prefix)
+        + r"(?:[a-zA-Z0-9_,.-]+/)?"
+        + r"(?:v[0-9]+/)?"
+        + re.escape(HERO_UPLOAD_FOLDER + "/")
+        + r"[A-Za-z0-9_-]+\.(?:"
+        + ext_pattern
+        + r")"
+    )
+    if not re.fullmatch(pattern, cleaned, flags=re.IGNORECASE):
+        raise AppError(
+            code="INVALID_HERO_MEDIA_URL",
+            message=(
+                f"{field_name} must be an HTTPS Cloudinary {expected_resource_type} URL "
+                f"under {HERO_UPLOAD_FOLDER}/."
+            ),
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            fields={
+                field_name: (
+                    f"Must be an HTTPS {expected_resource_type} URL on res.cloudinary.com/"
+                    f"{cloud_name} under {HERO_UPLOAD_FOLDER}/."
+                )
+            },
+        )
+    return cleaned
+
+
+def build_hero_delivery_url(url: str, *, cloud_name: str, resource_type: str) -> str:
+    """Apply canonical optimization/muted-video transforms to a validated hero Cloudinary URL."""
+    prefix = f"https://res.cloudinary.com/{cloud_name}/{resource_type}/upload/"
+    if not url.startswith(prefix):
+        return url
+    transform = (
+        HERO_VIDEO_DELIVERY_TRANSFORM if resource_type == "video" else HERO_IMAGE_DELIVERY_TRANSFORM
+    )
+    remainder = url[len(prefix) :]
+    if remainder.startswith(f"{transform}/"):
+        return url
+    # Replace an existing leading transformation segment before version or folder if present.
+    match = re.fullmatch(
+        r"(?:([a-zA-Z0-9_,.-]+)/)?((?:v[0-9]+/)?" + re.escape(HERO_UPLOAD_FOLDER + "/") + r".+)",
+        remainder,
+    )
+    if not match:
+        return url
+    return f"{prefix}{transform}/{match.group(2)}"

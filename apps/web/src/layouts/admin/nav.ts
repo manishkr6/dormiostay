@@ -2,6 +2,7 @@ import {
   FileClock,
   Flag,
   House,
+  Image as ImageIcon,
   LayoutDashboard,
   Mail,
   MapPin,
@@ -56,6 +57,12 @@ export const ADMIN_GROUPS: { title: string; links: AdminLink[] }[] = [
         badge: 'bg-rose-100 text-rose-900',
       },
       { to: '/admin/locations', label: 'Locations', icon: MapPin, iconColor: 'text-emerald-600' },
+    ],
+  },
+  {
+    title: 'Appearance',
+    links: [
+      { to: '/admin/home-hero', label: 'Home Hero', icon: ImageIcon, iconColor: 'text-violet-600' },
     ],
   },
   {

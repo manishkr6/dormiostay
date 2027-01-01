@@ -472,6 +472,60 @@ GRANT_DELTAS: tuple[GrantDelta, ...] = (
             *_execute("dormiostay_review_author_names(uuid[])"),
         ),
     ),
+    GrantDelta(
+        "home_hero_themes",
+        "0019_home_hero_themes",
+        "Dynamic seasonal home hero themes",
+        (
+            *_tables(("SELECT",), "home_hero_themes"),
+            ObjectGrant(
+                "home_hero_themes",
+                ("INSERT",),
+                (
+                    "id",
+                    "title",
+                    "media_type",
+                    "media_url",
+                    "poster_url",
+                    "mobile_media_url",
+                    "mobile_poster_url",
+                    "greeting_prefix",
+                    "badge_text",
+                    "overlay_opacity",
+                    "target_platform",
+                    "starts_at",
+                    "ends_at",
+                    "priority",
+                    "is_active",
+                    "created_by",
+                    "updated_by",
+                ),
+            ),
+            ObjectGrant(
+                "home_hero_themes",
+                ("UPDATE",),
+                (
+                    "title",
+                    "media_type",
+                    "media_url",
+                    "poster_url",
+                    "mobile_media_url",
+                    "mobile_poster_url",
+                    "greeting_prefix",
+                    "badge_text",
+                    "overlay_opacity",
+                    "target_platform",
+                    "starts_at",
+                    "ends_at",
+                    "priority",
+                    "is_active",
+                    "updated_by",
+                    "deleted_at",
+                    "updated_at",
+                ),
+            ),
+        ),
+    ),
 )
 
 
@@ -507,6 +561,7 @@ BOUNDARY_GRANTS: dict[str, BoundaryGrants] = {
     "0016_policy_acceptances": BoundaryGrants("0015_reports_moderation"),
     "0017_listing_daily_views": BoundaryGrants("0016_policy_acceptances"),
     "0018_property_reviews": BoundaryGrants("0017_listing_daily_views"),
+    "0019_home_hero_themes": BoundaryGrants("0018_property_reviews"),
 }
 
 

@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     SmallInteger,
     Text,
     UniqueConstraint,
@@ -722,3 +723,66 @@ class ModerationAction(Base):
     target_id: Mapped[UUID]
     internal_note: Mapped[str | None] = mapped_column(Text)
     user_facing_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class HomeHeroTheme(Base):
+    """Dynamic seasonal Home hero media managed by Admins."""
+
+    __tablename__ = "home_hero_themes"
+    __table_args__ = (
+        CheckConstraint("char_length(btrim(title)) BETWEEN 1 AND 100", name="title_length"),
+        CheckConstraint("media_type IN ('image', 'video')", name="media_type"),
+        CheckConstraint("media_url LIKE 'https://%'", name="media_url_https"),
+        CheckConstraint(
+            "poster_url IS NULL OR poster_url LIKE 'https://%'", name="poster_url_https"
+        ),
+        CheckConstraint("media_type <> 'video' OR poster_url IS NOT NULL", name="video_poster"),
+        CheckConstraint(
+            "mobile_media_url IS NULL OR mobile_media_url LIKE 'https://%'",
+            name="mobile_media_url_https",
+        ),
+        CheckConstraint(
+            "mobile_poster_url IS NULL OR mobile_poster_url LIKE 'https://%'",
+            name="mobile_poster_url_https",
+        ),
+        CheckConstraint(
+            "greeting_prefix IS NULL OR char_length(greeting_prefix) <= 60",
+            name="greeting_prefix_length",
+        ),
+        CheckConstraint(
+            "badge_text IS NULL OR char_length(badge_text) <= 24", name="badge_text_length"
+        ),
+        CheckConstraint(
+            "overlay_opacity >= 0.20 AND overlay_opacity <= 0.75", name="overlay_opacity"
+        ),
+        CheckConstraint("target_platform IN ('all', 'web', 'mobile')", name="target_platform"),
+        CheckConstraint(
+            "ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at", name="window"
+        ),
+        Index(
+            "ix_home_hero_themes_active_lookup",
+            "is_active",
+            "deleted_at",
+            "target_platform",
+            text("priority DESC"),
+        ),
+    )
+    title: Mapped[str] = mapped_column(Text)
+    media_type: Mapped[str] = mapped_column(Text)
+    media_url: Mapped[str] = mapped_column(Text)
+    poster_url: Mapped[str | None] = mapped_column(Text)
+    mobile_media_url: Mapped[str | None] = mapped_column(Text)
+    mobile_poster_url: Mapped[str | None] = mapped_column(Text)
+    greeting_prefix: Mapped[str | None] = mapped_column(Text)
+    badge_text: Mapped[str | None] = mapped_column(Text)
+    overlay_opacity: Mapped[Any] = mapped_column(
+        Numeric(precision=4, scale=2), server_default=text("0.42")
+    )
+    target_platform: Mapped[str] = mapped_column(Text, server_default=text("'all'"))
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    priority: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -261,7 +261,10 @@ describe('V5 Guest Navigation & Authentication Gates', () => {
       expect(page.queryByText(/reviews\)|★/)).toBeNull();
       expect(page.queryByText('Pine Ridge Student Residency')).toBeNull();
       const paths = mockApiClient.mock.calls.map(([path]) => path as string);
-      expect(paths).toEqual(['/properties?location_query=Tadong&sort=relevance&page=1']);
+      expect(paths).toEqual([
+        '/properties?location_query=Tadong&sort=relevance&page=1',
+        '/public/home-hero?platform=mobile',
+      ]);
       for (const call of mockApiClient.mock.calls)
         expect(call[1]).toMatchObject({ skipAuth: true });
     });
