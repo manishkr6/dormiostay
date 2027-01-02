@@ -16,7 +16,7 @@ export async function pickPropertyPhotos(selectionLimit: number): Promise<PickPh
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       selectionLimit: Math.max(1, selectionLimit),
-      quality: 1,
+      quality: 0.8,
       exif: false,
     });
 

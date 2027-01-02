@@ -10,12 +10,13 @@ import {
   confirmPropertyImage,
   deletePropertyImage,
   MAX_PROPERTY_IMAGES,
+  PROPERTY_IMAGE_ACCEPT,
   reorderPropertyImages,
+  resolvePropertyImageContentType,
   signPropertyImageUpload,
   updatePropertyImage,
   uploadToCloudinary,
   validatePropertyImageFile,
-  type AllowedPropertyImageType,
   type CloudinaryUploadResult,
   type PropertyImageRecord,
   type PropertyImageSignResponse,
@@ -241,10 +242,26 @@ export function PropertyPhotoUploader({
     let signData: PropertyImageSignResponse;
     let uploadResult: CloudinaryUploadResult;
     try {
+      const contentType = resolvePropertyImageContentType(item.file);
+      if (!contentType) {
+        setQueue((prev) =>
+          prev.map((entry) =>
+            entry.localId === item.localId
+              ? {
+                  ...entry,
+                  status: 'validation_error',
+                  errorMessage: 'Please choose a regular photo file (not a video, PDF, or SVG).',
+                }
+              : entry,
+          ),
+        );
+        abortControllersRef.current.delete(item.localId);
+        return;
+      }
       signData = await signPropertyImageUpload(
         propertyId,
         {
-          content_type: item.file.type as AllowedPropertyImageType,
+          content_type: contentType,
           size_bytes: item.file.size,
         },
         controller.signal,
@@ -514,7 +531,7 @@ export function PropertyPhotoUploader({
             Property photos
           </h2>
           <p className="text-sm text-slate-600">
-            JPG, PNG, or WebP up to 8 MB, at least 800px on the long side.
+            Add any room or building photo (up to 10 MB each, max 12 photos).
           </p>
         </div>
         <Badge tone="neutral">
@@ -551,7 +568,7 @@ export function PropertyPhotoUploader({
             id={inputId}
             type="file"
             tabIndex={-1}
-            accept="image/jpeg,image/png,image/webp"
+            accept={PROPERTY_IMAGE_ACCEPT}
             multiple
             disabled={disabled || remainingSlots === 0}
             className="sr-only"

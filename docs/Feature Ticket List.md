@@ -479,7 +479,7 @@ Do not add:
 
 **Acceptance criteria:**
 
-- Only JPG, PNG, WebP up to 8 MB and at least 800px on the long side are accepted.
+- Standard raster photo formats (JPG, PNG, WebP, HEIC, HEIF, AVIF, GIF, BMP, TIFF; no SVG/PDF/video) up to 10 MB with no minimum pixel restriction are accepted (positive integer dimensions verified server-side; non-browser-native formats served via `f_auto,q_auto`).
 - A failed file never blocks the rest.
 - No image is ever written to the server's disk.
 

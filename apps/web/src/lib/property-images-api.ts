@@ -1,14 +1,58 @@
 import { apiClient } from './api-client';
 
-export type AllowedPropertyImageType = 'image/jpeg' | 'image/png' | 'image/webp';
+export type AllowedPropertyImageType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/heic'
+  | 'image/heif'
+  | 'image/avif'
+  | 'image/gif'
+  | 'image/bmp'
+  | 'image/tiff';
 
 export const ALLOWED_PROPERTY_IMAGE_TYPES: readonly AllowedPropertyImageType[] = [
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/heic',
+  'image/heif',
+  'image/avif',
+  'image/gif',
+  'image/bmp',
+  'image/tiff',
 ];
-export const MAX_PROPERTY_IMAGE_BYTES = 8 * 1024 * 1024;
-export const MIN_PROPERTY_IMAGE_LONG_SIDE_PX = 800;
+
+const PROPERTY_IMAGE_MIME_ALIASES: Record<string, AllowedPropertyImageType> = {
+  'image/jpg': 'image/jpeg',
+  'image/pjpeg': 'image/jpeg',
+  'image/x-ms-bmp': 'image/bmp',
+  'image/x-bmp': 'image/bmp',
+  'image/heic-sequence': 'image/heic',
+  'image/heif-sequence': 'image/heif',
+  'image/x-tiff': 'image/tiff',
+};
+
+const PROPERTY_IMAGE_EXT_TO_MIME: Record<string, AllowedPropertyImageType> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jpe: 'image/jpeg',
+  jfif: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  avif: 'image/avif',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+};
+
+export const PROPERTY_IMAGE_ACCEPT =
+  'image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,image/gif,image/bmp,image/tiff,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.gif,.bmp,.tif,.tiff';
+
+export const MAX_PROPERTY_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_PROPERTY_IMAGES = 12;
 
 export interface PropertyImageRecord {
@@ -60,12 +104,40 @@ export interface PropertyImageConfirmPayload {
   secure_url?: string;
 }
 
-export function validatePropertyImageFile(file: Pick<File, 'type' | 'size'>): string | null {
-  if (!ALLOWED_PROPERTY_IMAGE_TYPES.includes(file.type as AllowedPropertyImageType)) {
-    return 'Only JPG, PNG, or WebP images are allowed.';
+export function resolvePropertyImageContentType(
+  file: Pick<File, 'type'> & { name?: string },
+): AllowedPropertyImageType | null {
+  const fileName = (file.name ?? '').trim().toLowerCase();
+  const extMatch = /\.([a-z0-9]+)$/.exec(fileName);
+  const ext = extMatch?.[1] ?? '';
+  const mime = (file.type ?? '').trim().toLowerCase();
+
+  if (mime === 'image/svg+xml' || ext === 'svg' || ext === 'svgz') {
+    return null;
   }
-  if (file.size <= 0 || file.size > MAX_PROPERTY_IMAGE_BYTES) {
-    return 'Image size must be between 1 byte and 8 MB.';
+  if (ALLOWED_PROPERTY_IMAGE_TYPES.includes(mime as AllowedPropertyImageType)) {
+    return mime as AllowedPropertyImageType;
+  }
+  if (mime in PROPERTY_IMAGE_MIME_ALIASES) {
+    return PROPERTY_IMAGE_MIME_ALIASES[mime] ?? null;
+  }
+  if ((!mime || mime === 'application/octet-stream') && ext in PROPERTY_IMAGE_EXT_TO_MIME) {
+    return PROPERTY_IMAGE_EXT_TO_MIME[ext] ?? null;
+  }
+  return null;
+}
+
+export function validatePropertyImageFile(
+  file: Pick<File, 'type' | 'size'> & { name?: string },
+): string | null {
+  if (!resolvePropertyImageContentType(file)) {
+    return 'Please choose a regular photo file (not a video, PDF, or SVG).';
+  }
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return "We couldn't read this photo. Please try a different photo.";
+  }
+  if (file.size > MAX_PROPERTY_IMAGE_BYTES) {
+    return 'This photo is larger than 10 MB. Please choose a smaller photo or retake it.';
   }
   return null;
 }

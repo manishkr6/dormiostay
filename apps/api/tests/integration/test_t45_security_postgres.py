@@ -1101,9 +1101,9 @@ async def test_t45_07_uploads_are_checked_before_and_after_the_transfer(
         photo = {"content_type": "image/jpeg", "size_bytes": 450_000}
         for change in (
             {"content_type": "image/svg+xml"},
-            {"content_type": "image/gif"},
+            {"content_type": "application/pdf"},
             {"size_bytes": 0},
-            {"size_bytes": 8 * 1024 * 1024 + 1},
+            {"size_bytes": 10 * 1024 * 1024 + 1},
             {"public_id": "someone/else"},
         ):
             bad = await h.native(world.owner, "POST", f"{images}/sign", {**photo, **change})
@@ -1117,8 +1117,8 @@ async def test_t45_07_uploads_are_checked_before_and_after_the_transfer(
         for fault in (
             {"format": "svg"},
             {"resource_type": "raw"},
-            {"bytes": 8 * 1024 * 1024 + 1},
-            {"width": 799, "height": 799},
+            {"bytes": 10 * 1024 * 1024 + 1},
+            {"width": 0, "height": 799},
             {"public_id": "someone/else"},
             {"secure_url": "https://evil.test/image.jpg"},
             {"secure_url": "javascript:alert(1)"},

@@ -56,7 +56,7 @@ describe('PropertyPhotoUploader', () => {
       folder: 'dormiostay/properties/prop-1',
       public_id: 'leaf-1',
       allowed_formats: ['jpg', 'png', 'webp'],
-      max_file_size: 8388608,
+      max_file_size: 10485760,
       overwrite: false,
       upload_token: 'tok-1234567890',
       expires_in: 300,
@@ -93,18 +93,48 @@ describe('PropertyPhotoUploader', () => {
 
     const input = screen.getByLabelText('Select property photos') as HTMLInputElement;
     const validFile = new File(['jpg-bytes'], 'building_front.jpg', { type: 'image/jpeg' });
-    const invalidFile = new File(['gif-bytes'], 'animated.gif', { type: 'image/gif' });
+    const invalidFile = new File(['svg-bytes'], 'vector.svg', { type: 'image/svg+xml' });
 
     fireEvent.change(input, { target: { files: [invalidFile, validFile] } });
 
     expect(
-      await screen.findByText('Only JPG, PNG, or WebP images are allowed.'),
+      await screen.findByText('Please choose a regular photo file (not a video, PDF, or SVG).'),
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(onImagesChange).toHaveBeenCalledTimes(1);
     });
     expect(uploadMock).toHaveBeenCalledTimes(1);
     expect(confirmMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts HEIC with empty browser MIME and rejects SVG and files over 10 MB', () => {
+    expect(
+      imagesApi.validatePropertyImageFile({
+        name: 'iphone_room.HEIC',
+        type: '',
+        size: 2 * 1024 * 1024,
+      }),
+    ).toBeNull();
+    expect(
+      imagesApi.resolvePropertyImageContentType({
+        name: 'iphone_room.HEIC',
+        type: '',
+      }),
+    ).toBe('image/heic');
+    expect(
+      imagesApi.validatePropertyImageFile({
+        name: 'diagram.svg',
+        type: 'image/svg+xml',
+        size: 1024,
+      }),
+    ).toBe('Please choose a regular photo file (not a video, PDF, or SVG).');
+    expect(
+      imagesApi.validatePropertyImageFile({
+        name: 'huge.jpg',
+        type: 'image/jpeg',
+        size: imagesApi.MAX_PROPERTY_IMAGE_BYTES + 1,
+      }),
+    ).toBe('This photo is larger than 10 MB. Please choose a smaller photo or retake it.');
   });
 
   it('retries only confirmation without re-uploading when confirmation fails', async () => {
@@ -124,7 +154,7 @@ describe('PropertyPhotoUploader', () => {
       folder: 'dormiostay/properties/prop-1',
       public_id: 'leaf-2',
       allowed_formats: ['jpg', 'png', 'webp'],
-      max_file_size: 8388608,
+      max_file_size: 10485760,
       overwrite: false,
       upload_token: 'tok-retry-12345',
       expires_in: 300,
@@ -290,7 +320,7 @@ describe('PropertyPhotoUploader', () => {
         overwrite: false,
         upload_token: 'private-confirm-token',
         signature_algorithm: 'sha256',
-        max_file_size: 8388608,
+        max_file_size: 10485760,
         expires_in: 300,
       } as const;
       const pending = actual.uploadToCloudinary(

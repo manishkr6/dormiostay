@@ -128,29 +128,44 @@ describe('T-21M Photo Lifecycle, Permissions & Signed Upload Security', () => {
     );
   });
 
-  it('rejects missing/unknown MIME even with .jpg filename, and enforces 8 MB and 800px bounds (B8)', () => {
+  it('accepts standard photo formats (incl. HEIC, extension fallback, small/missing dims/size) and rejects SVG and >10 MB', () => {
+    expect(MAX_PROPERTY_IMAGE_BYTES).toBe(10 * 1024 * 1024);
+
+    // Extension fallback when mimeType is null
     expect(
       validateSelectedPhoto({
-        uri: 'file:///fake.jpg',
-        fileName: 'fake.jpg',
+        uri: 'file:///room.jpg',
+        fileName: 'room.jpg',
         mimeType: null,
         fileSize: 100_000,
         width: 1200,
         height: 900,
-      }).ok,
-    ).toBe(false);
+      }),
+    ).toEqual({
+      ok: true,
+      contentType: 'image/jpeg',
+      sizeBytes: 100_000,
+      fileName: 'room.jpg',
+    });
 
+    // HEIC accepted with missing picker size/dimensions
     expect(
       validateSelectedPhoto({
-        uri: 'file:///big.jpg',
-        fileName: 'big.jpg',
-        mimeType: 'image/jpeg',
-        fileSize: MAX_PROPERTY_IMAGE_BYTES + 1,
-        width: 1200,
-        height: 900,
-      }).ok,
-    ).toBe(false);
+        uri: 'file:///iphone.HEIC',
+        fileName: 'iphone.HEIC',
+        mimeType: 'image/heic',
+        fileSize: null,
+        width: null,
+        height: null,
+      }),
+    ).toEqual({
+      ok: true,
+      contentType: 'image/heic',
+      sizeBytes: undefined,
+      fileName: 'iphone.HEIC',
+    });
 
+    // Small valid image (< 800px) accepted
     expect(
       validateSelectedPhoto({
         uri: 'file:///small.png',
@@ -159,24 +174,72 @@ describe('T-21M Photo Lifecycle, Permissions & Signed Upload Security', () => {
         fileSize: 50_000,
         width: 799,
         height: 600,
-      }).ok,
-    ).toBe(false);
-
-    expect(
-      validateSelectedPhoto({
-        uri: 'file:///good.webp',
-        fileName: 'good.webp',
-        mimeType: 'image/webp',
-        fileSize: 500_000,
-        width: 800,
-        height: 600,
       }),
     ).toEqual({
       ok: true,
-      contentType: 'image/webp',
-      sizeBytes: 500_000,
-      fileName: 'good.webp',
+      contentType: 'image/png',
+      sizeBytes: 50_000,
+      fileName: 'small.png',
     });
+
+    // Over 10 MB rejected
+    expect(
+      validateSelectedPhoto({
+        uri: 'file:///big.jpg',
+        fileName: 'big.jpg',
+        mimeType: 'image/jpeg',
+        fileSize: MAX_PROPERTY_IMAGE_BYTES + 1,
+        width: 1200,
+        height: 900,
+      }),
+    ).toEqual({
+      ok: false,
+      error: 'This photo is larger than 10 MB. Please choose a smaller photo or retake it.',
+    });
+
+    // SVG and non-photo rejected
+    expect(
+      validateSelectedPhoto({
+        uri: 'file:///logo.svg',
+        fileName: 'logo.svg',
+        mimeType: 'image/svg+xml',
+        fileSize: 1024,
+        width: 1200,
+        height: 900,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateSelectedPhoto({
+        uri: 'file:///doc.pdf',
+        fileName: 'doc.pdf',
+        mimeType: null,
+        fileSize: 1024,
+        width: null,
+        height: null,
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateSelectedPhoto({
+        uri: 'file:///clip.mp4',
+        fileName: 'clip.mp4',
+        mimeType: 'video/mp4',
+        fileSize: 1024,
+        width: 1200,
+        height: 900,
+      }).ok,
+    ).toBe(false);
+
+    // Explicit zero/negative dimensions still rejected
+    expect(
+      validateSelectedPhoto({
+        uri: 'file:///broken.jpg',
+        fileName: 'broken.jpg',
+        mimeType: 'image/jpeg',
+        fileSize: 50_000,
+        width: 0,
+        height: 600,
+      }).ok,
+    ).toBe(false);
   });
 
   it('enforces exact Cloudinary destination URL and rejects ports, queries, suffixes, credentials, and invalid cloudName (B9)', () => {

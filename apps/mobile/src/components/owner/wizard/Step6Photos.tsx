@@ -373,7 +373,7 @@ export function Step6Photos({
   const runUploadItem = useCallback(
     async (item: PersistedPhotoQueueItem, capturedEpoch: number) => {
       const boundContext = contextTokenRef.current;
-      if (!item.contentType || !item.sizeBytes) return;
+      if (!item.contentType) return;
       if (!isLiveAuthorized() || !isOperationOwned(ownerId, sessionGeneration, capturedEpoch)) {
         return;
       }
@@ -413,7 +413,10 @@ export function Step6Photos({
         const signData = await signPropertyImage(
           bearer,
           property.id,
-          { content_type: item.contentType, size_bytes: item.sizeBytes },
+          {
+            content_type: item.contentType,
+            ...(item.sizeBytes !== undefined ? { size_bytes: item.sizeBytes } : {}),
+          },
           controller.signal,
         );
         if (
@@ -878,7 +881,7 @@ export function Step6Photos({
                 : 'Tap to add photos'}
           </Text>
           <Text style={styles.dropzoneHint}>
-            JPG, PNG or WebP · Max 8 MB each · 800px+ long side
+            Add any room or building photo (up to 10 MB each, max 12 photos).
           </Text>
           <View
             style={[styles.dropzoneBtn, selectDisabled && styles.dropzoneBtnDisabled]}
