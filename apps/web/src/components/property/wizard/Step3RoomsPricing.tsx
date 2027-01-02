@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { BedDouble, Edit3, Plus, Trash2 } from 'lucide-react';
+import {
+  BedDouble,
+  BedSingle,
+  Check,
+  Edit3,
+  Plus,
+  Trash2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { Input } from '../../ui/input';
@@ -16,11 +25,46 @@ import {
 } from '../../../lib/properties-api';
 import { cn } from '../../../lib/utils';
 
-const SHARING_OPTIONS: { value: SharingType; label: string; hint: string }[] = [
-  { value: 'single', label: 'Single', hint: '1 bed / private room' },
-  { value: 'double', label: 'Double', hint: '2 beds shared' },
-  { value: 'triple', label: 'Triple', hint: '3 beds shared' },
-  { value: 'four', label: 'Four-sharing', hint: '4 beds shared' },
+const SHARING_OPTIONS: {
+  value: SharingType;
+  label: string;
+  hint: string;
+  iconBg: string;
+  iconColor: string;
+  Icon: LucideIcon;
+}[] = [
+  {
+    value: 'single',
+    label: 'Single',
+    hint: '1 bed / private room',
+    iconBg: 'bg-[#EDE9FE]',
+    iconColor: 'text-[#6D4AFF]',
+    Icon: BedSingle,
+  },
+  {
+    value: 'double',
+    label: 'Double',
+    hint: '2 beds shared',
+    iconBg: 'bg-[#DBEAFE]',
+    iconColor: 'text-[#2563EB]',
+    Icon: BedDouble,
+  },
+  {
+    value: 'triple',
+    label: 'Triple',
+    hint: '3 beds shared',
+    iconBg: 'bg-[#DCFCE7]',
+    iconColor: 'text-[#059669]',
+    Icon: Users,
+  },
+  {
+    value: 'four',
+    label: 'Four-sharing',
+    hint: '4 beds shared',
+    iconBg: 'bg-[#FEF3C7]',
+    iconColor: 'text-[#D97706]',
+    Icon: Users,
+  },
 ];
 
 interface RoomDraft {
@@ -305,11 +349,12 @@ export function Step3RoomsPricing({
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {SHARING_OPTIONS.map((opt) => {
                 const selected = draft.sharing_type === opt.value;
+                const Icon = opt.Icon;
                 return (
                   <label
                     key={opt.value}
                     className={cn(
-                      'flex min-h-[60px] cursor-pointer flex-col justify-center rounded-xl border px-3 py-2.5 transition-all focus-within:ring-2 focus-within:ring-[#0D9488] motion-reduce:transition-none',
+                      'flex min-h-[76px] cursor-pointer flex-col justify-between gap-2 rounded-xl border px-3 py-2.5 transition-all focus-within:ring-2 focus-within:ring-[#0D9488] motion-reduce:transition-none',
                       selected
                         ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0F766E] shadow-xs ring-1 ring-[#0D9488]/20'
                         : 'border-[#E3DFEF] bg-white text-[#1E1B4B] hover:border-[#99F6E4]',
@@ -324,8 +369,32 @@ export function Step3RoomsPricing({
                       onChange={() => setDraft({ ...draft, sharing_type: opt.value })}
                       className="sr-only"
                     />
-                    <span className="text-sm font-bold">{opt.label}</span>
-                    <span className="text-[11px] opacity-80">{opt.hint}</span>
+                    <span className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                          opt.iconBg,
+                        )}
+                        aria-hidden="true"
+                      >
+                        <Icon className={cn('h-4 w-4', opt.iconColor)} />
+                      </span>
+                      <span
+                        className={cn(
+                          'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors',
+                          selected
+                            ? 'border-[#0D9488] bg-[#0D9488] text-white'
+                            : 'border-[#CBD5E1] bg-white',
+                        )}
+                        aria-hidden="true"
+                      >
+                        {selected ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : null}
+                      </span>
+                    </span>
+                    <span className="flex flex-col">
+                      <span className="text-sm font-bold leading-tight">{opt.label}</span>
+                      <span className="text-[11px] opacity-80">{opt.hint}</span>
+                    </span>
                   </label>
                 );
               })}
