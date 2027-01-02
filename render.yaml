@@ -76,6 +76,13 @@ services:
           envVarKey: RENDER_EXTERNAL_URL
       - key: SENTRY_DSN
         sync: false
+      # T-20 Cloudinary property photos (values managed in Render dashboard)
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
       - key: REQUEST_ID_HEADER
         value: X-Request-ID
       - key: DATABASE_CONNECT_TIMEOUT_SECONDS
