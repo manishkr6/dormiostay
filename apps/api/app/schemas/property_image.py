@@ -9,14 +9,42 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.cloudinary import MAX_IMAGE_BYTES
 
-AllowedImageContentType = Literal["image/jpeg", "image/png", "image/webp"]
+AllowedImageContentType = Literal[
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "image/avif",
+    "image/gif",
+    "image/bmp",
+    "image/tiff",
+]
+
+_IMAGE_MIME_ALIASES: dict[str, str] = {
+    "image/jpg": "image/jpeg",
+    "image/pjpeg": "image/jpeg",
+    "image/x-ms-bmp": "image/bmp",
+    "image/x-bmp": "image/bmp",
+    "image/heic-sequence": "image/heic",
+    "image/heif-sequence": "image/heif",
+    "image/x-tiff": "image/tiff",
+}
 
 
 class PropertyImageSignRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content_type: AllowedImageContentType
-    size_bytes: int = Field(gt=0, le=MAX_IMAGE_BYTES)
+    size_bytes: int | None = Field(default=None, gt=0, le=MAX_IMAGE_BYTES)
+
+    @field_validator("content_type", mode="before")
+    @classmethod
+    def normalize_content_type(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        normalized = value.strip().lower()
+        return _IMAGE_MIME_ALIASES.get(normalized, normalized)
 
 
 class PropertyImageSignResponse(BaseModel):

@@ -68,9 +68,10 @@ def test_cloudinary_signature_and_upload_token_binding(monkeypatch: pytest.Monke
     assert FAKE_SECRET not in auth.signature
     assert FAKE_SECRET not in auth.upload_token
 
+    expected_formats = ",".join(cloudinary.ALLOWED_IMAGE_FORMATS)
     expected_sig = cloudinary.generate_cloudinary_signature(
         {
-            "allowed_formats": "jpg,png,webp",
+            "allowed_formats": expected_formats,
             "folder": auth.folder,
             "overwrite": "false",
             "public_id": auth.public_id,
@@ -81,8 +82,10 @@ def test_cloudinary_signature_and_upload_token_binding(monkeypatch: pytest.Monke
         FAKE_SECRET,
     )
     assert auth.signature == expected_sig
+    assert auth.max_file_size == 10 * 1024 * 1024
+    assert "svg" not in auth.allowed_formats
     canonical = (
-        f"allowed_formats=jpg,png,webp&folder={auth.folder}&overwrite=false&public_id={auth.public_id}"
+        f"allowed_formats={expected_formats}&folder={auth.folder}&overwrite=false&public_id={auth.public_id}"
         f"&timestamp={auth.timestamp}&unique_filename=false&use_filename=false"
     )
     assert auth.signature == hashlib.sha256((canonical + FAKE_SECRET).encode()).hexdigest()
@@ -122,9 +125,30 @@ def test_cloudinary_signature_and_upload_token_binding(monkeypatch: pytest.Monke
 
 
 def test_image_schemas_validate_format_size_and_alt_text() -> None:
-    bad_type: dict[str, object] = {"content_type": "image/gif", "size_bytes": 1024}
-    with pytest.raises(ValidationError):
-        PropertyImageSignRequest.model_validate(bad_type)
+    assert cloudinary.MAX_IMAGE_BYTES == 10_485_760
+
+    for ok_mime, expected in (
+        ("image/heic", "image/heic"),
+        ("image/heif", "image/heif"),
+        ("image/avif", "image/avif"),
+        ("image/gif", "image/gif"),
+        ("image/bmp", "image/bmp"),
+        ("image/x-ms-bmp", "image/bmp"),
+        ("image/tiff", "image/tiff"),
+        ("image/jpg", "image/jpeg"),
+    ):
+        parsed = PropertyImageSignRequest.model_validate(
+            {"content_type": ok_mime, "size_bytes": 1024}
+        )
+        assert parsed.content_type == expected
+
+    # Omitted size_bytes allowed when native picker omits fileSize
+    omitted_size = PropertyImageSignRequest.model_validate({"content_type": "image/heic"})
+    assert omitted_size.size_bytes is None
+
+    for bad_mime in ("image/svg+xml", "application/pdf", "video/mp4"):
+        with pytest.raises(ValidationError):
+            PropertyImageSignRequest.model_validate({"content_type": bad_mime, "size_bytes": 1024})
 
     bad_size: dict[str, object] = {
         "content_type": "image/jpeg",
@@ -132,6 +156,9 @@ def test_image_schemas_validate_format_size_and_alt_text() -> None:
     }
     with pytest.raises(ValidationError):
         PropertyImageSignRequest.model_validate(bad_size)
+
+    with pytest.raises(ValidationError):
+        PropertyImageSignRequest.model_validate({"content_type": "image/jpeg", "size_bytes": 0})
 
     bad_alt: dict[str, object] = {"upload_token": "x" * 20, "alt_text": "ab"}
     with pytest.raises(ValidationError):
@@ -167,29 +194,31 @@ async def test_cloudinary_asset_verification_and_destroy_contracts() -> None:
         assert verified.public_id == public_id
         assert verified.image_format == "webp"
 
-    # Dimensions < 800px on long side rejected
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(
-            lambda _req: httpx.Response(
-                200,
-                json={
-                    "public_id": public_id,
-                    "resource_type": "image",
-                    "type": "upload",
-                    "format": "jpg",
-                    "bytes": 200_000,
-                    "width": 799,
-                    "height": 600,
-                    "secure_url": valid_url,
-                },
+    # Small valid images (< 800px) now pass without minimum pixel restriction
+    for small_w, small_h in ((400, 300), (799, 600)):
+        small_url = f"https://res.cloudinary.com/dormiostay-test/image/upload/v1/{public_id}.jpg"
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _req, w=small_w, h=small_h, u=small_url: httpx.Response(
+                    200,
+                    json={
+                        "public_id": public_id,
+                        "resource_type": "image",
+                        "type": "upload",
+                        "format": "jpg",
+                        "bytes": 200_000,
+                        "width": w,
+                        "height": h,
+                        "secure_url": u,
+                    },
+                )
             )
-        )
-    ) as client:
-        with pytest.raises(AppError) as small_exc:
-            await cloudinary.fetch_verified_cloudinary_asset(
+        ) as client:
+            small_ok = await cloudinary.fetch_verified_cloudinary_asset(
                 public_id, settings=cfg, http_client=client
             )
-        assert small_exc.value.code == "IMAGE_DIMENSIONS_TOO_SMALL"
+            assert (small_ok.width, small_ok.height) == (small_w, small_h)
+            assert small_ok.secure_url == small_url
 
     metadata = dict(
         public_id=public_id,
@@ -201,11 +230,24 @@ async def test_cloudinary_asset_verification_and_destroy_contracts() -> None:
         height=1,
         secure_url=valid_url,
     )
-    for allowed_format in ("jpg", "jpeg", "png", "webp"):
+    for allowed_format in (
+        "jpg",
+        "jpeg",
+        "png",
+        "webp",
+        "heic",
+        "heif",
+        "avif",
+        "gif",
+        "bmp",
+        "tif",
+        "tiff",
+    ):
+        raw_fmt_url = valid_url.removesuffix("webp") + allowed_format
         content = {
             **metadata,
             "format": allowed_format,
-            "secure_url": valid_url.removesuffix("webp") + allowed_format,
+            "secure_url": raw_fmt_url,
         }
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(lambda req, data=content: httpx.Response(200, json=data))
@@ -214,6 +256,13 @@ async def test_cloudinary_asset_verification_and_destroy_contracts() -> None:
                 public_id, settings=cfg, http_client=client
             )
             assert asset.image_format == allowed_format
+            if allowed_format in {"heic", "heif", "tif", "tiff", "bmp"}:
+                assert (
+                    asset.secure_url
+                    == f"https://res.cloudinary.com/dormiostay-test/image/upload/f_auto,q_auto/v1/{public_id}.{allowed_format}"
+                )
+            else:
+                assert asset.secure_url == raw_fmt_url
     for invalid in (
         {"width": 0, "height": 800},
         {"height": -1},
@@ -225,7 +274,8 @@ async def test_cloudinary_asset_verification_and_destroy_contracts() -> None:
         {"public_id": "other"},
         {"type": "private"},
         {"resource_type": "raw"},
-        {"format": "gif"},
+        {"format": "svg"},
+        {"format": "pdf"},
         {"secure_url": valid_url.replace(public_id, "other")},
         {"secure_url": valid_url + "?x=1"},
     ):
@@ -339,8 +389,8 @@ def test_owner_property_images_routes_security_and_disabled(
                 "upload_url": "https://api.cloudinary.com/v1_1/dormiostay-test/image/upload",
                 "folder": f"dormiostay/properties/{prop_id}",
                 "public_id": "abc",
-                "allowed_formats": ["jpg", "png", "webp"],
-                "max_file_size": 8388608,
+                "allowed_formats": list(cloudinary.ALLOWED_IMAGE_FORMATS),
+                "max_file_size": 10485760,
                 "overwrite": False,
                 "upload_token": "tok" * 10,
                 "expires_in": 300,

@@ -21,10 +21,37 @@ from fastapi import status
 from app.core.config import Settings
 from app.core.errors import AppError
 
-ALLOWED_IMAGE_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
-ALLOWED_IMAGE_FORMATS = frozenset({"jpg", "jpeg", "png", "webp"})
-MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
-MIN_LONG_SIDE_PX = 800
+ALLOWED_IMAGE_FORMATS = (
+    "jpg",
+    "jpeg",
+    "png",
+    "webp",
+    "heic",
+    "heif",
+    "avif",
+    "gif",
+    "bmp",
+    "tif",
+    "tiff",
+)
+_ALLOWED_IMAGE_FORMAT_SET = frozenset(ALLOWED_IMAGE_FORMATS)
+# Formats not universally decoded by Chrome/Firefox/Android WebView; serve via f_auto,q_auto.
+_BROWSER_SAFE_TRANSFORM_FORMATS = frozenset({"heic", "heif", "tif", "tiff", "bmp"})
+PROPERTY_IMAGE_DELIVERY_TRANSFORM = "f_auto,q_auto"
+ALLOWED_IMAGE_CONTENT_TYPES = frozenset(
+    {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/heic",
+        "image/heif",
+        "image/avif",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+    }
+)
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_PROPERTY_IMAGES = 12
 _CLOUD_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _EXCLUDED_SIGN_KEYS = frozenset({"file", "api_key", "resource_type", "signature"})
@@ -196,8 +223,9 @@ def create_upload_authorization(
     leaf_public_id = uuid4().hex
     expected_public_id = f"{folder}/{leaf_public_id}"
 
+    allowed_formats_csv = ",".join(ALLOWED_IMAGE_FORMATS)
     sign_params: dict[str, str | int] = {
-        "allowed_formats": "jpg,png,webp",
+        "allowed_formats": allowed_formats_csv,
         "folder": folder,
         "overwrite": "false",
         "public_id": leaf_public_id,
@@ -225,7 +253,7 @@ def create_upload_authorization(
         folder=folder,
         public_id=leaf_public_id,
         expected_public_id=expected_public_id,
-        allowed_formats=("jpg", "png", "webp"),
+        allowed_formats=ALLOWED_IMAGE_FORMATS,
         max_file_size=MAX_IMAGE_BYTES,
         upload_token=upload_token,
         expires_in=ttl,
@@ -315,16 +343,16 @@ async def fetch_verified_cloudinary_asset(
     height = payload.get("height")
     secure_url = payload.get("secure_url")
 
+    normalized_format = img_format.lower() if isinstance(img_format, str) else ""
     if (
         actual_public_id != expected_public_id
         or resource_type != "image"
         or delivery_type != "upload"
-        or not isinstance(img_format, str)
-        or img_format.lower() not in ALLOWED_IMAGE_FORMATS
+        or normalized_format not in _ALLOWED_IMAGE_FORMAT_SET
     ):
         raise AppError(
             "INVALID_IMAGE_ASSET",
-            "Only JPG, PNG, and WebP image uploads are accepted.",
+            "Please choose a regular photo file (not a video, PDF, or SVG).",
             status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
@@ -336,7 +364,7 @@ async def fetch_verified_cloudinary_asset(
     ):
         raise AppError(
             "IMAGE_TOO_LARGE",
-            "Image file size must be between 1 byte and 8 MB.",
+            "This photo is larger than 10 MB. Please choose a smaller photo or retake it.",
             status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
@@ -346,11 +374,10 @@ async def fetch_verified_cloudinary_asset(
         or not isinstance(height, int)
         or isinstance(height, bool)
         or min(width, height) <= 0
-        or max(width, height) < MIN_LONG_SIDE_PX
     ):
         raise AppError(
-            "IMAGE_DIMENSIONS_TOO_SMALL",
-            "Image must be at least 800 pixels on the long side.",
+            "INVALID_IMAGE_ASSET",
+            "We couldn't read this photo. Please try a different photo.",
             status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
@@ -358,7 +385,7 @@ async def fetch_verified_cloudinary_asset(
     if not isinstance(secure_url, str) or not re.fullmatch(
         re.escape(expected_url_prefix)
         + r"(?:v[0-9]+/)?"
-        + re.escape(expected_public_id + "." + img_format.lower()),
+        + re.escape(expected_public_id + "." + normalized_format),
         secure_url,
     ):
         raise AppError(
@@ -367,14 +394,37 @@ async def fetch_verified_cloudinary_asset(
             status.HTTP_502_BAD_GATEWAY,
         )
 
+    delivery_url = build_property_image_delivery_url(
+        secure_url, cloud_name=cloud_name, image_format=normalized_format
+    )
+
     return VerifiedCloudinaryAsset(
         public_id=actual_public_id,
-        secure_url=secure_url,
-        image_format=img_format.lower(),
+        secure_url=delivery_url,
+        image_format=normalized_format,
         bytes_size=bytes_size,
         width=width,
         height=height,
     )
+
+
+def build_property_image_delivery_url(
+    secure_url: str, *, cloud_name: str, image_format: str
+) -> str:
+    """Return a browser-renderable Cloudinary URL for property photos.
+
+    Formats not universally decoded by browsers (HEIC, HEIF, TIFF, BMP) receive
+    ``f_auto,q_auto`` so Cloudinary negotiates WebP/AVIF/JPEG automatically.
+    """
+    if image_format.lower() not in _BROWSER_SAFE_TRANSFORM_FORMATS:
+        return secure_url
+    prefix = f"https://res.cloudinary.com/{cloud_name}/image/upload/"
+    if not secure_url.startswith(prefix):
+        return secure_url
+    remainder = secure_url[len(prefix) :]
+    if remainder.startswith(f"{PROPERTY_IMAGE_DELIVERY_TRANSFORM}/"):
+        return secure_url
+    return f"{prefix}{PROPERTY_IMAGE_DELIVERY_TRANSFORM}/{remainder}"
 
 
 async def destroy_cloudinary_asset(

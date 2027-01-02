@@ -8,12 +8,47 @@ import {
 } from './owner-properties-api';
 import { checkResponse, isSameId } from './response-validation';
 
-export const MAX_PROPERTY_IMAGE_BYTES = 8 * 1024 * 1024;
-export const MIN_PROPERTY_IMAGE_LONG_SIDE_PX = 800;
+export const MAX_PROPERTY_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_PROPERTY_IMAGES = 12;
 
-export const ALLOWED_PROPERTY_IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const ALLOWED_PROPERTY_IMAGE_MIME = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'image/avif',
+  'image/gif',
+  'image/bmp',
+  'image/tiff',
+] as const;
 export type AllowedPropertyImageMime = (typeof ALLOWED_PROPERTY_IMAGE_MIME)[number];
+
+const PHOTO_MIME_ALIASES: Record<string, AllowedPropertyImageMime> = {
+  'image/jpg': 'image/jpeg',
+  'image/pjpeg': 'image/jpeg',
+  'image/x-ms-bmp': 'image/bmp',
+  'image/x-bmp': 'image/bmp',
+  'image/heic-sequence': 'image/heic',
+  'image/heif-sequence': 'image/heif',
+  'image/x-tiff': 'image/tiff',
+};
+
+const PHOTO_EXT_TO_MIME: Record<string, AllowedPropertyImageMime> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jpe: 'image/jpeg',
+  jfif: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  avif: 'image/avif',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+};
 
 export interface PickedPhotoAsset {
   uri: string;
@@ -61,7 +96,7 @@ export type PhotoValidationResult =
   | {
       ok: true;
       contentType: AllowedPropertyImageMime;
-      sizeBytes: number;
+      sizeBytes?: number | undefined;
       fileName: string;
     }
   | {
@@ -69,57 +104,77 @@ export type PhotoValidationResult =
       error: string;
     };
 
-export function validateSelectedPhoto(asset: PickedPhotoAsset): PhotoValidationResult {
+function resolvePhotoContentType(asset: Pick<PickedPhotoAsset, 'mimeType' | 'fileName'>) {
+  const fileName = (asset.fileName ?? '').trim().toLowerCase();
+  const extMatch = /\.([a-z0-9]+)$/.exec(fileName);
+  const ext = extMatch?.[1] ?? '';
   const normalizedMime = asset.mimeType?.toLowerCase().trim() ?? '';
-  let contentType: AllowedPropertyImageMime | null = null;
 
-  if ((ALLOWED_PROPERTY_IMAGE_MIME as readonly string[]).includes(normalizedMime)) {
-    contentType = normalizedMime as AllowedPropertyImageMime;
-  } else if (normalizedMime === 'image/jpg') {
-    contentType = 'image/jpeg';
+  if (normalizedMime === 'image/svg+xml' || ext === 'svg' || ext === 'svgz') {
+    return null;
   }
+  if ((ALLOWED_PROPERTY_IMAGE_MIME as readonly string[]).includes(normalizedMime)) {
+    return normalizedMime as AllowedPropertyImageMime;
+  }
+  if (normalizedMime in PHOTO_MIME_ALIASES) {
+    return PHOTO_MIME_ALIASES[normalizedMime] ?? null;
+  }
+  if (
+    (!normalizedMime || normalizedMime === 'application/octet-stream') &&
+    ext in PHOTO_EXT_TO_MIME
+  ) {
+    return PHOTO_EXT_TO_MIME[ext] ?? null;
+  }
+  return null;
+}
 
+export function validateSelectedPhoto(asset: PickedPhotoAsset): PhotoValidationResult {
+  const contentType = resolvePhotoContentType(asset);
   if (!contentType) {
     return {
       ok: false,
-      error: 'Only verified JPG, PNG, and WebP photos are supported.',
+      error: 'Please choose a regular photo file (not a video, PDF, or SVG).',
     };
   }
 
-  if (asset.fileSize === null || !Number.isFinite(asset.fileSize) || asset.fileSize <= 0) {
-    return {
-      ok: false,
-      error: 'Photo size could not be verified.',
-    };
+  let sizeBytes: number | undefined;
+  if (asset.fileSize !== null && asset.fileSize !== undefined) {
+    if (!Number.isFinite(asset.fileSize) || asset.fileSize <= 0) {
+      return {
+        ok: false,
+        error: "We couldn't read this photo. Please try a different photo.",
+      };
+    }
+    if (asset.fileSize > MAX_PROPERTY_IMAGE_BYTES) {
+      return {
+        ok: false,
+        error: 'This photo is larger than 10 MB. Please choose a smaller photo or retake it.',
+      };
+    }
+    sizeBytes = asset.fileSize;
   }
 
-  if (asset.fileSize > MAX_PROPERTY_IMAGE_BYTES) {
-    return {
-      ok: false,
-      error: 'Each photo must be 8 MB or smaller.',
-    };
+  if (asset.width !== null && asset.width !== undefined) {
+    if (!Number.isFinite(asset.width) || asset.width <= 0) {
+      return {
+        ok: false,
+        error: "We couldn't read this photo. Please try a different photo.",
+      };
+    }
   }
-
-  const width = asset.width ?? 0;
-  const height = asset.height ?? 0;
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    return {
-      ok: false,
-      error: 'Photo dimensions could not be verified (minimum 800px on the long side).',
-    };
-  }
-
-  if (Math.max(width, height) < MIN_PROPERTY_IMAGE_LONG_SIDE_PX) {
-    return {
-      ok: false,
-      error: 'Photos must be at least 800px on the long side.',
-    };
+  if (asset.height !== null && asset.height !== undefined) {
+    if (!Number.isFinite(asset.height) || asset.height <= 0) {
+      return {
+        ok: false,
+        error: "We couldn't read this photo. Please try a different photo.",
+      };
+    }
   }
 
   return {
     ok: true,
     contentType,
-    sizeBytes: asset.fileSize,
+    sizeBytes,
     fileName: asset.fileName || 'property-photo',
   };
 }
@@ -196,7 +251,7 @@ export function classifyPhotoApiError(err: unknown): {
 export async function signPropertyImage(
   bearer: string,
   propertyId: string,
-  payload: { content_type: AllowedPropertyImageMime; size_bytes: number },
+  payload: { content_type: AllowedPropertyImageMime; size_bytes?: number | undefined },
   signal?: AbortSignal,
 ): Promise<PropertyImageSignResponse> {
   return apiClient<PropertyImageSignResponse>(`/owner/properties/${propertyId}/images/sign`, {
