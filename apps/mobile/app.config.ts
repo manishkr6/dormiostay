@@ -101,9 +101,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-splash-screen',
         {
+          // Keep native launch handoff as a solid canvas; the JS launch scene starts on top.
           image: './assets/splash-icon.png',
           imageWidth: 100,
           backgroundColor: tokens.colors.ivory,
+          ios: {
+            image: './assets/dormiostay-logo.png',
+            imageWidth: 96,
+            backgroundColor: tokens.colors.ivory,
+          },
         },
       ],
       // T-21M photo selection from device library (no camera or microphone permissions).

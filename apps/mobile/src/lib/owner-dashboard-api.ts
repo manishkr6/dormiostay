@@ -77,6 +77,7 @@ export interface OwnerDashboardPropertyItem {
   slug: string;
   status: PropertyStatus;
   verification_status: PropertyVerificationStatus;
+  cover_image_url?: string | null;
   public_address_text: string | null;
   last_availability_update_at: string | null;
   is_availability_stale: boolean;
@@ -118,6 +119,37 @@ export const DASHBOARD_PAGE_SIZE = 20;
 /** Largest `offset` the endpoint accepts. */
 export const DASHBOARD_MAX_OFFSET = 5000;
 
+export type OwnerAnalyticsRange = '30d' | '90d' | '6m';
+
+export interface OwnerAnalyticsBucket {
+  period_start: string;
+  views: number;
+  visits: number;
+}
+
+export interface OwnerAnalyticsProperty {
+  property_id: string;
+  view_count: number;
+  visit_count: number;
+}
+
+export interface OwnerAnalyticsResponse {
+  range: OwnerAnalyticsRange;
+  bucket: 'day' | 'month';
+  period_start: string;
+  period_end: string;
+  views_total: number;
+  views_previous_period: number;
+  visits_total: number;
+  views_series: OwnerAnalyticsBucket[];
+  properties: OwnerAnalyticsProperty[];
+}
+
+export const ownerAnalyticsQueryKeys = {
+  range: (ownerId: string, sessionGeneration: number, range: OwnerAnalyticsRange) =>
+    ['owner-analytics', ownerId, sessionGeneration, range] as const,
+};
+
 export const ownerDashboardQueryKeys = {
   /** Prefix of every cached page and single selected listing of one Owner session. */
   all: (ownerId: string, sessionGeneration: number) =>
@@ -156,7 +188,9 @@ const dashboardShape = z.object({
       .object({
         id: apiId,
         name: z.string(),
+        slug: z.string().optional(),
         status: propertyStatusSchema,
+        cover_image_url: z.string().nullable().optional(),
         public_address_text: z.string().nullable(),
         last_availability_update_at: apiTimestamp.nullable(),
         is_availability_stale: z.boolean(),
@@ -266,4 +300,40 @@ export async function updateRoomAvailability(
     ),
     data,
   );
+}
+
+const analyticsSchema = z.object({
+  range: z.enum(['30d', '90d', '6m']),
+  bucket: z.enum(['day', 'month']),
+  period_start: z.string(),
+  period_end: z.string(),
+  views_total: count,
+  views_previous_period: count,
+  visits_total: count,
+  views_series: z.array(
+    z.object({
+      period_start: z.string(),
+      views: count,
+      visits: count,
+    }),
+  ),
+  properties: z.array(
+    z.object({
+      property_id: apiId,
+      view_count: count,
+      visit_count: count,
+    }),
+  ),
+});
+
+export async function getOwnerAnalytics(
+  bearer: string,
+  range: OwnerAnalyticsRange,
+  signal?: AbortSignal,
+): Promise<OwnerAnalyticsResponse> {
+  const data = await apiClient<OwnerAnalyticsResponse>(`/owner/analytics?range=${range}`, {
+    bearer,
+    ...(signal ? { signal } : {}),
+  });
+  return checkResponse(analyticsSchema, data);
 }

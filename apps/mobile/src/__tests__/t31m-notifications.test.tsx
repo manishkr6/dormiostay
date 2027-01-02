@@ -48,6 +48,7 @@ jest.mock('expo-router', () => {
     useNavigation: () => ({
       addListener: mockNavigationAddListener,
     }),
+    useFocusEffect: () => undefined,
     Redirect: ({ href }: { href: unknown }) => {
       mockRedirect(href);
       return null;
@@ -111,7 +112,7 @@ const mockOwnerAccessState = {
   },
   retryAccess: jest.fn(),
   profileQuery: {
-    data: { application: { status: 'pending_review' } },
+    data: { application: { status: 'pending_review' }, profile: { full_name: 'Test Owner' } },
     isError: false,
     isFetching: false,
     error: null,
@@ -156,6 +157,13 @@ jest.mock('../hooks/use-owner-access', () => ({
       ? jest.requireActual('../hooks/use-owner-access').useOwnerAccess()
       : mockOwnerAccessState,
   useOwnerDashboard: () => mockOwnerDashboardState,
+  useOwnerAnalytics: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: jest.fn(async () => undefined),
+  }),
 }));
 
 import TenantLayout from '../../app/tenant/_layout';
@@ -790,7 +798,7 @@ describe('T-31M Native notification inbox', () => {
   });
 
   it.each(['tenant', 'owner'] as const)(
-    'accents only unread notifications, and only for tenants (%s)',
+    'accents only unread notifications for %s',
     async (role) => {
       asTenant();
       mockAuthState.user = { ...mockAuthState.user!, role };
@@ -806,13 +814,10 @@ describe('T-31M Native notification inbox', () => {
         role === 'tenant' ? <TenantNotificationsScreen /> : <OwnerNotificationsScreen />,
       );
       expect(await view.findByText('Older')).toBeTruthy();
-      const tenant = role === 'tenant';
-      expect(view.queryAllByTestId('unread-accent')).toHaveLength(tenant ? 1 : 0);
-      expect(view.getByText('Older')).toHaveStyle({
-        color: tenant ? t.colors.navy : t.colors.indigo,
-      });
+      expect(view.queryAllByTestId('unread-accent')).toHaveLength(1);
+      expect(view.getByText('Older')).toHaveStyle({ color: t.colors.navy });
       expect(view.getByRole('tab', { name: 'All' })).toBeSelected();
-      expect(view.queryByText('✓ All') === null).toBe(tenant);
+      expect(view.queryByText('✓ All')).toBeNull();
       await view.unmount();
     },
   );

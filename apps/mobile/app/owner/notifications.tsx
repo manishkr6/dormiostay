@@ -8,6 +8,7 @@ export default function OwnerNotificationsScreen() {
   return (
     <NotificationInbox
       role="owner"
+      variant="owner"
       title="Notifications"
       subtitle="Host application, listing, and visit updates"
     />

@@ -51,7 +51,7 @@ import {
 } from '../lib/profile-api';
 import { tokens as t } from '../theme';
 
-export type ProfileVariant = 'default' | 'tenant';
+export type ProfileVariant = 'default' | 'tenant' | 'owner';
 
 const PALE_BORDER = '#d8d4e8';
 const DISABLED_FILL = '#e2e8f0';
@@ -72,7 +72,7 @@ const GENDER_ICONS: Record<'' | ProfileGender, LucideIcon> = {
   prefer_not_to_say: EyeOff,
 };
 
-const OWNER_APPLICATION_LABELS: Record<OwnerApplicationStatus, string> = {
+export const OWNER_APPLICATION_LABELS: Record<OwnerApplicationStatus, string> = {
   not_available: 'No host application yet',
   draft: 'Host application not sent yet',
   submitted: 'Host application waiting for review',
@@ -426,6 +426,7 @@ export function ProfileFormCard({
   editor,
   isSaving,
   onSave,
+  onFocusNameReady,
 }: {
   data: OwnProfileResponse;
   variant?: ProfileVariant;
@@ -433,12 +434,19 @@ export function ProfileFormCard({
   editor?: TenantEditorControls | undefined;
   isSaving: boolean;
   onSave: (payload: UpdateProfilePayload) => Promise<OwnProfileData | undefined>;
+  /** Receives a callback to focus the Full name field (used by the Owner hero Edit pill). */
+  onFocusNameReady?: ((focus: () => void) => void) | undefined;
 }) {
   const isTenant = data.account.role === 'tenant';
   const { fontScale } = useWindowDimensions();
   const stackBudgets = fontScale > 1.3;
   const [serverError, setServerError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const fullNameFocusRef = useRef<TextInput | null>(null);
+
+  useEffect(() => {
+    onFocusNameReady?.(() => fullNameFocusRef.current?.focus());
+  }, [onFocusNameReady]);
 
   const {
     control,
@@ -820,6 +828,129 @@ export function ProfileFormCard({
           </StyledPressable>
         </View>
       </ProfileEditorModal>
+    );
+  }
+
+  if (variant === 'owner') {
+    const actionsDisabled = !isDirty || isSaving;
+    return (
+      <View style={styles.mobileCard}>
+        <View style={styles.mobileCardHeader}>
+          <View style={styles.mobileCardIcon}>
+            <UserRound size={16} color={t.colors.violet} accessible={false} />
+          </View>
+          <View style={styles.mobileCardHeaderText}>
+            <Text accessibilityRole="header" style={styles.mobileCardTitle}>
+              Owner Contact Details
+            </Text>
+            <Text style={styles.mobileCardSub}>
+              Keep your host contact details accurate for student inquiries.
+            </Text>
+          </View>
+        </View>
+
+        {serverError ? (
+          <View style={styles.tenantErrorBanner} accessibilityLiveRegion="polite">
+            <AlertCircle size={18} color={t.colors.errorText} accessible={false} />
+            <Text style={styles.errorBannerText}>{serverError}</Text>
+          </View>
+        ) : null}
+
+        {savedNotice ? (
+          <View style={styles.successBanner} accessibilityLiveRegion="polite">
+            <Text style={styles.successBannerText}>{savedNotice}</Text>
+          </View>
+        ) : null}
+
+        <Controller
+          control={control}
+          name="fullName"
+          render={({ field: { onChange, onBlur, value, ref } }) => (
+            <Input
+              label="Full name"
+              value={value}
+              onChangeText={(text) => {
+                setSavedNotice(null);
+                editsDuringSave.current?.add('fullName');
+                onChange(text);
+              }}
+              ref={(node) => {
+                fullNameFocusRef.current = node;
+                ref(node);
+              }}
+              onBlur={onBlur}
+              autoCapitalize="words"
+              autoComplete="name"
+              textContentType="name"
+              error={errors.fullName?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="phone"
+          render={({ field: { onChange, onBlur, value, ref } }) => (
+            <Input
+              label="Phone number"
+              value={value}
+              onChangeText={(text) => {
+                setSavedNotice(null);
+                editsDuringSave.current?.add('phone');
+                onChange(text);
+              }}
+              ref={ref}
+              onBlur={onBlur}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              textContentType="telephoneNumber"
+              placeholder="+91 98765 43210"
+              helper="Optional. Leave blank to clear your phone number."
+              error={errors.phone?.message}
+            />
+          )}
+        />
+
+        <View style={styles.ownerActionsRow}>
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel="Save Changes"
+            accessibilityState={{ disabled: actionsDisabled, busy: isSaving }}
+            disabled={actionsDisabled}
+            onPress={handleSavePress}
+            style={[styles.pillSaveBtn, actionsDisabled && styles.pillSaveBtnDisabled]}
+            pressedStyle={actionsDisabled ? undefined : styles.pillSaveBtnPressed}
+          >
+            <Text
+              style={[styles.pillSaveBtnText, actionsDisabled && styles.pillSaveBtnTextDisabled]}
+            >
+              {isSaving ? 'Saving…' : 'Save Changes'}
+            </Text>
+          </StyledPressable>
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel="Discard Unsaved Changes"
+            accessibilityState={{ disabled: actionsDisabled }}
+            disabled={actionsDisabled}
+            onPress={() => {
+              setServerError(null);
+              setSavedNotice(null);
+              reset();
+            }}
+            style={[styles.pillDiscardBtn, actionsDisabled && styles.pillDiscardBtnDisabled]}
+            pressedStyle={actionsDisabled ? undefined : styles.pillDiscardBtnPressed}
+          >
+            <Text
+              style={[
+                styles.pillDiscardBtnText,
+                actionsDisabled && styles.pillDiscardBtnTextDisabled,
+              ]}
+            >
+              Discard Unsaved Changes
+            </Text>
+          </StyledPressable>
+        </View>
+      </View>
     );
   }
 
@@ -1429,6 +1560,10 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 14,
     gap: 10,
+  },
+  ownerActionsRow: {
+    gap: 10,
+    marginTop: 2,
   },
   pillSaveBtn: {
     minWidth: t.target,

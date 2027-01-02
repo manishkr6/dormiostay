@@ -555,7 +555,6 @@ describe('own reports', () => {
       ]),
     );
     await show(role === 'tenant' ? <TenantReportsScreen /> : <OwnerReportsScreen />);
-    const tenant = role === 'tenant';
     expect(await screen.findByLabelText('Received')).toHaveStyle({
       backgroundColor: t.colors.infoBg,
     });
@@ -563,13 +562,13 @@ describe('own reports', () => {
       backgroundColor: t.colors.warningBg,
     });
     expect(screen.getByLabelText('Resolved')).toHaveStyle({
-      backgroundColor: tenant ? t.colors.verifiedBg : t.colors.successBg,
+      backgroundColor: t.colors.verifiedBg,
     });
     expect(screen.getByLabelText('Closed')).toHaveStyle({
-      backgroundColor: tenant ? t.colors.cardBorder : t.colors.infoBg,
+      backgroundColor: t.colors.cardBorder,
     });
     expect(screen.getByText('Stay 1')).toHaveStyle({
-      color: tenant ? t.colors.navy : t.colors.indigo,
+      color: t.colors.navy,
     });
   });
 

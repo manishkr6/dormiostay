@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +15,8 @@ import { tokens as t } from '../src/theme';
 import { OwnerOnboardingGate } from '../src/components/owner/OwnerOnboardingGate';
 import { useOwnerLock } from '../src/hooks/use-owner-lock';
 import { initTelemetry } from '../src/lib/telemetry';
+import { LaunchIntroOverlay, shouldPlayLaunchIntro } from '../src/components/LaunchIntroOverlay';
+import { LaunchIntroActiveProvider } from '../src/providers/launch-intro-context';
 
 // Initialize Sentry telemetry with strict event redaction (safe no-op when DSN is unset)
 initTelemetry();
@@ -21,6 +24,9 @@ initTelemetry();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const splashHidden = useRef(false);
+  const [launchIntroReady, setLaunchIntroReady] = useState(false);
+  const [launchIntroActive, setLaunchIntroActive] = useState(shouldPlayLaunchIntro);
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -28,23 +34,36 @@ export default function RootLayout() {
     PlayfairDisplay_600SemiBold,
   });
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [fontsLoaded, fontError]);
-
   if (!fontsLoaded && !fontError) {
     return null;
   }
 
   return (
-    <AppProviders>
-      <StatusBar style="dark" />
-      <OwnerOnboardingGate>
-        <RootNavigator />
-      </OwnerOnboardingGate>
-    </AppProviders>
+    <View
+      style={{ flex: 1, backgroundColor: t.colors.ivory }}
+      onLayout={() => {
+        if (splashHidden.current) return;
+        splashHidden.current = true;
+        void SplashScreen.hideAsync()
+          .catch(() => {})
+          .then(() => {
+            requestAnimationFrame(() => setLaunchIntroReady(true));
+          });
+      }}
+    >
+      <LaunchIntroActiveProvider value={launchIntroActive}>
+        <AppProviders>
+          <StatusBar style="dark" />
+          <OwnerOnboardingGate>
+            <RootNavigator />
+          </OwnerOnboardingGate>
+          <LaunchIntroOverlay
+            start={launchIntroReady}
+            onFinish={() => setLaunchIntroActive(false)}
+          />
+        </AppProviders>
+      </LaunchIntroActiveProvider>
+    </View>
   );
 }
 
@@ -89,8 +108,11 @@ function RootNavigator() {
         name="properties/[slug]"
         options={{ title: 'Property details', headerShown: false }}
       />
-      <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
-      <Stack.Screen name="legal/[id]" options={{ title: 'Policies and help' }} />
+      <Stack.Screen name="help" options={{ title: 'Help & Support', headerShown: false }} />
+      <Stack.Screen
+        name="legal/[id]"
+        options={{ title: 'Policies and help', headerShown: false }}
+      />
       <Stack.Screen name="showcase" options={{ title: 'Component Showcase' }} />
       <Stack.Screen name="auth" options={{ headerShown: false }} />
       <Stack.Screen name="tenant" options={{ headerShown: false }} />

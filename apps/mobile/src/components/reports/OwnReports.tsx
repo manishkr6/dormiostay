@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Flag } from 'lucide-react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useNavigation, useRouter } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChevronLeft, Clock, Flag, Home } from 'lucide-react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { useScreenFocus } from '../../hooks/use-screen-focus';
 import {
@@ -22,8 +25,11 @@ import { canonicalId } from '../../lib/response-validation';
 import { useAuth } from '../../providers/auth-context';
 import { tokens as t } from '../../theme';
 import { Screen } from '../screen';
+import { StyledPressable } from '../styled-pressable';
 import { StatusPill, tenantCard, TenantEmptyState, type PillTone } from '../tenant-ui';
 import { Badge, Body, Button, Card, EmptyState, ErrorState, Skeleton, type Tone } from '../ui';
+
+const CANVAS_BG = '#f5f4fa';
 
 const STATUS_TONES: Record<ReportStatus, Tone> = {
   pending: 'info',
@@ -165,10 +171,14 @@ export function OwnReports({
   variant = 'default',
 }: {
   role: ReporterRole;
-  /** Opt-in Tenant look. Owner screens keep the default. */
-  variant?: 'default' | 'tenant';
+  /** Opt-in Tenant or Owner mobile look. */
+  variant?: 'default' | 'tenant' | 'owner';
 }) {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const tenant = variant === 'tenant';
+  const owner = variant === 'owner';
   const { state, hasMore, refresh, loadMore } = useOwnReports(role);
   const { items, failure, reading } = state;
   const loaded = state.nextOffset !== null;
@@ -179,7 +189,139 @@ export function OwnReports({
     if (reading !== 'refresh') void refresh();
   });
 
+  useEffect(() => {
+    if (!owner) return undefined;
+    setStatusBarStyle('light', true);
+    const onFocus = () => setStatusBarStyle('light', true);
+    const onBlur = () => setStatusBarStyle('dark', true);
+    const unsubFocus = navigation.addListener('focus', onFocus);
+    const unsubBlur = navigation.addListener('blur', onBlur);
+    return () => {
+      unsubFocus();
+      unsubBlur();
+      setStatusBarStyle('dark', true);
+    };
+  }, [navigation, owner]);
+
   const refreshFailure = failure?.read === 'refresh' ? failure.message : null;
+
+  if (owner) {
+    return (
+      <View style={styles.ownerRoot}>
+        <ScrollView
+          style={styles.ownerScroll}
+          contentContainerStyle={styles.ownerScrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={pulled && reading === 'refresh'}
+              onRefresh={() => {
+                setPulled(true);
+                void refresh().finally(() => setPulled(false));
+              }}
+              tintColor={t.colors.surface}
+            />
+          }
+        >
+          {/* Solid Deep Navy curved hero — zero purple glow across Owner screens */}
+          <View style={[styles.ownerHero, { paddingTop: insets.top + 8 }]}>
+            <View style={styles.ownerNavRow}>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+                onPress={() => router.back()}
+                style={styles.ownerCircleBtn}
+                pressedStyle={styles.ownerCirclePressed}
+              >
+                <ChevronLeft size={20} color={t.colors.surface} accessible={false} />
+              </StyledPressable>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityLabel="Explore stays"
+                onPress={() => router.push('/')}
+                style={styles.ownerCircleBtn}
+                pressedStyle={styles.ownerCirclePressed}
+              >
+                <Home size={18} color={t.colors.surface} accessible={false} />
+              </StyledPressable>
+            </View>
+
+            <View style={styles.ownerHeroTitleBlock}>
+              <Text accessibilityRole="header" style={styles.ownerHeroTitle}>
+                My reports
+              </Text>
+              <Text style={styles.ownerHeroSubtitle}>
+                We review every report. For privacy, we don’t share what action was taken.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.ownerBody}>
+            {!loaded ? (
+              refreshFailure && reading === null ? (
+                <ErrorState message={refreshFailure} onRetry={() => void refresh()} />
+              ) : (
+                <Skeleton />
+              )
+            ) : (
+              <>
+                {refreshFailure ? (
+                  <>
+                    <Badge
+                      label={`${refreshFailure} Showing the last loaded reports.`}
+                      tone="warning"
+                    />
+                    <Button label="Try again" variant="secondary" onPress={() => void refresh()} />
+                  </>
+                ) : null}
+                {items.length === 0 ? (
+                  <TenantEmptyState
+                    icon={<Flag size={26} color={t.colors.violet} accessible={false} />}
+                    title={EMPTY_TITLE}
+                    message={EMPTY_MESSAGE}
+                  />
+                ) : (
+                  items.map((report) => (
+                    <View key={report.id} style={styles.tenantCard}>
+                      <View style={styles.ownerCardHead}>
+                        <View style={styles.ownerCardIcon}>
+                          <Flag size={16} color={t.colors.errorText} accessible={false} />
+                        </View>
+                        <Text accessibilityRole="header" style={styles.ownerCardTarget}>
+                          {report.target_label}
+                        </Text>
+                        <StatusPill
+                          label={REPORT_STATUS_LABELS[report.status]}
+                          tone={TENANT_TONES[report.status]}
+                        />
+                      </View>
+                      <Text style={styles.tenantReason}>{REPORT_REASON_LABELS[report.reason]}</Text>
+                      <View style={styles.ownerMetaRow}>
+                        <Clock size={13} color={t.colors.slate} accessible={false} />
+                        <Text style={styles.tenantMeta}>
+                          Sent {formatReportTime(report.created_at)} · Updated{' '}
+                          {formatReportTime(report.updated_at)}
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+                {failure?.read === 'more' ? <Badge label={failure.message} tone="warning" /> : null}
+                {hasMore ? (
+                  <Button
+                    label={reading === 'more' ? 'Loading more…' : 'Load more'}
+                    variant="secondary"
+                    loading={reading === 'more'}
+                    disabled={reading !== null}
+                    onPress={loadMore}
+                  />
+                ) : null}
+              </>
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
   return (
     <Screen
       backgroundColor={tenant ? t.colors.surface : t.colors.ivory}
@@ -278,4 +420,83 @@ const styles = StyleSheet.create({
     color: t.colors.charcoal,
   },
   tenantMeta: { fontFamily: t.fonts.body, fontSize: 13, lineHeight: 18, color: t.colors.slate },
+  ownerRoot: { flex: 1, backgroundColor: CANVAS_BG },
+  ownerScroll: { flex: 1, backgroundColor: CANVAS_BG },
+  ownerScrollContent: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingBottom: 28,
+  },
+  ownerHero: {
+    backgroundColor: t.colors.navy,
+    paddingHorizontal: 14,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+    gap: 14,
+  },
+  ownerNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 40,
+  },
+  ownerCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerCirclePressed: { opacity: 0.75 },
+  ownerHeroTitleBlock: { gap: 4, paddingHorizontal: 2 },
+  ownerHeroTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 26,
+    lineHeight: 32,
+    color: t.colors.surface,
+    letterSpacing: -0.3,
+  },
+  ownerHeroSubtitle: {
+    fontFamily: t.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: 'rgba(224, 215, 255, 0.88)',
+  },
+  ownerBody: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+    gap: 12,
+  },
+  ownerCardHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  ownerCardIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: t.colors.errorBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerCardTarget: {
+    flex: 1,
+    minWidth: 120,
+    fontFamily: t.fonts.bold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: t.colors.navy,
+  },
+  ownerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
 });

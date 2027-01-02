@@ -25,6 +25,7 @@ export default function PinMapCanvas({
   onPlace,
   onFailure,
   centreRef,
+  onInteractionChange,
 }: {
   mapStyle: string | StyleSpecification;
   credit: string;
@@ -32,6 +33,7 @@ export default function PinMapCanvas({
   onPlace: (value: PinCoordinate) => void;
   onFailure: () => void;
   centreRef: MutableRefObject<(() => Promise<PinCoordinate | null>) | null>;
+  onInteractionChange?: ((active: boolean) => void) | undefined;
 }) {
   const mapRef = useRef<MapRef>(null);
   const [loaded, setLoaded] = useState(false);
@@ -58,12 +60,18 @@ export default function PinMapCanvas({
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         mapStyle={mapStyle}
+        androidView="texture"
+        dragPan
+        touchZoom
+        doubleTapZoom
         attribution
         attributionPosition={{ top: 8, left: 8 }}
         logo={false}
         compass={false}
         touchRotate={false}
         touchPitch={false}
+        onRegionWillChange={() => onInteractionChange?.(true)}
+        onRegionDidChange={() => onInteractionChange?.(false)}
         onDidFinishLoadingMap={() => setLoaded(true)}
         onDidFailLoadingMap={onFailure}
         onPress={(event) => {
@@ -85,7 +93,9 @@ export default function PinMapCanvas({
             lngLat={[value.longitude, value.latitude]}
             anchor="bottom"
             draggable
+            onDragStart={() => onInteractionChange?.(true)}
             onDragEnd={(event) => {
+              onInteractionChange?.(false);
               const [longitude, latitude] = event.nativeEvent.lngLat;
               onPlace({ latitude, longitude });
             }}

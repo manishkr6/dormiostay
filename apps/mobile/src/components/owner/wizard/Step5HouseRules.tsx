@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ArrowRight,
+  Ban,
+  CheckCircle2,
+  Cigarette,
+  Clock,
+  DoorOpen,
+  ShieldCheck,
+  Users,
+  Utensils,
+} from 'lucide-react-native';
 import {
   houseRulesSchema,
   type FoodPolicy,
@@ -10,31 +21,120 @@ import {
   type VisitorPolicy,
 } from '../../../lib/owner-properties-api';
 import { tokens as t } from '../../../theme';
-import { Badge, Body, Button, Card, Input, Select } from '../../ui';
+import {
+  WizardActionButton,
+  WizardBanner,
+  WizardCard,
+  WizardInput,
+  WizardOptionChips,
+  WizardSectionHeader,
+} from './wizard-ui';
 
-const GENDER_OPTIONS: { value: GenderPolicy; label: string }[] = [
-  { value: 'boys', label: 'Boys / Men' },
-  { value: 'girls', label: 'Girls / Women' },
-  { value: 'coed', label: 'Co-ed' },
+const GENDER_OPTIONS: {
+  value: GenderPolicy;
+  label: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}[] = [
+  {
+    value: 'boys',
+    label: 'Boys / Men',
+    iconBg: '#dbeafe',
+    icon: <Users size={14} color="#2563eb" accessible={false} />,
+  },
+  {
+    value: 'girls',
+    label: 'Girls / Women',
+    iconBg: '#fce7f3',
+    icon: <Users size={14} color="#db2777" accessible={false} />,
+  },
+  {
+    value: 'coed',
+    label: 'Co-ed',
+    iconBg: '#ede9fe',
+    icon: <Users size={14} color="#6d4aff" accessible={false} />,
+  },
 ];
 
-const FOOD_OPTIONS: { value: FoodPolicy; label: string }[] = [
-  { value: 'included', label: 'Meals included' },
-  { value: 'optional', label: 'Meals optional' },
-  { value: 'not_provided', label: 'Meals not provided' },
+const FOOD_OPTIONS: {
+  value: FoodPolicy;
+  label: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}[] = [
+  {
+    value: 'included',
+    label: 'Meals included',
+    iconBg: '#dcfce7',
+    icon: <Utensils size={14} color="#059669" accessible={false} />,
+  },
+  {
+    value: 'optional',
+    label: 'Meals optional',
+    iconBg: '#fef3c7',
+    icon: <Utensils size={14} color="#d97706" accessible={false} />,
+  },
+  {
+    value: 'not_provided',
+    label: 'Meals not provided',
+    iconBg: '#f1f5f9',
+    icon: <Ban size={14} color="#64748b" accessible={false} />,
+  },
 ];
 
-const VISITOR_OPTIONS: { value: VisitorPolicy; label: string }[] = [
-  { value: 'allowed_daytime', label: 'Allowed daytime' },
-  { value: 'restricted', label: 'Restricted' },
-  { value: 'not_allowed', label: 'Not allowed' },
+const VISITOR_OPTIONS: {
+  value: VisitorPolicy;
+  label: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}[] = [
+  {
+    value: 'allowed_daytime',
+    label: 'Allowed daytime',
+    iconBg: '#dcfce7',
+    icon: <DoorOpen size={14} color="#059669" accessible={false} />,
+  },
+  {
+    value: 'restricted',
+    label: 'Restricted',
+    iconBg: '#fef3c7',
+    icon: <ShieldCheck size={14} color="#d97706" accessible={false} />,
+  },
+  {
+    value: 'not_allowed',
+    label: 'Not allowed',
+    iconBg: '#ffe4e6',
+    icon: <Ban size={14} color="#e11d48" accessible={false} />,
+  },
 ];
 
-const SMOKING_OPTIONS: { value: SmokingPolicy; label: string }[] = [
-  { value: 'not_allowed', label: 'Not allowed' },
-  { value: 'designated_area', label: 'Designated area only' },
-  { value: 'allowed', label: 'Allowed' },
+const SMOKING_OPTIONS: {
+  value: SmokingPolicy;
+  label: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}[] = [
+  {
+    value: 'not_allowed',
+    label: 'Not allowed',
+    iconBg: '#dcfce7',
+    icon: <CheckCircle2 size={14} color="#059669" accessible={false} />,
+  },
+  {
+    value: 'designated_area',
+    label: 'Designated area only',
+    iconBg: '#fef3c7',
+    icon: <Cigarette size={14} color="#d97706" accessible={false} />,
+  },
+  {
+    value: 'allowed',
+    label: 'Allowed',
+    iconBg: '#ffe4e6',
+    icon: <Cigarette size={14} color="#e11d48" accessible={false} />,
+  },
 ];
+
+const CURFEW_PRESETS = ['09:30 PM', '10:00 PM', '10:30 PM', '11:00 PM', 'No curfew'];
 
 export interface Step5HouseRulesProps {
   property: OwnerPropertyDetail;
@@ -90,75 +190,87 @@ export function Step5HouseRules({
     }
   };
 
+  const locked = disabled || saving;
+
   return (
-    <Card>
-      <View style={styles.section}>
-        <Body muted>
-          Set resident eligibility, meal policy, visitor rules, smoking policy, and curfew.
-        </Body>
-        {serverError ? <Badge label={serverError} tone="error" /> : null}
+    <View style={styles.container}>
+      {serverError ? <WizardBanner tone="error" label={serverError} /> : null}
 
-        <Select
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<ShieldCheck size={18} color="#6d4aff" accessible={false} />}
+          iconBg="#ede9fe"
+          title="Eligibility & meals"
+          subtitle="Help students know immediately if your stay fits them."
+        />
+
+        <WizardOptionChips
           label="Gender policy"
-          value={GENDER_OPTIONS.find((o) => o.value === genderPolicy)?.label ?? 'Co-ed'}
-          options={GENDER_OPTIONS.map((o) => o.label)}
-          onChange={(label) => {
-            const match = GENDER_OPTIONS.find((o) => o.label === label);
-            if (match) {
-              setGenderPolicy(match.value);
-              onDirtyChange(true);
-            }
-          }}
-          disabled={disabled || saving}
+          value={genderPolicy}
+          options={GENDER_OPTIONS}
+          disabled={locked}
           error={fieldErrors.gender_policy ?? serverFields.gender_policy}
+          onChange={(next) => {
+            setGenderPolicy(next);
+            onDirtyChange(true);
+          }}
         />
 
-        <Select
+        <WizardOptionChips
           label="Food policy"
-          value={FOOD_OPTIONS.find((o) => o.value === foodPolicy)?.label ?? 'Meals included'}
-          options={FOOD_OPTIONS.map((o) => o.label)}
-          onChange={(label) => {
-            const match = FOOD_OPTIONS.find((o) => o.label === label);
-            if (match) {
-              setFoodPolicy(match.value);
-              onDirtyChange(true);
-            }
-          }}
-          disabled={disabled || saving}
+          value={foodPolicy}
+          options={FOOD_OPTIONS}
+          disabled={locked}
           error={fieldErrors.food_policy ?? serverFields.food_policy}
+          onChange={(next) => {
+            setFoodPolicy(next);
+            onDirtyChange(true);
+          }}
+        />
+      </WizardCard>
+
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<Cigarette size={18} color="#d97706" accessible={false} />}
+          iconBg="#fef3c7"
+          title="Visitors & lifestyle"
+          subtitle="Set clear expectations before students visit."
         />
 
-        <Select
+        <WizardOptionChips
           label="Visitor policy"
-          value={VISITOR_OPTIONS.find((o) => o.value === visitorPolicy)?.label ?? 'Allowed daytime'}
-          options={VISITOR_OPTIONS.map((o) => o.label)}
-          onChange={(label) => {
-            const match = VISITOR_OPTIONS.find((o) => o.label === label);
-            if (match) {
-              setVisitorPolicy(match.value);
-              onDirtyChange(true);
-            }
-          }}
-          disabled={disabled || saving}
+          value={visitorPolicy}
+          options={VISITOR_OPTIONS}
+          disabled={locked}
           error={fieldErrors.visitor_policy ?? serverFields.visitor_policy}
-        />
-
-        <Select
-          label="Smoking policy"
-          value={SMOKING_OPTIONS.find((o) => o.value === smokingPolicy)?.label ?? 'Not allowed'}
-          options={SMOKING_OPTIONS.map((o) => o.label)}
-          onChange={(label) => {
-            const match = SMOKING_OPTIONS.find((o) => o.label === label);
-            if (match) {
-              setSmokingPolicy(match.value);
-              onDirtyChange(true);
-            }
+          onChange={(next) => {
+            setVisitorPolicy(next);
+            onDirtyChange(true);
           }}
-          disabled={disabled || saving}
-          error={fieldErrors.smoking_policy ?? serverFields.smoking_policy}
         />
 
-        <Input
+        <WizardOptionChips
+          label="Smoking policy"
+          value={smokingPolicy}
+          options={SMOKING_OPTIONS}
+          disabled={locked}
+          error={fieldErrors.smoking_policy ?? serverFields.smoking_policy}
+          onChange={(next) => {
+            setSmokingPolicy(next);
+            onDirtyChange(true);
+          }}
+        />
+      </WizardCard>
+
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<Clock size={18} color="#2563eb" accessible={false} />}
+          iconBg="#dbeafe"
+          title="Gate timing"
+          subtitle="Tap a quick preset or enter your exact curfew."
+        />
+
+        <WizardInput
           label="Curfew / gate closing time (optional)"
           value={curfewTime}
           onChangeText={(v) => {
@@ -166,22 +278,72 @@ export function Step5HouseRules({
             onDirtyChange(true);
           }}
           placeholder="e.g., 10:30 PM or No curfew"
+          icon={<Clock size={16} color="#2563eb" accessible={false} />}
           maxLength={32}
-          editable={!disabled && !saving}
+          editable={!locked}
           error={fieldErrors.curfew_time ?? serverFields.curfew_time}
         />
 
-        <Button
-          label="Save rules & continue"
-          onPress={handleSubmit}
-          loading={saving}
-          disabled={disabled || saving}
-        />
-      </View>
-    </Card>
+        <View style={styles.presetRow}>
+          {CURFEW_PRESETS.map((preset) => {
+            const active = curfewTime.trim().toLowerCase() === preset.toLowerCase();
+            return (
+              <Pressable
+                key={preset}
+                accessibilityRole="button"
+                accessibilityLabel={`Set curfew ${preset}`}
+                disabled={locked}
+                onPress={() => {
+                  setCurfewTime(preset);
+                  onDirtyChange(true);
+                }}
+                style={[styles.presetChip, active && styles.presetChipActive]}
+              >
+                <Text style={[styles.presetText, active && styles.presetTextActive]}>{preset}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </WizardCard>
+
+      <WizardActionButton
+        label="Save rules & continue"
+        onPress={() => void handleSubmit()}
+        loading={saving}
+        disabled={locked}
+        fullWidth
+        iconPosition="right"
+        icon={(color) => <ArrowRight size={17} color={color} accessible={false} />}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: t.spacing.md },
+  container: { gap: 14 },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  presetChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  presetChipActive: {
+    backgroundColor: '#ede9fe',
+    borderColor: t.colors.violet,
+  },
+  presetText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12,
+    color: t.colors.navy,
+  },
+  presetTextActive: {
+    color: t.colors.violet,
+  },
 });

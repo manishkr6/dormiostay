@@ -272,7 +272,10 @@ describe('T-21M Consolidated Contract & Lifecycle Regressions', () => {
     await waitFor(() => {
       expect(ui.getByText('North Campus PG')).toBeTruthy();
     });
-    expect(ui.getByText(/Kamla Nagar · From ₹9,500\/mo · 2\/4 beds · 1 photo\(s\)/)).toBeTruthy();
+    expect(ui.getByText('Kamla Nagar')).toBeTruthy();
+    expect(ui.getByText(/From ₹9,500\/mo/)).toBeTruthy();
+    expect(ui.getByText('2/4 beds')).toBeTruthy();
+    expect(ui.getByText('1 photo(s)')).toBeTruthy();
     expect(ui.getByText(/Add clearer exterior photo/)).toBeTruthy();
     expect(ui.getByLabelText('Fix requested changes')).toBeTruthy();
   });

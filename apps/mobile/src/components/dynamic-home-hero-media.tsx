@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import heroBackdrop from '../../assets/sikkim-auth-bg.webp';
+import { useLaunchIntroActive } from '../providers/launch-intro-context';
 import { clampOverlayOpacity, isHttpsUrl, type PublicHomeHeroTheme } from '../lib/home-hero-api';
 
 function HeroVideoLayer({
@@ -67,6 +68,7 @@ export interface DynamicHomeHeroMediaProps {
  * 4. Smooth dark navy/indigo gradient scrim driven by clamped `overlay_opacity`.
  */
 export function DynamicHomeHeroMedia({ theme, isFocused }: DynamicHomeHeroMediaProps) {
+  const launchIntroActive = useLaunchIntroActive();
   const [reducedMotion, setReducedMotion] = useState(false);
   const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
   const [failedMediaUri, setFailedMediaUri] = useState<string | null>(null);
@@ -109,6 +111,7 @@ export function DynamicHomeHeroMedia({ theme, isFocused }: DynamicHomeHeroMediaP
   const canPlayVideo =
     validTheme?.media_type === 'video' &&
     isFocused &&
+    !launchIntroActive &&
     appState === 'active' &&
     !reducedMotion &&
     failedMediaUri !== validTheme.effective_media_url;

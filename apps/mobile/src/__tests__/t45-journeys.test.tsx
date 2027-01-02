@@ -30,6 +30,9 @@ timeoutManager.setTimeoutProvider({
 // Published as untransformed ES modules; expo-router only re-exports it, and no screen uses it.
 jest.mock('standard-navigation', () => ({}));
 jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
+jest.mock('../components/LaunchIntroOverlay', () => ({
+  LaunchIntroOverlay: () => null,
+}));
 jest.mock('../lib/config', () => ({
   ...jest.requireActual('../lib/config'),
   configuredApiBase: () => 'https://api.dormiostay.test/api/v1',
@@ -737,8 +740,7 @@ describe('T-45 native owner journey', () => {
     expect(count('POST', '/auth/login')).toBe(1);
     await go('/owner/properties/new');
     await type('Property name', 'Hill View PG');
-    await press(/^Category:/);
-    await press('PG', 'radio');
+    await press('Category: PG', 'radio');
     await press('Create draft & continue');
     expect(server.draft).toMatchObject({ name: 'Hill View PG', category_id: CATEGORY });
 
@@ -780,8 +782,7 @@ describe('T-45 photo picked while the session is checked again (M7)', () => {
     await signIn(OWNER);
     await go('/owner/properties/new');
     await type('Property name', 'Hill View PG');
-    await press(/^Category:/);
-    await press('PG', 'radio');
+    await press('Category: PG', 'radio');
     await press('Create draft & continue');
     await press(/^Step 6/, 'tab');
     mockPickPhoto = () =>

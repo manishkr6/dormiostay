@@ -6,9 +6,11 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { type Href, useNavigation, useRouter } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowLeft, Check, ChevronLeft } from 'lucide-react-native';
 import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOwnerAccess } from '../../../hooks/use-owner-access';
 import { useScreenFocus } from '../../../hooks/use-screen-focus';
@@ -68,6 +70,7 @@ import { tokens as t } from '../../../theme';
 import { Screen } from '../../screen';
 import { OwnerRefusal } from '../OwnerAccessNotice';
 import { Badge, Body, Button, Card, Skeleton } from '../../ui';
+import { WizardActionButton, WizardBanner, WizardCard } from './wizard-ui';
 import { Step1BasicInfo } from './Step1BasicInfo';
 import { Step2AddressMap } from './Step2AddressMap';
 import { Step3RoomsPricing } from './Step3RoomsPricing';
@@ -121,6 +124,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
   const [serverError, setServerError] = useState<string | null>(null);
   const [serverFields, setServerFields] = useState<Record<string, string>>({});
   const [submittedNotice, setSubmittedNotice] = useState(false);
+  const [mapDragging, setMapDragging] = useState(false);
   const [isFocused, setIsFocused] = useState(() => {
     const navWithFocus = navigation as unknown as { isFocused?: () => boolean };
     return navWithFocus.isFocused ? navWithFocus.isFocused() : true;
@@ -132,6 +136,7 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
   const reconcileAbortRef = useRef<AbortController | null>(null);
   const roomReconcileAbortRef = useRef<AbortController | null>(null);
   const focusReadAbortRef = useRef<AbortController | null>(null);
+  const stepScrollRef = useRef<ScrollView | null>(null);
   const writesInFlightRef = useRef(0);
   const completedReadsRef = useRef(0);
   const updatesBeforeWriteRef = useRef(0);
@@ -201,6 +206,12 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
 
   const access = useOwnerAccess();
   const { scope, session: wizardSession, profileQuery, approved: isApprovedOwner } = access;
+
+  useEffect(() => {
+    if (!isFocused || !isAuthAuthenticated || !isApprovedOwner) return undefined;
+    setStatusBarStyle('light');
+    return () => setStatusBarStyle('dark');
+  }, [isApprovedOwner, isAuthAuthenticated, isFocused]);
 
   // A refusal unmounts the open step, so its unsaved flag and errors describe nothing any more.
   const [seenRefused, setSeenRefused] = useState(access.refused);
@@ -858,9 +869,15 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
     }
   };
 
+  useEffect(() => {
+    const offset = Math.max(0, (stepIndex - 1) * 130);
+    stepScrollRef.current?.scrollTo({ x: offset, animated: true });
+  }, [stepIndex]);
+
   const handleSwitchStep = (targetIndex: number) => {
     if (targetIndex === stepIndex) return;
     confirmLeaveIfDirty(() => {
+      setMapDragging(false);
       setServerError(null);
       setStepIndex(targetIndex);
     });
@@ -967,37 +984,77 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
 
   if (property && !isPropertyEditable(property.status) && !isRevalidating) {
     return (
-      <Screen title={property.name} subtitle={statusLabel(property.status)}>
-        <Card>
-          <View style={styles.section}>
-            <Badge label={OWNER_EDITABLE_LISTING_NOTE} tone="info" />
-            {submittedNotice ? (
-              <Badge
-                label="Submitted for moderation review. Check listing status here for moderation updates."
-                tone="success"
-              />
-            ) : null}
-            <Body muted>Current status: {statusLabel(property.status)}</Body>
-            {property.review_notes ? (
-              <Badge label={`Reviewer note: ${property.review_notes}`} tone="warning" />
-            ) : null}
-            {property.rejection_reason ? (
-              <Badge label={`Rejection reason: ${property.rejection_reason}`} tone="error" />
-            ) : null}
-            {property.suspension_reason ? (
-              <Badge label={`Suspension reason: ${property.suspension_reason}`} tone="error" />
-            ) : null}
-            <Button
-              label="Back to properties"
-              variant="secondary"
-              onPress={() => {
-                allowExitRef.current = true;
-                router.replace('/owner/properties');
-              }}
-            />
+      <View style={styles.root}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[styles.hero, { paddingTop: Math.max(insets.top, 14) + 6 }]}>
+            <View style={styles.heroTopRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back to properties"
+                onPress={() => {
+                  allowExitRef.current = true;
+                  router.replace('/owner/properties');
+                }}
+                style={styles.backCircle}
+              >
+                <ArrowLeft size={19} color="#ffffff" accessible={false} />
+              </Pressable>
+              <View style={styles.heroTitleCol}>
+                <Text accessibilityRole="header" style={styles.heroTitle} numberOfLines={1}>
+                  {property.name}
+                </Text>
+                <Text style={styles.heroSubtitle}>{statusLabel(property.status)}</Text>
+              </View>
+              <View style={styles.heroStatusPill}>
+                <Text style={styles.heroStatusText}>{statusLabel(property.status)}</Text>
+              </View>
+            </View>
           </View>
-        </Card>
-      </Screen>
+
+          <View style={styles.wizardBody}>
+            <WizardCard>
+              <WizardBanner label={OWNER_EDITABLE_LISTING_NOTE} tone="info" />
+              {submittedNotice ? (
+                <WizardBanner
+                  label="Submitted for moderation review. Check listing status here for moderation updates."
+                  tone="success"
+                />
+              ) : null}
+              <Body muted>Current status: {statusLabel(property.status)}</Body>
+              {property.review_notes ? (
+                <WizardBanner label={`Reviewer note: ${property.review_notes}`} tone="warning" />
+              ) : null}
+              {property.rejection_reason ? (
+                <WizardBanner
+                  label={`Rejection reason: ${property.rejection_reason}`}
+                  tone="error"
+                />
+              ) : null}
+              {property.suspension_reason ? (
+                <WizardBanner
+                  label={`Suspension reason: ${property.suspension_reason}`}
+                  tone="error"
+                />
+              ) : null}
+              <WizardActionButton
+                label="Back to properties"
+                variant="secondary"
+                icon={(color) => <ChevronLeft size={16} color={color} accessible={false} />}
+                onPress={() => {
+                  allowExitRef.current = true;
+                  router.replace('/owner/properties');
+                }}
+              />
+            </WizardCard>
+          </View>
+        </ScrollView>
+      </View>
     );
   }
 
@@ -1025,223 +1082,320 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
         locations.some((l) => l.id === property.location?.location_id)
       : false;
 
-  const content = (
-    <Screen
-      title={property ? property.name : 'New Property'}
-      subtitle={`Step ${stepIndex + 1} of ${WIZARD_STEPS.length} · ${currentStep.label}`}
-    >
-      <View style={styles.stepStrip}>
-        {WIZARD_STEPS.map((s, idx) => {
-          const lockedBeforeCreate = !property && idx > 0;
-          const active = idx === stepIndex;
-          return (
-            <Pressable
-              key={s.key}
-              accessibilityRole="tab"
-              accessibilityLabel={`Step ${idx + 1}: ${s.label}`}
-              accessibilityState={{ selected: active, disabled: lockedBeforeCreate }}
-              disabled={lockedBeforeCreate || saving || submitting}
-              onPress={() => handleSwitchStep(idx)}
-              style={[
-                styles.stepChip,
-                active && styles.stepChipActive,
-                lockedBeforeCreate && styles.stepChipDisabled,
-              ]}
-            >
-              <Text style={[styles.stepChipText, active && styles.stepChipTextActive]}>
-                {idx + 1}. {s.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+  const stepCompleted = [
+    Boolean(property && property.name.trim().length >= 3),
+    Boolean(property?.location),
+    Boolean(property && property.rooms.some((r) => r.is_active)),
+    Boolean(property && property.amenity_ids.length > 0),
+    Boolean(
+      property &&
+      property.gender_policy !== null &&
+      property.food_policy !== null &&
+      property.visitor_policy !== null &&
+      property.smoking_policy !== null,
+    ),
+    Boolean(property && property.images.some((img) => img.is_active)),
+    false,
+  ];
+  const progressPct = Math.round(((stepIndex + 1) / WIZARD_STEPS.length) * 100);
 
-      {(wizardSession.createUncertain || (wizardSession.createPending && !saving)) &&
-      !activePropertyId ? (
-        <Card>
-          <View style={styles.section}>
-            <Badge
-              label={
-                wizardSession.createError ??
-                'Draft creation outcome is uncertain or still pending. Load your listings to inspect whether your draft was created.'
+  const content = (
+    <View style={styles.root}>
+      <ScrollView
+        scrollEnabled={!(stepIndex === 1 && mapDragging)}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 20) },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Solid Deep Navy curved hero header (no purple glow) */}
+        <View style={[styles.hero, { paddingTop: Math.max(insets.top, 14) + 6 }]}>
+          <View style={styles.heroTopRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to properties"
+              disabled={saving || submitting}
+              onPress={handleBackNavigation}
+              style={styles.backCircle}
+            >
+              <ArrowLeft size={19} color="#ffffff" accessible={false} />
+            </Pressable>
+            <View style={styles.heroTitleCol}>
+              <Text accessibilityRole="header" style={styles.heroTitle} numberOfLines={1}>
+                {property ? property.name : 'New Property'}
+              </Text>
+              <Text style={styles.heroSubtitle}>
+                Step {stepIndex + 1} of {WIZARD_STEPS.length} · {currentStep.label}
+              </Text>
+            </View>
+            <View style={styles.heroStatusPill}>
+              <Text style={styles.heroStatusText}>
+                {property ? statusLabel(property.status) : 'New draft'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.heroProgressTrack}>
+            <View style={[styles.heroProgressFill, { width: `${progressPct}%` }]} />
+          </View>
+        </View>
+
+        {/* Scrollable horizontal step pills */}
+        <ScrollView
+          ref={stepScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.stepStrip}
+        >
+          {WIZARD_STEPS.map((s, idx) => {
+            const lockedBeforeCreate = !property && idx > 0;
+            const active = idx === stepIndex;
+            const done = Boolean(stepCompleted[idx]) && !active;
+            return (
+              <Pressable
+                key={s.key}
+                accessibilityRole="tab"
+                accessibilityLabel={`Step ${idx + 1}: ${s.label}`}
+                accessibilityState={{ selected: active, disabled: lockedBeforeCreate }}
+                disabled={lockedBeforeCreate || saving || submitting}
+                onPress={() => handleSwitchStep(idx)}
+                style={[
+                  styles.stepChip,
+                  active && styles.stepChipActive,
+                  done && styles.stepChipDone,
+                  lockedBeforeCreate && styles.stepChipDisabled,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.stepNum,
+                    active && styles.stepNumActive,
+                    done && styles.stepNumDone,
+                  ]}
+                >
+                  {done ? (
+                    <Check size={11} color="#ffffff" strokeWidth={3} accessible={false} />
+                  ) : (
+                    <Text style={[styles.stepNumText, active && styles.stepNumTextActive]}>
+                      {idx + 1}
+                    </Text>
+                  )}
+                </View>
+                <Text
+                  style={[
+                    styles.stepChipText,
+                    active && styles.stepChipTextActive,
+                    done && styles.stepChipTextDone,
+                  ]}
+                >
+                  {s.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.wizardBody}>
+          {(wizardSession.createUncertain || (wizardSession.createPending && !saving)) &&
+          !activePropertyId ? (
+            <WizardCard>
+              <WizardBanner
+                label={
+                  wizardSession.createError ??
+                  'Draft creation outcome is uncertain or still pending. Load your listings to inspect whether your draft was created.'
+                }
+                tone="warning"
+              />
+              <Button
+                label={reconcilingCreate ? 'Loading listings...' : 'Reconcile listings'}
+                onPress={() => void handleReconcileUncertainCreate()}
+                loading={reconcilingCreate}
+                disabled={reconcilingCreate}
+              />
+              {recoveredListings !== null ? (
+                <View style={styles.section}>
+                  <Body>
+                    {recoveredListings.length === 0
+                      ? 'No existing listings found on the server.'
+                      : `Select your draft below (${recoveredListings.length} found) or confirm it was not created:`}
+                  </Body>
+                  {recoveredListings.map((item) => (
+                    <Button
+                      key={item.id}
+                      label={`Open "${item.name}" (${statusLabel(item.status)})`}
+                      variant="secondary"
+                      onPress={() => {
+                        clearCreateUncertainOnRecovery(ownerId, sessionGeneration);
+                        allowExitRef.current = true;
+                        router.replace(`/owner/properties/${item.id}/edit` as Href);
+                      }}
+                    />
+                  ))}
+                  {!wizardSession.createPending ? (
+                    <Button
+                      label="My draft was not created — start a new draft"
+                      variant="ghost"
+                      onPress={() => {
+                        clearCreateUncertainOnRecovery(ownerId, sessionGeneration);
+                        setRecoveredListings(null);
+                      }}
+                    />
+                  ) : (
+                    <WizardBanner
+                      label="Another creation request is still in flight. Wait for it to finish before starting a new draft."
+                      tone="info"
+                    />
+                  )}
+                </View>
+              ) : null}
+            </WizardCard>
+          ) : null}
+
+          {stepIndex === 0 ? (
+            <Step1BasicInfo
+              key={`${property?.id ?? 'new'}:${property?.updated_at ?? '0'}`}
+              property={property}
+              categories={categories}
+              categoriesLoading={masterData.categories.isLoading}
+              categoriesError={masterData.categories.isError}
+              onRetryCategories={() => void masterData.categories.refetch()}
+              saving={saving || wizardSession.createPending}
+              disabled={
+                wizardSession.createPending ||
+                Boolean(wizardSession.createUncertain && !activePropertyId)
               }
-              tone="warning"
+              serverError={serverError}
+              serverFields={serverFields}
+              onDirtyChange={setDirty}
+              onSave={handleSaveBasic}
             />
-            <Button
-              label={reconcilingCreate ? 'Loading listings...' : 'Reconcile listings'}
-              onPress={() => void handleReconcileUncertainCreate()}
-              loading={reconcilingCreate}
-              disabled={reconcilingCreate}
+          ) : null}
+
+          {stepIndex === 1 && property ? (
+            <Step2AddressMap
+              key={`${ownerId}:${sessionGeneration}:${property.id}:${property.updated_at}`}
+              property={property}
+              locations={locations}
+              locationsLoading={masterData.locations.isLoading}
+              locationsError={masterData.locations.isError}
+              onRetryLocations={() => void masterData.locations.refetch()}
+              onMapInteractionChange={setMapDragging}
+              accountScope={`${ownerId}:${sessionGeneration}`}
+              getBearer={getBearer}
+              saving={saving}
+              disabled={false}
+              serverError={serverError}
+              serverFields={serverFields}
+              onDirtyChange={setDirty}
+              onSave={handleSaveLocation}
             />
-            {recoveredListings !== null ? (
-              <View style={styles.section}>
-                <Body>
-                  {recoveredListings.length === 0
-                    ? 'No existing listings found on the server.'
-                    : `Select your draft below (${recoveredListings.length} found) or confirm it was not created:`}
-                </Body>
-                {recoveredListings.map((item) => (
-                  <Button
-                    key={item.id}
-                    label={`Open "${item.name}" (${statusLabel(item.status)})`}
-                    variant="secondary"
-                    onPress={() => {
-                      clearCreateUncertainOnRecovery(ownerId, sessionGeneration);
-                      allowExitRef.current = true;
-                      router.replace(`/owner/properties/${item.id}/edit` as Href);
-                    }}
-                  />
-                ))}
-                {!wizardSession.createPending ? (
-                  <Button
-                    label="My draft was not created — start a new draft"
-                    variant="ghost"
-                    onPress={() => {
-                      clearCreateUncertainOnRecovery(ownerId, sessionGeneration);
-                      setRecoveredListings(null);
-                    }}
-                  />
-                ) : (
-                  <Badge
-                    label="Another creation request is still in flight. Wait for it to finish before starting a new draft."
-                    tone="info"
-                  />
-                )}
-              </View>
+          ) : null}
+
+          {stepIndex === 2 && property ? (
+            <Step3RoomsPricing
+              property={property}
+              saving={saving}
+              disabled={false}
+              roomPending={roomPending}
+              roomUncertainMessage={roomUncertainMessage}
+              serverError={serverError}
+              onDirtyChange={setDirty}
+              onCreateRoom={handleCreateRoom}
+              onUpdateRoom={handleUpdateRoom}
+              onDeactivateRoom={handleDeactivateRoom}
+              onRefreshProperty={handleReconcileRooms}
+              onContinue={() => handleSwitchStep(3)}
+            />
+          ) : null}
+
+          {stepIndex === 3 && property ? (
+            <Step4Amenities
+              key={`${property.id}:${property.updated_at}`}
+              property={property}
+              amenities={masterData.amenities.data ?? []}
+              amenitiesLoading={masterData.amenities.isLoading}
+              amenitiesError={masterData.amenities.isError}
+              onRetryAmenities={() => void masterData.amenities.refetch()}
+              saving={saving}
+              disabled={false}
+              serverError={serverError}
+              onDirtyChange={setDirty}
+              onSave={handleSaveAmenities}
+            />
+          ) : null}
+
+          {stepIndex === 4 && property ? (
+            <Step5HouseRules
+              key={`${property.id}:${property.updated_at}`}
+              property={property}
+              saving={saving}
+              disabled={false}
+              serverError={serverError}
+              serverFields={serverFields}
+              onDirtyChange={setDirty}
+              onSave={handleSaveRules}
+            />
+          ) : null}
+
+          {stepIndex === 5 && property ? (
+            <Step6Photos
+              key={`${ownerId}:${sessionGeneration}:${property.id}`}
+              property={property}
+              ownerId={ownerId}
+              sessionGeneration={sessionGeneration}
+              isLiveAuthorized={isLiveAuthorized}
+              whenSessionSettled={whenSessionSettled}
+              getBearer={getBearer}
+              disabled={false}
+              onRefreshPhotos={handleRefreshPhotos}
+              onAuthRefused={handleAuthRefused}
+              onDirtyChange={setDirty}
+              onContinue={() => handleSwitchStep(6)}
+            />
+          ) : null}
+
+          {stepIndex === 6 && property ? (
+            <Step7ReviewSubmit
+              property={property}
+              hasActiveCategory={hasActiveCategory}
+              hasActiveLocation={hasActiveLocation}
+              catalogsLoading={catalogsLoading}
+              catalogsError={catalogsError}
+              onRetryCatalogs={() => {
+                void masterData.categories.refetch();
+                void masterData.locations.refetch();
+              }}
+              submitting={submitting}
+              disabled={false}
+              serverError={serverError}
+              onJumpToStep={(idx) => handleSwitchStep(idx)}
+              onSubmit={handleSubmitListing}
+            />
+          ) : null}
+
+          <View style={styles.footerBar}>
+            <WizardActionButton
+              label="Back to properties"
+              variant="ghost"
+              icon={(color) => <ChevronLeft size={15} color={color} accessible={false} />}
+              onPress={handleBackNavigation}
+              disabled={saving || submitting}
+            />
+            {stepIndex > 0 ? (
+              <WizardActionButton
+                label="Previous step"
+                variant="secondary"
+                icon={(color) => <ArrowLeft size={15} color={color} accessible={false} />}
+                onPress={() => handleSwitchStep(Math.max(0, stepIndex - 1))}
+                disabled={saving || submitting}
+              />
             ) : null}
           </View>
-        </Card>
-      ) : null}
-
-      {stepIndex === 0 ? (
-        <Step1BasicInfo
-          key={`${property?.id ?? 'new'}:${property?.updated_at ?? '0'}`}
-          property={property}
-          categories={categories}
-          saving={saving || wizardSession.createPending}
-          disabled={
-            wizardSession.createPending ||
-            Boolean(wizardSession.createUncertain && !activePropertyId)
-          }
-          serverError={serverError}
-          serverFields={serverFields}
-          onDirtyChange={setDirty}
-          onSave={handleSaveBasic}
-        />
-      ) : null}
-
-      {stepIndex === 1 && property ? (
-        <Step2AddressMap
-          key={`${ownerId}:${sessionGeneration}:${property.id}:${property.updated_at}`}
-          property={property}
-          locations={locations}
-          accountScope={`${ownerId}:${sessionGeneration}`}
-          getBearer={getBearer}
-          saving={saving}
-          disabled={false}
-          serverError={serverError}
-          serverFields={serverFields}
-          onDirtyChange={setDirty}
-          onSave={handleSaveLocation}
-        />
-      ) : null}
-
-      {stepIndex === 2 && property ? (
-        <Step3RoomsPricing
-          property={property}
-          saving={saving}
-          disabled={false}
-          roomPending={roomPending}
-          roomUncertainMessage={roomUncertainMessage}
-          serverError={serverError}
-          onDirtyChange={setDirty}
-          onCreateRoom={handleCreateRoom}
-          onUpdateRoom={handleUpdateRoom}
-          onDeactivateRoom={handleDeactivateRoom}
-          onRefreshProperty={handleReconcileRooms}
-          onContinue={() => handleSwitchStep(3)}
-        />
-      ) : null}
-
-      {stepIndex === 3 && property ? (
-        <Step4Amenities
-          key={`${property.id}:${property.updated_at}`}
-          property={property}
-          amenities={masterData.amenities.data ?? []}
-          saving={saving}
-          disabled={false}
-          serverError={serverError}
-          onDirtyChange={setDirty}
-          onSave={handleSaveAmenities}
-        />
-      ) : null}
-
-      {stepIndex === 4 && property ? (
-        <Step5HouseRules
-          key={`${property.id}:${property.updated_at}`}
-          property={property}
-          saving={saving}
-          disabled={false}
-          serverError={serverError}
-          serverFields={serverFields}
-          onDirtyChange={setDirty}
-          onSave={handleSaveRules}
-        />
-      ) : null}
-
-      {stepIndex === 5 && property ? (
-        <Step6Photos
-          key={`${ownerId}:${sessionGeneration}:${property.id}`}
-          property={property}
-          ownerId={ownerId}
-          sessionGeneration={sessionGeneration}
-          isLiveAuthorized={isLiveAuthorized}
-          whenSessionSettled={whenSessionSettled}
-          getBearer={getBearer}
-          disabled={false}
-          onRefreshPhotos={handleRefreshPhotos}
-          onAuthRefused={handleAuthRefused}
-          onDirtyChange={setDirty}
-          onContinue={() => handleSwitchStep(6)}
-        />
-      ) : null}
-
-      {stepIndex === 6 && property ? (
-        <Step7ReviewSubmit
-          property={property}
-          hasActiveCategory={hasActiveCategory}
-          hasActiveLocation={hasActiveLocation}
-          catalogsLoading={catalogsLoading}
-          catalogsError={catalogsError}
-          onRetryCatalogs={() => {
-            void masterData.categories.refetch();
-            void masterData.locations.refetch();
-          }}
-          submitting={submitting}
-          disabled={false}
-          serverError={serverError}
-          onJumpToStep={(idx) => handleSwitchStep(idx)}
-          onSubmit={handleSubmitListing}
-        />
-      ) : null}
-
-      <View style={[styles.footerBar, { paddingBottom: Math.max(insets.bottom, t.spacing.md) }]}>
-        <Button
-          label="Back to properties"
-          variant="ghost"
-          onPress={handleBackNavigation}
-          disabled={saving || submitting}
-        />
-        {stepIndex > 0 ? (
-          <Button
-            label="Previous step"
-            variant="secondary"
-            onPress={() => handleSwitchStep(Math.max(0, stepIndex - 1))}
-            disabled={saving || submitting}
-          />
-        ) : null}
-      </View>
-    </Screen>
+        </View>
+      </ScrollView>
+    </View>
   );
 
   return (
@@ -1264,36 +1418,143 @@ function OwnerWizardWorkspaceInner({ propertyId: initialPropertyId }: OwnerWizar
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#f6f6fb',
+  },
+  scrollContent: {
+    paddingBottom: 24,
+  },
+  hero: {
+    backgroundColor: t.colors.navy,
+    paddingHorizontal: 14,
+    paddingBottom: 18,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    gap: 14,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTitleCol: {
+    flex: 1,
+    gap: 1,
+  },
+  heroTitle: {
+    fontFamily: t.fonts.heading,
+    fontSize: 20,
+    lineHeight: 25,
+    color: '#ffffff',
+  },
+  heroSubtitle: {
+    fontFamily: t.fonts.body,
+    fontSize: 12.5,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  heroStatusPill: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  heroStatusText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11,
+    color: '#ffffff',
+  },
+  heroProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    overflow: 'hidden',
+  },
+  heroProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#34d399',
+  },
+  wizardBody: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    gap: 14,
+  },
   section: { gap: t.spacing.md },
   visibleContainer: { flex: 1 },
   hiddenContainer: { display: 'none' },
   stepStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: t.spacing.sm,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 2,
+    gap: 8,
   },
   stepChip: {
-    paddingHorizontal: t.spacing.md,
-    paddingVertical: t.spacing.sm,
-    borderRadius: t.radius.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 6,
+    paddingRight: 12,
+    paddingVertical: 6,
+    minHeight: 36,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: t.colors.borderStrong,
-    backgroundColor: t.colors.surface,
+    borderColor: '#e8e6f2',
+    backgroundColor: '#ffffff',
   },
   stepChipActive: {
-    backgroundColor: t.colors.lavender,
-    borderColor: t.colors.violet,
+    backgroundColor: t.colors.navy,
+    borderColor: t.colors.navy,
+  },
+  stepChipDone: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#bbf7d0',
   },
   stepChipDisabled: {
     opacity: 0.45,
   },
+  stepNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNumActive: {
+    backgroundColor: t.colors.violet,
+  },
+  stepNumDone: {
+    backgroundColor: '#059669',
+  },
+  stepNumText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11,
+    color: t.colors.navy,
+  },
+  stepNumTextActive: {
+    color: '#ffffff',
+  },
   stepChipText: {
-    fontFamily: t.fonts.medium,
-    fontSize: 13,
-    color: t.colors.charcoal,
+    fontFamily: t.fonts.bold,
+    fontSize: 12.5,
+    color: t.colors.navy,
   },
   stepChipTextActive: {
-    color: t.colors.indigo,
+    color: '#ffffff',
+  },
+  stepChipTextDone: {
+    color: '#166534',
   },
   footerBar: {
     flexDirection: 'row',
@@ -1301,6 +1562,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: t.spacing.sm,
-    paddingTop: t.spacing.sm,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#e2e0ee',
   },
 });
