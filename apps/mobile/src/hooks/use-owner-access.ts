@@ -11,8 +11,12 @@ import {
 import { useOwnerAvailabilitySession } from '../lib/owner-availability-session';
 import {
   DASHBOARD_PAGE_SIZE,
+  getOwnerAnalytics,
   getOwnerDashboard,
+  ownerAnalyticsQueryKeys,
   ownerDashboardQueryKeys,
+  type OwnerAnalyticsRange,
+  type OwnerAnalyticsResponse,
   type OwnerDashboardResponse,
 } from '../lib/owner-dashboard-api';
 import { endOwnerOperations, useWizardSession } from '../lib/owner-wizard-session';
@@ -123,4 +127,18 @@ export interface OwnerDashboardSelection {
   offset?: number;
   propertyId?: string | undefined;
   enabled?: boolean;
+}
+
+/** Listing views and visit requests over 30d, 90d, or 6m for the Overview chart. */
+export function useOwnerAnalytics(access: OwnerAccess, range: OwnerAnalyticsRange) {
+  const { ownerId, sessionGeneration, bearer } = access;
+  return useQuery<OwnerAnalyticsResponse>({
+    enabled: access.canRead,
+    queryKey: ownerAnalyticsQueryKeys.range(ownerId, sessionGeneration, range),
+    queryFn: ({ signal }) =>
+      readOwnerData(access.scope, bearer, (token) => getOwnerAnalytics(token, range, signal)),
+    retry: false,
+    networkMode: 'always',
+    refetchOnMount: 'always',
+  });
 }

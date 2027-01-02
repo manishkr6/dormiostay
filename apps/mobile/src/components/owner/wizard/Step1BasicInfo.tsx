@@ -1,16 +1,35 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
+  ArrowRight,
+  BedDouble,
+  Building2,
+  FileText,
+  RefreshCw,
+  Sparkles,
+  Users,
+} from 'lucide-react-native';
+import {
   basicStepSchema,
   type OwnerPropertyDetail,
   type PropertyCreatePayload,
 } from '../../../lib/owner-properties-api';
-import { tokens as t } from '../../../theme';
-import { Badge, Body, Button, Card, Input, Select, Textarea } from '../../ui';
+import {
+  WizardActionButton,
+  WizardBanner,
+  WizardCard,
+  WizardInput,
+  WizardOptionChips,
+  WizardSectionHeader,
+  WizardTextarea,
+} from './wizard-ui';
 
 export interface Step1BasicInfoProps {
   property: OwnerPropertyDetail | null;
   categories: ReadonlyArray<{ id: string; name: string }>;
+  categoriesLoading?: boolean;
+  categoriesError?: boolean;
+  onRetryCategories?: () => void;
   saving: boolean;
   disabled: boolean;
   serverError: string | null;
@@ -19,9 +38,44 @@ export interface Step1BasicInfoProps {
   onSave: (payload: PropertyCreatePayload) => Promise<boolean>;
 }
 
+function getCategoryVisual(name: string): { icon: React.ReactNode; iconBg: string } {
+  const lower = name.toLowerCase();
+  if (lower.includes('boys') || lower.includes('men')) {
+    return {
+      icon: <Building2 size={15} color="#2563eb" accessible={false} />,
+      iconBg: '#dbeafe',
+    };
+  }
+  if (lower.includes('girls') || lower.includes('women')) {
+    return {
+      icon: <Building2 size={15} color="#db2777" accessible={false} />,
+      iconBg: '#fce7f3',
+    };
+  }
+  if (lower.includes('co-living') || lower.includes('coed')) {
+    return {
+      icon: <Users size={15} color="#6d4aff" accessible={false} />,
+      iconBg: '#ede9fe',
+    };
+  }
+  if (lower.includes('hostel')) {
+    return {
+      icon: <BedDouble size={15} color="#d97706" accessible={false} />,
+      iconBg: '#fef3c7',
+    };
+  }
+  return {
+    icon: <Sparkles size={15} color="#059669" accessible={false} />,
+    iconBg: '#dcfce7',
+  };
+}
+
 export function Step1BasicInfo({
   property,
   categories,
+  categoriesLoading = false,
+  categoriesError = false,
+  onRetryCategories,
   saving,
   disabled,
   serverError,
@@ -35,26 +89,6 @@ export function Step1BasicInfo({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const effectiveCategoryId = categoryId || categories[0]?.id || '';
-  const selectedCategoryName =
-    categories.find((c) => c.id === effectiveCategoryId)?.name ?? categories[0]?.name ?? '';
-
-  const handleNameChange = (val: string) => {
-    setName(val);
-    onDirtyChange(true);
-  };
-
-  const handleCategoryChange = (label: string) => {
-    const match = categories.find((c) => c.name === label);
-    if (match) {
-      setCategoryId(match.id);
-      onDirtyChange(true);
-    }
-  };
-
-  const handleDescriptionChange = (val: string) => {
-    setDescription(val);
-    onDirtyChange(true);
-  };
 
   const handleSubmit = async () => {
     const parsed = basicStepSchema.safeParse({
@@ -78,52 +112,105 @@ export function Step1BasicInfo({
     }
   };
 
+  const locked = disabled || saving;
+
   return (
-    <Card>
-      <View style={styles.section}>
-        <Body muted>Start with your property name, category, and an optional description.</Body>
+    <View style={styles.container}>
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<FileText size={18} color="#6d4aff" accessible={false} />}
+          iconBg="#ede9fe"
+          title="Basic details"
+          subtitle="Start with your PG name, category, and a short student-friendly overview."
+        />
 
-        {serverError ? <Badge label={serverError} tone="error" /> : null}
+        {serverError ? <WizardBanner tone="error" label={serverError} /> : null}
 
-        <Input
+        <WizardInput
           label="Property name"
           value={name}
-          onChangeText={handleNameChange}
+          onChangeText={(val) => {
+            setName(val);
+            onDirtyChange(true);
+          }}
           placeholder="e.g., Sunrise Student Residency"
-          editable={!disabled && !saving}
+          icon={<Building2 size={17} color="#6d4aff" accessible={false} />}
+          editable={!locked}
           error={fieldErrors.name ?? serverFields.name}
         />
 
-        <Select
-          label="Category"
-          value={selectedCategoryName}
-          options={categories.map((c) => c.name)}
-          onChange={handleCategoryChange}
-          disabled={disabled || saving || categories.length === 0}
-          error={fieldErrors.category_id ?? serverFields.category_id}
-        />
+        {categories.length > 0 ? (
+          <WizardOptionChips
+            label="Category"
+            value={effectiveCategoryId}
+            columns={2}
+            options={categories.map((c) => {
+              const visual = getCategoryVisual(c.name);
+              return {
+                value: c.id,
+                label: c.name,
+                icon: visual.icon,
+                iconBg: visual.iconBg,
+              };
+            })}
+            disabled={locked}
+            error={fieldErrors.category_id ?? serverFields.category_id}
+            onChange={(nextId) => {
+              setCategoryId(nextId);
+              onDirtyChange(true);
+            }}
+          />
+        ) : categoriesLoading ? (
+          <WizardBanner tone="info" label="Loading property categories..." />
+        ) : (
+          <View style={styles.retryWrap}>
+            <WizardBanner
+              tone={categoriesError ? 'error' : 'warning'}
+              label={
+                categoriesError
+                  ? 'Could not load property categories. Tap Retry to try again.'
+                  : 'Property categories are unavailable right now.'
+              }
+            />
+            {onRetryCategories ? (
+              <WizardActionButton
+                label="Retry categories"
+                variant="tint"
+                onPress={onRetryCategories}
+                icon={(color) => <RefreshCw size={14} color={color} accessible={false} />}
+              />
+            ) : null}
+          </View>
+        )}
 
-        <Textarea
+        <WizardTextarea
           label="Description (optional)"
           value={description}
-          onChangeText={handleDescriptionChange}
+          onChangeText={(val) => {
+            setDescription(val);
+            onDirtyChange(true);
+          }}
           placeholder="Describe room atmosphere, nearby colleges, and what makes your place comfortable."
           maxLength={4000}
-          editable={!disabled && !saving}
+          editable={!locked}
           error={fieldErrors.description ?? serverFields.description}
         />
+      </WizardCard>
 
-        <Button
-          label={property ? 'Save & continue' : 'Create draft & continue'}
-          onPress={handleSubmit}
-          loading={saving}
-          disabled={disabled || saving}
-        />
-      </View>
-    </Card>
+      <WizardActionButton
+        label={property ? 'Save & continue' : 'Create draft & continue'}
+        onPress={() => void handleSubmit()}
+        loading={saving}
+        disabled={locked}
+        fullWidth
+        iconPosition="right"
+        icon={(color) => <ArrowRight size={17} color={color} accessible={false} />}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: t.spacing.md },
+  container: { gap: 14 },
+  retryWrap: { gap: 8 },
 });

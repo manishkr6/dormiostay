@@ -1,6 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Camera,
+  FileText,
+  ImagePlus,
+  RefreshCw,
+  Save,
+  Star,
+  Sun,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { pickPropertyPhotos } from '../../../lib/image-picker';
 import type { OwnerPropertyDetail, PropertyImageRecord } from '../../../lib/owner-properties-api';
@@ -29,7 +44,14 @@ import {
 } from '../../../lib/property-images-api';
 import { canonicalId, isSameId } from '../../../lib/response-validation';
 import { tokens as t } from '../../../theme';
-import { Badge, Body, Button, Card, Input } from '../../ui';
+import { StyledPressable } from '../../styled-pressable';
+import {
+  WizardActionButton,
+  WizardBanner,
+  WizardCard,
+  WizardInput,
+  WizardSectionHeader,
+} from './wizard-ui';
 
 export interface Step6PhotosProps {
   property: OwnerPropertyDetail;
@@ -795,173 +817,275 @@ export function Step6Photos({
       deletePropertyImage(bearer, property.id, img.id),
     );
 
+  const slotFillPct = Math.min(100, Math.round((activeImages.length / MAX_PROPERTY_IMAGES) * 100));
+  const selectDisabled = disabled || remainingSlots <= 0;
+  const selectLabel =
+    remainingSlots > 0
+      ? `Select photos (${remainingSlots} left)`
+      : isPicking
+        ? 'Choosing photos…'
+        : `Maximum ${MAX_PROPERTY_IMAGES} photos reached`;
+
   return (
     <View style={styles.section}>
-      <Card>
-        <View style={styles.section}>
-          <Body>
-            Property photos ({activeImages.length} / {MAX_PROPERTY_IMAGES})
-          </Body>
-          <Body muted>JPG, PNG, or WebP · up to 8 MB each · minimum 800px on the long side.</Body>
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<Camera size={18} color={t.colors.violet} accessible={false} />}
+          title={`Property photos (${activeImages.length} / ${MAX_PROPERTY_IMAGES})`}
+          subtitle="Clear, bright photos help students choose your stay faster."
+          right={
+            <View style={styles.slotPill}>
+              <Text style={styles.slotPillText}>
+                {activeImages.length}/{MAX_PROPERTY_IMAGES}
+              </Text>
+            </View>
+          }
+        />
 
-          {actionError ? <Badge label={actionError} tone="error" /> : null}
-
-          <Button
-            label={
-              remainingSlots > 0
-                ? `Select photos (${remainingSlots} left)`
-                : isPicking
-                  ? 'Choosing photos…'
-                  : `Maximum ${MAX_PROPERTY_IMAGES} photos reached`
-            }
-            onPress={() => void handleSelectPhotos()}
-            disabled={disabled || remainingSlots <= 0}
-          />
+        <View style={styles.slotTrack}>
+          <View style={[styles.slotFill, { width: `${slotFillPct}%` }]} />
         </View>
-      </Card>
+
+        {actionError ? <WizardBanner tone="error" label={actionError} /> : null}
+
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={selectLabel}
+          accessibilityState={{ disabled: selectDisabled }}
+          disabled={selectDisabled}
+          onPress={() => void handleSelectPhotos()}
+          style={[
+            styles.dropzone,
+            activeImages.length > 0 && styles.dropzoneCompact,
+            selectDisabled && styles.dropzoneDisabled,
+          ]}
+          pressedStyle={selectDisabled ? undefined : styles.dropzonePressed}
+        >
+          <View style={styles.dropzoneIconWell}>
+            <ImagePlus
+              size={activeImages.length > 0 ? 22 : 28}
+              color="#6d4aff"
+              accessible={false}
+            />
+          </View>
+          <Text style={styles.dropzoneTitle}>
+            {remainingSlots <= 0
+              ? isPicking
+                ? 'Opening photo picker…'
+                : 'Photo limit reached'
+              : activeImages.length > 0
+                ? 'Add more photos'
+                : 'Tap to add photos'}
+          </Text>
+          <Text style={styles.dropzoneHint}>
+            JPG, PNG or WebP · Max 8 MB each · 800px+ long side
+          </Text>
+          <View
+            style={[styles.dropzoneBtn, selectDisabled && styles.dropzoneBtnDisabled]}
+            pointerEvents="none"
+          >
+            <ImagePlus size={15} color="#ffffff" accessible={false} />
+            <Text style={styles.dropzoneBtnText}>{selectLabel}</Text>
+          </View>
+        </StyledPressable>
+
+        {activeImages.length === 0 ? (
+          <View style={styles.tipsRow}>
+            <View style={styles.tipChip}>
+              <Star size={12} color="#059669" accessible={false} />
+              <Text style={styles.tipText}>Cover photo</Text>
+            </View>
+            <View style={styles.tipChip}>
+              <Sun size={12} color="#d97706" accessible={false} />
+              <Text style={styles.tipText}>Bright daylight</Text>
+            </View>
+            <View style={styles.tipChip}>
+              <Type size={12} color="#2563eb" accessible={false} />
+              <Text style={styles.tipText}>Add alt text</Text>
+            </View>
+          </View>
+        ) : null}
+      </WizardCard>
 
       {queue.map((item) => (
-        <Card key={item.localId}>
-          <View style={styles.section}>
-            <Body>{item.fileName}</Body>
+        <WizardCard key={item.localId}>
+          <View style={styles.queueHeader}>
+            <Text style={styles.queueName} numberOfLines={1}>
+              {item.fileName}
+            </Text>
             {item.status === 'uploading' ? (
               <View accessibilityLiveRegion="polite">
-                <Body muted>Uploading: {item.progress}%</Body>
+                <Text style={styles.queuePct}>Uploading: {item.progress}%</Text>
               </View>
             ) : null}
             {item.status === 'confirming' ? (
               <View accessibilityLiveRegion="polite">
-                <Body muted>Confirming photo...</Body>
+                <Text style={styles.queuePct}>Confirming photo...</Text>
               </View>
             ) : null}
-            {item.error ? (
-              <Badge
-                label={item.error}
-                tone={item.status === 'confirm_uncertain' ? 'warning' : 'error'}
+          </View>
+
+          {item.status === 'uploading' || item.status === 'confirming' ? (
+            <View style={styles.slotTrack}>
+              <View
+                style={[
+                  styles.slotFill,
+                  { width: `${item.status === 'confirming' ? 100 : Math.max(4, item.progress)}%` },
+                ]}
+              />
+            </View>
+          ) : null}
+
+          {item.error ? (
+            <WizardBanner
+              label={item.error}
+              tone={item.status === 'confirm_uncertain' ? 'warning' : 'error'}
+            />
+          ) : null}
+
+          <View style={styles.rowActions}>
+            {item.status === 'uploading' ? (
+              <WizardActionButton
+                label="Cancel upload"
+                variant="secondary"
+                onPress={() => handleCancelUpload(item.localId)}
+                icon={(color) => <X size={14} color={color} accessible={false} />}
               />
             ) : null}
-
-            <View style={styles.rowActions}>
-              {item.status === 'uploading' ? (
-                <Button
-                  label="Cancel upload"
-                  variant="secondary"
-                  onPress={() => handleCancelUpload(item.localId)}
-                />
-              ) : null}
-              {item.status === 'upload_failed' ? (
-                <Button
-                  label="Retry upload"
-                  variant="secondary"
-                  onPress={() =>
-                    void runUploadItem(
-                      item,
-                      getWizardSessionState(ownerId, sessionGeneration).opEpoch,
-                    )
-                  }
-                />
-              ) : null}
-              {item.status === 'confirm_failed' && !item.terminal && item.confirmPayload ? (
-                <Button
-                  label="Retry confirm"
-                  variant="secondary"
-                  onPress={() =>
-                    void handleConfirmOnly(item.localId, {
-                      upload_token: item.confirmPayload!.upload_token,
-                      public_id: item.confirmPayload!.public_id,
-                      secure_url: item.confirmPayload!.secure_url,
-                      alt_text: item.altText,
-                      is_cover: item.isCover,
-                    })
-                  }
-                />
-              ) : null}
-              {item.status === 'confirm_uncertain' ? (
-                <Button
-                  label="Refresh listing to verify"
-                  variant="secondary"
-                  onPress={() => void handleRefreshAndReconcile()}
-                />
-              ) : null}
-              {item.status === 'validation_error' ||
-              item.status === 'upload_failed' ||
-              item.status === 'confirm_failed' ||
-              item.status === 'confirm_uncertain' ? (
-                <Button
-                  label="Dismiss"
-                  variant="ghost"
-                  onPress={() =>
-                    updateQueue((prev) => prev.filter((q) => q.localId !== item.localId))
-                  }
-                />
-              ) : null}
-            </View>
+            {item.status === 'upload_failed' ? (
+              <WizardActionButton
+                label="Retry upload"
+                variant="tint"
+                onPress={() =>
+                  void runUploadItem(
+                    item,
+                    getWizardSessionState(ownerId, sessionGeneration).opEpoch,
+                  )
+                }
+                icon={(color) => <RefreshCw size={14} color={color} accessible={false} />}
+              />
+            ) : null}
+            {item.status === 'confirm_failed' && !item.terminal && item.confirmPayload ? (
+              <WizardActionButton
+                label="Retry confirm"
+                variant="tint"
+                onPress={() =>
+                  void handleConfirmOnly(item.localId, {
+                    upload_token: item.confirmPayload!.upload_token,
+                    public_id: item.confirmPayload!.public_id,
+                    secure_url: item.confirmPayload!.secure_url,
+                    alt_text: item.altText,
+                    is_cover: item.isCover,
+                  })
+                }
+                icon={(color) => <RefreshCw size={14} color={color} accessible={false} />}
+              />
+            ) : null}
+            {item.status === 'confirm_uncertain' ? (
+              <WizardActionButton
+                label="Refresh listing to verify"
+                variant="secondary"
+                onPress={() => void handleRefreshAndReconcile()}
+                icon={(color) => <RefreshCw size={14} color={color} accessible={false} />}
+              />
+            ) : null}
+            {item.status === 'validation_error' ||
+            item.status === 'upload_failed' ||
+            item.status === 'confirm_failed' ||
+            item.status === 'confirm_uncertain' ? (
+              <WizardActionButton
+                label="Dismiss"
+                variant="ghost"
+                onPress={() =>
+                  updateQueue((prev) => prev.filter((q) => q.localId !== item.localId))
+                }
+              />
+            ) : null}
           </View>
-        </Card>
+        </WizardCard>
       ))}
 
       {activeImages.map((img, index) => (
-        <Card key={img.id}>
-          <View style={styles.section}>
+        <WizardCard key={img.id} style={styles.photoCard}>
+          <View style={styles.previewWrap}>
             <Image
               source={{ uri: img.url }}
               style={styles.previewImage}
               contentFit="cover"
               accessibilityLabel={img.alt_text || `Property photo ${index + 1}`}
             />
-            <View style={styles.rowActions}>
-              {img.is_cover ? <Badge label="Cover photo" tone="success" /> : null}
-              <Badge label={`Order #${index + 1}`} tone="info" />
+            <View style={styles.previewOverlayTop}>
+              {img.is_cover ? (
+                <View style={styles.coverBadge}>
+                  <Star size={11} color="#ffffff" fill="#ffffff" accessible={false} />
+                  <Text style={styles.coverBadgeText}>Cover photo</Text>
+                </View>
+              ) : (
+                <View />
+              )}
+              <View style={styles.orderBadge}>
+                <Text style={styles.orderBadgeText}>Order #{index + 1}</Text>
+              </View>
             </View>
+          </View>
 
-            <Input
+          <View style={styles.photoBody}>
+            <WizardInput
               label="Photo description (alt text)"
               value={altEdits[img.id] ?? img.alt_text}
               onChangeText={(v) => setAltEdits((prev) => ({ ...prev, [img.id]: v }))}
+              placeholder="e.g., Bright double room with balcony"
+              icon={<FileText size={16} color="#6d4aff" accessible={false} />}
+              compact
               editable={!disabled && mutatingImageId !== img.id}
             />
 
             <View style={styles.rowActions}>
-              <Button
+              <WizardActionButton
                 label="Save alt text"
-                variant="secondary"
+                variant="tint"
                 onPress={() => handleSaveAlt(img)}
                 disabled={disabled || mutatingImageId === img.id}
+                icon={(color) => <Save size={13} color={color} accessible={false} />}
               />
               {!img.is_cover ? (
-                <Button
+                <WizardActionButton
                   label="Set cover"
                   variant="secondary"
                   onPress={() => handleSetCover(img)}
                   disabled={disabled || mutatingImageId === img.id}
+                  icon={(color) => <Star size={13} color={color} accessible={false} />}
                 />
               ) : null}
-              <Button
+              <WizardActionButton
                 label="Move up"
-                variant="ghost"
+                variant="secondary"
                 onPress={() => handleMove(index, -1)}
                 disabled={disabled || index === 0 || mutatingImageId === img.id}
+                icon={(color) => <ArrowUp size={13} color={color} accessible={false} />}
               />
-              <Button
+              <WizardActionButton
                 label="Move down"
-                variant="ghost"
+                variant="secondary"
                 onPress={() => handleMove(index, 1)}
                 disabled={
                   disabled || index === activeImages.length - 1 || mutatingImageId === img.id
                 }
+                icon={(color) => <ArrowDown size={13} color={color} accessible={false} />}
               />
-              <Button
+              <WizardActionButton
                 label="Remove"
-                variant="destructive"
+                variant="danger"
                 onPress={() => handleDelete(img)}
                 disabled={disabled || mutatingImageId === img.id}
+                icon={(color) => <Trash2 size={13} color={color} accessible={false} />}
               />
             </View>
           </View>
-        </Card>
+        </WizardCard>
       ))}
 
-      <Button
+      <WizardActionButton
         label={
           activeImages.length > 0
             ? 'Continue to Review & Submit'
@@ -969,18 +1093,206 @@ export function Step6Photos({
         }
         variant={activeImages.length > 0 ? 'primary' : 'secondary'}
         onPress={onContinue}
+        fullWidth
+        iconPosition="right"
+        icon={(color) => <ArrowRight size={17} color={color} accessible={false} />}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: t.spacing.md },
-  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
+  section: { gap: 14 },
+  slotPill: {
+    backgroundColor: '#ede9fe',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  slotPillText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11.5,
+    color: t.colors.violet,
+  },
+  slotTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: '#eef0f8',
+    overflow: 'hidden',
+  },
+  slotFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: t.colors.violet,
+  },
+  dropzone: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#a78bfa',
+    backgroundColor: '#f5f3ff',
+  },
+  dropzoneCompact: {
+    paddingVertical: 16,
+  },
+  dropzonePressed: {
+    backgroundColor: '#ede9fe',
+    borderColor: t.colors.violet,
+  },
+  dropzoneDisabled: {
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+    opacity: 0.7,
+  },
+  dropzoneIconWell: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#ede9fe',
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  dropzoneTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 16,
+    color: t.colors.navy,
+    textAlign: 'center',
+  },
+  dropzoneHint: {
+    fontFamily: t.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: t.colors.slate,
+    textAlign: 'center',
+  },
+  dropzoneBtn: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    minHeight: 44,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: t.colors.violet,
+    shadowColor: t.colors.violet,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  dropzoneBtnDisabled: {
+    backgroundColor: '#94a3b8',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  dropzoneBtnText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 13.5,
+    color: '#ffffff',
+  },
+  tipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  tipChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e8e6f2',
+  },
+  tipText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11.5,
+    color: t.colors.navy,
+  },
+  queueHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  queueName: {
+    flex: 1,
+    fontFamily: t.fonts.bold,
+    fontSize: 13.5,
+    color: t.colors.navy,
+  },
+  queuePct: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12,
+    color: t.colors.violet,
+  },
+  photoCard: {
+    padding: 0,
+    overflow: 'hidden',
+    gap: 0,
+  },
+  previewWrap: {
+    position: 'relative',
+  },
   previewImage: {
     width: '100%',
-    height: 180,
-    borderRadius: t.radius.control,
-    backgroundColor: t.colors.surfaceMuted,
+    height: 190,
+    backgroundColor: '#eef0f8',
+  },
+  previewOverlayTop: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  coverBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#059669',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  coverBadgeText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11,
+    color: '#ffffff',
+  },
+  orderBadge: {
+    backgroundColor: 'rgba(15,23,42,0.72)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  orderBadgeText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 11,
+    color: '#ffffff',
+  },
+  photoBody: {
+    padding: 13,
+    gap: 12,
+  },
+  rowActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
   },
 });

@@ -1,6 +1,15 @@
-import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { type Href, useRouter } from 'expo-router';
+import React, { useEffect } from 'react';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { type Href, useNavigation, useRouter } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowRight,
   Bell,
@@ -9,7 +18,9 @@ import {
   CalendarClock,
   Check,
   CheckCheck,
+  ChevronLeft,
   Flag,
+  Home,
   Sparkles,
 } from 'lucide-react-native';
 import { useScreenFocus } from '../../hooks/use-screen-focus';
@@ -133,8 +144,8 @@ export interface NotificationInboxProps {
   title?: string;
   subtitle?: string;
   safeBottom?: boolean;
-  /** Opt-in Tenant look. Owner screens keep the default. */
-  variant?: 'default' | 'tenant';
+  /** Opt-in Tenant or Owner look. Default stays untouched for callers that expect it. */
+  variant?: 'default' | 'tenant' | 'owner';
 }
 
 const FILTERS = ['All', 'Unread'] as const;
@@ -147,6 +158,8 @@ export function NotificationInbox({
   variant = 'default',
 }: NotificationInboxProps) {
   const router = useRouter();
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const {
     items,
     total,
@@ -169,6 +182,22 @@ export function NotificationInbox({
   });
 
   const tenant = variant === 'tenant';
+  const owner = variant === 'owner';
+
+  useEffect(() => {
+    if (!owner) return undefined;
+    setStatusBarStyle('light', true);
+    const onFocus = () => setStatusBarStyle('light', true);
+    const onBlur = () => setStatusBarStyle('dark', true);
+    const unsubFocus = navigation.addListener('focus', onFocus);
+    const unsubBlur = navigation.addListener('blur', onBlur);
+    return () => {
+      unsubFocus();
+      unsubBlur();
+      setStatusBarStyle('dark', true);
+    };
+  }, [navigation, owner]);
+
   const filterValue = unreadOnly ? 'Unread' : 'All';
   // Empty copy is a claim about the server, so it needs a loaded page for the selected filter.
   const pageLoaded = loadedUnreadOnly === unreadOnly;
@@ -179,7 +208,7 @@ export function NotificationInbox({
     ? 'You have read all of your notifications.'
     : 'Updates about your visits, listings, and account will appear here.';
 
-  if (tenant) {
+  if (tenant || owner) {
     const showUnreadPill = unreadCount !== null && unreadCount > 0;
     const unreadItems = items.filter((item) => item.read_at === null);
     const readItems = items.filter((item) => item.read_at !== null);
@@ -319,6 +348,144 @@ export function NotificationInbox({
       );
     };
 
+    const listBody = (
+      <>
+        {total > items.length ? (
+          <Text style={[styles.capText, styles.tenantCapText]}>
+            Showing latest {items.length} of {total} notifications
+          </Text>
+        ) : null}
+
+        {items.length === 0 && (isLoading || (!pageLoaded && !error)) ? (
+          <Skeleton />
+        ) : error && items.length === 0 ? (
+          <ErrorState message={error} onRetry={() => void refresh()} />
+        ) : (
+          <>
+            {error ? <Badge label={error} tone="warning" /> : null}
+            {items.length === 0 ? (
+              <TenantEmptyState
+                icon={<Bell size={26} color={t.colors.violet} accessible={false} />}
+                title={emptyTitle}
+                message={emptyMessage}
+              />
+            ) : (
+              <View style={styles.alertSections}>
+                {unreadItems.length > 0 ? (
+                  <View style={styles.alertSection}>
+                    <Text style={styles.alertSectionLabel}>{`NEW · ${unreadItems.length}`}</Text>
+                    <View style={styles.alertCardList}>{unreadItems.map(renderAlertCard)}</View>
+                  </View>
+                ) : null}
+
+                {!unreadOnly && readItems.length > 0 ? (
+                  <View style={styles.alertSection}>
+                    <Text style={styles.alertSectionLabel}>EARLIER</Text>
+                    <View style={styles.alertCardList}>{readItems.map(renderAlertCard)}</View>
+                  </View>
+                ) : null}
+              </View>
+            )}
+          </>
+        )}
+      </>
+    );
+
+    if (owner) {
+      return (
+        <View style={styles.ownerRoot}>
+          <ScrollView
+            style={styles.ownerScroll}
+            contentContainerStyle={styles.ownerScrollContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshing}
+                onRefresh={() => void refresh()}
+                tintColor={t.colors.surface}
+              />
+            }
+          >
+            {/* Solid Deep Navy curved hero — zero purple glow across Owner screens */}
+            <View style={[styles.ownerHero, { paddingTop: insets.top + 8 }]}>
+              <View style={styles.ownerNavRow}>
+                <View style={styles.ownerNavLeft}>
+                  <StyledPressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    onPress={() => router.back()}
+                    style={styles.ownerCircleBtn}
+                    pressedStyle={styles.ownerCirclePressed}
+                  >
+                    <ChevronLeft size={20} color={t.colors.surface} accessible={false} />
+                  </StyledPressable>
+                </View>
+
+                <View style={styles.ownerNavRight}>
+                  <StyledPressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Explore stays"
+                    onPress={() => router.push('/')}
+                    style={styles.ownerCircleBtn}
+                    pressedStyle={styles.ownerCirclePressed}
+                  >
+                    <Home size={18} color={t.colors.surface} accessible={false} />
+                  </StyledPressable>
+                </View>
+              </View>
+
+              <View style={styles.ownerHeroTitleRow}>
+                <View style={styles.ownerTitleCol}>
+                  <View style={styles.tenantTitleRow}>
+                    <Text accessibilityRole="header" style={styles.ownerHeroTitle}>
+                      {title}
+                    </Text>
+                    {showUnreadPill ? (
+                      <View testID="alerts-unread-badge" style={styles.tenantUnreadCircle}>
+                        <Text style={styles.tenantUnreadCircleText}>
+                          {unreadCount > 99 ? '99+' : unreadCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.ownerHeroSubtitle}>{subtitle}</Text>
+                </View>
+
+                <StyledPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={isMarkingAll ? 'Marking…' : 'Mark all as read'}
+                  accessibilityState={{ disabled: markAllDisabled, busy: isMarkingAll }}
+                  disabled={markAllDisabled}
+                  onPress={() => void markAllRead()}
+                  style={[styles.ownerMarkAllPill, markAllDisabled && styles.markAllDisabled]}
+                  pressedStyle={styles.ownerCirclePressed}
+                >
+                  {isMarkingAll ? (
+                    <ActivityIndicator size="small" color={t.colors.surface} />
+                  ) : (
+                    <CheckCheck size={14} color={t.colors.surface} accessible={false} />
+                  )}
+                  <Text style={styles.ownerMarkAllText}>
+                    {isMarkingAll ? 'Marking…' : 'Mark all as read'}
+                  </Text>
+                </StyledPressable>
+              </View>
+            </View>
+
+            <View style={styles.ownerBody}>
+              <View style={styles.ownerSegmentOverlap}>
+                <SegmentedTabs
+                  options={FILTERS}
+                  value={filterValue}
+                  onChange={(next) => setUnreadOnly(next === 'Unread')}
+                />
+              </View>
+              {listBody}
+            </View>
+          </ScrollView>
+        </View>
+      );
+    }
+
     return (
       <Screen
         backgroundColor={CANVAS_BG}
@@ -373,44 +540,7 @@ export function NotificationInbox({
             onChange={(next) => setUnreadOnly(next === 'Unread')}
           />
 
-          {total > items.length ? (
-            <Text style={[styles.capText, styles.tenantCapText]}>
-              Showing latest {items.length} of {total} notifications
-            </Text>
-          ) : null}
-
-          {items.length === 0 && (isLoading || (!pageLoaded && !error)) ? (
-            <Skeleton />
-          ) : error && items.length === 0 ? (
-            <ErrorState message={error} onRetry={() => void refresh()} />
-          ) : (
-            <>
-              {error ? <Badge label={error} tone="warning" /> : null}
-              {items.length === 0 ? (
-                <TenantEmptyState
-                  icon={<Bell size={26} color={t.colors.violet} accessible={false} />}
-                  title={emptyTitle}
-                  message={emptyMessage}
-                />
-              ) : (
-                <View style={styles.alertSections}>
-                  {unreadItems.length > 0 ? (
-                    <View style={styles.alertSection}>
-                      <Text style={styles.alertSectionLabel}>{`NEW · ${unreadItems.length}`}</Text>
-                      <View style={styles.alertCardList}>{unreadItems.map(renderAlertCard)}</View>
-                    </View>
-                  ) : null}
-
-                  {!unreadOnly && readItems.length > 0 ? (
-                    <View style={styles.alertSection}>
-                      <Text style={styles.alertSectionLabel}>EARLIER</Text>
-                      <View style={styles.alertCardList}>{readItems.map(renderAlertCard)}</View>
-                    </View>
-                  ) : null}
-                </View>
-              )}
-            </>
-          )}
+          {listBody}
         </View>
       </Screen>
     );
@@ -793,5 +923,93 @@ const styles = StyleSheet.create({
   },
   alertMarkCirclePressed: {
     backgroundColor: '#e2e8f0',
+  },
+  ownerRoot: {
+    flex: 1,
+    backgroundColor: CANVAS_BG,
+  },
+  ownerScroll: {
+    flex: 1,
+    backgroundColor: CANVAS_BG,
+  },
+  ownerScrollContent: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingBottom: 28,
+  },
+  ownerHero: {
+    backgroundColor: t.colors.navy,
+    paddingHorizontal: 14,
+    paddingBottom: 38,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+    gap: 14,
+  },
+  ownerNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 40,
+  },
+  ownerNavLeft: { flexDirection: 'row', alignItems: 'center' },
+  ownerNavRight: { flexDirection: 'row', alignItems: 'center' },
+  ownerCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerCirclePressed: { opacity: 0.75 },
+  ownerHeroTitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 2,
+  },
+  ownerTitleCol: { flex: 1, minWidth: 160, gap: 3 },
+  ownerHeroTitle: {
+    fontFamily: t.fonts.bold,
+    fontSize: 26,
+    lineHeight: 32,
+    color: t.colors.surface,
+    letterSpacing: -0.3,
+  },
+  ownerHeroSubtitle: {
+    fontFamily: t.fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: 'rgba(224, 215, 255, 0.88)',
+  },
+  ownerMarkAllPill: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: t.radius.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
+  },
+  ownerMarkAllText: {
+    fontFamily: t.fonts.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: t.colors.surface,
+  },
+  ownerBody: {
+    paddingHorizontal: 12,
+    gap: 14,
+  },
+  ownerSegmentOverlap: {
+    marginTop: -22,
   },
 });

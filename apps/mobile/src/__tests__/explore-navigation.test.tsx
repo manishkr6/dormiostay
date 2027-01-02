@@ -23,6 +23,9 @@ timeoutManager.setTimeoutProvider({
 // Published as untransformed ES modules; expo-router only re-exports it, and no screen uses it.
 jest.mock('standard-navigation', () => ({}));
 jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
+jest.mock('../components/LaunchIntroOverlay', () => ({
+  LaunchIntroOverlay: () => null,
+}));
 jest.mock('../lib/config', () => ({
   ...jest.requireActual('../lib/config'),
   configuredApiBase: () => 'https://api.dormiostay.test/api/v1',

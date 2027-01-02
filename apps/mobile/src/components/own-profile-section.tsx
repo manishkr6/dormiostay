@@ -29,16 +29,19 @@ export function OwnProfileSection({
   hideAccountSummary = false,
   editor,
   onProfileLoaded,
+  onFocusNameReady,
 }: {
   expectedRole: 'tenant' | 'owner';
-  /** Opt-in Tenant look. Owner Account keeps the default. */
+  /** Opt-in Tenant or Owner mobile look. */
   variant?: ProfileVariant;
-  /** Used by Tenant Profile where the hero and account menu are rendered directly by the screen. */
+  /** Used by Tenant Profile and Owner Account where the hero and menu are rendered by the screen. */
   hideAccountSummary?: boolean;
   /** Opens and closes the Tenant editor. Until then only the load states show here. */
   editor?: TenantEditorControls;
-  /** Receives the profile while it can be shown and edited, for the Tenant hero and menu. */
+  /** Receives the profile while it can be shown and edited, for the hero and menu. */
   onProfileLoaded?: (data: OwnProfileResponse | null) => void;
+  /** Receives a callback to focus the Full name input (Owner Account Edit button). */
+  onFocusNameReady?: (focus: () => void) => void;
 }) {
   const { status, user, sessionGeneration } = useAuth();
   if ((status !== 'authenticated' && status !== 'loading') || user?.role !== expectedRole) {
@@ -53,6 +56,7 @@ export function OwnProfileSection({
       hideAccountSummary={hideAccountSummary}
       editor={editor}
       onProfileLoaded={onProfileLoaded}
+      onFocusNameReady={onFocusNameReady}
     />
   );
 }
@@ -64,6 +68,7 @@ function AccountProfile({
   hideAccountSummary,
   editor,
   onProfileLoaded,
+  onFocusNameReady,
 }: {
   expectedRole: 'tenant' | 'owner';
   userId: string;
@@ -71,6 +76,7 @@ function AccountProfile({
   hideAccountSummary: boolean;
   editor: TenantEditorControls | undefined;
   onProfileLoaded: ((data: OwnProfileResponse | null) => void) | undefined;
+  onFocusNameReady: ((focus: () => void) => void) | undefined;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -175,15 +181,19 @@ function AccountProfile({
     }
   };
 
+  const modern = variant === 'tenant' || variant === 'owner';
+
   if (profileQuery.isLoading) {
-    if (variant === 'tenant') {
+    if (modern) {
       return (
         <View style={styles.tenantStateCard} accessibilityLiveRegion="polite">
           <ActivityIndicator size="small" color={t.colors.violet} />
           <View style={styles.tenantStateText}>
             <Text style={styles.tenantStateTitle}>Loading your profile…</Text>
             <Text style={styles.tenantStateBody}>
-              Fetching your contact details and preferences.
+              {variant === 'owner'
+                ? 'Fetching your host contact details.'
+                : 'Fetching your contact details and preferences.'}
             </Text>
           </View>
         </View>
@@ -199,7 +209,7 @@ function AccountProfile({
 
   const errorCard =
     readError &&
-    (variant === 'tenant' ? (
+    (modern ? (
       <View
         style={styles.tenantErrorCard}
         accessibilityRole="alert"
@@ -244,6 +254,7 @@ function AccountProfile({
         variant={variant}
         editor={editor}
         isSaving={mutation.isPending}
+        onFocusNameReady={onFocusNameReady}
         onSave={async (payload) => {
           const originalQuery = currentQuery();
           const result = await mutation.mutateAsync(payload);

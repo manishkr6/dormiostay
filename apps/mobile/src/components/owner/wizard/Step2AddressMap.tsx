@@ -1,6 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
+  ArrowRight,
+  Compass,
+  Eye,
+  Home,
+  Landmark,
+  MapPin,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+} from 'lucide-react-native';
+import {
   assessSupportedArea,
   autocompleteGeo,
   formatGeoFallbackMessage,
@@ -14,13 +25,25 @@ import {
 } from '../../../lib/owner-properties-api';
 import { tokens as t } from '../../../theme';
 import { PinPlacementMap } from '../../map/pin-placement-map';
-import { Badge, Body, Button, Card, Input, Select, Switch } from '../../ui';
+import {
+  WizardActionButton,
+  WizardBanner,
+  WizardCard,
+  WizardInput,
+  WizardSectionHeader,
+  WizardSelect,
+  WizardSwitchRow,
+} from './wizard-ui';
 
 type PinCoordinate = { latitude: number; longitude: number };
 
 export interface Step2AddressMapProps {
   property: OwnerPropertyDetail;
   locations: PublicLocation[];
+  locationsLoading?: boolean;
+  locationsError?: boolean;
+  onRetryLocations?: () => void;
+  onMapInteractionChange?: (active: boolean) => void;
   accountScope: string;
   getBearer: () => string | null;
   saving: boolean;
@@ -34,6 +57,10 @@ export interface Step2AddressMapProps {
 export function Step2AddressMap({
   property,
   locations,
+  locationsLoading = false,
+  locationsError = false,
+  onRetryLocations,
+  onMapInteractionChange,
   accountScope,
   getBearer,
   saving,
@@ -150,49 +177,115 @@ export function Step2AddressMap({
     }
   };
 
+  const locked = disabled || saving;
+
   return (
-    <Card>
-      <View style={styles.section}>
-        <Badge
-          label="Private full address is shared only with confirmed visit guests. Public search shows only the public area summary."
-          tone="info"
+    <View style={styles.container}>
+      <WizardBanner
+        tone="info"
+        label="Private full address is shared only with confirmed visit guests. Public search shows only the public area summary."
+      />
+
+      {serverError ? <WizardBanner tone="error" label={serverError} /> : null}
+
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<Compass size={18} color="#2563eb" accessible={false} />}
+          iconBg="#dbeafe"
+          title="Property map pin"
+          subtitle="Tap or drag inside the map to place your location pin."
         />
 
-        {serverError ? <Badge label={serverError} tone="error" /> : null}
-
-        <Select
-          label="Supported city / locality"
-          value={selectedLocationName}
-          options={locations.map((l) => l.name)}
-          onChange={(name) => {
-            const match = locations.find((l) => l.name === name);
-            if (match) {
-              setLocationId(match.id);
-              onDirtyChange(true);
-            }
+        <PinPlacementMap
+          value={pin}
+          onChange={(nextPin) => {
+            setPin(nextPin);
+            onDirtyChange(true);
           }}
-          disabled={disabled || saving || locations.length === 0}
-          error={fieldErrors.location_id ?? serverFields.location_id}
+          onInteractionChange={onMapInteractionChange}
         />
 
-        <View style={styles.searchBlock}>
-          <Input
-            label="Search address (optional)"
-            value={searchText}
-            onChangeText={setSearchText}
-            placeholder="Search street, area, or landmark"
-            editable={!disabled && !saving}
+        {fieldErrors.latitude || fieldErrors.longitude ? (
+          <WizardBanner
+            tone="error"
+            label={fieldErrors.latitude ?? fieldErrors.longitude ?? 'Place the pin on the map.'}
           />
-          <Button
-            label={searching ? 'Searching...' : 'Find address'}
-            variant="secondary"
-            onPress={handleSearchAddress}
-            loading={searching}
-            disabled={disabled || saving || searching}
-          />
-        </View>
+        ) : null}
 
-        {geoWarning ? <Badge label={geoWarning} tone="warning" /> : null}
+        {areaAssessment.message ? (
+          <WizardBanner
+            tone={areaAssessment.status === 'outside' ? 'warning' : 'info'}
+            label={areaAssessment.message}
+          />
+        ) : null}
+      </WizardCard>
+
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<Search size={18} color="#6d4aff" accessible={false} />}
+          iconBg="#ede9fe"
+          title="Locality & address lookup"
+          subtitle="Pick your area and search to auto-fill address and map pin."
+        />
+
+        {locations.length > 0 ? (
+          <WizardSelect
+            label="Supported city / locality"
+            value={selectedLocationName}
+            options={locations.map((l) => l.name)}
+            icon={<MapPin size={17} color="#6d4aff" accessible={false} />}
+            onChange={(name) => {
+              const match = locations.find((l) => l.name === name);
+              if (match) {
+                setLocationId(match.id);
+                onDirtyChange(true);
+              }
+            }}
+            disabled={locked}
+            error={fieldErrors.location_id ?? serverFields.location_id}
+          />
+        ) : locationsLoading ? (
+          <WizardBanner tone="info" label="Loading supported localities..." />
+        ) : (
+          <View style={styles.retryWrap}>
+            <WizardBanner
+              tone={locationsError ? 'error' : 'warning'}
+              label={
+                locationsError
+                  ? 'Could not load supported localities. Tap Retry to try again.'
+                  : 'Supported localities are unavailable right now.'
+              }
+            />
+            {onRetryLocations ? (
+              <WizardActionButton
+                label="Retry localities"
+                variant="tint"
+                onPress={onRetryLocations}
+                icon={(color) => <RefreshCw size={14} color={color} accessible={false} />}
+              />
+            ) : null}
+          </View>
+        )}
+
+        <WizardInput
+          label="Search address (optional)"
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholder="Search street, area, or landmark"
+          icon={<Search size={17} color="#2563eb" accessible={false} />}
+          editable={!locked}
+        />
+
+        <WizardActionButton
+          label={searching ? 'Searching...' : 'Find address'}
+          variant="tint"
+          onPress={() => void handleSearchAddress()}
+          loading={searching}
+          disabled={locked || searching}
+          icon={(color) => <Search size={15} color={color} accessible={false} />}
+        />
+
+        {geoWarning ? <WizardBanner tone="warning" label={geoWarning} /> : null}
 
         {suggestions.length > 0 ? (
           <View style={styles.suggestionList}>
@@ -202,120 +295,119 @@ export function Step2AddressMap({
                 accessibilityRole="button"
                 accessibilityLabel={`Select address ${s.formatted}`}
                 onPress={() => applySuggestion(s)}
-                style={styles.suggestionItem}
+                style={[
+                  styles.suggestionItem,
+                  idx === suggestions.length - 1 && styles.suggestionLast,
+                ]}
               >
+                <MapPin size={14} color="#6d4aff" accessible={false} />
                 <Text style={styles.suggestionText}>{s.formatted}</Text>
               </Pressable>
             ))}
           </View>
         ) : null}
+      </WizardCard>
 
-        <Input
+      <WizardCard>
+        <WizardSectionHeader
+          icon={<ShieldCheck size={18} color="#059669" accessible={false} />}
+          iconBg="#dcfce7"
+          title="Address details"
+          subtitle="Keep exact house numbers in the private field only."
+        />
+
+        <WizardInput
           label="Private full address"
           value={privateFullAddress}
           onChangeText={(v) => {
             setPrivateFullAddress(v);
             onDirtyChange(true);
           }}
-          placeholder="House / Building number, street, and pincode"
-          editable={!disabled && !saving}
+          placeholder="House no., street, and pincode"
+          icon={<Home size={17} color="#059669" accessible={false} />}
+          editable={!locked}
           error={fieldErrors.private_full_address ?? serverFields.private_full_address}
         />
 
-        <Input
+        <WizardInput
           label="Public area summary"
           value={publicAddressText}
           onChangeText={(v) => {
             setPublicAddressText(v);
             onDirtyChange(true);
           }}
-          placeholder="e.g., Kamla Nagar, North Campus"
-          editable={!disabled && !saving}
+          placeholder="e.g., Lower Tadong, Gangtok"
+          icon={<MapPin size={17} color="#2563eb" accessible={false} />}
+          editable={!locked}
           error={fieldErrors.public_address_text ?? serverFields.public_address_text}
         />
 
-        <Input
+        <WizardInput
           label="Landmark (optional)"
           value={landmark}
           onChangeText={(v) => {
             setLandmark(v);
             onDirtyChange(true);
           }}
-          placeholder="e.g., Near North Campus Metro Gate 2"
-          editable={!disabled && !saving}
+          placeholder="e.g., Near Tadong Taxi Stand"
+          icon={<Landmark size={17} color="#d97706" accessible={false} />}
+          editable={!locked}
           error={fieldErrors.landmark ?? serverFields.landmark}
         />
 
-        <Switch
+        <WizardSwitchRow
           label="Show exact map pin publicly"
+          subtitle="Off shows an approximate area circle until visit confirmation."
+          icon={<Eye size={17} color="#6d4aff" accessible={false} />}
+          iconBg="#ede9fe"
           value={showExactLocation}
+          disabled={locked}
           onChange={(v) => {
             setShowExactLocation(v);
             onDirtyChange(true);
           }}
-          disabled={disabled || saving}
         />
+      </WizardCard>
 
-        <View style={styles.mapBlock}>
-          <Body>Property map pin</Body>
-          <PinPlacementMap
-            value={pin}
-            onChange={(nextPin) => {
-              setPin(nextPin);
-              onDirtyChange(true);
-            }}
-          />
-          {pin ? (
-            <Body muted>
-              Pin coordinates: {pin.latitude.toFixed(5)}, {pin.longitude.toFixed(5)}
-            </Body>
-          ) : (
-            <Body muted>Tap the map to place your property pin.</Body>
-          )}
-          {fieldErrors.latitude || fieldErrors.longitude ? (
-            <Badge
-              label={fieldErrors.latitude ?? fieldErrors.longitude ?? 'Place the pin on the map.'}
-              tone="error"
-            />
-          ) : null}
-          {areaAssessment.message ? (
-            <Badge
-              label={areaAssessment.message}
-              tone={areaAssessment.status === 'outside' ? 'warning' : 'info'}
-            />
-          ) : null}
-        </View>
-
-        <Button
-          label="Save address & continue"
-          onPress={handleSubmit}
-          loading={saving}
-          disabled={disabled || saving}
-        />
-      </View>
-    </Card>
+      <WizardActionButton
+        label="Save address & continue"
+        onPress={() => void handleSubmit()}
+        loading={saving}
+        disabled={locked}
+        fullWidth
+        iconPosition="right"
+        icon={(color) => <ArrowRight size={17} color={color} accessible={false} />}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: t.spacing.md },
-  searchBlock: { gap: t.spacing.sm },
+  container: { gap: 14 },
+  retryWrap: { gap: 8 },
   suggestionList: {
     borderWidth: 1,
-    borderColor: t.colors.borderStrong,
-    borderRadius: t.radius.control,
-    backgroundColor: t.colors.surface,
+    borderColor: '#e8e6f2',
+    borderRadius: 12,
+    backgroundColor: '#f8fafc',
     overflow: 'hidden',
   },
   suggestionItem: {
-    padding: t.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: t.colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e2e8f0',
+  },
+  suggestionLast: {
+    borderBottomWidth: 0,
   },
   suggestionText: {
+    flex: 1,
     fontFamily: t.fonts.body,
-    fontSize: 15,
-    color: t.colors.charcoal,
+    fontSize: 13.5,
+    color: t.colors.navy,
   },
-  mapBlock: { gap: t.spacing.sm },
 });
